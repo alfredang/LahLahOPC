@@ -1,0 +1,271 @@
+// LahLah OPC for Windows (Electron main process).
+//
+// The window's code is served from app://lahlah/ (the built dist/ folder), runs sandboxed with no Node
+// access and no network access of its own, and reaches this process only through the calls in
+// preload.ts. Everything that touches a secret or the network happens here: model calls, MCP
+// connectors, webhooks, schedules and the Kanban dispatcher (electron/workforceHost.ts).
+// The app stays in the tray when its window is closed so that work keeps running.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
+import { dueReminders, emptyData, readData } from "../shared/planner";
+import type { PlannerData } from "../shared/types";
+import { PlannerStore } from "./store";
+import { WorkforceHost } from "./workforceHost";
+import { WorkforceStore } from "./workforceStore";
+
+const NAME = "LahLah OPC";
+const ORIGIN = "app://lahlah/";
+const here = path.dirname(fileURLToPath(import.meta.url));
+const distDir = path.resolve(here, "..", "dist");
+
+app.setName(NAME);
+// Tests only: keep the data out of the real settings folder.
+if (process.env.LAHLAH_OPC_USER_DATA) app.setPath("userData", process.env.LAHLAH_OPC_USER_DATA);
+if (process.platform === "win32") app.setAppUserModelId("com.tertiaryinfotech.lahlahopc");
+
+protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+let win: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let quitting = false;
+let toldAboutTray = false;
+let data: PlannerData = emptyData();
+let checkedAt = Date.now();
+let workforce: WorkforceHost | null = null;
+let workforceStore: WorkforceStore | null = null;
+const live = new Set<Notification>(); // a notification that is garbage collected loses its click
+
+/** Links leave the app only as https, opened in the default browser. */
+const isHttps = (u: unknown): u is string => {
+  try {
+    return typeof u === "string" && new URL(u).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+function createWindow() {
+  const windowSession = session.fromPartition("lahlah-window");
+  win = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 760,
+    minHeight: 520,
+    title: NAME,
+    backgroundColor: "#f1f1f3",
+    icon: process.platform === "darwin" ? undefined : path.join(here, "icon.png"),
+    show: false,
+    webPreferences: {
+      preload: path.join(here, "preload.cjs"),
+      additionalArguments: [`--lahlah-version=${app.getVersion()}`],
+      session: windowSession,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      webviewTag: false,
+      devTools: !app.isPackaged,
+    },
+  });
+  win.once("ready-to-show", () => win?.show());
+  win.on("close", (e) => {
+    // Closing the window keeps the app in the tray, so schedules, the board and webhooks keep working.
+    if (quitting || !workforceStore?.device.keepInBackground || !tray) return;
+    e.preventDefault();
+    win?.hide();
+    if (!toldAboutTray && Notification.isSupported()) {
+      toldAboutTray = true;
+      new Notification({ title: `${NAME} is still running`, body: "Agents keep working in the background. Use the tray icon to open or quit." }).show();
+    }
+  });
+  win.on("closed", () => (win = null));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isHttps(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.on("will-attach-webview", (e) => e.preventDefault());
+  void win.loadURL(`${ORIGIN}index.html`);
+}
+
+function showWindow() {
+  if (!win) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function quit() {
+  quitting = true;
+  app.quit();
+}
+
+/** The tray icon exists while "Keep running in the background" is on. */
+function syncTray() {
+  const wanted = workforceStore?.device.keepInBackground === true;
+  if (wanted && !tray) {
+    const image = nativeImage.createFromPath(path.join(here, process.platform === "win32" ? "icon.ico" : "icon.png"));
+    tray = new Tray(process.platform === "win32" ? image : image.resize({ width: 18, height: 18 }));
+    tray.setToolTip(NAME);
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: `Open ${NAME}`, click: showWindow }, { type: "separator" }, { label: "Quit", click: quit }]));
+    tray.on("click", showWindow);
+  } else if (!wanted && tray) {
+    tray.destroy();
+    tray = null;
+  }
+}
+
+function checkReminders() {
+  const now = Date.now();
+  // After sleep, still show what came due in the last hour, but not a pile of older ones.
+  const due = dueReminders(data, Math.max(checkedAt, now - 3_600_000), now);
+  checkedAt = now;
+  if (!Notification.isSupported()) return;
+  for (const item of due) {
+    const time = new Date(item.date!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const n = new Notification({ title: item.title, body: item.kind === "appointment" ? `Starts at ${time}` : `Due ${time}` });
+    live.add(n);
+    n.on("click", showWindow);
+    n.on("close", () => live.delete(n));
+    n.show();
+  }
+}
+
+/** An IPC call is answered only for the app's own page in the app's own window. */
+function handle(channel: string, fn: (...args: any[]) => unknown) {
+  ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
+    if (e.sender !== win?.webContents || !e.senderFrame?.url.startsWith(ORIGIN)) throw new Error("Not allowed.");
+    return fn(...args);
+  });
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", showWindow);
+  app.on("before-quit", () => {
+    quitting = true;
+    void workforce?.stop();
+  });
+  // No page this app shows may open another window, attach a webview, or load anything but the app itself.
+  app.on("web-contents-created", (_e, contents) => {
+    contents.on("will-attach-webview", (e) => e.preventDefault());
+  });
+
+  void app.whenReady().then(async () => {
+    const userData = app.getPath("userData");
+    const store = new PlannerStore(userData);
+    let first: { data: PlannerData; warning: string | null } | null = store.load();
+    data = first.data;
+    const savePlanner = (next: PlannerData) => {
+      const clean = readData(JSON.stringify(next));
+      store.save(clean);
+      data = clean;
+    };
+
+    // The window's own session: it serves the app's files and refuses every other request and permission.
+    const windowSession = session.fromPartition("lahlah-window");
+    windowSession.protocol.handle("app", (request) => {
+      const file = path.normalize(path.join(distDir, decodeURIComponent(new URL(request.url).pathname)));
+      if (!file.startsWith(distDir + path.sep) || !fs.existsSync(file)) return new Response("Not found", { status: 404 });
+      return net.fetch(pathToFileURL(file).toString());
+    });
+    windowSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith(ORIGIN) && !details.url.startsWith("devtools://") }));
+    windowSession.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === "clipboard-sanitized-write"));
+    windowSession.setPermissionCheckHandler((_wc, permission) => permission === "clipboard-sanitized-write");
+
+    // Agents' requests go out through Chromium's network stack (it follows the PC's proxy and
+    // certificate settings) in a separate in-memory session that keeps no cookies or cache.
+    const agentSession = session.fromPartition("lahlah-agents");
+    const agentFetch = ((input: RequestInfo | URL, init?: RequestInit) => agentSession.fetch(String(input instanceof Request ? input.url : input), { ...init, credentials: "omit" })) as typeof fetch;
+
+    workforceStore = new WorkforceStore(userData, {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (text) => safeStorage.encryptString(text),
+      decrypt: (bytes) => safeStorage.decryptString(bytes),
+    });
+    const warning = workforceStore.load();
+    workforce = new WorkforceHost({
+      store: workforceStore,
+      planner: {
+        get: () => data,
+        set: (next) => {
+          savePlanner(next);
+          win?.webContents.send("planner:changed", data);
+        },
+      },
+      fetch: agentFetch,
+      appVersion: app.getVersion(),
+      deviceName: os.hostname(),
+      send: (patch) => {
+        if (win && !win.isDestroyed()) win.webContents.send("wf:changed", patch);
+        if (patch.device) syncTray();
+      },
+      warning,
+    });
+    const wf = workforce;
+
+    handle("load", () => {
+      const w = first?.warning ?? null;
+      first = null;
+      return { data, warning: w };
+    });
+    handle("save", (next: PlannerData) => savePlanner(next));
+    handle("export", async () => {
+      const day = new Date().toLocaleDateString("en-CA");
+      const r = await dialog.showSaveDialog(win!, { defaultPath: `LahLah OPC planner ${day}.json`, filters: [{ name: "Planner backup", extensions: ["json"] }] });
+      if (r.canceled || !r.filePath) return null;
+      fs.writeFileSync(r.filePath, JSON.stringify(data, null, 1));
+      return r.filePath;
+    });
+    handle("import", async () => {
+      const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "Planner backup", extensions: ["json"] }] });
+      return r.canceled || !r.filePaths[0] ? null : readData(fs.readFileSync(r.filePaths[0], "utf8"));
+    });
+    handle("open-link", (url: unknown) => (isHttps(url) ? shell.openExternal(url) : undefined));
+
+    handle("wf:state", () => wf.state());
+    handle("wf:edit", (op) => wf.edit(op));
+    handle("wf:device", (patch) => wf.setDevice(patch));
+    handle("wf:secret", (name, value) => wf.setSecret(name, value));
+    handle("wf:models", (provider) => wf.loadModels(provider));
+    handle("wf:test-connector", (input) => wf.testConnector(input));
+    handle("wf:run", (memberId, input) => wf.run(memberId, input));
+    handle("wf:clear-runs", () => wf.clearRuns());
+    handle("wf:export", async () => {
+      const r = await dialog.showSaveDialog(win!, { defaultPath: "workforce.json", filters: [{ name: "Team file", extensions: ["json"] }] });
+      if (r.canceled || !r.filePath) return { ok: true, value: null };
+      try {
+        fs.writeFileSync(r.filePath, wf.exportText());
+        return { ok: true, value: r.filePath };
+      } catch {
+        return { ok: false, error: "The team file could not be saved there." };
+      }
+    });
+    handle("wf:import-pick", async () => {
+      const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "Team file", extensions: ["json"] }] });
+      if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+      try {
+        if (fs.statSync(r.filePaths[0]).size > 20_000_000) return { ok: false, error: "This file is too large to be a team file." };
+        return wf.importCheck(path.basename(r.filePaths[0]), fs.readFileSync(r.filePaths[0], "utf8"));
+      } catch {
+        return { ok: false, error: "This file could not be read." };
+      }
+    });
+    handle("wf:import-apply", (token) => wf.importApply(token));
+
+    // The app draws its own controls; keep only the editing shortcuts.
+    Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }]) : null);
+    syncTray();
+    createWindow();
+    setInterval(checkReminders, 20_000);
+    await wf.start();
+  });
+  app.on("window-all-closed", () => {
+    if (quitting || !workforceStore?.device.keepInBackground) quit();
+  });
+  app.on("activate", showWindow);
+}

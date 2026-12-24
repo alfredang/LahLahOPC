@@ -1,0 +1,144 @@
+// Schedules (spec section 1): cron parsing, the next run time, and whether a schedule is due.
+// All clock arithmetic is done in a named time zone so the rules can be tested in a fixed one.
+import type { Member, Schedule } from "./types";
+
+const MINUTE = 60_000;
+export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+interface Wall { y: number; mo: number; d: number; h: number; mi: number }
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+function wall(t: number, zone: string): Wall {
+  let f = formats.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+    formats.set(zone, f);
+  }
+  const p: Record<string, number> = {};
+  for (const part of f.formatToParts(t)) if (part.type !== "literal") p[part.type] = Number(part.value);
+  return { y: p.year, mo: p.month, d: p.day, h: p.hour % 24, mi: p.minute };
+}
+
+/** The instant a wall-clock minute happens in `zone`, or null when the clock skips it (daylight saving). */
+function instant(w: Wall, zone: string): number | null {
+  const asUtc = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi);
+  // The zone's offset at the guess, then once more in case the guess lands across a clock change.
+  let t = asUtc;
+  for (let i = 0; i < 3; i++) {
+    const seen = wall(t, zone);
+    const diff = Date.UTC(seen.y, seen.mo - 1, seen.d, seen.h, seen.mi) - asUtc;
+    if (diff === 0) return t;
+    t -= diff;
+  }
+  return null;
+}
+
+/** A calendar day moved by `n` days; weekday is ISO (Monday = 1 … Sunday = 7). */
+function dayPlus(w: Wall, n: number) {
+  const d = new Date(Date.UTC(w.y, w.mo - 1, w.d + n));
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), iso: d.getUTCDay() || 7 };
+}
+
+export function parseTime(time: string): { h: number; mi: number } | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time.trim());
+  return m ? { h: Number(m[1]), mi: Number(m[2]) } : null;
+}
+
+export interface Cron { minutes: Set<number>; hours: Set<number>; days: Set<number>; months: Set<number>; weekdays: Set<number>; anyDay: boolean; anyWeekday: boolean }
+
+function field(text: string, min: number, max: number): Set<number> | null {
+  const out = new Set<number>();
+  for (const part of text.split(",")) {
+    const m = /^(\*|\d+(?:-(\d+))?)(?:\/(\d+))?$/.exec(part);
+    if (!m) return null;
+    const step = m[3] === undefined ? 1 : Number(m[3]);
+    if (step < 1) return null;
+    let from = min, to = max;
+    if (m[1] !== "*") {
+      from = parseInt(m[1], 10);
+      // "5/15" is not in the spec (steps are */n and a-b/n), so a step needs a star or a range.
+      if (m[2] === undefined && m[3] !== undefined) return null;
+      to = m[2] === undefined ? from : Number(m[2]);
+    }
+    if (from < min || to > max || from > to) return null;
+    for (let v = from; v <= to; v += step) out.add(v);
+  }
+  return out;
+}
+
+/** Five fields "m h dom mon dow". Null when the text is not a cron line this app supports. */
+export function parseCron(text: string): Cron | null {
+  const f = text.trim().split(/\s+/);
+  if (f.length !== 5) return null;
+  const minutes = field(f[0], 0, 59), hours = field(f[1], 0, 23), days = field(f[2], 1, 31), months = field(f[3], 1, 12), dow = field(f[4], 0, 7);
+  if (!minutes || !hours || !days || !months || !dow) return null;
+  // 0 and 7 are both Sunday; inside the app weekdays are ISO, Sunday = 7.
+  const weekdays = new Set([...dow].map((n) => (n === 0 ? 7 : n)));
+  return { minutes, hours, days, months, weekdays, anyDay: f[2] === "*", anyWeekday: f[4] === "*" };
+}
+
+function cronDay(c: Cron, day: { mo: number; d: number; iso: number }): boolean {
+  if (!c.months.has(day.mo)) return false;
+  const dom = c.days.has(day.d), dow = c.weekdays.has(day.iso);
+  // Both restricted: either may match. Otherwise the restricted one decides (a star always matches).
+  return !c.anyDay && !c.anyWeekday ? dom || dow : dom && dow;
+}
+
+/** What is wrong with a schedule, or null. */
+export function scheduleProblem(s: Schedule): string | null {
+  if (!s.prompt.trim()) return "say what the agent should do.";
+  if (s.kind === "interval") return Number.isInteger(s.everyMinutes) && s.everyMinutes >= 5 && s.everyMinutes <= 10080 ? null : "the interval must be 5 to 10080 minutes.";
+  if (s.kind === "cron") return parseCron(s.cron) ? null : "the cron line must be five fields (minute hour day month weekday) using numbers, *, lists, ranges and steps.";
+  if (!parseTime(s.time)) return "the time must be HH:mm in 24-hour time.";
+  if (s.kind === "weekly" && s.weekdays.length === 0) return "pick at least one weekday.";
+  return null;
+}
+
+/** The first time strictly after `after` that the schedule runs, or null when it never does. */
+export function nextRun(s: Schedule, after: Date, zone: string = localZone()): Date | null {
+  const from = after.getTime();
+  if (s.kind === "interval") {
+    if (!(s.everyMinutes >= 1)) return null;
+    const last = s.lastRunAt ? Date.parse(s.lastRunAt) : NaN;
+    const base = Number.isFinite(last) ? last : from;
+    return new Date(Math.max(base + s.everyMinutes * MINUTE, from));
+  }
+  const today = wall(from, zone);
+  if (s.kind === "daily" || s.kind === "weekly") {
+    const at = parseTime(s.time);
+    if (!at || (s.kind === "weekly" && s.weekdays.length === 0)) return null;
+    for (let n = 0; n <= 8; n++) {
+      const day = dayPlus(today, n);
+      if (s.kind === "weekly" && !s.weekdays.includes(day.iso)) continue;
+      const t = instant({ ...day, ...at }, zone);
+      if (t !== null && t > from) return new Date(t);
+    }
+    return null;
+  }
+  const c = parseCron(s.cron);
+  if (!c) return null;
+  const hours = [...c.hours].sort((a, b) => a - b), minutes = [...c.minutes].sort((a, b) => a - b);
+  // Eight years covers "0 0 29 2 *" across a skipped leap year.
+  for (let n = 0; n <= 366 * 8; n++) {
+    const day = dayPlus(today, n);
+    if (!cronDay(c, day)) continue;
+    for (const h of hours) {
+      for (const mi of minutes) {
+        const t = instant({ ...day, h, mi }, zone);
+        if (t !== null && t > from) return new Date(t);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Due: the schedule is on, its member is an enabled agent, and its next run counted from the last run
+ * (or from when this PC first saw the schedule) has arrived. Missed runs collapse into one.
+ */
+export function isDue(s: Schedule, member: Member, firstSeen: Date, now: Date, zone: string = localZone()): boolean {
+  if (!s.enabled || !member.enabled || member.kind !== "agent" || scheduleProblem(s)) return false;
+  const last = s.lastRunAt ? new Date(s.lastRunAt) : null;
+  const next = nextRun(s, last && Number.isFinite(last.getTime()) ? last : firstSeen, zone);
+  return next !== null && next.getTime() <= now.getTime();
+}

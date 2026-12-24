@@ -1,0 +1,39 @@
+// The only bridge between the sandboxed window and the main process. Each entry forwards to one named
+// channel; the window gets no ipcRenderer, no Node and no secret.
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type { PlannerBridge, WorkforceBridge } from "../shared/bridge";
+
+const version = process.argv.find((a) => a.startsWith("--lahlah-version="))?.split("=")[1] ?? "";
+const subscribe = <T>(channel: string, listener: (value: T) => void) => {
+  const handler = (_e: IpcRendererEvent, value: T) => listener(value);
+  ipcRenderer.on(channel, handler);
+  return () => void ipcRenderer.removeListener(channel, handler);
+};
+
+const planner: PlannerBridge = {
+  load: () => ipcRenderer.invoke("load"),
+  save: (data) => ipcRenderer.invoke("save", data),
+  exportBackup: () => ipcRenderer.invoke("export"),
+  importBackup: () => ipcRenderer.invoke("import"),
+  openLink: (url) => ipcRenderer.invoke("open-link", url),
+  onChanged: (listener) => subscribe("planner:changed", listener),
+  version,
+};
+
+const workforce: WorkforceBridge = {
+  state: () => ipcRenderer.invoke("wf:state"),
+  onChange: (listener) => subscribe("wf:changed", listener),
+  edit: (op) => ipcRenderer.invoke("wf:edit", op),
+  setDevice: (patch) => ipcRenderer.invoke("wf:device", patch),
+  setSecret: (name, value) => ipcRenderer.invoke("wf:secret", name, value),
+  loadModels: (provider) => ipcRenderer.invoke("wf:models", provider),
+  testConnector: (input) => ipcRenderer.invoke("wf:test-connector", input),
+  run: (memberId, input) => ipcRenderer.invoke("wf:run", memberId, input),
+  clearRuns: () => ipcRenderer.invoke("wf:clear-runs"),
+  exportTeam: () => ipcRenderer.invoke("wf:export"),
+  importPick: () => ipcRenderer.invoke("wf:import-pick"),
+  importApply: (token) => ipcRenderer.invoke("wf:import-apply", token),
+};
+
+contextBridge.exposeInMainWorld("planner", planner);
+contextBridge.exposeInMainWorld("workforce", workforce);

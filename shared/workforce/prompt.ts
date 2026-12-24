@@ -1,0 +1,43 @@
+// The system prompt of a run (spec section 3), in the fixed order of its seven parts.
+import { directReports } from "./team";
+import type { Member, Mode, Team } from "./types";
+
+export const COLLABORATION = {
+  hubWithReports: "Work as the hub. Split the work, hand each part to the right direct report with delegate_task, then combine their answers into one result. Do small things yourself.",
+  hubAlone: "Do the task you are given and reply with the result. You cannot contact other team members.",
+  kanban: "Work happens on the team board. Use board_list to see it. Add cards for follow-up work with board_add, and report progress with board_update (comment, or status blocked/review). Reply with the result of your own card.",
+  a2a: "You can talk to any team member directly with send_message. Ask the member best placed to help, and answer messages you receive. Reply with the final result.",
+};
+
+export function collaborationText(mode: Mode, hasReports: boolean): string {
+  if (mode === "kanban") return COLLABORATION.kanban;
+  if (mode === "a2a") return COLLABORATION.a2a;
+  return hasReports ? COLLABORATION.hubWithReports : COLLABORATION.hubAlone;
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** The local date, e.g. "Thursday 24 December 2026". */
+export const longDate = (d: Date) => `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+
+const withRole = (m: Member) => `${m.name}${m.kind === "human" ? " [human]" : ""}${m.role.trim() ? ` (${m.role.trim()})` : ""}`;
+
+export function systemPrompt(team: Team, member: Member, now: Date): string {
+  const parts: string[] = [];
+  const company = team.company.name.trim(), role = member.role.trim();
+  parts.push(`You are ${member.name}${role ? `, ${role}` : ""}${company ? ` at ${company}` : ""}.`);
+  if (team.company.mission.trim()) parts.push(`Company mission: ${team.company.mission.trim()}`);
+  if (member.systemPrompt.trim()) parts.push(member.systemPrompt.trim());
+  for (const id of member.skillIds) {
+    const skill = team.skills.find((s) => s.id === id);
+    if (skill) parts.push(`## Skill: ${skill.name}\n${skill.instructions.trim()}`);
+  }
+  const manager = team.members.find((m) => m.id === member.managerId);
+  const reports = directReports(team, member.id);
+  const lines = ["## Your team", manager ? `You report to ${manager.name}${manager.role.trim() ? ` (${manager.role.trim()})` : ""}.` : "You are at the top of the org chart."];
+  if (reports.length) lines.push(`Your direct reports: ${reports.map(withRole).join(", ")}`);
+  parts.push(lines.join("\n"));
+  parts.push(collaborationText(team.mode, reports.length > 0));
+  parts.push(`Today is ${longDate(now)}.`);
+  return parts.join("\n\n");
+}

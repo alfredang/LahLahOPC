@@ -1,0 +1,53 @@
+// Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
+// The window never receives a secret: it only learns which secrets are set.
+import type { PlannerData } from "./types";
+import type { TeamOp } from "./workforce/ops";
+import type { DeviceSettings, ProviderId, Run, Team } from "./workforce/types";
+
+export interface PlannerBridge {
+  load(): Promise<{ data: PlannerData; warning: string | null }>;
+  save(data: PlannerData): Promise<void>;
+  exportBackup(): Promise<string | null>;
+  importBackup(): Promise<PlannerData | null>;
+  /** Opens an https link in the default browser. Anything else is ignored. */
+  openLink(url: string): Promise<void>;
+  /** The planner changed in the main process (an agent added an item). */
+  onChanged(listener: (data: PlannerData) => void): () => void;
+  version: string;
+}
+
+export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
+
+export interface WorkforceState {
+  team: Team;
+  device: DeviceSettings;
+  /** Names of the secrets that are set, e.g. "provider:openai", "connector:<id>", "webhook:<id>". Never their values. */
+  secrets: string[];
+  runs: Run[];
+  deviceName: string;
+  listener: { running: boolean; port: number; error: string | null };
+  warning: string | null;
+}
+
+export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming">>;
+export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
+
+export interface WorkforceBridge {
+  state(): Promise<WorkforceState>;
+  onChange(listener: (patch: Partial<WorkforceState>) => void): () => void;
+  edit(op: TeamOp): Promise<Result>;
+  setDevice(patch: DevicePatch): Promise<Result>;
+  /** Stores a secret (or removes it when the value is empty). It cannot be read back. */
+  setSecret(name: string, value: string): Promise<Result>;
+  loadModels(provider: ProviderId): Promise<Result<string[]>>;
+  /** Connects to an MCP server and lists its tools. `token` is one just typed and not yet saved. */
+  testConnector(input: { id: string; url: string; token?: string }): Promise<Result<string[]>>;
+  /** Starts a run and returns its id; progress arrives through onChange. */
+  run(memberId: string, input: string): Promise<Result<string>>;
+  clearRuns(): Promise<Result>;
+  /** Save dialog → workforce.json. The value is the path, or null when cancelled. */
+  exportTeam(): Promise<Result<string | null>>;
+  /** Open dialog → the file is checked; nothing changes until importApply. Null when cancelled. */
+  importPick(): Promise<Result<ImportPreview | null>>;
+  importApply(token: string): Promise<Result>;
+}

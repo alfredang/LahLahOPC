@@ -1,0 +1,323 @@
+// The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
+// the incoming-webhook listener, and it is the only code that touches secrets or the network.
+// No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
+import type { DevicePatch, ImportPreview, Result, WorkforceState } from "../shared/bridge";
+import type { PlannerData } from "../shared/types";
+import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
+import { Engine, type EngineHost } from "../shared/workforce/engine";
+import { McpClient, McpError } from "../shared/workforce/mcp";
+import { listModels } from "../shared/workforce/models";
+import { applyOp, type TeamOp } from "../shared/workforce/ops";
+import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
+import { isDue } from "../shared/workforce/schedule";
+import { TeamFileError, allowedUrl } from "../shared/workforce/team";
+import { iso, type ProviderId, type Team } from "../shared/workforce/types";
+import { incoming } from "../shared/workforce/webhooks";
+import { startHookServer, type HookServer } from "./hookServer";
+import { secretName, type WorkforceStore } from "./workforceStore";
+
+const SCHEDULE_CHECK_MS = 20_000;
+const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|openrouter)|(connector|webhook):[0-9A-Za-z-]{1,64})$/;
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const done: Result = { ok: true, value: undefined };
+const fail = (error: string): Result<never> => ({ ok: false, error });
+
+export interface HostDeps {
+  store: WorkforceStore;
+  planner: { get(): PlannerData; set(data: PlannerData): void };
+  fetch: typeof fetch;
+  appVersion: string;
+  deviceName: string;
+  /** Tells the window what changed. */
+  send(patch: Partial<WorkforceState>): void;
+  warning: string | null;
+}
+
+export class WorkforceHost {
+  private engine: Engine;
+  private dispatcher: Dispatcher;
+  private hooks: HookServer | null = null;
+  private listener: WorkforceState["listener"] = { running: false, port: 0, error: null };
+  private timers: NodeJS.Timeout[] = [];
+  private runsTimer: NodeJS.Timeout | null = null;
+  private kickTimer: NodeJS.Timeout | null = null;
+  private pendingImport: { token: string; team: Team } | null = null;
+  private stopped = false;
+
+  constructor(private deps: HostDeps) {
+    const { store } = deps;
+    const host: EngineHost = {
+      team: () => store.team,
+      setTeam: (team) => this.saveTeam(team),
+      planner: () => deps.planner.get(),
+      setPlanner: (data) => deps.planner.set(data),
+      addRun: (run) => {
+        store.addRun(run);
+        this.sendRunsSoon();
+      },
+      updateRun: (run) => {
+        store.updateRun(run);
+        this.sendRunsSoon();
+      },
+      provider: (id) => this.access(id),
+      connectorToken: (id) => store.getSecret(secretName.connector(id)),
+      webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
+      consent: () => store.device.consent,
+      fetch: deps.fetch,
+      now: () => new Date(),
+      deviceName: deps.deviceName,
+      appVersion: deps.appVersion,
+    };
+    this.engine = new Engine(host);
+    this.dispatcher = new Dispatcher(host, this.engine);
+  }
+
+  private access(id: ProviderId) {
+    const { store } = this.deps;
+    return { apiKey: store.getSecret(secretName.provider(id)), baseUrl: store.device.baseUrls[id]?.trim() || providerInfo(id)!.baseUrl };
+  }
+
+  /** Starts the clocks. Schedules that came due while the app was closed fire on the first check. */
+  async start() {
+    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS));
+    await this.restartListener();
+    setTimeout(() => {
+      this.checkSchedules();
+      this.dispatch();
+    }, 1500);
+  }
+
+  async stop() {
+    this.stopped = true;
+    for (const t of this.timers) clearInterval(t);
+    if (this.kickTimer) clearTimeout(this.kickTimer);
+    if (this.runsTimer) clearTimeout(this.runsTimer);
+    await this.hooks?.close().catch(() => {});
+    this.hooks = null;
+    this.deps.store.flush();
+  }
+
+  state(): WorkforceState {
+    const { store } = this.deps;
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, listener: this.listener, warning: this.deps.warning };
+  }
+
+  private saveTeam(team: Team) {
+    this.deps.store.setTeam(team);
+    this.deps.send({ team: this.deps.store.team, secrets: this.deps.store.secretNames() });
+    // A new or moved card should not wait up to 15 seconds for the next pass.
+    if (!this.kickTimer && !this.stopped) {
+      this.kickTimer = setTimeout(() => {
+        this.kickTimer = null;
+        this.dispatch();
+      }, 400);
+    }
+  }
+
+  private sendRunsSoon() {
+    this.runsTimer ??= setTimeout(() => {
+      this.runsTimer = null;
+      this.deps.send({ runs: this.deps.store.runs });
+    }, 120);
+  }
+
+  private dispatch() {
+    if (this.stopped || !this.deps.store.device.runOnThisDevice) return;
+    try {
+      this.dispatcher.tick();
+    } catch {
+      // A pass that fails (a full disk) is tried again on the next one.
+    }
+  }
+
+  private checkSchedules() {
+    const { store } = this.deps;
+    if (this.stopped) return;
+    const now = new Date();
+    const firstSeen = { ...store.device.firstSeen };
+    const alive = new Set<string>();
+    let seenChanged = false;
+    for (const member of store.team.members) {
+      for (const schedule of member.schedules) {
+        alive.add(schedule.id);
+        if (!firstSeen[schedule.id]) {
+          firstSeen[schedule.id] = iso(now);
+          seenChanged = true;
+        }
+        if (!store.device.runOnThisDevice || !store.device.consent) continue;
+        if (!isDue(schedule, member, new Date(firstSeen[schedule.id]), now)) continue;
+        // The last run is recorded before the run starts, so a crash mid-run cannot make it fire twice.
+        try {
+          this.saveTeam({
+            ...store.team,
+            members: store.team.members.map((m) => (m.id === member.id ? { ...m, schedules: m.schedules.map((s) => (s.id === schedule.id ? { ...s, lastRunAt: iso(now) } : s)) } : m)),
+          });
+        } catch {
+          continue;
+        }
+        this.engine.start(member.id, schedule.prompt, "schedule");
+      }
+    }
+    for (const id of Object.keys(firstSeen)) {
+      if (!alive.has(id)) {
+        delete firstSeen[id];
+        seenChanged = true;
+      }
+    }
+    if (seenChanged) {
+      try {
+        store.setDevice({ firstSeen });
+      } catch {
+        // Tried again on the next check.
+      }
+    }
+  }
+
+  private async restartListener() {
+    const { store } = this.deps;
+    await this.hooks?.close().catch(() => {});
+    this.hooks = null;
+    const port = store.device.incoming.port;
+    this.listener = { running: false, port, error: null };
+    if (store.device.incoming.enabled) {
+      try {
+        this.hooks = await startHookServer(port, (req) => {
+          const result = incoming(req, store.team, (id) => store.getSecret(secretName.webhook(id)));
+          if (result.status !== 202) return { status: 404 };
+          const { runId } = this.engine.start(result.member.id, result.input, "webhook");
+          return { status: 202, json: { runId } };
+        });
+        this.listener = { running: true, port: this.hooks.port, error: null };
+      } catch (e) {
+        const code = (e as NodeJS.ErrnoException)?.code;
+        this.listener.error = code === "EADDRINUSE" ? `Port ${port} is already used by another program. Choose another port.` : `The listener could not start on port ${port}.`;
+      }
+    }
+    this.deps.send({ listener: this.listener });
+  }
+
+  // ---- what the window can ask for ----
+
+  edit(op: TeamOp): Result {
+    try {
+      const result = applyOp(this.deps.store.team, op);
+      if (!result.ok) return fail(result.error);
+      this.saveTeam(result.team);
+      return done;
+    } catch (e) {
+      return fail(e instanceof TeamFileError ? e.message : "The change could not be saved. Check that the disk is not full.");
+    }
+  }
+
+  async setDevice(patch: DevicePatch): Promise<Result> {
+    const { store } = this.deps;
+    const next: DevicePatch = {};
+    if (patch.baseUrls !== undefined) {
+      const urls: Partial<Record<ProviderId, string>> = {};
+      for (const [id, url] of Object.entries(patch.baseUrls ?? {})) {
+        const info = providerInfo(id);
+        const value = String(url ?? "").trim();
+        if (!info || !value) continue;
+        if (!allowedUrl(value)) return fail(`The ${info.label} base URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).`);
+        urls[info.id] = value;
+      }
+      next.baseUrls = urls;
+    }
+    if (patch.consent !== undefined) Object.assign(next, { consent: patch.consent === true, consentAt: patch.consent === true ? iso() : null });
+    if (patch.runOnThisDevice !== undefined) next.runOnThisDevice = patch.runOnThisDevice === true;
+    if (patch.keepInBackground !== undefined) next.keepInBackground = patch.keepInBackground === true;
+    if (patch.incoming !== undefined) {
+      const port = Number(patch.incoming?.port);
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) return fail("The port must be a number from 1024 to 65535.");
+      next.incoming = { enabled: patch.incoming?.enabled === true, port };
+    }
+    try {
+      store.setDevice(next);
+    } catch {
+      return fail("The setting could not be saved. Check that the disk is not full.");
+    }
+    if (next.incoming) await this.restartListener();
+    this.deps.send({ device: store.device });
+    if (next.consent || next.runOnThisDevice) this.dispatch();
+    return done;
+  }
+
+  setSecret(name: string, value: string): Result {
+    if (typeof name !== "string" || !SECRET_NAME.test(name) || typeof value !== "string" || value.length > 4096) return fail("That secret could not be saved.");
+    try {
+      this.deps.store.setSecret(name, value.trim());
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+    this.deps.send({ secrets: this.deps.store.secretNames() });
+    return done;
+  }
+
+  async loadModels(provider: ProviderId): Promise<Result<string[]>> {
+    const info = providerInfo(provider);
+    if (!info) return fail("That provider is not known.");
+    const access = this.access(info.id);
+    if (!access.apiKey) return fail(missingKey(info));
+    if (!allowedUrl(access.baseUrl)) return fail(`The ${info.label} base URL must start with https://.`);
+    try {
+      return ok(await listModels(info, { apiKey: access.apiKey, baseUrl: access.baseUrl, fetch: this.deps.fetch }));
+    } catch (e) {
+      return fail(e instanceof ProviderError ? e.message : `${info.label}: the model list could not be loaded.`);
+    }
+  }
+
+  async testConnector(input: { id: string; url: string; token?: string }): Promise<Result<string[]>> {
+    const url = String(input?.url ?? "").trim();
+    if (!allowedUrl(url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
+    const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : this.deps.store.getSecret(secretName.connector(String(input.id)));
+    try {
+      const tools = await new McpClient(url, token, this.deps.fetch, this.deps.appVersion).listTools();
+      return ok(tools.map((t) => t.name));
+    } catch (e) {
+      return fail(e instanceof McpError ? e.message : "The server could not be reached.");
+    }
+  }
+
+  run(memberId: string, input: string): Result<string> {
+    const text = String(input ?? "").trim();
+    if (!text) return fail("Say what the team should do.");
+    if (!this.deps.store.team.members.some((m) => m.id === memberId)) return fail("That team member no longer exists.");
+    return ok(this.engine.start(memberId, text, "task").runId);
+  }
+
+  clearRuns(): Result {
+    this.deps.store.clearRuns();
+    this.deps.send({ runs: this.deps.store.runs });
+    return done;
+  }
+
+  exportText() {
+    return this.deps.store.exportText();
+  }
+
+  /** Checks a file chosen for import. Nothing changes until `importApply` gets the token back. */
+  importCheck(file: string, json: string): Result<ImportPreview> {
+    const { store } = this.deps;
+    try {
+      const team = store.checkImport(json);
+      const token = crypto.randomUUID();
+      this.pendingImport = { token, team };
+      return ok({ token, file, incoming: { members: team.members.length, cards: team.cards.length }, replaces: { members: store.team.members.length, cards: store.team.cards.length } });
+    } catch (e) {
+      this.pendingImport = null;
+      return fail(e instanceof TeamFileError ? `This file was not imported. ${e.message}` : "This file could not be read.");
+    }
+  }
+
+  importApply(token: string): Result {
+    const pending = this.pendingImport;
+    this.pendingImport = null;
+    if (!pending || pending.token !== token) return fail("Choose the file again.");
+    try {
+      this.saveTeam(pending.team);
+      return done;
+    } catch {
+      return fail("The team could not be saved. Check that the disk is not full.");
+    }
+  }
+}

@@ -1,0 +1,8 @@
+node_modules
+dist
+app-dist
+release
+*.zip
+.env*
+.playwright-mcp/
+.DS_Store

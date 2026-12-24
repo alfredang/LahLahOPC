@@ -1,0 +1,163 @@
+// The team file (docs/WORKFORCE-SPEC.md section 1) and the device-local records around it.
+//
+// Every object read from a team file keeps the fields this app does not know, so a newer app's file
+// survives an older app: `readTeam` copies each object with `{ ...raw, <known fields> }` and nothing
+// in the app rebuilds these objects from scratch.
+
+export const SCHEMA = "lahlah.workforce/1";
+export const CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"] as const;
+export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
+export const MODES = ["hub", "kanban", "a2a"] as const;
+export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message"] as const;
+
+export type Mode = (typeof MODES)[number];
+export type CardStatus = (typeof STATUSES)[number];
+export type Origin = (typeof ORIGINS)[number];
+export type ProviderId = "anthropic" | "openai" | "deepseek" | "glm" | "kimi" | "openrouter";
+export type BuiltinTool = "planner" | "board";
+
+export interface ModelChoice {
+  provider: ProviderId;
+  model: string;
+  effort: string;
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  prompt: string;
+  enabled: boolean;
+  kind: "interval" | "daily" | "weekly" | "cron";
+  everyMinutes: number;
+  time: string;
+  weekdays: number[];
+  cron: string;
+  lastRunAt: string | null;
+}
+
+export interface Webhook {
+  id: string;
+  name: string;
+  enabled: boolean;
+  direction: "out" | "in";
+  url: string;
+  events: string[];
+  prompt: string;
+}
+
+export interface Member {
+  id: string;
+  kind: "agent" | "human";
+  name: string;
+  role: string;
+  managerId: string | null;
+  enabled: boolean;
+  systemPrompt: string;
+  model: ModelChoice;
+  runner: string;
+  connectorIds: string[];
+  builtinTools: BuiltinTool[];
+  skillIds: string[];
+  schedules: Schedule[];
+  webhooks: Webhook[];
+  contact: string;
+  updatedAt: string;
+}
+
+export interface Connector {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  updatedAt: string;
+}
+
+export interface CardComment {
+  by: string;
+  at: string;
+  text: string;
+}
+
+export interface Card {
+  id: string;
+  title: string;
+  detail: string;
+  status: CardStatus;
+  assigneeId: string | null;
+  createdBy: string;
+  parentId: string | null;
+  comments: CardComment[];
+  result: string;
+  runningOn: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Team {
+  schema: typeof SCHEMA;
+  company: { name: string; mission: string };
+  mode: Mode;
+  coordinatorId: string | null;
+  reviewBeforeDone: boolean;
+  members: Member[];
+  connectors: Connector[];
+  skills: Skill[];
+  cards: Card[];
+}
+
+export interface RunStep {
+  at: string;
+  kind: "tool" | "handoff" | "note";
+  title: string;
+  detail: string;
+}
+
+export interface Run {
+  id: string;
+  parentRunId: string | null;
+  memberId: string;
+  origin: Origin;
+  input: string;
+  output: string;
+  status: "running" | "succeeded" | "failed";
+  error: string;
+  steps: RunStep[];
+  startedAt: string;
+  endedAt: string | null;
+}
+
+/** Settings that stay on this PC (spec section 6). Secrets are not here: see electron/workforceStore.ts. */
+export interface DeviceSettings {
+  baseUrls: Partial<Record<ProviderId, string>>;
+  consent: boolean;
+  consentAt: string | null;
+  runOnThisDevice: boolean;
+  keepInBackground: boolean;
+  incoming: { enabled: boolean; port: number };
+  /** When this PC first saw each schedule, so a new schedule does not fire for a time before it existed. */
+  firstSeen: Record<string, string>;
+}
+
+export const defaultDevice = (): DeviceSettings => ({
+  baseUrls: {},
+  consent: false,
+  consentAt: null,
+  runOnThisDevice: true,
+  keepInBackground: true,
+  incoming: { enabled: false, port: 8765 },
+  firstSeen: {},
+});
+
+/** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */
+export const iso = (d: Date | number = new Date()) => new Date(d).toISOString().replace(/\.\d{3}Z$/, "Z");
+export const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
+export const id8 = (id: string) => id.slice(0, 8);

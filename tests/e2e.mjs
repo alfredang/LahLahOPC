@@ -1,0 +1,454 @@
+// End-to-end run of the real app (unpackaged Electron) driven by Playwright, with its own data
+// folder and a mock keychain, so the user's planner, team and stored secrets are never touched.
+// Model calls go to a stub server started here; no real provider is called and no real key is used.
+//   npm run e2e            (screenshots go to $LAHLAH_OPC_E2E_OUT or a temp folder)
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright-core";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "lahlah-opc-e2e-"));
+const shots = process.env.LAHLAH_OPC_E2E_OUT || path.join(work, "shots");
+const dataDir = path.join(work, "data");
+fs.mkdirSync(shots, { recursive: true });
+let failures = 0;
+const check = (ok, what) => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${what}`);
+  if (!ok) failures++;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Waits until `probe` returns something truthy, or returns its last value after the timeout. */
+const until = async (probe, ms = 15000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    let value;
+    try {
+      value = await probe();
+    } catch {
+      value = undefined;
+    }
+    if (value || Date.now() > end) return value;
+    await sleep(150);
+  }
+};
+
+// ---- The stub provider: OpenAI format under /v1, Anthropic format under /anthropic/v1 ----
+const OPENAI_KEY = "e2e-dummy-key-openai-0123456789";
+const CLAUDE_KEY = "e2e-dummy-key-claude-0123456789";
+const seen = [];
+let callNo = 0;
+const say = (content) => ({ choices: [{ message: { role: "assistant", content } }] });
+const call = (name, args) => ({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: `call_${++callNo}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] } }] });
+function answer(req) {
+  if (req.method === "GET" && req.path === "/v1/models") return { data: [{ id: "stub-small" }, { id: "stub-large" }] };
+  if (req.method === "POST" && req.path === "/v1/chat/completions") {
+    const messages = req.body.messages;
+    const system = messages[0].content;
+    const user = messages.find((m) => m.role === "user").content;
+    const results = messages.filter((m) => m.role === "tool");
+    if (system.startsWith("You are Atlas")) {
+      if (user.startsWith("Triage this card")) {
+        if (results.length) return say("Assigned to Nova.");
+        return call("board_update", { card: /Card ([0-9a-f]{8}):/.exec(user)[1], assignee: "Nova", comment: "Nova should research this." });
+      }
+      if (!results.length) return call("delegate_task", { to: "Nova", task: "Find one fact about sea otters." });
+      return say(`Summary from the team: ${results.at(-1).content}`);
+    }
+    if (system.startsWith("You are Nova")) return say("Sea otters hold hands while they sleep so they do not drift apart.");
+    return say("Done.");
+  }
+  if (req.method === "GET" && req.path.startsWith("/anthropic/v1/models")) {
+    return { data: [{ type: "model", id: "claude-opus-5-6", display_name: "Stub", created_at: "2026-01-01T00:00:00Z" }], has_more: false, first_id: "claude-opus-5-6", last_id: "claude-opus-5-6" };
+  }
+  if (req.method === "POST" && req.path.startsWith("/anthropic/v1/messages")) {
+    return { id: "msg_stub", type: "message", role: "assistant", model: req.body.model, content: [{ type: "text", text: "Whiskers on the tide." }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
+  }
+  return null;
+}
+const stub = http.createServer((req, res) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const text = Buffer.concat(chunks).toString("utf8");
+    const entry = { method: req.method, path: req.url, headers: req.headers, body: text ? JSON.parse(text) : undefined };
+    seen.push(entry);
+    let reply = null;
+    try {
+      reply = answer(entry);
+    } catch (e) {
+      console.log("stub error", e);
+    }
+    res.writeHead(reply ? 200 : 404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(reply ?? { error: { message: "not found" } }));
+  });
+});
+await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+const stubUrl = `http://127.0.0.1:${stub.address().port}`;
+const freePort = await new Promise((resolve) => {
+  const s = http.createServer().listen(0, "127.0.0.1", () => {
+    const { port } = s.address();
+    s.close(() => resolve(port));
+  });
+});
+
+// ---- The app ----
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir };
+delete env.ELECTRON_RUN_AS_NODE;
+for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
+const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
+const team = () => readJson("workforce.json");
+const member = (name) => team().members.find((m) => m.name === name);
+const planner = () => readJson("planner.json");
+const problems = [];
+let output = "";
+const links = [];
+const start = async () => {
+  const app = await electron.launch({ args: [root, "--use-mock-keychain"], cwd: root, env });
+  app.process().stdout?.on("data", (d) => (output += d));
+  app.process().stderr?.on("data", (d) => (output += d));
+  const page = await app.firstWindow();
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  page.on("pageerror", (e) => problems.push(String(e)));
+  page.setDefaultTimeout(20000);
+  await page.locator("nav").getByRole("button", { name: "Work", exact: true }).waitFor();
+  // Nothing in this run may open a browser, show a system dialog or post a notification.
+  await app.evaluate(({ shell, Notification }) => {
+    globalThis.__links = [];
+    shell.openExternal = async (url) => void globalThis.__links.push(url);
+    Notification.prototype.show = () => {};
+  });
+  return { app, page };
+};
+
+let { app, page } = await start();
+const nav = (name) => page.locator("nav").getByRole("button", { name, exact: true }).click();
+const dialog = page.locator("dialog[open]");
+const shot = (name) => page.screenshot({ path: path.join(shots, name), scale: "css" });
+const provider = async (id, key, baseUrl) => {
+  const box = page.locator(`details[data-provider="${id}"]`);
+  await box.locator("summary").click();
+  await box.locator('input[type="password"]').fill(key);
+  await box.locator('input[type="url"]').fill(baseUrl);
+  await box.getByRole("button", { name: "Save", exact: true }).click();
+  await box.getByText("Key set").waitFor();
+  await box.getByRole("button", { name: "Load models" }).click();
+  return until(async () => /It works/.test(await box.locator("[data-provider-note]").innerText()) && box.locator("[data-provider-note]").innerText());
+};
+const drag = async (from, to) => {
+  await from.dragTo(to);
+  await sleep(300);
+};
+
+// 1. Starter team
+check((await page.locator("title").innerText()) === "LahLah OPC" && (await page.locator(".wordmark").innerText()).trim() === "LahLah OPC", "the window and the wordmark say LahLah OPC");
+await page.getByRole("button", { name: "Create a starter team" }).click();
+await page.getByLabel("What should the team do?").waitFor();
+const first = team();
+const byName = Object.fromEntries(first.members.map((m) => [m.name, m]));
+check(first.schema === "lahlah.workforce/1" && first.members.length === 4 && byName.You.kind === "human" && byName.Atlas.managerId === byName.You.id
+  && byName.Nova.managerId === byName.Atlas.id && byName.Quill.managerId === byName.Atlas.id && first.coordinatorId === byName.Atlas.id
+  && first.members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "anthropic" && m.model.model === "claude-opus-5-6"),
+  "the starter team is You, Atlas (coordinator), Nova and Quill on Claude");
+
+await nav("Org chart");
+await page.locator('[data-node="Quill"]').waitFor();
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800));
+await sleep(400);
+check((await page.locator(".node").count()) === 4 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows four members under one root");
+await shot("screenshot.png");
+
+// 2. Settings: provider keys and base URLs (the stub), tested with Load models
+await nav("Settings");
+const loaded = await provider("openai", OPENAI_KEY, `${stubUrl}/v1`);
+check(/2 models/.test(loaded || ""), `OpenAI "Load models" reads the stub's list through the saved key: ${loaded}`);
+const loadedClaude = await provider("anthropic", CLAUDE_KEY, `${stubUrl}/anthropic`);
+check(/1 model /.test(loadedClaude || ""), `Claude "Load models" works through the Anthropic SDK: ${loadedClaude}`);
+check(seen.some((r) => r.path === "/v1/models" && r.headers.authorization === `Bearer ${OPENAI_KEY}`), "the stub received the OpenAI key as a bearer token");
+const html = await page.content();
+const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i.value).join("\n"));
+check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
+const state = await page.evaluate(() => window.workforce.state());
+check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 12), "the window has no Node access, only the bridge");
+await shot("2-settings.png");
+
+// 3. Edit members: Atlas and Nova move to the stub's OpenAI-format models
+const edit = async (name, change) => {
+  await nav("Team");
+  await page.locator(`[data-member="${name}"] .body`).click();
+  await dialog.waitFor();
+  await change();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+};
+await edit("Atlas", async () => {
+  await dialog.getByLabel("Role").fill("Chief of Staff");
+  await dialog.getByLabel("Provider").selectOption("openai");
+  await dialog.getByRole("button", { name: "Load models" }).click();
+  await dialog.getByText("2 models loaded").waitFor();
+  check((await dialog.locator("#model-ids option").count()) === 2, "Load models in the editor lists the provider's models");
+  await dialog.locator('input[list="model-ids"]').fill("stub-large");
+  await shot("3-member-editor.png");
+});
+await edit("Nova", async () => {
+  await dialog.getByLabel("Provider").selectOption("openai");
+  await dialog.locator('input[list="model-ids"]').fill("stub-small");
+});
+check(member("Atlas").role === "Chief of Staff" && member("Atlas").model.provider === "openai" && member("Atlas").model.model === "stub-large" && member("Nova").model.model === "stub-small",
+  "editing a member saves its role, provider and model to the team file");
+await edit("Quill", async () => dialog.getByLabel("Reports to").selectOption({ label: "Nova, Researcher" }));
+check(member("Quill").managerId === member("Nova").id, "“Reports to” in the editor changes the manager");
+
+// 4. Org chart: drag to change the manager; a loop is refused
+await nav("Org chart");
+await drag(page.locator('[data-node="Quill"]'), page.locator('[data-node="Atlas"]'));
+check(await until(() => member("Quill").managerId === member("Atlas").id, 4000), "dragging Quill onto Atlas makes Quill report to Atlas");
+await drag(page.locator('[data-node="Atlas"]'), page.locator('[data-node="Nova"]'));
+const refusal = await until(() => page.getByRole("alert").first().innerText(), 4000);
+check(/Atlas cannot report to Nova/.test(refusal || "") && member("Atlas").managerId === member("You").id, `a drag that would make a loop is refused with the reason: ${refusal}`);
+await shot("4-org-chart.png");
+
+// 5. Work: the three modes
+await nav("Work");
+await page.getByRole("radio", { name: "Kanban" }).click();
+await page.locator(".board").waitFor();
+check(team().mode === "kanban" && (await page.locator(".column").count()) === 6, "Kanban mode shows the board with six columns");
+await page.getByRole("radio", { name: "A2A" }).click();
+await page.getByLabel("Agent").waitFor();
+check(team().mode === "a2a" && (await page.getByLabel("Agent").locator("option").count()) === 3, "A2A mode lets the admin pick any of the three agents");
+await page.getByRole("radio", { name: "Hub & Spoke" }).click();
+await page.getByText("Goes to Atlas").waitFor();
+check(team().mode === "hub", "Hub & Spoke sends tasks to the coordinator");
+
+// 6. A hub task against the stub: consent first, then the hand-off shows nested
+const before = seen.length;
+await page.getByLabel("What should the team do?").fill("Tell me something about sea otters");
+await page.getByRole("button", { name: "Send", exact: true }).click();
+const consentText = await dialog.locator("[data-consent-text]").innerText();
+check(consentText === "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech."
+  && seen.length === before && readJson("device.json").consent === false, "the consent question is shown before any model call");
+await dialog.getByRole("button", { name: "Not now" }).click();
+await page.getByText("Nothing was sent").waitFor();
+check(seen.length === before && (await page.locator(".run").count()) === 0, "“Not now” sends nothing");
+await page.getByRole("button", { name: "Send", exact: true }).click();
+await dialog.getByRole("button", { name: "Agree" }).click();
+const top = page.locator(".runs > .run").first();
+await top.locator("> .run-body > [data-output]").waitFor();
+const hubOutput = await top.locator("> .run-body > [data-output]").innerText();
+check(hubOutput === "Summary from the team: Sea otters hold hands while they sleep so they do not drift apart.", `the coordinator's answer uses its report's result: ${hubOutput}`);
+const child = top.locator("> .run-body > .children > .run");
+check((await child.count()) === 1 && /Nova/.test(await child.locator("summary").innerText()) && /Hand-off/.test(await child.locator("summary").innerText())
+  && /Sea otters hold hands/.test(await child.locator("[data-output]").innerText()), "Nova's run is nested under Atlas's run as a hand-off");
+check(/Delegated to Nova/.test(await top.locator("> .run-body > .steps").innerText()), "the hand-off is listed as a step");
+const chat = seen.filter((r) => r.path === "/v1/chat/completions");
+check(chat.length === 3 && chat.every((r) => r.headers.authorization === `Bearer ${OPENAI_KEY}`) && chat[0].body.model === "stub-large" && chat[1].body.model === "stub-small"
+  && chat[0].body.tools.some((t) => t.function.name === "delegate_task") && !chat[1].body.tools.some((t) => t.function.name === "delegate_task"),
+  "the stub saw three model calls with the dummy key: Atlas, Nova, Atlas");
+check(chat[0].body.messages[0].content.includes("Your direct reports: Nova (Researcher), Quill (Writer)"), "the system prompt lists the coordinator's direct reports");
+await shot("6-hub-run.png");
+await top.getByRole("button", { name: "Report a problem with this answer" }).last().click();
+const reported = await until(async () => (await app.evaluate(() => globalThis.__links)).at(-1), 4000);
+const runs = (await until(() => readJson("runs.json").length === 2 && readJson("runs.json"), 5000)) || [];
+check(typeof reported === "string" && reported.startsWith("https://www.tertiaryinfotech.com/contact-us?") && runs.some((r) => reported.includes(r.id)), `“Report a problem” opens the feedback page with the run id: ${reported}`);
+
+// 7. Kanban: a card is triaged by the coordinator, done by its assignee, and moved by drag
+await page.getByRole("radio", { name: "Kanban" }).click();
+await page.getByLabel("What should the team do?").fill("Research the otter market");
+await page.getByRole("button", { name: "Add card" }).click();
+await page.locator(".kcard", { hasText: "Research the otter market" }).waitFor();
+check(team().cards.length === 1 && team().cards[0].createdBy === "admin", "the task became a card");
+const reviewed = await until(() => team().cards[0].status === "review" && team().cards[0], 45000);
+check(reviewed && reviewed.assigneeId === member("Nova").id && /Sea otters hold hands/.test(reviewed.result) && reviewed.comments.some((c) => c.text === "Nova should research this."),
+  `the dispatcher triaged the card to Nova, ran it and left it in Review (status ${team().cards[0].status})`);
+await page.locator('[data-status="review"] .kcard').waitFor();
+await shot("7-kanban.png");
+await drag(page.locator('[data-status="review"] .kcard'), page.locator('[data-status="done"]'));
+check(await until(() => team().cards[0].status === "done", 4000), "dragging the card to Done moves it");
+await page.locator('[data-status="done"] .kcard').click();
+await dialog.getByRole("button", { name: "Report a problem with this answer" }).click();
+const cardReport = await until(async () => (await app.evaluate(() => globalThis.__links)).at(-1), 4000);
+check(readJson("runs.json").some((r) => r.origin === "card" && r.memberId === member("Nova").id && cardReport.endsWith(`run=${r.id}`)), "a card's result can be reported with the id of the run that wrote it");
+await dialog.getByLabel("Add a comment").fill("Thanks, filed.");
+await dialog.getByRole("button", { name: "Comment", exact: true }).click();
+await dialog.getByText("Thanks, filed.").waitFor();
+await dialog.getByLabel("Status").selectOption("blocked");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(team().cards[0].status === "blocked" && team().cards[0].comments.at(-1).by === "admin", "the card editor comments on a card and changes its status");
+
+// 8. A2A: Quill is still on Claude, which goes through the Anthropic SDK to the stub
+await page.getByRole("radio", { name: "A2A" }).click();
+await page.getByLabel("Agent").selectOption({ label: "Quill, Writer" });
+await page.getByLabel("What should the team do?").fill("Write a line about otters");
+await page.getByRole("button", { name: "Send", exact: true }).click();
+const a2a = page.locator(".runs > .run", { hasText: "Write a line about otters" });
+await a2a.locator("> .run-body > [data-output]").waitFor();
+const claudeCall = seen.find((r) => r.method === "POST" && r.path.startsWith("/anthropic/v1/messages"));
+check((await a2a.locator("> .run-body > [data-output]").innerText()) === "Whiskers on the tide." && claudeCall?.body.model === "claude-opus-5-6" && claudeCall.body.fallbacks === "default"
+  && String(claudeCall.headers["anthropic-beta"]).includes("server-side-fallback-2026-07-01") && claudeCall.body.tools.some((t) => t.name === "send_message")
+  && [claudeCall.headers.authorization, claudeCall.headers["x-api-key"]].some((h) => h?.includes(CLAUDE_KEY)),
+  "an A2A task to Quill reaches the Claude-format stub with the fallback beta and the message tool");
+
+// 9. Runs
+await nav("Runs");
+await until(async () => (await page.locator(".runs > .run").count()) === 4, 5000);
+const listed = await page.locator(".runs > .run").count();
+check(listed === 4, `Runs lists the four top-level runs (hub, triage, card, A2A): ${listed}`);
+
+// 10. Connectors: Test against the public DeepWiki MCP server
+await nav("Connectors");
+await page.getByRole("button", { name: "Add connector" }).click();
+await dialog.getByLabel("Name").fill("DeepWiki");
+await dialog.getByLabel("Server URL").fill("https://mcp.deepwiki.com/mcp");
+await dialog.getByRole("button", { name: "Test", exact: true }).click();
+const tested = await until(async () => {
+  const text = await dialog.locator("[data-test-result]").innerText();
+  return text !== "Connecting…" && text;
+}, 40000);
+console.log(`      connector test said: ${tested}`);
+check(/^Connected\. \d+ tools?/.test(tested || ""), "Test connects to https://mcp.deepwiki.com/mcp and lists its tools");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(team().connectors.length === 1 && team().connectors[0].url === "https://mcp.deepwiki.com/mcp", "the connector is saved in the team file");
+await shot("10-connectors.png");
+
+// 11. Skills
+await nav("Skills");
+await page.getByRole("button", { name: "Add skill" }).click();
+await dialog.getByLabel("Name").fill("House style");
+await dialog.getByLabel("Description").fill("Plain words, short sentences");
+await dialog.getByLabel("Instructions").fill("Write in plain English.");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await edit("Quill", async () => {
+  await dialog.getByRole("switch", { name: "House style" }).click();
+  await dialog.getByRole("switch", { name: "DeepWiki" }).click();
+});
+check(member("Quill").skillIds.length === 1 && member("Quill").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
+
+// 12. Incoming webhook: listener on 127.0.0.1, bearer secret, 404 without it
+await nav("Settings");
+await page.getByLabel("Port").fill(String(freePort));
+await page.getByRole("button", { name: "Set", exact: true }).click();
+await page.getByRole("switch", { name: "Listen for incoming webhooks" }).click();
+await page.getByText(`Listening on http://127.0.0.1:${freePort}`).waitFor();
+let hookSecret = "";
+await edit("Nova", async () => {
+  await dialog.getByRole("button", { name: "Add incoming webhook" }).click();
+  const box = dialog.locator('[data-webhook="in"]');
+  await box.getByLabel("Webhook name").fill("From my form");
+  await box.getByRole("button", { name: "Generate" }).click();
+  hookSecret = await box.getByLabel("Secret (required)").inputValue();
+});
+const hook = member("Nova").webhooks[0];
+const post = (secret) => fetch(`http://127.0.0.1:${freePort}/hooks/${hook.id}`, { method: "POST", headers: secret ? { Authorization: `Bearer ${secret}` } : {}, body: "New signup: Sam" });
+const refused = await post("wrong-secret");
+const noSecret = await post("");
+const accepted = await post(hookSecret);
+const acceptedBody = await accepted.json().catch(() => ({}));
+check(hookSecret.length === 48 && refused.status === 404 && (await refused.text()) === "" && noSecret.status === 404, "the listener answers 404 with no detail for a wrong or missing secret");
+const hookRun = await until(() => readJson("runs.json").find((r) => r.id === acceptedBody.runId && r.status === "succeeded"), 15000);
+check(accepted.status === 202 && hookRun?.origin === "webhook" && hookRun.memberId === member("Nova").id && hookRun.input.endsWith("New signup: Sam"), "a POST with the secret answers 202 with a run id and runs the agent");
+const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address;
+if (lan) {
+  const outside = await fetch(`http://${lan}:${freePort}/hooks/${hook.id}`, { method: "POST", signal: AbortSignal.timeout(3000) }).then((r) => r.status, () => "refused");
+  check(outside === "refused", `the listener is not reachable on this machine's network address (${outside})`);
+}
+
+// 13. Export, then import: the confirmation names what is replaced
+await nav("Settings");
+const exported = path.join(work, "workforce.json");
+await app.evaluate(({ dialog }, file) => {
+  dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+}, exported);
+await page.getByRole("button", { name: "Export team file" }).click();
+await page.locator("[data-team-message]", { hasText: "Saved " }).waitFor();
+const file = fs.readFileSync(exported, "utf8");
+const exportedTeam = JSON.parse(file);
+check(exportedTeam.schema === "lahlah.workforce/1" && exportedTeam.members.length === 4 && exportedTeam.cards.length === 1 && exportedTeam.connectors.length === 1 && exportedTeam.skills.length === 1,
+  "the exported team file has the members, card, connector and skill");
+check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => file.includes(s)), "no key or secret is in the exported file");
+await nav("Team");
+await page.locator('[data-member="Quill"]').getByRole("button", { name: "Delete" }).click();
+await page.locator('[data-member="Quill"]').getByRole("button", { name: "Press again to confirm" }).click();
+check(await until(() => team().members.length === 3, 4000), "deleting a member asks once more, then removes it");
+await nav("Settings");
+await page.getByRole("button", { name: "Import team file" }).click();
+const previewText = await dialog.locator("[data-import-preview]").innerText();
+check(/replaces your 3 members and 1 card with the 4 members and 1 card in workforce\.json/.test(previewText) && team().members.length === 3, `the import confirmation names what is replaced, and nothing changes before it: ${previewText}`);
+await dialog.getByRole("button", { name: "Replace team" }).click();
+await page.locator("[data-team-message]", { hasText: "Imported 4 members" }).waitFor();
+check(team().members.length === 4 && member("Quill").skillIds.length === 1, "importing brings the exported team back");
+fs.writeFileSync(exported, JSON.stringify({ ...exportedTeam, members: exportedTeam.members.map((m) => (m.name === "You" ? { ...m, managerId: exportedTeam.members.find((x) => x.name === "Nova").id } : m)) }));
+await page.getByRole("button", { name: "Import team file" }).click();
+const rejected = await until(async () => /not imported/.test(await page.locator("[data-team-message]").innerText()) && page.locator("[data-team-message]").innerText(), 5000);
+check(/not imported/.test(rejected || "") && member("You").managerId === null, `a team file with a manager loop is rejected and changes nothing: ${rejected}`);
+
+// 14. About: the three required links, https only
+for (const name of ["Privacy", "Terms", "Tertiary Infotech Academy"]) await page.getByRole("button", { name, exact: true }).click();
+await page.evaluate(() => Promise.all([window.planner.openLink("file:///etc/hosts"), window.planner.openLink("http://example.com"), window.planner.openLink("javascript:alert(1)")]));
+links.push(...(await app.evaluate(() => globalThis.__links)).slice(-3));
+check(links.join(" ") === "https://www.tertiaryinfotech.com/privacy https://www.tertiaryinfotech.com/terms https://www.tertiaryinfotech.com", `About opens the Privacy, Terms and developer links, and nothing that is not https: ${links.join(" ")}`);
+check((await page.locator(".settings").innerText()).split("One Person Company").length === 2, "About says “One Person Company” once");
+
+// 15. The planner still works
+await nav("To-Do");
+await page.getByLabel("Add an item").fill("Buy printer paper");
+await page.getByLabel("Add an item").press("Enter");
+await page.getByLabel("Add an item").fill("Lunch with Sam tomorrow at 1pm");
+check((await page.locator(".preview").innerText()).startsWith("Appointment Lunch with Sam · Tomorrow"), "the planner previews what will be added");
+await page.getByLabel("Add an item").press("Enter");
+await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("checkbox").click();
+await nav("Archive");
+check((await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1 && planner().items.length === 2 && planner().items.find((i) => i.title === "Buy printer paper").done, "a planner item can be added and archived");
+
+// 16. Secrets on disk, and what the app printed
+const onDisk = fs.readdirSync(dataDir).filter((f) => f.endsWith(".json")).map((f) => fs.readFileSync(path.join(dataDir, f), "utf8")).join("\n");
+check(fs.existsSync(path.join(dataDir, "secrets.json")) && ![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => onDisk.includes(s)), "keys and the webhook secret are not in plain text in any data file");
+check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => output.includes(s)), "the app printed no key or secret");
+
+// 17. Closing the window keeps the app in the tray; a restart keeps everything
+const hidden = await app.evaluate(async ({ BrowserWindow }) => {
+  const win = BrowserWindow.getAllWindows()[0];
+  win.close();
+  await new Promise((r) => setTimeout(r, 500));
+  const all = BrowserWindow.getAllWindows();
+  const result = all.length === 1 && !all[0].isVisible();
+  all[0]?.show();
+  return result;
+});
+check(hidden, "closing the window hides it and the app keeps running");
+await app.close();
+
+({ app, page } = await start());
+await nav("Team");
+check((await page.locator(".member").count()) === 4, "the team is still there after a restart");
+await nav("Runs");
+check((await page.locator(".runs > .run").count()) === 5, "run history is still there after a restart");
+await nav("Settings");
+check((await page.locator('details[data-provider="openai"] summary').innerText()).includes("Key set") && readJson("device.json").consent === true, "the saved key and the consent are still there after a restart");
+await page.getByRole("switch", { name: "Keep running in the background" }).click();
+await until(() => readJson("device.json").keepInBackground === false, 4000);
+await page.getByRole("button", { name: "Withdraw" }).click();
+check(await until(() => readJson("device.json").consent === false, 4000), "consent can be withdrawn in Settings");
+await nav("Work");
+await page.getByRole("radio", { name: "Kanban" }).click();
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));
+await sleep(500);
+check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing overflows at the smallest window size");
+await shot("17-small.png");
+const exited = new Promise((r) => app.process().once("exit", r));
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+check(await Promise.race([exited.then(() => true), sleep(8000).then(() => false)]), "with “Keep running in the background” off, closing the window quits the app");
+await app.close().catch(() => {});
+
+check(problems.length === 0, `no errors in the window${problems.length ? `: ${problems.join(" | ")}` : ""}`);
+stub.closeAllConnections();
+stub.close();
+fs.rmSync(dataDir, { recursive: true, force: true });
+console.log(failures ? `${failures} failed` : "all passed", "· screenshots in", shots);
+process.exit(failures ? 1 : 0);

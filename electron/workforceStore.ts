@@ -1,0 +1,218 @@
+// Where the workforce lives on this PC (all under the app's own data folder):
+//   workforce.json  the team file, exactly what Export writes (workforce.bak.json is the previous save)
+//   device.json     settings that never leave this PC: base URLs, consent, listener port…
+//   secrets.json    API keys, connector tokens and webhook secrets, each encrypted by the OS
+//                   (Electron safeStorage: DPAPI on Windows). Never written anywhere else.
+//   runs.json       run history, newest first.
+// This file has no Electron import, so it can be tested with a stand-in cipher.
+import fs from "node:fs";
+import path from "node:path";
+import { emptyTeam, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
+import { defaultDevice, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
+import { readJson, writeAtomic } from "./files";
+
+export interface Cipher {
+  available(): boolean;
+  encrypt(text: string): Buffer;
+  decrypt(data: Buffer): string;
+}
+
+export const MAX_RUNS = 200;
+export const secretName = {
+  provider: (id: ProviderId | string) => `provider:${id}`,
+  connector: (id: string) => `connector:${id}`,
+  webhook: (id: string) => `webhook:${id}`,
+};
+
+/** Keeps whole runs (a top-level run with everything under it), newest first, within the limit. */
+export function trimRuns(runs: Run[], max = MAX_RUNS): Run[] {
+  if (runs.length <= max) return runs;
+  const byId = new Map(runs.map((r) => [r.id, r]));
+  const rootOf = (r: Run): string => {
+    let at = r;
+    for (let i = 0; i < 10 && at.parentRunId && byId.has(at.parentRunId); i++) at = byId.get(at.parentRunId)!;
+    return at.id;
+  };
+  const keep = new Set<string>();
+  let count = 0;
+  for (const root of runs.filter((r) => rootOf(r) === r.id)) {
+    const size = runs.filter((r) => rootOf(r) === root.id).length;
+    if (count > 0 && count + size > max) break;
+    keep.add(root.id);
+    count += size;
+  }
+  return runs.filter((r) => keep.has(rootOf(r)));
+}
+
+export class WorkforceStore {
+  private teamFile: string;
+  private teamBackup: string;
+  private deviceFile: string;
+  private secretsFile: string;
+  private runsFile: string;
+  private secrets = new Map<string, string>();
+  private runsTimer: NodeJS.Timeout | null = null;
+  team: Team = emptyTeam();
+  device: DeviceSettings = defaultDevice();
+  runs: Run[] = [];
+
+  constructor(private dir: string, private cipher: Cipher) {
+    this.teamFile = path.join(dir, "workforce.json");
+    this.teamBackup = path.join(dir, "workforce.bak.json");
+    this.deviceFile = path.join(dir, "device.json");
+    this.secretsFile = path.join(dir, "secrets.json");
+    this.runsFile = path.join(dir, "runs.json");
+  }
+
+  /** Reads everything. Returns a warning for the admin when the team file had to be recovered. */
+  load(): string | null {
+    let warning: string | null = null;
+    const main = readJson(this.teamFile);
+    try {
+      if (main.exists) this.team = readTeam(main.value);
+    } catch {
+      try {
+        this.team = readTeam(readJson(this.teamBackup).value);
+        warning = "The team file could not be read, so the previous save was opened. The last change may be missing.";
+      } catch {
+        this.team = emptyTeam();
+        warning = `The team file could not be read. It was kept as workforce.unreadable.json in ${this.dir}.`;
+      }
+      try {
+        fs.copyFileSync(this.teamFile, path.join(this.dir, "workforce.unreadable.json"));
+      } catch {
+        // Keeping a copy is best effort.
+      }
+    }
+
+    const d = readJson(this.deviceFile).value as Partial<DeviceSettings> | undefined;
+    const base = defaultDevice();
+    if (d && typeof d === "object") {
+      const port = Number(d.incoming?.port);
+      this.device = {
+        baseUrls: d.baseUrls && typeof d.baseUrls === "object" ? Object.fromEntries(Object.entries(d.baseUrls).filter(([, v]) => typeof v === "string" && v)) : {},
+        consent: d.consent === true,
+        consentAt: typeof d.consentAt === "string" ? d.consentAt : null,
+        runOnThisDevice: d.runOnThisDevice !== false,
+        keepInBackground: d.keepInBackground !== false,
+        incoming: { enabled: d.incoming?.enabled === true, port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.incoming.port },
+        firstSeen: d.firstSeen && typeof d.firstSeen === "object" ? (d.firstSeen as Record<string, string>) : {},
+      };
+    }
+
+    const s = readJson(this.secretsFile).value as { items?: Record<string, string> } | undefined;
+    if (s?.items && this.cipher.available()) {
+      for (const [name, data] of Object.entries(s.items)) {
+        try {
+          this.secrets.set(name, this.cipher.decrypt(Buffer.from(data, "base64")));
+        } catch {
+          // A secret this Windows account cannot decrypt (a copied profile) is dropped; the admin enters it again.
+        }
+      }
+    }
+
+    const r = readJson(this.runsFile).value;
+    if (Array.isArray(r)) {
+      this.runs = (r as Run[]).filter((x) => x && typeof x.id === "string" && Array.isArray(x.steps));
+      // A run that was still going when the app closed did not finish.
+      for (const run of this.runs) {
+        if (run.status === "running") Object.assign(run, { status: "failed", error: "The app was closed before this run finished.", endedAt: run.endedAt ?? run.startedAt });
+      }
+    }
+    return warning;
+  }
+
+  /** Saves a team. It is checked again here, so nothing invalid reaches the disk. */
+  setTeam(team: Team) {
+    const clean = readTeam(JSON.parse(JSON.stringify(team)));
+    writeAtomic(this.teamFile, serializeTeam(clean), this.teamBackup);
+    this.team = clean;
+    this.pruneSecrets();
+  }
+
+  /** Parses and checks a file to import. Throws TeamFileError with the reason; changes nothing. */
+  checkImport(json: string): Team {
+    return parseTeam(json);
+  }
+
+  exportText(): string {
+    return serializeTeam(this.team);
+  }
+
+  setDevice(patch: Partial<DeviceSettings>) {
+    this.device = { ...this.device, ...patch };
+    writeAtomic(this.deviceFile, JSON.stringify(this.device, null, 1));
+  }
+
+  // ---- secrets ----
+  hasSecret = (name: string) => this.secrets.has(name);
+  getSecret = (name: string) => this.secrets.get(name) ?? null;
+  secretNames = () => [...this.secrets.keys()].sort();
+
+  /** Stores a secret encrypted, or removes it when the value is empty. */
+  setSecret(name: string, value: string) {
+    if (!value) this.secrets.delete(name);
+    else {
+      if (!this.cipher.available()) throw new Error("Windows could not provide secure storage, so the secret was not saved.");
+      this.secrets.set(name, value);
+    }
+    this.saveSecrets();
+  }
+
+  private saveSecrets() {
+    const items: Record<string, string> = {};
+    for (const [name, value] of this.secrets) items[name] = this.cipher.encrypt(value).toString("base64");
+    writeAtomic(this.secretsFile, JSON.stringify({ v: 1, items }, null, 1));
+  }
+
+  /** Forgets tokens and secrets whose connector or webhook is gone. */
+  private pruneSecrets() {
+    const alive = new Set<string>([
+      ...this.team.connectors.map((c) => secretName.connector(c.id)),
+      ...this.team.members.flatMap((m) => m.webhooks.map((w) => secretName.webhook(w.id))),
+    ]);
+    let changed = false;
+    for (const name of [...this.secrets.keys()]) {
+      if (!name.startsWith("provider:") && !alive.has(name)) {
+        this.secrets.delete(name);
+        changed = true;
+      }
+    }
+    if (changed) this.saveSecrets();
+  }
+
+  // ---- runs ----
+  addRun(run: Run) {
+    this.runs = trimRuns([run, ...this.runs]);
+    this.saveRunsSoon();
+  }
+
+  updateRun(run: Run) {
+    const i = this.runs.findIndex((r) => r.id === run.id);
+    if (i >= 0) this.runs[i] = run;
+    this.saveRunsSoon();
+  }
+
+  clearRuns() {
+    this.runs = this.runs.filter((r) => r.status === "running");
+    this.saveRunsSoon();
+  }
+
+  private saveRunsSoon() {
+    this.runsTimer ??= setTimeout(() => this.flush(), 800);
+  }
+
+  /** Writes pending run history now (also called when the app quits). */
+  flush() {
+    if (!this.runsTimer) return;
+    clearTimeout(this.runsTimer);
+    this.runsTimer = null;
+    try {
+      writeAtomic(this.runsFile, JSON.stringify(this.runs));
+    } catch {
+      // History is a convenience; a full disk must not stop the app.
+    }
+  }
+}
+
+export { TeamFileError };

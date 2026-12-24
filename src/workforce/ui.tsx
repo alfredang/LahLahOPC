@@ -1,0 +1,114 @@
+// Small pieces the workforce screens share.
+import { X } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
+import { coordinator } from "../../shared/workforce/team";
+import type { Member, Team } from "../../shared/workforce/types";
+
+declare global {
+  interface Window {
+    planner: PlannerBridge;
+    workforce: WorkforceBridge;
+  }
+}
+
+/** The workforce as the main process holds it, kept current by its change events. */
+export function useWorkforce(): WorkforceState | null {
+  const [state, setState] = useState<WorkforceState | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const off = window.workforce.onChange((patch) => setState((s) => (s ? { ...s, ...patch } : s)));
+    void window.workforce.state().then((s) => alive && setState(s));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+  return state;
+}
+
+export interface Shell {
+  /** Shows the consent question when it has not been answered; resolves true once agents may call a model. */
+  consent(): Promise<boolean>;
+  editMember(member: Member, isNew?: boolean): void;
+  go(view: string): void;
+}
+export const ShellContext = createContext<Shell>({ consent: async () => false, editMember: () => {}, go: () => {} });
+export const useShell = () => useContext(ShellContext);
+
+/** Runs a main-process call and returns its value, or shows its error and returns undefined. */
+export async function attempt<T>(call: Promise<Result<T>>, onError: (message: string) => void): Promise<T | undefined> {
+  try {
+    const r = await call;
+    if (r.ok) {
+      onError("");
+      return r.value === undefined ? (true as T) : r.value;
+    }
+    onError(r.error);
+  } catch {
+    onError("That did not work. Try again.");
+  }
+  return undefined;
+}
+
+export function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose(): void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  return (
+    <dialog ref={ref} className={wide ? "wide" : undefined} aria-label={title} onClose={onClose}>
+      <div className="modal-head">
+        <h2>{title}</h2>
+        <button type="button" className="icon" aria-label="Close" onClick={onClose}><X size={16} /></button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+export function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange(next: boolean): void }) {
+  return <button type="button" role="switch" className="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+}
+
+export function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange(next: boolean): void }) {
+  return (
+    <div className="setting">
+      <span>{label}{hint && <small>{hint}</small>}</span>
+      <Switch label={label} checked={checked} disabled={disabled} onChange={onChange} />
+    </div>
+  );
+}
+
+export function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick(v: T): void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, name]) => <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onPick(v)}>{name}</button>)}
+    </div>
+  );
+}
+
+/** A write-only secret: the window can set or remove it, and is only ever told whether one is saved. */
+export function SecretInput({ label, isSet, value, onChange, onRemove, onGenerate }: { label: string; isSet: boolean; value: string; onChange(v: string): void; onRemove?(): void; onGenerate?(): void }) {
+  return (
+    <label>{label}
+      <span className="secret">
+        <input className="field" type={onGenerate && value ? "text" : "password"} autoComplete="off" spellCheck={false} aria-label={label} value={value}
+          placeholder={isSet ? "Saved. Type a new one to replace it" : "Not set"} onChange={(e) => onChange(e.target.value)} />
+        {onGenerate && <button type="button" className="btn" onClick={onGenerate}>Generate</button>}
+        {isSet && onRemove && <button type="button" className="btn" onClick={onRemove}>Remove</button>}
+      </span>
+      <small className={isSet ? "good" : undefined}>{isSet ? "Saved in Windows secure storage. It cannot be shown again." : "Kept in Windows secure storage on this PC, never in the team file."}</small>
+    </label>
+  );
+}
+
+export const randomSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+export const nameOf = (team: Team, id: string | null) => (id === "admin" ? "Admin" : id === "system" ? "System" : team.members.find((m) => m.id === id)?.name ?? "");
+export const isCoordinator = (team: Team, m: Member) => coordinator(team)?.id === m.id;
+export const clock = (isoTime: string | null) => (isoTime ? new Date(isoTime).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+const FEEDBACK = "https://www.tertiaryinfotech.com/contact-us";
+/** Opens the feedback page with the run id filled in, and puts the id on the clipboard for the form. */
+export function reportProblem(runId: string) {
+  void navigator.clipboard?.writeText(`LahLah OPC for Windows ${window.planner.version}, run ${runId}`).catch(() => {});
+  void window.planner.openLink(`${FEEDBACK}?app=lahlah-opc-windows&run=${encodeURIComponent(runId)}`);
+}

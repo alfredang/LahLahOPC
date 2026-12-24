@@ -1,0 +1,113 @@
+# LahLah OPC for Windows
+
+**LahLah OPC** helps you run a One Person Company: you, plus a team of AI agents that plan, research,
+write and hand work to each other. You set up the team as an org chart, give it a task, and watch each
+hand-off. It also keeps the LahLah planner (to-dos, appointments, calendar) that the agents can read and
+add to.
+
+<p>
+  <a href="https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe">
+    <img src="https://img.shields.io/badge/Download%20for%20Windows-LahLah--OPC--Setup.exe-E8743B?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" height="44">
+  </a>
+</p>
+
+**[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
+· Windows 10 or 11, 64-bit · version 4.0.0
+
+![The org chart with the starter team: You, Atlas the coordinator, Nova the researcher and Quill the writer](screenshot.png)
+
+## Installing
+
+1. Download `LahLah-OPC-Setup.exe` with the button above and run it. It installs for your Windows user
+   only and needs no administrator rights.
+2. **Windows SmartScreen may stop it.** The installer is not code-signed, so Windows cannot show a
+   publisher name and may say "Windows protected your PC". If you downloaded the file from this
+   repository's Releases page, choose **More info**, then **Run anyway**. Your browser may also ask you to
+   confirm that you want to keep the file.
+3. Open **LahLah OPC** from the Start menu or the desktop shortcut.
+
+To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team and planner are kept in
+`%APPDATA%\LahLah OPC` unless you delete that folder.
+
+## What it does
+
+- **Team and org chart.** Members are AI agents or humans. Each agent has a role, instructions, a model,
+  tools, skills, schedules and webhooks. Drag a member onto another in the org chart to change who it
+  reports to, or set "Reports to" in the editor. A loop is refused with the reason.
+- **Three ways to work.**
+  - *Hub & Spoke*: the coordinator takes the task and hands parts of it to its direct reports.
+  - *Kanban*: the task becomes a card. The coordinator triages it, agents pick up their cards, and
+    finished cards wait in Review for you. Drag cards between columns.
+  - *A2A*: you pick the agent, and every agent can message any other.
+- **Runs.** Every run shows its steps and the runs it handed off to, nested. A failed run shows its error.
+- **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
+  key and an optional base URL. "Load models" lists what your key can use.
+- **Connectors.** Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button.
+- **Skills.** Reusable instructions you write once and switch on per agent.
+- **Schedules.** Interval, daily, weekly or cron, per agent. They run while the app is open or in the tray.
+- **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
+  Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
+- **Planner.** To-dos, appointments, lists, a calendar and reminders. Agents with the Planner tool can
+  read it and add to it.
+- **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on iPhone, iPad,
+  Mac and Android.
+- **Stays in the tray.** Closing the window keeps the app running so schedules, the board and webhooks
+  keep working. Open or quit it from the tray icon. You can turn this off in Settings.
+
+## Your keys and your data
+
+- **API keys, connector tokens and webhook secrets** are encrypted with Electron `safeStorage`, which on
+  Windows uses the Data Protection API tied to your Windows account. They are stored encrypted in
+  `%APPDATA%\LahLah OPC\secrets.json`. They are never written to the team file, an export, the run
+  history or a log.
+- **The window never gets a key back.** After you save a key, the interface is told only that one is
+  set. All model, connector and webhook calls are made by the app's main process.
+- **What leaves your PC.** When an agent runs, its task, instructions and tool results go to the model
+  provider you chose, using your key. Calls to connectors and outgoing webhooks go to the addresses you
+  entered. Nothing is sent to Tertiary Infotech, there is no telemetry and there is no auto-updater. The
+  app asks for your consent before the first model call, and you can withdraw it in Settings.
+- **Incoming webhooks** are off until you turn them on. The listener binds to `127.0.0.1` only, so
+  other devices on your network cannot reach it, and every webhook needs its own secret.
+- AI answers can be wrong. Check anything important. Each answer has "Report a problem with this answer".
+
+[Privacy](https://www.tertiaryinfotech.com/privacy) · [Terms](https://www.tertiaryinfotech.com/terms) ·
+[Tertiary Infotech Academy Pte Ltd](https://www.tertiaryinfotech.com)
+
+## Other editions
+
+- iPhone, iPad and Mac: <https://github.com/alfredang/lahlahopc>
+- Android: <https://github.com/alfredang/lahlahopc_android>
+- Windows (this repository): <https://github.com/alfredang/lahlahopc_windows>
+
+Every edition implements the same shared spec: [docs/WORKFORCE-SPEC.md](docs/WORKFORCE-SPEC.md).
+
+## Building and testing
+
+You need Node.js 22 or later.
+
+```sh
+npm ci
+npm run typecheck   # TypeScript, no output when clean
+npm test            # unit tests (vitest): engine, schedules, team file, MCP client, webhooks, planner
+npm start           # build and open the app
+npm run e2e         # build, then drive the real app with Playwright against local stub servers
+npm run dist:win    # build release/LahLah-OPC-Setup.exe (run this on Windows)
+```
+
+The unit tests and the end-to-end script need no API key and call no model provider: a local stub server
+plays the provider. The end-to-end script does make one request to the public MCP server
+`https://mcp.deepwiki.com/mcp` to check the connector Test button.
+
+The installer is built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml))
+on `windows-latest` when a tag such as `v4.0.0` is pushed, or when the workflow is run by hand. It is
+attached to the GitHub Release for the tag as `LahLah-OPC-Setup.exe`.
+
+### How the code is laid out
+
+| Folder | What is in it |
+|---|---|
+| `shared/workforce/` | The engine as plain TypeScript with no Electron: team file, schedules, provider clients (Claude through `@anthropic-ai/sdk`, the others through `fetch`), MCP client, agent loop and tools, Kanban dispatcher, webhooks. |
+| `shared/` | The planner model, the natural-language entry parser and the typed bridge between window and main process. |
+| `electron/` | The main process: secure storage, files, the 127.0.0.1 webhook listener, the tray, and the bridge handlers. |
+| `src/` | The window (React). It is sandboxed, has no Node access and no network access of its own. |
+| `tests/` | Unit tests, the stub provider and MCP server, and the end-to-end script. |

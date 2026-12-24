@@ -1,0 +1,34 @@
+import { Check, Pin, Video } from "lucide-react";
+import { isOverdue } from "../shared/planner";
+import type { Item } from "../shared/types";
+import { firstLink, isMeeting, when } from "./format";
+
+interface Props {
+  item: Item;
+  now: number;
+  list?: string;
+  onToggle(): void;
+  onPin(): void;
+  onOpen(): void;
+}
+
+export function ItemRow({ item, now, list, onToggle, onPin, onOpen }: Props) {
+  const link = firstLink(item.notes);
+  return (
+    <li className={item.done ? "row done" : "row"}>
+      <button className="check" role="checkbox" aria-checked={item.done} aria-label={`Done: ${item.title}`} onClick={onToggle}>{item.done && <Check size={13} strokeWidth={3} />}</button>
+      <button className="body" onClick={onOpen}>
+        <span className="title">{item.title}</span>
+        <span className="meta">
+          {item.date !== null && <span className={isOverdue(item, now) ? "late" : undefined}>{when(item.date, now)}</span>}
+          {item.kind === "appointment" && <span>Appointment</span>}
+          {item.priority !== "none" && <span className={`prio ${item.priority}`}>{item.priority[0].toUpperCase() + item.priority.slice(1)}</span>}
+          {list && <span>{list}</span>}
+          {item.notes && <span className="clip">{item.notes}</span>}
+        </span>
+      </button>
+      {link && isMeeting(link) && !item.done && <button className="btn" onClick={() => void window.planner.openLink(link)}><Video size={14} />Join</button>}
+      <button className={item.pinned ? "icon on" : "icon"} aria-pressed={item.pinned} aria-label={item.pinned ? "Unpin" : "Pin"} title={item.pinned ? "Unpin" : "Pin"} onClick={onPin}><Pin size={15} /></button>
+    </li>
+  );
+}

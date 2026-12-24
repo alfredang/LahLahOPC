@@ -1,0 +1,308 @@
+// Running an agent (spec section 3): the system prompt, the tools it is offered, the model loop and
+// its limits, the run record, and the outgoing webhooks when a top-level run ends.
+//
+// Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
+import { McpClient, McpError, mcpToolName, type McpTool } from "./mcp";
+import { openConversation } from "./models";
+import { plannerAdd, plannerList } from "./plannerTools";
+import { systemPrompt } from "./prompt";
+import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
+import { addCard, allowedUrl, commentCard, directReports, enabledAgent, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
+import { cut, id8, iso, type Card, type Connector, type Member, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
+import { outgoingBody, sendOutgoing } from "./webhooks";
+import type { PlannerData } from "../types";
+
+export const MAX_MODEL_CALLS = 12;
+export const MAX_DEPTH = 3;
+export const MAX_CHILD_RUNS = 20;
+const STEP_MAX = 4000;
+const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
+
+export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Workforce before any task is sent to a model provider.";
+export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
+export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
+export const HUMAN_APPROVES = "A human approves finished cards. Set the status to review instead of done.";
+
+export interface EngineHost {
+  team(): Team;
+  setTeam(team: Team): void;
+  planner(): PlannerData;
+  setPlanner(data: PlannerData): void;
+  addRun(run: Run): void;
+  updateRun(run: Run): void;
+  /** The key is used for the request and nothing else; it is never stored on a run or logged. */
+  provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
+  connectorToken(connectorId: string): string | null;
+  webhookSecret(webhookId: string): string | null;
+  consent(): boolean;
+  fetch: typeof fetch;
+  now(): Date;
+  deviceName: string;
+  appVersion: string;
+}
+
+/** A failure with a message written for the admin. */
+export class RunFailure extends Error {}
+
+interface ToolOutcome { text: string; isError: boolean; title?: string }
+interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
+interface McpEntry { client: McpClient; tools: McpTool[] }
+/** What the runs under one top-level run share. */
+interface Tree { children: number; mcp: Map<string, Promise<McpEntry>> }
+
+const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
+const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const schema = (properties: Record<string, unknown>, required: string[]) => ({ type: "object", properties, required });
+const s = (description: string) => ({ type: "string", description });
+
+/** The fixed tool definitions of spec section 3. */
+export const TOOL_DEFS = {
+  delegate_task: { name: "delegate_task", description: "Hand a task to one of your direct reports and get their answer back.", schema: schema({ to: s("The direct report's name or id."), task: s("What they should do, with everything they need to know.") }, ["to", "task"]) },
+  send_message: { name: "send_message", description: "Send a message to any other team member and get their reply.", schema: schema({ to: s("The team member's name or id."), message: s("The message, with everything they need to know.") }, ["to", "message"]) },
+  board_list: { name: "board_list", description: "List the cards on the team board.", schema: schema({ status: s("Only cards with this status: triage, todo, running, blocked, review or done.") }, []) },
+  board_add: { name: "board_add", description: "Add a card to the team board for follow-up work.", schema: schema({ title: s("A short title."), detail: s("What needs doing."), assignee: s("The name or id of the team member who should do it.") }, ["title"]) },
+  board_update: { name: "board_update", description: "Update a card: add a comment, change its status (todo, blocked or review) or assign it.", schema: schema({ card: s("The card's id (the first 8 characters are enough)."), status: s("todo, blocked or review."), assignee: s("The name or id of a team member."), comment: s("A progress note.") }, ["card"]) },
+  planner_list: { name: "planner_list", description: "Read the planner: open to-dos and the coming appointments.", schema: schema({ days: { type: "integer", description: "How many days of appointments to include (default 7, at most 60)." } }, []) },
+  planner_add: { name: "planner_add", description: "Add a to-do or an appointment to the planner.", schema: schema({ title: s("What it is."), kind: { type: "string", enum: ["task", "appointment"] }, date: s("Local time as yyyy-MM-dd or yyyy-MM-dd HH:mm. An appointment needs one.") }, ["title", "kind"]) },
+} satisfies Record<string, ToolDef>;
+
+export class Engine {
+  constructor(private host: EngineHost) {}
+
+  /**
+   * Starts a top-level run. The run record exists as soon as this returns; `done` settles when the
+   * run and its outgoing webhooks have finished, and never rejects (a failure is on the record).
+   */
+  start(memberId: string, input: string, origin: Origin): { runId: string; done: Promise<Run> } {
+    const run = this.open(memberId, input, origin, null);
+    const tree: Tree = { children: 0, mcp: new Map() };
+    const done = this.execute(run, 0, tree).then(() => this.announce(run)).then(() => run, () => run);
+    return { runId: run.id, done };
+  }
+
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null): Run {
+    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null };
+    this.host.addRun(run);
+    return run;
+  }
+
+  private step(run: Run, kind: RunStep["kind"], title: string, detail: string) {
+    run.steps.push({ at: iso(this.host.now()), kind, title, detail: cut(detail, STEP_MAX) });
+    this.host.updateRun(run);
+  }
+
+  private async execute(run: Run, depth: number, tree: Tree): Promise<void> {
+    let apiKey = "";
+    try {
+      const team = this.host.team();
+      const member = team.members.find((m) => m.id === run.memberId);
+      if (!member) throw new RunFailure("That team member no longer exists.");
+      if (member.kind !== "agent") throw new RunFailure(`${member.name} is a human, so the app cannot run tasks for them.`);
+      if (!member.enabled) throw new RunFailure(`${member.name} is switched off.`);
+      if (!this.host.consent()) throw new RunFailure(CONSENT_NEEDED);
+      const info = providerInfo(member.model.provider);
+      if (!info) throw new RunFailure(`${member.name} uses a model provider this app does not know ("${member.model.provider}").`);
+      const access = this.host.provider(info.id);
+      if (!access.apiKey) throw new RunFailure(missingKey(info));
+      apiKey = access.apiKey;
+      if (!member.model.model.trim()) throw new RunFailure(`Choose a model for ${member.name} in the member editor.`);
+      if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ Model providers must start with https://.`);
+
+      const tools = await this.tools(run, member, team, depth, tree);
+      const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
+        model: member.model.model.trim(),
+        effort: info.id === "anthropic" ? member.model.effort : "",
+        system: systemPrompt(team, member, this.host.now()),
+        tools: [...tools.values()].map((t) => t.def),
+        input: run.input,
+      });
+
+      let calls = 0;
+      let lastText = "";
+      for (;;) {
+        const turn = await conversation.next();
+        calls++;
+        if (turn.type === "refusal") throw new RunFailure("The model declined this request.");
+        if (turn.type === "answer") {
+          run.output = turn.text;
+          break;
+        }
+        if (turn.text.trim()) lastText = turn.text;
+        if (calls >= MAX_MODEL_CALLS) {
+          // The limit: no further model call, so the tools asked for in this last turn are not run either.
+          run.output = `${lastText}${lastText ? "\n\n" : ""}(stopped after ${MAX_MODEL_CALLS} steps)`;
+          break;
+        }
+        const answers: ToolAnswer[] = [];
+        for (const call of turn.calls) answers.push(await this.call(run, tools, call));
+        conversation.answer(answers);
+      }
+      run.status = "succeeded";
+    } catch (e) {
+      run.status = "failed";
+      run.error = e instanceof RunFailure || e instanceof ProviderError ? e.message : scrub(`The app hit a problem while running this agent: ${cut(String((e as Error)?.message ?? e), 300)}`, apiKey);
+    }
+    run.endedAt = iso(this.host.now());
+    this.host.updateRun(run);
+  }
+
+  /** Runs one tool call. A tool that fails gives its error as the result; it never fails the run. */
+  private async call(run: Run, tools: Map<string, Tool>, call: ToolCall): Promise<ToolAnswer> {
+    const tool = tools.get(call.name);
+    let outcome: ToolOutcome;
+    if (call.inputError) outcome = err(call.inputError);
+    else if (!tool) outcome = err(`There is no tool called "${call.name}".`);
+    else {
+      try {
+        outcome = await tool.run(call.input);
+      } catch (e) {
+        outcome = err(e instanceof McpError ? e.message : `The tool failed: ${cut(String((e as Error)?.message ?? e), 300)}`);
+      }
+    }
+    this.step(run, tool?.kind ?? "tool", outcome.title ?? call.name, `${JSON.stringify(call.input)}\n${outcome.isError ? "Error: " : "→ "}${outcome.text}`);
+    return { id: call.id, content: outcome.text, isError: outcome.isError };
+  }
+
+  private async tools(run: Run, member: Member, team: Team, depth: number, tree: Tree): Promise<Map<string, Tool>> {
+    const tools = new Map<string, Tool>();
+    const add = (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => tools.set(def.name, { def, kind, run: fn });
+
+    if (team.mode === "hub" && directReports(team, member.id).length > 0) add(TOOL_DEFS.delegate_task, "handoff", (i) => this.handOff(run, member, depth, tree, "delegate", i.to, i.task));
+    if (team.mode === "a2a") add(TOOL_DEFS.send_message, "handoff", (i) => this.handOff(run, member, depth, tree, "message", i.to, i.message));
+    if (team.mode === "kanban" || member.builtinTools.includes("board")) {
+      add(TOOL_DEFS.board_list, "tool", (i) => this.boardList(i));
+      add(TOOL_DEFS.board_add, "tool", (i) => this.boardAdd(member, i));
+      add(TOOL_DEFS.board_update, "tool", (i) => this.boardUpdate(member, i));
+    }
+    if (member.builtinTools.includes("planner")) {
+      add(TOOL_DEFS.planner_list, "tool", (i) => ok(plannerList(this.host.planner(), i.days, this.host.now().getTime())));
+      add(TOOL_DEFS.planner_add, "tool", (i) => {
+        const r = plannerAdd(this.host.planner(), i, this.host.now().getTime());
+        if (!r.ok) return err(r.error);
+        this.host.setPlanner(r.data);
+        return ok(r.message);
+      });
+    }
+    for (const id of member.connectorIds) {
+      const connector = team.connectors.find((c) => c.id === id && c.enabled);
+      if (!connector) continue;
+      try {
+        // One connection and one tool list per connector for the whole top-level run.
+        let entry = tree.mcp.get(connector.id);
+        if (!entry) tree.mcp.set(connector.id, (entry = this.connect(connector)));
+        const { client, tools: remote } = await entry;
+        for (const t of remote) {
+          const name = mcpToolName(connector.name, t.name);
+          // Providers refuse tool names outside this pattern, and one bad name would fail every call.
+          if (!TOOL_NAME.test(name) || tools.has(name)) continue;
+          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", async (i) => {
+            const r = await client.callTool(t.name, i);
+            return r.isError ? err(r.text || "The tool reported an error.") : ok(r.text);
+          });
+        }
+      } catch (e) {
+        this.step(run, "note", `Connector "${connector.name}" is unavailable`, e instanceof McpError ? e.message : "It could not be reached.");
+      }
+    }
+    return tools;
+  }
+
+  private async connect(connector: Connector): Promise<McpEntry> {
+    if (!allowedUrl(connector.url)) throw new McpError("Its URL must start with https://.");
+    const client = new McpClient(connector.url, this.host.connectorToken(connector.id), this.host.fetch, this.host.appVersion);
+    return { client, tools: await client.listTools() };
+  }
+
+  private async handOff(run: Run, member: Member, depth: number, tree: Tree, kind: "delegate" | "message", toRaw: unknown, taskRaw: unknown): Promise<ToolOutcome> {
+    const to = text(toRaw), task = text(taskRaw);
+    if (!to || !task) return err(`Both "to" and "${kind === "delegate" ? "task" : "message"}" are needed.`);
+    if (depth >= MAX_DEPTH) return ok(TOO_DEEP);
+    const team = this.host.team();
+    const pool = kind === "delegate" ? directReports(team, member.id) : team.members.filter((m) => m.enabled && m.id !== member.id);
+    const target = findMember(pool, to);
+    if (!target) {
+      if (findMember([member], to)) return err("You cannot hand work to yourself.");
+      return err(`No member called "${to}". You can reach: ${pool.map((m) => m.name).join(", ") || "no one"}.`);
+    }
+    const title = `${kind === "delegate" ? "Delegated to" : "Message to"} ${target.name}`;
+    if (target.kind === "human") {
+      const card = newCard({ title: cut(task.split("\n")[0], 120), detail: task, status: "todo", assigneeId: target.id, createdBy: member.id });
+      this.host.setTeam(addCard(this.host.team(), card));
+      return ok(`Asked ${target.name}. They will answer on the board (card ${id8(card.id)}).`, title);
+    }
+    if (tree.children >= MAX_CHILD_RUNS) return ok(TOO_MANY_RUNS);
+    tree.children++;
+    const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id);
+    await this.execute(child, depth + 1, tree);
+    return child.status === "succeeded" ? ok(child.output || "(no answer)", title) : err(`${target.name} could not finish: ${child.error}`, title);
+  }
+
+  private boardList(input: Record<string, unknown>): ToolOutcome {
+    const team = this.host.team();
+    const status = text(input.status);
+    if (status && !isStatus(status)) return err(`"${status}" is not a status. Use triage, todo, running, blocked, review or done.`);
+    const cards = team.cards.filter((c) => !status || c.status === status).map((c) => ({
+      id: id8(c.id), title: c.title, status: c.status, assignee: memberName(team, c.assigneeId) || null, lastComment: c.comments.at(-1)?.text ?? null,
+    }));
+    return ok(JSON.stringify(cards));
+  }
+
+  private boardAdd(member: Member, input: Record<string, unknown>): ToolOutcome {
+    const title = text(input.title);
+    if (!title) return err("A title is needed.");
+    const team = this.host.team();
+    let assigneeId: string | null = null;
+    if (text(input.assignee)) {
+      const who = findMember(team.members.filter((m) => m.enabled), text(input.assignee));
+      if (!who) return err(this.noMember(team, text(input.assignee)));
+      assigneeId = who.id;
+    }
+    const card = newCard({ title: cut(title, 200), detail: text(input.detail), status: assigneeId ? "todo" : "triage", assigneeId, createdBy: member.id });
+    this.host.setTeam(addCard(team, card));
+    return ok(id8(card.id));
+  }
+
+  private boardUpdate(member: Member, input: Record<string, unknown>): ToolOutcome {
+    let team = this.host.team();
+    const card = findCard(team, text(input.card));
+    if (!card) return err(`No card "${text(input.card)}". Use board_list to see the cards.`);
+    const patch: Partial<Card> = {};
+    const status = text(input.status);
+    if (status) {
+      if (status === "done") {
+        if (team.reviewBeforeDone) return err(HUMAN_APPROVES);
+      } else if (!["todo", "blocked", "review"].includes(status)) return err("Agents can set a card to todo, blocked or review.");
+      patch.status = status as Card["status"];
+      if (card.status === "running") patch.runningOn = "";
+    }
+    if (text(input.assignee)) {
+      const who = findMember(team.members.filter((m) => m.enabled), text(input.assignee));
+      if (!who) return err(this.noMember(team, text(input.assignee)));
+      patch.assigneeId = who.id;
+    }
+    const comment = text(input.comment);
+    if (!comment && Object.keys(patch).length === 0) return err("Nothing to change: give a status, an assignee or a comment.");
+    team = comment ? commentCard(team, card.id, member.id, cut(comment, 4000), patch) : patchCard(team, card.id, patch);
+    this.host.setTeam(team);
+    return ok(`Updated card ${id8(card.id)}.`);
+  }
+
+  private noMember(team: Team, who: string) {
+    return `No member called "${who}". You can reach: ${team.members.filter((m) => m.enabled).map((m) => m.name).join(", ") || "no one"}.`;
+  }
+
+  /** Outgoing webhooks for a finished top-level run. A failed delivery is noted on the run and changes nothing else. */
+  private async announce(run: Run): Promise<void> {
+    const member = this.host.team().members.find((m) => m.id === run.memberId);
+    if (!member) return;
+    const event = run.status === "failed" ? "run.failed" : "run.succeeded";
+    const hooks = member.webhooks.filter((w) => w.enabled && w.direction === "out" && w.events.includes(event));
+    if (!hooks.length) return;
+    const body = outgoingBody(run, member, this.host.now());
+    await Promise.all(hooks.map(async (hook) => {
+      const problem = await sendOutgoing(hook, body, this.host.webhookSecret(hook.id), this.host.fetch);
+      this.step(run, "note", problem ? `Webhook "${hook.name}" was not delivered` : `Webhook "${hook.name}" sent`, problem ?? event);
+    }));
+  }
+}

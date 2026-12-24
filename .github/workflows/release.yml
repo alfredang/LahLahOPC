@@ -1,0 +1,85 @@
+# Builds the Windows installer (LahLah-OPC-Setup.exe) and attaches it to the GitHub Release for the tag.
+# The installer is not code-signed: this workflow has no signing step and uses no certificate.
+name: Release Windows installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the installer to, for example v4.0.0. Leave empty to build the artifact only (unless the workflow is run from a tag)."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the installer
+        run: npm run dist:win
+
+      - name: Check the installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s release/LahLah-OPC-Setup.exe || { echo "::error::release/LahLah-OPC-Setup.exe was not built"; ls -la release || true; exit 1; }
+          ls -la release/LahLah-OPC-Setup.exe
+          sha256sum release/LahLah-OPC-Setup.exe
+
+      - name: Upload the installer as a workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LahLah-OPC-Setup
+          path: release/LahLah-OPC-Setup.exe
+          if-no-files-found: error
+
+      - name: Attach the installer to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The tag must look like v4.0.0"
+            exit 1
+          fi
+          version="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::warning::The tag is $TAG but package.json says $version"
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "LahLah OPC ${TAG#v}" \
+              --notes "LahLah OPC ${TAG#v} for Windows 10 and 11 (64-bit). Download LahLah-OPC-Setup.exe and run it. The installer is not code-signed, so Windows SmartScreen may show a warning: choose More info, then Run anyway. See CHANGELOG.md for what changed."
+          fi
+          gh release upload "$TAG" release/LahLah-OPC-Setup.exe --clobber
