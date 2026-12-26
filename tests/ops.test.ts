@@ -2,12 +2,12 @@
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../shared/workforce/ops";
 import { emptyData } from "../shared/planner";
-import { emptyTeam, newCard, newConnector, newMember, newSchedule, newSkill, parseTeam, serializeTeam, starterTeam } from "../shared/workforce/team";
+import { agentsOffModel, emptyTeam, newCard, newConnector, newMember, newSchedule, newSkill, parseTeam, serializeTeam, setAgentsModel, starterTeam } from "../shared/workforce/team";
 import { samplePlanner } from "../shared/workforce/templates";
 import type { Team } from "../shared/workforce/types";
 
-const apply = (team: Team, op: Parameters<typeof applyOp>[1]) => {
-  const r = applyOp(team, op);
+const apply = (team: Team, op: Parameters<typeof applyOp>[1], deviceDefault: Parameters<typeof applyOp>[2] = null) => {
+  const r = applyOp(team, op, deviceDefault);
   if (!r.ok) throw new Error(r.error);
   return r.team;
 };
@@ -57,6 +57,9 @@ describe("team operations", () => {
     expect([nova2.name, nova2.role, nova2.managerId]).toEqual(["Nova 2", "Market Researcher", named(team, "Atlas").id]);
     expect([ledger.name, ledger.model.model, ledger.builtinTools]).toEqual(["Ledger", "claude-opus-5-6", ["planner", "board"]]);
     expect(applyOp(team, { type: "member.template", template: "nope" })).toMatchObject({ ok: false });
+    // With a default model on this device, the new agent starts on it.
+    const astra = apply(team, { type: "member.template", template: "sales" }, { provider: "openai", model: "gpt-6.3-astra" }).members.at(-1)!;
+    expect([astra.name, astra.model]).toEqual(["Mercury", { provider: "openai", model: "gpt-6.3-astra", effort: "" }]);
     // With no members at all the new agent is the top of the chart.
     expect(apply(emptyTeam(), { type: "member.template", template: "sales" }).members[0].managerId).toBeNull();
   });
@@ -160,5 +163,54 @@ describe("team operations", () => {
     expect(named(team, "Nova").managerId).toBe(named(team, "You").id);
     expect(team.cards[0].assigneeId).toBeNull();
     expect(team.coordinatorId).toBeNull();
+  });
+
+  it("starts new agents on the device's default model: company team, sample company and templates (spec section 12)", () => {
+    const flash = { provider: "deepseek", model: "deepseek-flash" } as const;
+    const builtin = { provider: "anthropic", model: "claude-opus-5-6", effort: "" };
+    for (const op of [{ type: "team.start", people: true }, { type: "team.start", people: false }, { type: "team.sample" }] as const) {
+      const plain = apply(emptyTeam(), op);
+      expect(plain.members.every((m) => JSON.stringify(m.model) === JSON.stringify(builtin))).toBe(true);
+      const team = apply(emptyTeam(), op, flash);
+      const agents = team.members.filter((m) => m.kind === "agent");
+      expect(agents).toHaveLength(5);
+      expect(agents.every((m) => JSON.stringify(m.model) === JSON.stringify({ ...flash, effort: "" }))).toBe(true);
+      // A human created with the team keeps the built-in value, and the default never reaches the team file as a setting.
+      expect(team.members.filter((m) => m.kind === "human").every((m) => m.model.model === "claude-opus-5-6")).toBe(true);
+      expect(serializeTeam(team)).not.toContain("defaultModel");
+      // Each agent has its own model object.
+      expect(agents[0].model).not.toBe(agents[1].model);
+    }
+    // A default that cannot be used falls back to the built-in model.
+    for (const bad of [{ provider: "nope", model: "x" }, { provider: "openai", model: "  " }, { provider: "openai" }, "openai", { provider: "openai", model: "x".repeat(201) }]) {
+      expect(apply(emptyTeam(), { type: "team.start", people: false }, bad as never).members[0].model).toEqual(builtin);
+    }
+  });
+
+  it("puts every AI agent on one model, resets effort and never touches a human", () => {
+    let team = starterTeam();
+    const you = named(team, "You");
+    team = { ...team, members: team.members.map((m) => (m.name === "Nova" ? { ...m, model: { provider: "openai", model: "gpt-6.2-sol", effort: "", seed: 7 } as never } : m.name === "Quill" ? { ...m, enabled: false, model: { ...m.model, effort: "high" } } : m)) };
+    const to = { provider: "openai", model: "gpt-6.2-sol" } as const;
+    expect(agentsOffModel(team, to).map((m) => m.name)).toEqual(["Atlas", "Quill"]);
+
+    const before = named(team, "Nova");
+    const next = apply(team, { type: "members.model", model: to });
+    expect(next.members.filter((m) => m.kind === "agent").map((m) => [m.name, m.model.provider, m.model.model, m.model.effort])).toEqual([["Atlas", "openai", "gpt-6.2-sol", ""], ["Nova", "openai", "gpt-6.2-sol", ""], ["Quill", "openai", "gpt-6.2-sol", ""]]);
+    // The human, and the agent that was already on it, are the same objects; a switched-off agent still changes.
+    expect(named(next, "You")).toBe(you);
+    expect(named(next, "Nova")).toBe(before);
+    expect((named(next, "Nova").model as never as { seed: number }).seed).toBe(7);
+    expect([named(next, "Quill").enabled, named(next, "Atlas").soul, named(next, "Atlas").schedules]).toEqual([false, named(team, "Atlas").soul, named(team, "Atlas").schedules]);
+    expect(agentsOffModel(next, to)).toEqual([]);
+    expect(setAgentsModel(next, to)).toBe(next);
+    expect(parseTeam(serializeTeam(next)).members).toHaveLength(4);
+
+    // A typed id on a provider with no built-in choices is accepted; an unknown provider or an empty model changes nothing.
+    expect(apply(team, { type: "members.model", model: { provider: "kimi", model: " kimi-k3 " } }).members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "kimi" && m.model.model === "kimi-k3")).toBe(true);
+    for (const bad of [{ provider: "nope", model: "x" }, { provider: "openai", model: "" }, null]) {
+      expect(applyOp(team, { type: "members.model", model: bad as never })).toEqual({ ok: false, error: "Choose a provider and a model first." });
+    }
+    expect(apply(emptyTeam(), { type: "members.model", model: to }).members).toEqual([]);
   });
 });

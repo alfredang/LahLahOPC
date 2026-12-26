@@ -41,7 +41,8 @@ export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate
 export type Mode = (typeof MODES)[number];
 export type CardStatus = (typeof STATUSES)[number];
 export type Origin = (typeof ORIGINS)[number];
-export type ProviderId = "anthropic" | "openai" | "deepseek" | "glm" | "kimi" | "openrouter";
+export const PROVIDER_IDS = ["anthropic", "openai", "deepseek", "glm", "kimi", "openrouter"] as const;
+export type ProviderId = (typeof PROVIDER_IDS)[number];
 export type BuiltinTool = "planner" | "board";
 
 export interface ModelChoice {
@@ -182,7 +183,26 @@ export interface DeviceSettings {
   incoming: { enabled: boolean; port: number };
   /** When this PC first saw each schedule, so a new schedule does not fire for a time before it existed. */
   firstSeen: Record<string, string>;
+  /** The model a new AI agent starts with on this PC (spec section 12). Null until the admin picks one. */
+  defaultModel: DefaultModel | null;
 }
+
+export interface DefaultModel {
+  provider: ProviderId;
+  model: string;
+}
+/** The model new agents get when no default is set on this device. */
+export const BUILTIN_MODEL: DefaultModel = { provider: "anthropic", model: "claude-opus-5-6" };
+/** A stored or received default, checked: a known provider and a model id of 1 to 200 characters. Anything else is null. */
+export function readDefaultModel(raw: unknown): DefaultModel | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { provider, model } = raw as Record<string, unknown>;
+  const id = typeof model === "string" ? model.trim() : "";
+  if (!PROVIDER_IDS.includes(provider as ProviderId) || !id || id.length > 200) return null;
+  return { provider: provider as ProviderId, model: id };
+}
+/** What a new AI agent's `model` is: the device default when one is set, else the built-in. Effort is never preset. */
+export const newAgentModel = (device: DefaultModel | null | undefined): ModelChoice => ({ ...(readDefaultModel(device) ?? BUILTIN_MODEL), effort: "" });
 
 export const defaultDevice = (): DeviceSettings => ({
   baseUrls: {},
@@ -192,6 +212,7 @@ export const defaultDevice = (): DeviceSettings => ({
   keepInBackground: true,
   incoming: { enabled: false, port: 8765 },
   firstSeen: {},
+  defaultModel: null,
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

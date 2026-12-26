@@ -29,7 +29,7 @@ export interface WorkforceState {
   warning: string | null;
 }
 
-export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming">>;
+export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
 export interface WorkforceBridge {

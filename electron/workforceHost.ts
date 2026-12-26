@@ -12,7 +12,7 @@ import { ProviderError, missingKey, providerInfo } from "../shared/workforce/pro
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl } from "../shared/workforce/team";
 import { samplePlanner } from "../shared/workforce/templates";
-import { iso, type ProviderId, type Team } from "../shared/workforce/types";
+import { iso, readDefaultModel, type ProviderId, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
 import { secretName, type WorkforceStore } from "./workforceStore";
@@ -201,7 +201,7 @@ export class WorkforceHost {
 
   edit(op: TeamOp): Result {
     try {
-      const result = applyOp(this.deps.store.team, op);
+      const result = applyOp(this.deps.store.team, op, this.deps.store.device.defaultModel);
       if (!result.ok) return fail(result.error);
       this.saveTeam(result.team);
       // The sample company also brings sample projects and to-dos, but only into an empty planner.
@@ -231,6 +231,12 @@ export class WorkforceHost {
       next.baseUrls = urls;
     }
     if (patch.consent !== undefined) Object.assign(next, { consent: patch.consent === true, consentAt: patch.consent === true ? iso() : null });
+    if (patch.defaultModel !== undefined) {
+      // Null goes back to the built-in default.
+      const model = patch.defaultModel === null ? null : readDefaultModel(patch.defaultModel);
+      if (patch.defaultModel !== null && !model) return fail("Choose a provider and a model first.");
+      next.defaultModel = model;
+    }
     if (patch.runOnThisDevice !== undefined) next.runOnThisDevice = patch.runOnThisDevice === true;
     if (patch.keepInBackground !== undefined) next.keepInBackground = patch.keepInBackground === true;
     if (patch.incoming !== undefined) {

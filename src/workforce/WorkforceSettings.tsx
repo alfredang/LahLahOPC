@@ -1,13 +1,19 @@
-// Workforce settings: model providers, what runs on this PC, consent, incoming webhooks and the team file.
+// Workforce settings: AI models (keys and the default model), what runs on this PC, consent, incoming webhooks and the team file.
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import type { ImportPreview, WorkforceState } from "../../shared/bridge";
-import { PROVIDERS, type ProviderInfo } from "../../shared/workforce/providers";
+import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS, PROVIDERS, providerInfo, type ProviderInfo } from "../../shared/workforce/providers";
+import { agentsOffModel } from "../../shared/workforce/team";
+import { defaultModel, modelChoices, modelName, newAgentModel, type DefaultModel, type ProviderId } from "../../shared/workforce/types";
 import { Modal, SecretInput, StartTeam, Toggle, attempt, clock } from "./ui";
 
 export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-function Provider({ info, state }: { info: ProviderInfo; state: WorkforceState }) {
+const modelLabel = (m: { provider: string; model: string }) => `${providerInfo(m.provider)?.label ?? m.provider} · ${m.model ? modelName(m.provider, m.model) : "no model chosen"}`;
+
+/** One provider's key, base URL and test. A featured provider is shown open with a "Get a key" link; the rest are collapsed as before. */
+function Provider({ info, state, featured }: { info: ProviderInfo; state: WorkforceState; featured?: boolean }) {
   const saved = state.device.baseUrls[info.id] ?? "";
   const isSet = state.secrets.includes(`provider:${info.id}`);
   const [key, setKey] = useState("");
@@ -15,42 +21,152 @@ function Provider({ info, state }: { info: ProviderInfo; state: WorkforceState }
   const [note, setNote] = useState("");
   const saveUrl = async (value: string) => {
     setUrl(value);
-    if (await attempt(window.workforce.setDevice({ baseUrls: { ...state.device.baseUrls, [info.id]: value } }), setNote)) setNote(value ? "Base URL saved." : "Using the default address.");
+    const ok = await attempt(window.workforce.setDevice({ baseUrls: { ...state.device.baseUrls, [info.id]: value } }), setNote);
+    if (ok) setNote(value ? "Base URL saved." : "Using the default address.");
+    return !!ok;
   };
   const saveKey = async (value: string) => {
-    if (await attempt(window.workforce.setSecret(`provider:${info.id}`, value), setNote)) {
+    const ok = await attempt(window.workforce.setSecret(`provider:${info.id}`, value), setNote);
+    if (ok) {
       setKey("");
       setNote(value ? "Key saved." : "Key removed.");
     }
+    return !!ok;
   };
+  const save = async () => (url === saved || (await saveUrl(url))) && (!key.trim() || (await saveKey(key.trim())));
   const test = async () => {
-    setNote("Loading models…");
+    // "Test key" tests what was just typed: it is saved first, exactly as Save does.
+    if (featured && !(await save())) return;
+    setNote(featured ? "Testing the key…" : "Loading models…");
     const models = await attempt(window.workforce.loadModels(info.id), setNote);
     if (models) setNote(`It works: ${plural(models.length, "model")} available.`);
   };
+  const status = <><span className={isSet ? "tag good" : "tag"} data-key-status>{isSet ? "Key set" : "No key"}</span>{saved && <span className="tag">Custom address</span>}</>;
+  const keyField = <SecretInput label={`${info.label} API key`} isSet={isSet} value={key} onChange={setKey} onRemove={() => void saveKey("")} />;
+  const urlField = (
+    <label>Base URL
+      <span className="secret">
+        <input className="field" type="url" spellCheck={false} aria-label={`${info.label} base URL`} placeholder={info.baseUrl} value={url} onChange={(e) => setUrl(e.target.value.trim())} />
+        {info.alternatives?.map((a) => <button key={a.url} type="button" className="btn" onClick={() => void saveUrl(a.url)}>Use {a.label}</button>)}
+        {saved && <button type="button" className="btn" onClick={() => void saveUrl("")}>Default</button>}
+      </span>
+      <small>Leave empty for {info.baseUrl}.</small>
+    </label>
+  );
+  const buttons = (
+    <div className="buttons">
+      <button type="button" className="btn primary" disabled={!key.trim() && url === saved} onClick={() => void save()}>Save</button>
+      <button type="button" className="btn" data-test-key onClick={() => void test()}>{featured ? "Test key" : "Load models"}</button>
+    </div>
+  );
+  const result = note && <p role="status" data-provider-note>{note}</p>;
+  if (!featured) {
+    return (
+      <details className="provider" data-provider={info.id}>
+        <summary><b>{info.label}</b>{status}</summary>
+        <div className="provider-body">{keyField}{urlField}{buttons}{result}</div>
+      </details>
+    );
+  }
   return (
-    <details className="provider" data-provider={info.id}>
-      <summary><b>{info.label}</b><span className={isSet ? "tag good" : "tag"}>{isSet ? "Key set" : "No key"}</span>{saved && <span className="tag">Custom address</span>}</summary>
-      <div className="provider-body">
-        <SecretInput label={`${info.label} API key`} isSet={isSet} value={key} onChange={setKey} onRemove={() => void saveKey("")} />
-        <label>Base URL
-          <span className="secret">
-            <input className="field" type="url" spellCheck={false} aria-label={`${info.label} base URL`} placeholder={info.baseUrl} value={url} onChange={(e) => setUrl(e.target.value.trim())} />
-            {info.alternatives?.map((a) => <button key={a.url} type="button" className="btn" onClick={() => void saveUrl(a.url)}>Use {a.label}</button>)}
-            {saved && <button type="button" className="btn" onClick={() => void saveUrl("")}>Default</button>}
-          </span>
-          <small>Leave empty for {info.baseUrl}.</small>
-        </label>
-        <div className="buttons">
-          <button type="button" className="btn primary" disabled={!key.trim() && url === saved} onClick={async () => {
-            if (url !== saved) await saveUrl(url);
-            if (key.trim()) await saveKey(key.trim());
-          }}>Save</button>
-          <button type="button" className="btn" onClick={() => void test()}>Load models</button>
-        </div>
-        {note && <p role="status" data-provider-note>{note}</p>}
+    <section className="provider" data-provider={info.id} data-featured aria-label={info.label}>
+      <div className="provider-head">
+        <b>{info.label}</b>{status}
+        {info.keyUrl && <button type="button" className="link" data-get-key aria-label={`Get a ${info.label} API key`} onClick={() => void window.planner.openLink(info.keyUrl!)}>Get a key<ExternalLink size={13} /></button>}
       </div>
-    </details>
+      <div className="provider-body">
+        {keyField}{buttons}{result}
+        <details data-advanced>
+          <summary>Advanced</summary>
+          {urlField}
+        </details>
+      </div>
+    </section>
+  );
+}
+
+/** The device's default model for new agents (spec section 12), and "use it for all AI agents" behind a confirmation. */
+function DefaultModelPicker({ state }: { state: WorkforceState }) {
+  const { team, device, secrets } = state;
+  const current = newAgentModel(device.defaultModel);
+  // A provider with no built-in choices, picked but not stored yet: it needs a typed model id first.
+  const [pending, setPending] = useState<ProviderId | null>(null);
+  const [typed, setTyped] = useState("");
+  const [note, setNote] = useState("");
+  const [asking, setAsking] = useState(false);
+  const provider = pending ?? current.provider;
+  const hasKey = (id: string) => secrets.includes(`provider:${id}`);
+  const offered = PROVIDERS.filter((p) => FEATURED.includes(p.id) || hasKey(p.id) || p.id === provider);
+  const choices = modelChoices(provider);
+  const agents = team.members.filter((m) => m.kind === "agent");
+  const changing = agentsOffModel(team, current);
+  const from = [...changing.reduce((seen, m) => {
+    const label = `${modelLabel(m.model)}${m.model.effort ? ` (effort ${m.model.effort})` : ""}`;
+    return seen.set(label, (seen.get(label) ?? 0) + 1);
+  }, new Map<string, number>())].map(([label, n]) => `${n} on ${label}`).join(", ");
+
+  const store = async (model: DefaultModel) => {
+    if (!(await attempt(window.workforce.setDevice({ defaultModel: model }), setNote))) return;
+    setPending(null);
+    setTyped("");
+  };
+  const pickProvider = (id: ProviderId) => {
+    setNote("");
+    setTyped("");
+    const first = defaultModel(id);
+    if (first) void store({ provider: id, model: first });
+    else setPending(id === current.provider ? null : id);
+  };
+
+  return (
+    <div className="sub" data-default-model={`${current.provider}/${current.model}`}>
+      <b>Default model for new agents</b>
+      <label className="stack">Provider
+        <select className="field" aria-label="Default model provider" value={provider} onChange={(e) => pickProvider(e.target.value as ProviderId)}>
+          {offered.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+      </label>
+      {choices.length > 0 ? (
+        <div className="days" role="group" aria-label="Default model choices">
+          {choices.map((c) => <button key={c.id} type="button" title={c.id} aria-pressed={current.provider === provider && current.model === c.id} onClick={() => void store({ provider, model: c.id })}>{c.label}</button>)}
+        </div>
+      ) : (
+        <label className="stack">Model id
+          <span className="secret">
+            <input className="field" spellCheck={false} maxLength={200} aria-label="Default model id" placeholder={pending ? "Type a model id" : current.model} value={typed} onChange={(e) => setTyped(e.target.value.trim())} />
+            <button type="button" className="btn" disabled={!typed} onClick={() => void store({ provider, model: typed })}>Set</button>
+          </span>
+          <small>{providerInfo(provider)?.label ?? provider} has no built-in choices. Use “Load models” in an agent's editor to see its ids.</small>
+        </label>
+      )}
+      <p role="status" data-default-note>
+        {note || `${pending ? `Type a model id to switch to ${providerInfo(pending)?.label}. Until then new` : "New"} AI agents start on ${modelLabel(current)}.${device.defaultModel ? "" : " This is the built-in choice until you pick one."}${hasKey(current.provider) ? "" : ` Add a ${providerInfo(current.provider)?.label ?? current.provider} API key above so they can run.`} Kept on this PC, not in the team file.`}
+      </p>
+      <div className="buttons">
+        <button type="button" className="btn" data-use-for-all disabled={agents.length === 0} title={agents.length ? `Put every AI agent on ${modelLabel(current)}` : "There are no AI agents yet"} onClick={() => setAsking(true)}>Use this model for all AI agents</button>
+      </div>
+      {asking && (
+        <Modal title="Use this model for all AI agents?" onClose={() => setAsking(false)}>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            const done = await attempt(window.workforce.edit({ type: "members.model", model: { provider: current.provider, model: current.model } }), setNote);
+            if (done) setNote(`${plural(changing.length, "AI agent")} now ${changing.length === 1 ? "uses" : "use"} ${modelLabel(current)}.`);
+            setAsking(false);
+          }}>
+            <p data-apply-all-preview>
+              {changing.length
+                ? `This changes ${plural(changing.length, "AI agent")} to ${modelLabel(current)}. Now: ${from}.${agents.length > changing.length ? ` ${agents.length - changing.length} already on it.` : ""} Each changed agent's effort goes back to the default. Humans are not changed.`
+                : `All ${plural(agents.length, "AI agent")} already use ${modelLabel(current)}. Nothing will change.`}
+            </p>
+            <footer>
+              <span className="problem" />
+              <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
+              <button className="btn primary" disabled={!changing.length}>Change {plural(changing.length, "agent")}</button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+    </div>
   );
 }
 
@@ -60,6 +176,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
   const [company, setCompany] = useState(team.company);
   const [port, setPort] = useState(String(device.incoming.port));
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const moreKeys = MORE_PROVIDERS.filter((p) => state.secrets.includes(`provider:${p.id}`)).length;
   const device_ = (patch: Parameters<typeof window.workforce.setDevice>[0]) => void attempt(window.workforce.setDevice(patch), setMessage);
   const saveCompany = () => {
     if (company.name !== team.company.name || company.mission !== team.company.mission || (company.about ?? "") !== (team.company.about ?? "")) void attempt(window.workforce.edit({ type: "settings", patch: { company } }), setMessage);
@@ -76,10 +193,15 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
           value={company.about ?? ""} onChange={(e) => setCompany({ ...company, about: e.target.value })} onBlur={saveCompany} /></label>
       </div>
 
-      <h2>Model providers</h2>
-      <div className="card">
-        <p>Agents use your own API keys. A key is encrypted with Windows secure storage on this PC and is never shown again, exported or put in the team file.</p>
-        {PROVIDERS.map((p) => <Provider key={p.id} info={p} state={state} />)}
+      <h2>AI models</h2>
+      <div className="card" data-ai-models>
+        <p>Paste an API key for one provider, press Test key, then choose the default model. Agents use your own API keys. A key is encrypted with Windows secure storage on this PC and is never shown again, exported or put in the team file.</p>
+        {FEATURED_PROVIDERS.map((p) => <Provider key={p.id} info={p} state={state} featured />)}
+        <details className="provider" data-more-providers>
+          <summary><b>More providers</b><span className="tag">{MORE_PROVIDERS.map((p) => p.label).join(", ")}</span>{moreKeys > 0 && <span className="tag good">{plural(moreKeys, "key")} set</span>}</summary>
+          <div className="provider-body">{MORE_PROVIDERS.map((p) => <Provider key={p.id} info={p} state={state} />)}</div>
+        </details>
+        <DefaultModelPicker state={state} />
       </div>
 
       <h2>Agents on this PC</h2>

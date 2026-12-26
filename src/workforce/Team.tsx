@@ -5,7 +5,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { providerInfo } from "../../shared/workforce/providers";
 import { duplicateMember, newMember } from "../../shared/workforce/team";
 import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
-import { modelName, type Member } from "../../shared/workforce/types";
+import { modelName, newAgentModel, type Member } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
 
@@ -14,6 +14,8 @@ export const modelLabel = (m: Member) => `${providerInfo(m.model.provider)?.labe
 export function Team({ state }: { state: WorkforceState }) {
   const { team } = state;
   const shell = useShell();
+  // A new member's draft starts on this PC's default model (Kind can still be switched in the editor).
+  const draft = (kind: Member["kind"]) => shell.editMember(newMember(kind, { model: newAgentModel(state.device.defaultModel) }), true);
   const [error, setError] = useState("");
   const edit = (op: Parameters<typeof window.workforce.edit>[0]) => void attempt(window.workforce.edit(op), setError);
   const group = (kind: Member["kind"], title: string) => {
@@ -55,8 +57,8 @@ export function Team({ state }: { state: WorkforceState }) {
           <option value="">Add from a template…</option>
           {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title} ({t.name})</option>)}
         </select>
-        <button className="btn" onClick={() => shell.editMember(newMember("agent"), true)}>Add agent</button>
-        <button className="btn" onClick={() => shell.editMember(newMember("human"), true)}>Add human</button>
+        <button className="btn" onClick={() => draft("agent")}>Add agent</button>
+        <button className="btn" onClick={() => draft("human")}>Add human</button>
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
       {group("agent", "Agents")}

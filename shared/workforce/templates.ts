@@ -2,7 +2,7 @@
 import { addDays, startOfDay } from "../planner";
 import type { Item, PlannerData } from "../types";
 import { newCard, newConnector, newMember, newSchedule, newSkill } from "./team";
-import { iso, type Member, type Team } from "./types";
+import { iso, newAgentModel, type Member, type ModelChoice, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
 
@@ -66,9 +66,9 @@ function freeName(team: Team, name: string): string {
   for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`.toLowerCase())) return `${name} ${n}`;
 }
 
-/** A new agent from a template, reporting to `managerId`. */
-export function memberFromTemplate(team: Team, t: RoleTemplate, managerId: string | null): Member {
-  return newMember("agent", { name: freeName(team, t.name), role: t.role, managerId, soul: t.soul, systemPrompt: t.systemPrompt });
+/** A new agent from a template, reporting to `managerId`, on `model` (the device default, spec section 12). */
+export function memberFromTemplate(team: Team, t: RoleTemplate, managerId: string | null, model: ModelChoice = newAgentModel(null)): Member {
+  return newMember("agent", { name: freeName(team, t.name), role: t.role, managerId, soul: t.soul, systemPrompt: t.systemPrompt, model: { ...model } });
 }
 
 const COMPANY_ROLES = ["strategy", "market-research", "product-development", "customer-service"];
@@ -77,14 +77,14 @@ const COMPANY_ROLES = ["strategy", "market-research", "product-development", "cu
  * The team a new company starts with: Atlas (Chief of Staff, coordinator) leading Oracle, Nova, Forge
  * and Echo. With `people`, a human "You" (CEO) is at the top; without, the team is AI agents only.
  */
-export function companyTeam(base: Team, people: boolean): Team {
+export function companyTeam(base: Team, people: boolean, model?: ModelChoice): Team {
   let team = base;
   const add = (m: Member) => void (team = { ...team, members: [...team.members, m] });
   const you = people ? newMember("human", { name: "You", role: "CEO" }) : null;
   if (you) add(you);
-  const atlas = memberFromTemplate(team, roleTemplate("chief-of-staff")!, you?.id ?? null);
+  const atlas = memberFromTemplate(team, roleTemplate("chief-of-staff")!, you?.id ?? null, model);
   add(atlas);
-  for (const id of COMPANY_ROLES) add(memberFromTemplate(team, roleTemplate(id)!, atlas.id));
+  for (const id of COMPANY_ROLES) add(memberFromTemplate(team, roleTemplate(id)!, atlas.id, model));
   return { ...team, coordinatorId: atlas.id };
 }
 
@@ -99,8 +99,8 @@ export const SAMPLE = {
  * team with a business profile, a skill, a connector, a switched-off schedule, a memory note and
  * three board cards. Loading it calls no model and fires no schedule.
  */
-export function sampleCompany(base: Team, at: string = iso()): Team {
-  const team = companyTeam({ ...base, company: { ...base.company, ...SAMPLE } }, true);
+export function sampleCompany(base: Team, at: string = iso(), model?: ModelChoice): Team {
+  const team = companyTeam({ ...base, company: { ...base.company, ...SAMPLE } }, true, model);
   const who = (name: string) => team.members.find((m) => m.name === name)!;
   const skill = { ...newSkill(), name: "House style", description: "How Sunrise Bakes writes to customers.", instructions: "Write in plain, warm English. Keep replies under 120 words. Give prices in Singapore dollars. Never promise a delivery time the owner has not confirmed." };
   const connector = { ...newConnector(), name: "DeepWiki", url: "https://mcp.deepwiki.com/mcp" };

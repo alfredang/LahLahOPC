@@ -128,13 +128,14 @@ const nav = (name) => page.locator("nav").getByRole("button", { name, exact: tru
 const dialog = page.locator("dialog[open]");
 const shot = (name) => page.screenshot({ path: path.join(shots, name), scale: "css" });
 const provider = async (id, key, baseUrl) => {
-  const box = page.locator(`details[data-provider="${id}"]`);
-  await box.locator("summary").click();
+  // A featured provider is open already; its base URL is under Advanced.
+  const box = page.locator(`section[data-provider="${id}"]`);
   await box.locator('input[type="password"]').fill(key);
+  await box.locator("details[data-advanced] > summary").click();
   await box.locator('input[type="url"]').fill(baseUrl);
   await box.getByRole("button", { name: "Save", exact: true }).click();
-  await box.getByText("Key set").waitFor();
-  await box.getByRole("button", { name: "Load models" }).click();
+  await box.locator("[data-key-status]", { hasText: "Key set" }).waitFor();
+  await box.getByRole("button", { name: "Test key" }).click();
   return until(async () => /It works/.test(await box.locator("[data-provider-note]").innerText()) && box.locator("[data-provider-note]").innerText());
 };
 const drag = async (from, to) => {
@@ -160,8 +161,31 @@ await sleep(400);
 check((await page.locator(".node").count()) === 6 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows six members under one root");
 await shot("screenshot.png");
 
-// 2. Settings: provider keys and base URLs (the stub), tested with Load models
+// 2. Settings ▸ AI models: three providers open, the rest collapsed; keys and base URLs (the stub), tested with Test key
 await nav("Settings");
+const ai = page.locator("[data-ai-models]");
+const featured = ai.locator("section[data-featured]");
+check((await featured.evaluateAll((all) => all.map((s) => s.dataset.provider).join(","))) === "anthropic,openai,deepseek"
+  && (await featured.locator('input[type="password"]').evaluateAll((all) => all.filter((i) => i.checkVisibility()).map((i) => i.getAttribute("aria-label")).join("|"))) === "Claude API key|OpenAI API key|DeepSeek API key"
+  && (await featured.locator("[data-key-status]").allInnerTexts()).join("|") === "No key|No key|No key" && (await featured.getByRole("button", { name: "Test key" }).count()) === 3,
+  "AI models shows Claude, OpenAI and DeepSeek open, in that order, each with its key field, status and Test key");
+check(!(await featured.locator('input[type="url"]').first().isVisible()) && (await ai.locator("details[data-more-providers]").evaluate((d) => !d.open))
+  && (await ai.locator("details[data-more-providers] details[data-provider]").evaluateAll((all) => all.map((d) => d.dataset.provider).join(","))) === "glm,kimi,openrouter"
+  && !(await ai.getByLabel("Kimi API key").isVisible()), "the base URL is under Advanced, and GLM, Kimi and OpenRouter are under a collapsed “More providers”");
+for (const name of ["Claude", "OpenAI", "DeepSeek"]) await ai.getByRole("button", { name: `Get a ${name} API key` }).click();
+const keyLinks = await until(async () => {
+  const opened = await app.evaluate(() => globalThis.__links);
+  return opened.length >= 3 && opened.slice(-3).join(" ");
+}, 4000);
+check(keyLinks === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys", `“Get a key” opens each provider's key page in the browser: ${keyLinks}`);
+check(!/subscription|sign in/i.test(await ai.innerText()) && /encrypted with Windows secure storage/.test(await ai.innerText()), "AI models offers API keys only, and says keys are encrypted and never exported");
+const untested = ai.locator('section[data-provider="deepseek"]');
+await untested.getByRole("button", { name: "Test key" }).click();
+check(await until(async () => (await untested.locator("[data-provider-note]").innerText()) === "Add a DeepSeek API key in Settings ▸ AI models.", 4000), "Test key without a key says to add one, in plain words");
+const pickDefault = ai.getByLabel("Default model provider");
+check((await pickDefault.locator("option").allInnerTexts()).join("|") === "Claude|OpenAI|DeepSeek" && (await pickDefault.inputValue()) === "anthropic"
+  && (await ai.locator('[aria-label="Default model choices"] button[aria-pressed="true"]').innerText()) === "Claude Opus 5.6" && !(fs.existsSync(path.join(dataDir, "device.json")) && readJson("device.json").defaultModel),
+  "with nothing chosen, the default model for new agents is Claude Opus 5.6 and only the three main providers are offered");
 const loaded = await provider("openai", OPENAI_KEY, `${stubUrl}/v1`);
 check(/2 models/.test(loaded || ""), `OpenAI "Load models" reads the stub's list through the saved key: ${loaded}`);
 const loadedClaude = await provider("anthropic", CLAUDE_KEY, `${stubUrl}/anthropic`);
@@ -173,6 +197,26 @@ check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.incl
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
 check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 13), "the window has no Node access, only the bridge");
+await page.locator("details[data-more-providers] > summary").click();
+await page.locator('details[data-provider="kimi"] > summary').click();
+await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
+await page.locator('details[data-provider="kimi"]').getByRole("button", { name: "Save", exact: true }).click();
+await page.locator('details[data-provider="kimi"] [data-key-status]', { hasText: "Key set" }).waitFor();
+check((await pickDefault.locator("option").allInnerTexts()).join("|") === "Claude|OpenAI|DeepSeek|Kimi" && (await page.locator('details[data-provider="kimi"]').getByRole("button", { name: "Load models" }).count()) === 1,
+  "a provider under More providers works as before, and joins the default-model choices once it has a key");
+await page.getByLabel("Kimi API key").locator("xpath=..").getByRole("button", { name: "Remove" }).click();
+await page.locator('details[data-provider="kimi"] [data-key-status]', { hasText: "No key" }).waitFor();
+await page.locator("details[data-more-providers] > summary").click();
+
+// 2a. The default model for new agents: kept on this PC, not in the team file
+await pickDefault.selectOption("openai");
+check(await until(() => JSON.stringify(readJson("device.json").defaultModel) === JSON.stringify({ provider: "openai", model: "gpt-6.2-sol" }), 4000)
+  && (await ai.locator('[aria-label="Default model choices"] button').allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "choosing OpenAI as the default offers its four models and stores GPT-6.2 Sol in device.json");
+await ai.locator('[aria-label="Default model choices"]').getByRole("button", { name: "GPT-6.3 Astra" }).click();
+check(await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-astra", 4000) && (await ai.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.3-astra"
+  && /New AI agents start on OpenAI · GPT-6\.3 Astra\./.test(await ai.locator("[data-default-note]").innerText()), "a model button changes the default");
+check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("defaultModel") && team().members.filter((m) => m.kind === "agent").every((m) => m.model.model === "claude-opus-5-6"),
+  "the default is not in the team file, and choosing it changes no existing agent");
 await shot("2-settings.png");
 
 // 2b. Company: the business profile every agent reads
@@ -226,6 +270,13 @@ check(member("Nova").soul === "# Nova\n\nI check every number twice." && member(
 await nav("Team");
 await page.getByLabel("Add from a template").selectOption("finance");
 check(await until(() => member("Ledger")?.role === "Finance Lead" && member("Ledger").managerId === member("Atlas").id && member("Ledger").soul.startsWith("# Ledger"), 4000), "“Add from a template” adds Ledger (Finance) under the coordinator");
+check(JSON.stringify(member("Ledger").model) === JSON.stringify({ provider: "openai", model: "gpt-6.3-astra", effort: "" }), "an agent from a template starts on the default model");
+await page.getByRole("button", { name: "Add agent" }).click();
+await dialog.waitFor();
+check((await dialog.getByLabel("Provider").inputValue()) === "openai" && (await dialog.locator('input[list="model-ids"]').inputValue()) === "gpt-6.3-astra"
+  && (await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.3 Astra", "a blank new agent starts on the default model");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
 await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Delete" }).click();
 await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press again to confirm" }).click();
 await until(() => !member("Ledger"), 4000);
@@ -419,6 +470,31 @@ await page.getByRole("button", { name: "Import team file" }).click();
 const rejected = await until(async () => /not imported/.test(await page.locator("[data-team-message]").innerText()) && page.locator("[data-team-message]").innerText(), 5000);
 check(/not imported/.test(rejected || "") && member("You").managerId === null, `a team file with a manager loop is rejected and changes nothing: ${rejected}`);
 
+// 13b. “Use this model for all AI agents”: nothing changes before the confirmation, and the human is never touched
+await ai.locator('[aria-label="Default model choices"]').getByRole("button", { name: "GPT-6.2 Sol" }).click();
+await until(() => readJson("device.json").defaultModel.model === "gpt-6.2-sol", 4000);
+const modelsNow = () => team().members.filter((m) => m.kind === "agent").map((m) => `${m.name}:${m.model.provider}/${m.model.model}`).join(" ");
+const beforeAll = modelsNow();
+const youBefore = JSON.stringify(member("You"));
+await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
+const applyText = await dialog.locator("[data-apply-all-preview]").innerText();
+check(applyText === "This changes 5 AI agents to OpenAI · GPT-6.2 Sol. Now: 1 on OpenAI · stub-large, 3 on Claude · Claude Opus 5.6, 1 on OpenAI · stub-small. Each changed agent's effort goes back to the default. Humans are not changed."
+  && modelsNow() === beforeAll, `the confirmation says how many agents change, from what and to what: ${applyText}`);
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
+await sleep(300);
+check(modelsNow() === beforeAll, "Cancel changes no agent");
+await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
+await dialog.getByRole("button", { name: "Change 5 agents" }).click();
+await dialog.waitFor({ state: "detached" });
+check(await until(() => team().members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "openai" && m.model.model === "gpt-6.2-sol" && m.model.effort === ""), 4000)
+  && JSON.stringify(member("You")) === youBefore && (await ai.locator("[data-default-note]").innerText()) === "5 AI agents now use OpenAI · GPT-6.2 Sol.", "after confirming, all five AI agents use the default model and the human is unchanged");
+await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
+check((await dialog.locator("[data-apply-all-preview]").innerText()) === "All 5 AI agents already use OpenAI · GPT-6.2 Sol. Nothing will change." && (await dialog.getByRole("button", { name: "Change 0 agents" }).isDisabled()), "when every agent is already on it, there is nothing to confirm");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
+await shot("13-ai-models.png");
+
 // 14. About: the three required links, https only
 for (const name of ["Privacy", "Terms", "Tertiary Infotech Academy"]) await page.getByRole("button", { name, exact: true }).click();
 await page.evaluate(() => Promise.all([window.planner.openLink("file:///etc/hosts"), window.planner.openLink("http://example.com"), window.planner.openLink("javascript:alert(1)")]));
@@ -461,7 +537,8 @@ check((await page.locator(".member").count()) === 6, "the team is still there af
 await nav("Runs");
 check((await page.locator(".runs > .run").count()) === 5, "run history is still there after a restart");
 await nav("Settings");
-check((await page.locator('details[data-provider="openai"] summary').innerText()).includes("Key set") && readJson("device.json").consent === true, "the saved key and the consent are still there after a restart");
+check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
+  && (await page.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.2-sol", "the saved key, the consent and the default model are still there after a restart");
 await page.getByRole("switch", { name: "Keep running in the background" }).click();
 await until(() => readJson("device.json").keepInBackground === false, 4000);
 await page.getByRole("button", { name: "Withdraw" }).click();

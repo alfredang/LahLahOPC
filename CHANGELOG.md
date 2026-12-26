@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.2.0] — 2026-12-27
+
+### Added
+- Settings ▸ AI models replaces "Model providers". Claude, OpenAI and DeepSeek are shown open, each with
+  its key status, the API key field with Save and Remove, a "Get a key" link to the provider's key page
+  and a "Test key" button that says in plain words whether the key works.
+- Default model for new agents: choose a provider and one of its models. A blank new agent, an agent from
+  a template, the company team and the sample company all start on it. It is kept on this PC, not in the
+  team file. Until you choose, new agents start on Claude Opus 5.6 as before.
+- "Use this model for all AI agents": after a confirmation that says how many agents change, from which
+  models and to which, every AI agent moves to the default model with its effort reset. Humans are never
+  changed.
+
+### Changed
+- GLM, Kimi and OpenRouter are under "More providers" and work as before. The base URL of Claude, OpenAI
+  and DeepSeek is under "Advanced".
+- "Test key" saves a key you have just typed before it tests it.
+- Messages about a missing or refused key now point to Settings ▸ AI models.
+
 ## [4.1.0] — 2026-12-26
 
 ### Added

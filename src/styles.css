@@ -247,6 +247,10 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .provider summary { padding: 8px 10px; cursor: pointer; }
 .provider-body { display: grid; gap: 10px; padding: 4px 10px 12px; }
 .provider-body label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; }
+.provider-head { display: flex; align-items: center; flex-wrap: wrap; padding: 8px 10px 4px; }
+.provider-head .link { margin-left: auto; }
+.provider [data-advanced] > summary { padding: 0; font-size: 12.5px; color: var(--muted); }
+.provider [data-advanced][open] > summary { margin-bottom: 8px; }
 .memory { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; }
 .memory li { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--bg); }
 .memory li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

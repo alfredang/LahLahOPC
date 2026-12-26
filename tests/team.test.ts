@@ -2,13 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { WorkforceHost } from "../electron/workforceHost";
 import { WorkforceStore, secretName, trimRuns, type Cipher } from "../electron/workforceStore";
+import { emptyData } from "../shared/planner";
+import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS } from "../shared/workforce/providers";
 import {
   TeamFileError, addCard, allowedUrl, capCards, cardText, chartProblem, coordinator, deleteMember, duplicateMember, emptyTeam, memberProblem,
   addMemory, newCard, newConnector, newMember, newSchedule, newWebhook, parseTeam, serializeTeam, setManager, starterTeam,
 } from "../shared/workforce/team";
 import { companyTeam, ROLE_TEMPLATES } from "../shared/workforce/templates";
-import { MODEL_CHOICES, SCHEMA, defaultModel, modelName, type Run, type Team } from "../shared/workforce/types";
+import { MODEL_CHOICES, SCHEMA, defaultModel, modelName, newAgentModel, readDefaultModel, type Run, type Team } from "../shared/workforce/types";
 
 const team3 = () => {
   const a = newMember("agent", { name: "A" });
@@ -275,6 +278,69 @@ describe("device-local store", () => {
     expect(again.load()).toMatch(/previous save/);
     expect(again.team.members).toHaveLength(4);
     expect(fs.readFileSync(path.join(dir, "workforce.unreadable.json"), "utf8")).toBe("{ damaged");
+    fs.rmSync(dir, { recursive: true });
+  });
+  it("keeps the default model for new agents on this device, checked, and never in the team file (spec section 12)", async () => {
+    expect(newAgentModel(null)).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "" });
+    expect(newAgentModel({ provider: "deepseek", model: "deepseek-v4-pro" })).toEqual({ provider: "deepseek", model: "deepseek-v4-pro", effort: "" });
+    expect(readDefaultModel({ provider: "glm", model: " glm-5 ", effort: "high", extra: 1 })).toEqual({ provider: "glm", model: "glm-5" });
+    for (const bad of [undefined, null, "openai", [], {}, { provider: "openai" }, { provider: "openai", model: 5 }, { provider: "openai", model: " " }, { provider: "gemini", model: "x" }, { provider: "openai", model: "x".repeat(201) }]) {
+      expect(readDefaultModel(bad)).toBeNull();
+    }
+    expect([FEATURED, FEATURED_PROVIDERS.map((p) => p.keyUrl), MORE_PROVIDERS.map((p) => [p.id, p.keyUrl])]).toEqual([
+      ["anthropic", "openai", "deepseek"],
+      ["https://platform.claude.com/settings/keys", "https://platform.openai.com/api-keys", "https://platform.deepseek.com/api_keys"],
+      [["glm", undefined], ["kimi", undefined], ["openrouter", undefined]],
+    ]);
+
+    const dir = tmp();
+    const open = () => {
+      const store = new WorkforceStore(dir, cipher);
+      store.load();
+      let planner = emptyData();
+      const host = new WorkforceHost({ store, planner: { get: () => planner, set: (d) => void (planner = d) }, fetch, appVersion: "0", deviceName: "test", send: () => {}, warning: null });
+      return { store, host };
+    };
+    const device = () => JSON.parse(fs.readFileSync(path.join(dir, "device.json"), "utf8"));
+    let { store, host } = open();
+    expect(store.device.defaultModel).toBeNull();
+    expect(await host.setDevice({ defaultModel: { provider: "openai", model: "gpt-6.3-astra" } })).toEqual({ ok: true, value: undefined });
+    expect(device().defaultModel).toEqual({ provider: "openai", model: "gpt-6.3-astra" });
+    for (const bad of [{ provider: "openai", model: "" }, { provider: "nope", model: "x" }, "gpt"]) {
+      expect(await host.setDevice({ defaultModel: bad as never })).toEqual({ ok: false, error: "Choose a provider and a model first." });
+    }
+    expect(store.device.defaultModel).toEqual({ provider: "openai", model: "gpt-6.3-astra" });
+    // Another setting saved later keeps it.
+    await host.setDevice({ keepInBackground: false });
+    expect(device().defaultModel).toEqual({ provider: "openai", model: "gpt-6.3-astra" });
+
+    // The sample company and a template take it; "use for all" goes through the same edit path.
+    expect(host.edit({ type: "team.sample" }).ok).toBe(true);
+    expect(store.team.members.filter((m) => m.kind === "agent").map((m) => `${m.model.provider}/${m.model.model}`)).toEqual(Array(5).fill("openai/gpt-6.3-astra"));
+    await host.setDevice({ defaultModel: { provider: "deepseek", model: "deepseek-flash" } });
+    expect(host.edit({ type: "member.template", template: "finance" }).ok).toBe(true);
+    expect(store.team.members.at(-1)!.model).toEqual({ provider: "deepseek", model: "deepseek-flash", effort: "" });
+    expect(store.team.members.filter((m) => m.model.provider === "deepseek")).toHaveLength(1); // setting a default changes no existing agent
+    const human = JSON.stringify(store.team.members.find((m) => m.kind === "human"));
+    expect(host.edit({ type: "members.model", model: { provider: "deepseek", model: "deepseek-flash" } }).ok).toBe(true);
+    expect(store.team.members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "deepseek" && m.model.model === "deepseek-flash")).toBe(true);
+    expect(JSON.stringify(store.team.members.find((m) => m.kind === "human"))).toBe(human);
+    expect(fs.readFileSync(path.join(dir, "workforce.json"), "utf8")).not.toContain("defaultModel");
+    expect(store.exportText()).not.toContain("defaultModel");
+    await host.stop();
+
+    // A restart keeps it; a damaged value falls back to the built-in model; null clears it.
+    ({ store, host } = open());
+    expect(store.device.defaultModel).toEqual({ provider: "deepseek", model: "deepseek-flash" });
+    await host.setDevice({ defaultModel: null });
+    expect(device().defaultModel).toBeNull();
+    await host.stop();
+    fs.writeFileSync(path.join(dir, "device.json"), JSON.stringify({ ...device(), defaultModel: { provider: "gemini", model: "g" } }));
+    ({ store, host } = open());
+    expect([store.device.defaultModel, store.device.keepInBackground]).toEqual([null, false]);
+    expect(host.edit({ type: "member.template", template: "sales" }).ok).toBe(true);
+    expect(store.team.members.at(-1)!.model).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "" });
+    await host.stop();
     fs.rmSync(dir, { recursive: true });
   });
 });

@@ -1,7 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
-  ABOUT_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, cut, id8, iso,
-  type Card, type CardStatus, type Connector, type Member, type MemoryNote, type Schedule, type Skill, type Team, type Webhook,
+  ABOUT_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, cut, id8, iso, newAgentModel,
+  type Card, type DefaultModel, type CardStatus, type Connector, type Member, type MemoryNote, type Schedule, type Skill, type Team, type Webhook,
 } from "./types";
 import { scheduleProblem } from "./schedule";
 
@@ -28,7 +28,7 @@ export const newWebhook = (direction: "out" | "in"): Webhook => ({
 });
 export const newMember = (kind: "agent" | "human", patch: Partial<Member> = {}): Member => ({
   id: newId(), kind, name: "", role: "", managerId: null, enabled: true, systemPrompt: "",
-  model: { provider: "anthropic", model: "claude-opus-5-6", effort: "" }, runner: "api",
+  model: newAgentModel(null), runner: "api",
   connectorIds: [], builtinTools: ["planner", "board"], skillIds: [], schedules: [], webhooks: [], contact: "", updatedAt: iso(), ...patch,
 });
 export const newConnector = (): Connector => ({ id: newId(), name: "", url: "", enabled: true, updatedAt: iso() });
@@ -230,6 +230,17 @@ export function duplicateMember(member: Member): Member {
     schedules: member.schedules.map((s) => ({ ...s, id: newId(), lastRunAt: null })),
     webhooks: member.webhooks.map((w) => ({ ...w, id: newId() })),
   };
+}
+
+/** The AI agents `setAgentsModel` would change: each agent not already on this provider and model with no effort. Never a human. */
+export const agentsOffModel = (team: Team, to: DefaultModel): Member[] =>
+  team.members.filter((m) => m.kind === "agent" && (m.model.provider !== to.provider || m.model.model !== to.model || m.model.effort !== ""));
+
+/** Puts every AI agent on one provider and model with effort reset (spec section 12). Humans, and agents already on it, are left exactly as they are. */
+export function setAgentsModel(team: Team, to: DefaultModel, at: string = iso()): Team {
+  const change = new Set(agentsOffModel(team, to).map((m) => m.id));
+  if (!change.size) return team;
+  return { ...team, members: team.members.map((m) => (change.has(m.id) ? { ...m, model: { ...m.model, provider: to.provider, model: to.model, effort: "" }, updatedAt: at } : m)) };
 }
 
 /** What stops a member from being saved, or null. */

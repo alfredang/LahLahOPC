@@ -1,6 +1,6 @@
 // Where the workforce lives on this PC (all under the app's own data folder):
 //   workforce.json  the team file, exactly what Export writes (workforce.bak.json is the previous save)
-//   device.json     settings that never leave this PC: base URLs, consent, listener port…
+//   device.json     settings that never leave this PC: base URLs, consent, listener port, default model…
 //   secrets.json    API keys, connector tokens and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows). Never written anywhere else.
 //   runs.json       run history, newest first.
@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { emptyTeam, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
-import { defaultDevice, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
+import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
 
 export interface Cipher {
@@ -97,6 +97,7 @@ export class WorkforceStore {
         keepInBackground: d.keepInBackground !== false,
         incoming: { enabled: d.incoming?.enabled === true, port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.incoming.port },
         firstSeen: d.firstSeen && typeof d.firstSeen === "object" ? (d.firstSeen as Record<string, string>) : {},
+        defaultModel: readDefaultModel(d.defaultModel),
       };
     }
 

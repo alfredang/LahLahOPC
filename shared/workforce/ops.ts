@@ -2,10 +2,10 @@
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import {
-  addCard, addMemory, allowedUrl, commentCard, coordinator, deleteMember, dropMemory, isStatus, memberProblem, newCard, setManager, withCards, type Edit,
+  addCard, addMemory, allowedUrl, commentCard, coordinator, deleteMember, dropMemory, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, type Edit,
 } from "./team";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, cut, iso, type Card, type CardStatus, type Connector, type Member, type MemoryNote, type Skill, type Team } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Member, type MemoryNote, type Skill, type Team } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -14,6 +14,8 @@ export type TeamOp =
   /** The sample company for learners. Only into an empty team. */
   | { type: "team.sample" }
   | { type: "member.template"; template: string }
+  /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
+  | { type: "members.model"; model: DefaultModel }
   | { type: "memory.add"; id: string; text: string }
   /** `note: null` clears the member's whole memory. */
   | { type: "memory.drop"; id: string; note: MemoryNote | null }
@@ -34,7 +36,9 @@ const done = (team: Team): Edit => ({ ok: true, team });
 const upsert = <T extends { id: string }>(list: T[], item: T) => (list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item]);
 const validId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 64;
 
-export function applyOp(team: Team, op: TeamOp): Edit {
+/** `deviceDefault` is this device's default model (spec section 12): the agents an operation creates start on it. */
+export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | null = null): Edit {
+  const model = newAgentModel(deviceDefault);
   switch (op.type) {
     case "settings": {
       const next = { ...team };
@@ -56,14 +60,18 @@ export function applyOp(team: Team, op: TeamOp): Edit {
       return done(next);
     }
     case "team.start":
-      return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, op.people === true));
+      return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, op.people === true, model));
     case "team.sample":
-      return team.members.length ? fail("The sample company is only offered when there are no members.") : done(sampleCompany(team));
+      return team.members.length ? fail("The sample company is only offered when there are no members.") : done(sampleCompany(team, iso(), model));
     case "member.template": {
       const template = roleTemplate(op.template);
       if (!template) return fail("That template is not known.");
       // Under the coordinator when there is one, else at the top; the admin moves it afterwards.
-      return done({ ...team, members: [...team.members, memberFromTemplate(team, template, coordinator(team)?.id ?? null)] });
+      return done({ ...team, members: [...team.members, memberFromTemplate(team, template, coordinator(team)?.id ?? null, model)] });
+    }
+    case "members.model": {
+      const to = readDefaultModel(op.model);
+      return to ? done(setAgentsModel(team, to)) : fail("Choose a provider and a model first.");
     }
     case "memory.add": {
       if (!team.members.some((m) => m.id === op.id && m.kind === "agent")) return fail("That agent no longer exists.");

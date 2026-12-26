@@ -108,7 +108,7 @@ export class Engine {
       if (!access.apiKey) throw new RunFailure(missingKey(info));
       apiKey = access.apiKey;
       if (!member.model.model.trim()) throw new RunFailure(`Choose a model for ${member.name} in the member editor.`);
-      if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ Model providers must start with https://.`);
+      if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
 
       const tools = await this.tools(run, member, team, depth, tree);
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {

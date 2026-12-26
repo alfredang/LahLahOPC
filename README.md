@@ -15,6 +15,8 @@ add to.
 - **Multi-agent orchestration**: Hub & Spoke, Kanban and agent to agent (A2A).
 - **Your choice of model per agent**: Claude (Opus, Sonnet, Haiku, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
+- **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
+  model for new agents, and put every AI agent on it with one button.
 - **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
 
 <p>
@@ -24,7 +26,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.1.0
+· Windows 10 or 11, 64-bit · version 4.2.0
+
+**[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
+· macOS 14 or newer, Apple silicon and Intel · `LahLah-OPC.dmg`
 
 ![The org chart with the company team: You as CEO, Atlas the chief of staff, and Oracle, Nova, Forge and Echo](screenshot.png)
 
@@ -118,7 +123,7 @@ plays the provider. The end-to-end script does make one request to the public MC
 `https://mcp.deepwiki.com/mcp` to check the connector Test button.
 
 The installer is built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml))
-on `windows-latest` when a tag such as `v4.1.0` is pushed, or when the workflow is run by hand. It is
+on `windows-latest` when a tag such as `v4.2.0` is pushed, or when the workflow is run by hand. It is
 attached to the GitHub Release for the tag as `LahLah-OPC-Setup.exe`.
 
 ### How the code is laid out
