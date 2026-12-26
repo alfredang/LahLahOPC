@@ -94,7 +94,7 @@ To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team
 
 ## Other editions
 
-- iPhone, iPad and Mac: <https://github.com/alfredang/lahlahopc>
+- iPhone, iPad and Mac: <https://github.com/alfredang/lahlahopc> ([download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg))
 - Android: <https://github.com/alfredang/lahlahopc_android>
 - Windows (this repository): <https://github.com/alfredang/lahlahopc_windows>
 
