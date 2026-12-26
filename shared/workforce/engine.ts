@@ -7,7 +7,7 @@ import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { systemPrompt } from "./prompt";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { addCard, allowedUrl, commentCard, directReports, enabledAgent, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
+import { addCard, addMemory, allowedUrl, commentCard, directReports, enabledAgent, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
 import { cut, id8, iso, type Card, type Connector, type Member, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
@@ -44,7 +44,7 @@ export interface EngineHost {
 /** A failure with a message written for the admin. */
 export class RunFailure extends Error {}
 
-interface ToolOutcome { text: string; isError: boolean; title?: string }
+interface ToolOutcome { text: string; isError: boolean; title?: string; detail?: string }
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpClient; tools: McpTool[] }
 /** What the runs under one top-level run share. */
@@ -63,8 +63,9 @@ export const TOOL_DEFS = {
   board_list: { name: "board_list", description: "List the cards on the team board.", schema: schema({ status: s("Only cards with this status: triage, todo, running, blocked, review or done.") }, []) },
   board_add: { name: "board_add", description: "Add a card to the team board for follow-up work.", schema: schema({ title: s("A short title."), detail: s("What needs doing."), assignee: s("The name or id of the team member who should do it.") }, ["title"]) },
   board_update: { name: "board_update", description: "Update a card: add a comment, change its status (todo, blocked or review) or assign it.", schema: schema({ card: s("The card's id (the first 8 characters are enough)."), status: s("todo, blocked or review."), assignee: s("The name or id of a team member."), comment: s("A progress note.") }, ["card"]) },
-  planner_list: { name: "planner_list", description: "Read the planner: open to-dos and the coming appointments.", schema: schema({ days: { type: "integer", description: "How many days of appointments to include (default 7, at most 60)." } }, []) },
-  planner_add: { name: "planner_add", description: "Add a to-do or an appointment to the planner.", schema: schema({ title: s("What it is."), kind: { type: "string", enum: ["task", "appointment"] }, date: s("Local time as yyyy-MM-dd or yyyy-MM-dd HH:mm. An appointment needs one.") }, ["title", "kind"]) },
+  planner_list: { name: "planner_list", description: "Read the planner: open to-dos and the coming appointments. An item that belongs to a project has its name in `project`.", schema: schema({ days: { type: "integer", description: "How many days of appointments to include (default 7, at most 60)." } }, []) },
+  planner_add: { name: "planner_add", description: "Add a to-do or an appointment to the planner. `project` is optional: the name of the project the item belongs to; a name no project has yet creates the project.", schema: schema({ title: s("What it is."), kind: { type: "string", enum: ["task", "appointment"] }, date: s("Local time as yyyy-MM-dd or yyyy-MM-dd HH:mm. An appointment needs one."), project: s("The project's name.") }, ["title", "kind"]) },
+  remember: { name: "remember", description: "Save one short note to your own long-term memory. You will see your notes at the start of every later task.", schema: schema({ note: s("The fact to keep, in one or two sentences.") }, ["note"]) },
 } satisfies Record<string, ToolDef>;
 
 export class Engine {
@@ -160,7 +161,7 @@ export class Engine {
         outcome = err(e instanceof McpError ? e.message : `The tool failed: ${cut(String((e as Error)?.message ?? e), 300)}`);
       }
     }
-    this.step(run, tool?.kind ?? "tool", outcome.title ?? call.name, `${JSON.stringify(call.input)}\n${outcome.isError ? "Error: " : "→ "}${outcome.text}`);
+    this.step(run, tool?.kind ?? "tool", outcome.title ?? call.name, outcome.detail ?? `${JSON.stringify(call.input)}\n${outcome.isError ? "Error: " : "→ "}${outcome.text}`);
     return { id: call.id, content: outcome.text, isError: outcome.isError };
   }
 
@@ -184,6 +185,12 @@ export class Engine {
         return ok(r.message);
       });
     }
+    add(TOOL_DEFS.remember, "note", (i) => {
+      const saved = addMemory(this.host.team(), member.id, i.note, iso(this.host.now()));
+      if (!saved) return err("Nothing to save: the note is empty.");
+      this.host.setTeam(saved.team);
+      return { text: "Saved to memory.", isError: false, title: "Saved to memory", detail: saved.note.text };
+    });
     for (const id of member.connectorIds) {
       const connector = team.connectors.find((c) => c.id === id && c.enabled);
       if (!connector) continue;

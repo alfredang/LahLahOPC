@@ -101,6 +101,18 @@ export function SecretInput({ label, isSet, value, onChange, onRemove, onGenerat
   );
 }
 
+/** The two ways a new company starts (spec section 11). Shown only while the team has no members. */
+export function StartTeam({ onError }: { onError(message: string): void }) {
+  const start = (people: boolean) => void attempt(window.workforce.edit({ type: "team.start", people }), onError);
+  return (
+    <>
+      <button type="button" className="btn primary" title="You as CEO at the top, with a chief of staff and four AI agents" onClick={() => start(true)}>Start with people and AI agents</button>
+      <button type="button" className="btn" title="A chief of staff leading four AI agents, with no human on the chart" onClick={() => start(false)}>Start with AI agents only</button>
+      <button type="button" className="btn" title="Sunrise Bakes, a made-up bakery: a team, a business profile, a skill, a connector, board cards, projects and to-dos to explore" onClick={() => void attempt(window.workforce.edit({ type: "team.sample" }), onError)}>Load a sample company</button>
+    </>
+  );
+}
+
 export const randomSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 export const nameOf = (team: Team, id: string | null) => (id === "admin" ? "Admin" : id === "system" ? "System" : team.members.find((m) => m.id === id)?.name ?? "");
 export const isCoordinator = (team: Team, m: Member) => coordinator(team)?.id === m.id;

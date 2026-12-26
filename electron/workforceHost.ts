@@ -11,6 +11,7 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl } from "../shared/workforce/team";
+import { samplePlanner } from "../shared/workforce/templates";
 import { iso, type ProviderId, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
@@ -203,6 +204,12 @@ export class WorkforceHost {
       const result = applyOp(this.deps.store.team, op);
       if (!result.ok) return fail(result.error);
       this.saveTeam(result.team);
+      // The sample company also brings sample projects and to-dos, but only into an empty planner.
+      if (op.type === "team.sample") {
+        const before = this.deps.planner.get();
+        const next = samplePlanner(before, Date.now());
+        if (next !== before) this.deps.planner.set(next);
+      }
       return done;
     } catch (e) {
       return fail(e instanceof TeamFileError ? e.message : "The change could not be saved. Check that the disk is not full.");

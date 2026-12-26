@@ -50,4 +50,6 @@ export interface WorkforceBridge {
   /** Open dialog → the file is checked; nothing changes until importApply. Null when cancelled. */
   importPick(): Promise<Result<ImportPreview | null>>;
   importApply(token: string): Promise<Result>;
+  /** Save dialog → `<agent name>-soul.md`. The value is the path, or null when cancelled. */
+  exportSoul(name: string, text: string): Promise<Result<string | null>>;
 }

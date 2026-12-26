@@ -1,7 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
-  MODES, SCHEMA, STATUSES, cut, id8, iso,
-  type Card, type CardStatus, type Connector, type Member, type Schedule, type Skill, type Team, type Webhook,
+  ABOUT_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, cut, id8, iso,
+  type Card, type CardStatus, type Connector, type Member, type MemoryNote, type Schedule, type Skill, type Team, type Webhook,
 } from "./types";
 import { scheduleProblem } from "./schedule";
 
@@ -58,10 +58,29 @@ function readWebhook(raw: Obj): Webhook {
     url: str(raw.url), events: strings(raw.events), prompt: str(raw.prompt),
   };
 }
+/** One line, single spaces, at most 500 characters. */
+export const cleanNote = (text: unknown) => cut(String(typeof text === "string" ? text : "").replace(/\s+/g, " ").trim(), MEMORY_NOTE_MAX);
+const readMemory = (raw: unknown): MemoryNote[] =>
+  objects(raw).map((n) => ({ ...n, at: str(n.at) || iso(), text: cleanNote(n.text) })).filter((n) => n.text).slice(-MEMORY_MAX_NOTES);
+
+/** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
+function tidyMember(m: Member): Member {
+  const { soul, memory, ...rest } = m;
+  const out: Member = rest;
+  if (typeof soul === "string" && soul.trim()) out.soul = cut(soul, SOUL_MAX);
+  if (memory?.length) out.memory = memory;
+  return out;
+}
+function tidyCompany(c: Team["company"]): Team["company"] {
+  const { about, ...rest } = c;
+  return typeof about === "string" && about.trim() ? { ...rest, about: cut(about, ABOUT_MAX) } : rest;
+}
+
 function readMember(raw: Obj): Member {
   const model = isObj(raw.model) ? raw.model : {};
-  return {
+  return tidyMember({
     ...raw,
+    soul: str(raw.soul), memory: readMemory(raw.memory),
     id: raw.id, kind: raw.kind === "human" ? "human" : "agent", name: str(raw.name), role: str(raw.role),
     managerId: typeof raw.managerId === "string" ? raw.managerId : null, enabled: bool(raw.enabled, true), systemPrompt: str(raw.systemPrompt),
     model: { ...model, provider: str(model.provider, "anthropic") as Member["model"]["provider"], model: str(model.model, "claude-opus-5-6"), effort: str(model.effort) },
@@ -69,7 +88,7 @@ function readMember(raw: Obj): Member {
     builtinTools: strings(raw.builtinTools).filter((t) => t === "planner" || t === "board") as Member["builtinTools"],
     skillIds: strings(raw.skillIds), schedules: objects(raw.schedules).map(readSchedule), webhooks: objects(raw.webhooks).map(readWebhook),
     contact: str(raw.contact), updatedAt: str(raw.updatedAt) || iso(),
-  };
+  });
 }
 function readCard(raw: Obj): Card {
   const now = iso();
@@ -110,7 +129,7 @@ export function readTeam(raw: unknown): Team {
   const team: Team = {
     ...raw,
     schema: SCHEMA,
-    company: { ...company, name: str(company.name), mission: str(company.mission) },
+    company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), about: str(company.about) }),
     mode: MODES.includes(raw.mode) ? raw.mode : "hub",
     coordinatorId: typeof raw.coordinatorId === "string" ? raw.coordinatorId : null,
     reviewBeforeDone: bool(raw.reviewBeforeDone, true),
@@ -135,7 +154,26 @@ export const parseTeam = (json: string): Team => {
 };
 
 /** The text of workforce.json. Secrets are never part of a team, so there is nothing to strip. */
-export const serializeTeam = (team: Team) => JSON.stringify(team, null, 2) + "\n";
+export const serializeTeam = (team: Team) =>
+  JSON.stringify({ ...team, company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
+
+/** Adds a note to a member's memory: oldest first, at most 100, the oldest dropped. Null when the note is empty. */
+export function addMemory(team: Team, memberId: string, text: unknown, at: string): { team: Team; note: MemoryNote } | null {
+  const note = { at, text: cleanNote(text) };
+  if (!note.text || !team.members.some((m) => m.id === memberId)) return null;
+  return { note, team: { ...team, members: team.members.map((m) => (m.id === memberId ? { ...m, memory: [...(m.memory ?? []), note].slice(-MEMORY_MAX_NOTES) } : m)) } };
+}
+/** Removes one note (matched by time and text, so an index that moved cannot delete another), or all when `note` is null. */
+export function dropMemory(team: Team, memberId: string, note: MemoryNote | null): Team {
+  return {
+    ...team,
+    members: team.members.map((m) => {
+      if (m.id !== memberId) return m;
+      const i = note ? (m.memory ?? []).findIndex((n) => n.at === note.at && n.text === note.text) : -1;
+      return tidyMember({ ...m, memory: note ? (m.memory ?? []).filter((_, k) => k !== i) : [] });
+    }),
+  };
+}
 
 const label = (m: Member) => m.name || "This member";
 
@@ -286,7 +324,7 @@ export const RESULT_MAX = 8000;
 export const cardResult = (text: string) => cut(text, RESULT_MAX);
 export const isStatus = (s: unknown): s is CardStatus => STATUSES.includes(s as CardStatus);
 
-/** The starter team of spec section 7. */
+/** The 4.0 starter team (spec section 7). The app now offers `companyTeam` (templates.ts); the tests still build on this one. */
 export function starterTeam(base: Team = emptyTeam()): Team {
   const you = newMember("human", { name: "You", role: "Owner" });
   const atlas = newMember("agent", {

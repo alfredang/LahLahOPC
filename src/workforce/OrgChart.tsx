@@ -46,7 +46,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
   };
 
   if (!team.members.length) {
-    return <div className="wf"><p className="empty">No members yet. Create a starter team on the Work screen, or add members on the Team screen.</p></div>;
+    return <div className="wf"><p className="empty">No members yet. Start a team on the Work screen, or add members on the Team screen.</p></div>;
   }
   return (
     <div className="wf">

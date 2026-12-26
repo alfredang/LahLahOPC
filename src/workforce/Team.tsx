@@ -4,11 +4,12 @@ import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { providerInfo } from "../../shared/workforce/providers";
 import { duplicateMember, newMember } from "../../shared/workforce/team";
-import type { Member } from "../../shared/workforce/types";
+import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
+import { modelName, type Member } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
-import { Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
+import { StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
 
-export const modelLabel = (m: Member) => `${providerInfo(m.model.provider)?.label ?? m.model.provider} · ${m.model.model || "no model chosen"}`;
+export const modelLabel = (m: Member) => `${providerInfo(m.model.provider)?.label ?? m.model.provider} · ${m.model.model ? modelName(m.model.provider, m.model.model) : "no model chosen"}`;
 
 export function Team({ state }: { state: WorkforceState }) {
   const { team } = state;
@@ -48,7 +49,12 @@ export function Team({ state }: { state: WorkforceState }) {
     <div className="wf">
       <div className="wf-bar">
         <p>{team.members.length ? "People and AI agents on your team. Switch a member off to pause it without losing its setup." : "No members yet."}</p>
-        {team.members.length === 0 && <button className="btn primary" onClick={() => edit({ type: "starter" })}>Create a starter team</button>}
+        {team.members.length === 0 && <StartTeam onError={setError} />}
+        <select className="field pick" aria-label="Add from a template" value="" title="Add an agent with its role, soul and instructions filled in"
+          onChange={(e) => { if (e.target.value) edit({ type: "member.template", template: e.target.value }); }}>
+          <option value="">Add from a template…</option>
+          {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title} ({t.name})</option>)}
+        </select>
         <button className="btn" onClick={() => shell.editMember(newMember("agent"), true)}>Add agent</button>
         <button className="btn" onClick={() => shell.editMember(newMember("human"), true)}>Add human</button>
       </div>

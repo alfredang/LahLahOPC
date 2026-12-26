@@ -6,6 +6,33 @@
 
 export const SCHEMA = "lahlah.workforce/1";
 export const CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"] as const;
+/** The one-click model choices of spec section 11, default first. A typed id always wins. */
+export const MODEL_CHOICES: Partial<Record<string, { id: string; label: string }[]>> = {
+  anthropic: [
+    { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
+    { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+    { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
+  ],
+  openai: [
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+    { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
+    { id: "gpt-6-luna", label: "GPT-6 Luna" },
+  ],
+  deepseek: [
+    { id: "deepseek-flash", label: "DeepSeek V4.1 Flash (1214)" },
+    { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" },
+  ],
+};
+export const modelChoices = (provider: string) => MODEL_CHOICES[provider] ?? [];
+export const defaultModel = (provider: string) => modelChoices(provider)[0]?.id ?? "";
+/** "GPT-6.2 Sol" for a built-in choice, else the id as typed. */
+export const modelName = (provider: string, id: string) => modelChoices(provider).find((c) => c.id === id)?.label ?? id;
+export const SOUL_MAX = 8000;
+export const ABOUT_MAX = 8000;
+export const MEMORY_MAX_NOTES = 100;
+export const MEMORY_NOTE_MAX = 500;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
@@ -46,6 +73,11 @@ export interface Webhook {
   prompt: string;
 }
 
+export interface MemoryNote {
+  at: string;
+  text: string;
+}
+
 export interface Member {
   id: string;
   kind: "agent" | "human";
@@ -63,6 +95,10 @@ export interface Member {
   webhooks: Webhook[];
   contact: string;
   updatedAt: string;
+  /** The agent's soul.md (spec section 11). Left out of the file when empty. */
+  soul?: string;
+  /** Notes the agent keeps between tasks, oldest first. Left out of the file when empty. */
+  memory?: MemoryNote[];
 }
 
 export interface Connector {
@@ -104,7 +140,8 @@ export interface Card {
 
 export interface Team {
   schema: typeof SCHEMA;
-  company: { name: string; mission: string };
+  /** `about` is the business profile; left out of the file when empty. */
+  company: { name: string; mission: string; about?: string };
   mode: Mode;
   coordinatorId: string | null;
   reviewBeforeDone: boolean;

@@ -256,6 +256,18 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     handle("wf:import-apply", (token) => wf.importApply(token));
+    handle("wf:soul-export", async (name: unknown, text: unknown) => {
+      if (typeof text !== "string" || text.length > 64_000) return { ok: false, error: "This soul is too long to save." };
+      const safe = String(typeof name === "string" ? name : "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || "agent";
+      const r = await dialog.showSaveDialog(win!, { defaultPath: `${safe}-soul.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
+      if (r.canceled || !r.filePath) return { ok: true, value: null };
+      try {
+        fs.writeFileSync(r.filePath, text.endsWith("\n") ? text : `${text}\n`);
+        return { ok: true, value: r.filePath };
+      } catch {
+        return { ok: false, error: "The file could not be saved there." };
+      }
+    });
 
     // The app draws its own controls; keep only the editing shortcuts.
     Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }]) : null);

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Dispatcher, NEEDS_HUMAN, TIMED_OUT, TRIAGE_PROMPT } from "../shared/workforce/dispatcher";
 import { CONSENT_NEEDED, Engine, HUMAN_APPROVES, TOO_DEEP } from "../shared/workforce/engine";
 import { listModels } from "../shared/workforce/models";
-import { COLLABORATION, systemPrompt } from "../shared/workforce/prompt";
+import { COLLABORATION, MEMORY_INTRO, REMEMBER_HINT, systemPrompt } from "../shared/workforce/prompt";
 import { providerInfo } from "../shared/workforce/providers";
 import { addCard, newCard, newConnector, newMember, newSkill, newWebhook } from "../shared/workforce/team";
 import { id8, type Team } from "../shared/workforce/types";
@@ -51,7 +51,7 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
     expect(first.body.messages.map((m: any) => m.role)).toEqual(["system", "user"]);
     expect(first.body.messages[1].content).toBe("Tell me about embers.");
     const names = first.body.tools.map((t: any) => t.function.name);
-    expect(names).toEqual(["delegate_task", "board_list", "board_add", "board_update", "planner_list", "planner_add"]);
+    expect(names).toEqual(["delegate_task", "board_list", "board_add", "board_update", "planner_list", "planner_add", "remember"]);
     expect(first.body.tools[0]).toEqual({ type: "function", function: { name: "delegate_task", description: expect.any(String), parameters: { type: "object", properties: { to: expect.any(Object), task: expect.any(Object) }, required: ["to", "task"] } } });
     // Nova has no reports: no delegate_task, and the "alone" collaboration text.
     expect(novaCall.body.tools.map((t: any) => t.function.name)).not.toContain("delegate_task");
@@ -75,10 +75,26 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       "## Skill: House style\nWrite plainly.",
       "## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]",
       COLLABORATION.hubWithReports,
+      REMEMBER_HINT,
+      "Today is Thursday 24 December 2026.",
+    ].join("\n\n"));
+    // Spec section 11: the business profile, the soul and the memory, each in its place.
+    const full: Team = { ...t, company: { ...t.company, about: "We sell kites to schools." }, members: t.members.map((m, i) => (i === 1 ? { ...m, soul: "# Atlas\nCalm and brief.", memory: [{ at: "2026-12-20T03:00:00Z", text: "The owner prefers short reports" }, { at: "2026-12-23T09:30:00Z", text: "Kites sell best in March." }] } : m)) };
+    expect(systemPrompt(full, full.members[1], now)).toBe([
+      "You are Atlas, Coordinator at Acme.",
+      "Company mission: Ship good work",
+      "## About the company\nWe sell kites to schools.",
+      "## Your soul\n# Atlas\nCalm and brief.",
+      "Run the team.",
+      "## Skill: House style\nWrite plainly.",
+      `## Your memory\n${MEMORY_INTRO}\n- 2026-12-20: The owner prefers short reports\n- 2026-12-23: Kites sell best in March.`,
+      "## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]",
+      COLLABORATION.hubWithReports,
+      REMEMBER_HINT,
       "Today is Thursday 24 December 2026.",
     ].join("\n\n"));
     const bare: Team = { ...t, company: { name: "", mission: "" }, mode: "a2a" };
-    expect(systemPrompt(bare, { ...human, kind: "agent", role: "" }, now)).toBe(["You are Sam.", "## Your team\nYou are at the top of the org chart.\nYour direct reports: Atlas (Coordinator)", COLLABORATION.a2a, "Today is Thursday 24 December 2026."].join("\n\n"));
+    expect(systemPrompt(bare, { ...human, kind: "agent", role: "" }, now)).toBe(["You are Sam.", "## Your team\nYou are at the top of the org chart.\nYour direct reports: Atlas (Coordinator)", COLLABORATION.a2a, REMEMBER_HINT, "Today is Thursday 24 December 2026."].join("\n\n"));
     expect(systemPrompt({ ...t, mode: "kanban" }, nova, now)).toContain(COLLABORATION.kanban);
   });
 
@@ -564,5 +580,34 @@ describe("model lists, connectors and outgoing webhooks in a run", () => {
     expect(results[2]).toMatch(/yyyy-MM-dd/);
     expect(JSON.parse(results[3])).toEqual({ todos: [{ title: "Send minutes", due: "2026-12-29 23:59" }], appointments: [{ title: "Board meeting", at: "2026-12-28 10:00" }], days: 60 });
     expect(host.plannerData.items.map((i) => [i.title, i.kind, new Date(i.date!).getHours()])).toEqual([["Board meeting", "appointment", 10], ["Send minutes", "task", 23]]);
+  });
+
+  it("planner tools carry the project: an existing one by name, a new one created", async () => {
+    const { team, atlas } = trio();
+    const steps = [toolCall("planner_add", { title: "Book venue", kind: "task", project: " launch " }), toolCall("planner_add", { title: "Kick-off", kind: "appointment", date: "2026-12-28 10:00", project: "Website" }), toolCall("planner_add", { title: "Loose", kind: "task", project: "  " }), toolCall("planner_list", {})];
+    const stub = await provider((req) => ({ json: steps[toolMessages(req).length] ?? say("ok") }));
+    const host = fakeHost(team, stub.url, { clock: new Date(2026, 11, 24, 10, 0) });
+    host.plannerData = { ...host.plannerData, lists: [{ id: "p1", name: "Launch" }] };
+    await new Engine(host).start(atlas.id, "Plan", "task").done;
+    const results = toolMessages(chats(stub).at(-1)!).map((m) => m.content);
+    expect(results.slice(0, 3)).toEqual(['Added the to-do "Book venue". Project: Launch.', 'Added the appointment "Kick-off" for 2026-12-28 10:00. New project: Website.', 'Added the to-do "Loose".']);
+    expect(host.plannerData.lists.map((l) => l.name)).toEqual(["Launch", "Website"]);
+    expect(JSON.parse(results[3])).toEqual({ todos: [{ title: "Book venue", project: "Launch" }, { title: "Loose" }], appointments: [{ title: "Kick-off", at: "2026-12-28 10:00", project: "Website" }], days: 7 });
+  });
+
+  it("remember saves a cleaned note to the agent's own memory, and the next task starts with it", async () => {
+    const { team, atlas } = trio();
+    const steps = [toolCall("remember", { note: "  The owner \n prefers short reports  " }), toolCall("remember", { note: "   " })];
+    const stub = await provider((req) => ({ json: steps[toolMessages(req).length] ?? say("ok") }));
+    const host = fakeHost(team, stub.url);
+    const run = await new Engine(host).start(atlas.id, "Note this", "task").done;
+    const results = toolMessages(chats(stub).at(-1)!).map((m) => m.content);
+    expect(results).toEqual(["Saved to memory.", "Nothing to save: the note is empty."]);
+    const saved = host.current.members.find((m) => m.id === atlas.id)!;
+    expect(saved.memory).toEqual([{ at: "2026-12-24T02:00:00Z", text: "The owner prefers short reports" }]);
+    expect(host.current.members.filter((m) => m.memory?.length)).toHaveLength(1);
+    expect(run.steps[0]).toMatchObject({ kind: "note", title: "Saved to memory", detail: "The owner prefers short reports" });
+    await new Engine(host).start(atlas.id, "Again", "task").done;
+    expect(systemOf(chats(stub).at(-1)!)).toContain(`## Your memory\n${MEMORY_INTRO}\n- 2026-12-24: The owner prefers short reports`);
   });
 });

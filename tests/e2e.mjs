@@ -144,20 +144,20 @@ const drag = async (from, to) => {
 
 // 1. Starter team
 check((await page.locator("title").innerText()) === "LahLah OPC" && (await page.locator(".wordmark").innerText()).trim() === "LahLah OPC", "the window and the wordmark say LahLah OPC");
-await page.getByRole("button", { name: "Create a starter team" }).click();
+await page.getByRole("button", { name: "Start with people and AI agents" }).click();
 await page.getByLabel("What should the team do?").waitFor();
 const first = team();
 const byName = Object.fromEntries(first.members.map((m) => [m.name, m]));
-check(first.schema === "lahlah.workforce/1" && first.members.length === 4 && byName.You.kind === "human" && byName.Atlas.managerId === byName.You.id
-  && byName.Nova.managerId === byName.Atlas.id && byName.Quill.managerId === byName.Atlas.id && first.coordinatorId === byName.Atlas.id
+check(first.schema === "lahlah.workforce/1" && first.members.length === 6 && byName.You.kind === "human" && byName.Atlas.managerId === byName.You.id
+  && ["Oracle", "Nova", "Forge", "Echo"].every((n) => byName[n].managerId === byName.Atlas.id && byName[n].soul.startsWith(`# ${n}`)) && first.coordinatorId === byName.Atlas.id
   && first.members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "anthropic" && m.model.model === "claude-opus-5-6"),
-  "the starter team is You, Atlas (coordinator), Nova and Quill on Claude");
+  "the company team is You (CEO), Atlas (coordinator) and Oracle, Nova, Forge and Echo on Claude, each with a soul");
 
 await nav("Org chart");
-await page.locator('[data-node="Quill"]').waitFor();
+await page.locator('[data-node="Echo"]').waitFor();
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800));
 await sleep(400);
-check((await page.locator(".node").count()) === 4 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows four members under one root");
+check((await page.locator(".node").count()) === 6 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows six members under one root");
 await shot("screenshot.png");
 
 // 2. Settings: provider keys and base URLs (the stub), tested with Load models
@@ -172,8 +172,13 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 12), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 13), "the window has no Node access, only the bridge");
 await shot("2-settings.png");
+
+// 2b. Company: the business profile every agent reads
+await page.getByLabel("About the business").fill("We sell kites to schools in Singapore.");
+await page.getByLabel("Company name").click();
+check(await until(() => team().company.about === "We sell kites to schools in Singapore.", 4000), "About the business is saved to the team file");
 
 // 3. Edit members: Atlas and Nova move to the stub's OpenAI-format models
 const edit = async (name, change) => {
@@ -189,7 +194,13 @@ await edit("Atlas", async () => {
   await dialog.getByLabel("Provider").selectOption("openai");
   await dialog.getByRole("button", { name: "Load models" }).click();
   await dialog.getByText("2 models loaded").waitFor();
-  check((await dialog.locator("#model-ids option").count()) === 2, "Load models in the editor lists the provider's models");
+  const offered = await dialog.locator("#model-ids option").evaluateAll((all) => all.map((o) => o.value));
+  const picks = await dialog.locator('[aria-label="Model choices"] button').allInnerTexts();
+  check(picks.join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna" && (await dialog.locator('input[list="model-ids"]').inputValue()) === "gpt-6.2-sol", `choosing OpenAI offers its four models and picks GPT-6.2 Sol: ${picks.join("|")}`);
+  check(offered.includes("stub-small") && offered.includes("stub-large") && offered.includes("gpt-6.3-astra"), "Load models in the editor adds the provider's models to the choices");
+  await dialog.getByLabel("Provider").selectOption("deepseek");
+  check((await dialog.locator('[aria-label="Model choices"] button').allInnerTexts()).join("|") === "DeepSeek V4.1 Flash (1214)|DeepSeek V4 Pro" && (await dialog.locator('input[list="model-ids"]').inputValue()) === "deepseek-flash", "DeepSeek offers V4.1 Flash (deepseek-flash) first");
+  await dialog.getByLabel("Provider").selectOption("openai");
   await dialog.locator('input[list="model-ids"]').fill("stub-large");
   await shot("3-member-editor.png");
 });
@@ -199,13 +210,30 @@ await edit("Nova", async () => {
 });
 check(member("Atlas").role === "Chief of Staff" && member("Atlas").model.provider === "openai" && member("Atlas").model.model === "stub-large" && member("Nova").model.model === "stub-small",
   "editing a member saves its role, provider and model to the team file");
-await edit("Quill", async () => dialog.getByLabel("Reports to").selectOption({ label: "Nova, Researcher" }));
-check(member("Quill").managerId === member("Nova").id, "“Reports to” in the editor changes the manager");
+await edit("Echo", async () => dialog.getByLabel("Reports to").selectOption({ label: "Nova, Market Researcher" }));
+check(member("Echo").managerId === member("Nova").id, "“Reports to” in the editor changes the manager");
+
+// 3b. Soul and memory in the editor, and an agent from a role template
+await edit("Nova", async () => {
+  check((await dialog.getByRole("textbox", { name: "Soul", exact: true }).inputValue()).startsWith("# Nova"), "the editor shows the agent's soul.md");
+  await dialog.getByRole("textbox", { name: "Soul", exact: true }).fill("# Nova\n\nI check every number twice.");
+  await dialog.getByLabel("New memory note").fill("  The owner   prefers short reports ");
+  await dialog.getByRole("button", { name: "Add note" }).click();
+  await dialog.locator(".memory li", { hasText: "The owner prefers short reports" }).waitFor();
+});
+check(member("Nova").soul === "# Nova\n\nI check every number twice." && member("Nova").memory.length === 1 && member("Nova").memory[0].text === "The owner prefers short reports",
+  "the soul and a hand-written memory note are saved, and saving the editor keeps the note");
+await nav("Team");
+await page.getByLabel("Add from a template").selectOption("finance");
+check(await until(() => member("Ledger")?.role === "Finance Lead" && member("Ledger").managerId === member("Atlas").id && member("Ledger").soul.startsWith("# Ledger"), 4000), "“Add from a template” adds Ledger (Finance) under the coordinator");
+await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Delete" }).click();
+await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press again to confirm" }).click();
+await until(() => !member("Ledger"), 4000);
 
 // 4. Org chart: drag to change the manager; a loop is refused
 await nav("Org chart");
-await drag(page.locator('[data-node="Quill"]'), page.locator('[data-node="Atlas"]'));
-check(await until(() => member("Quill").managerId === member("Atlas").id, 4000), "dragging Quill onto Atlas makes Quill report to Atlas");
+await drag(page.locator('[data-node="Echo"]'), page.locator('[data-node="Atlas"]'));
+check(await until(() => member("Echo").managerId === member("Atlas").id, 4000), "dragging Echo onto Atlas makes Echo report to Atlas");
 await drag(page.locator('[data-node="Atlas"]'), page.locator('[data-node="Nova"]'));
 const refusal = await until(() => page.getByRole("alert").first().innerText(), 4000);
 check(/Atlas cannot report to Nova/.test(refusal || "") && member("Atlas").managerId === member("You").id, `a drag that would make a loop is refused with the reason: ${refusal}`);
@@ -218,7 +246,7 @@ await page.locator(".board").waitFor();
 check(team().mode === "kanban" && (await page.locator(".column").count()) === 6, "Kanban mode shows the board with six columns");
 await page.getByRole("radio", { name: "A2A" }).click();
 await page.getByLabel("Agent").waitFor();
-check(team().mode === "a2a" && (await page.getByLabel("Agent").locator("option").count()) === 3, "A2A mode lets the admin pick any of the three agents");
+check(team().mode === "a2a" && (await page.getByLabel("Agent").locator("option").count()) === 5, "A2A mode lets the admin pick any of the five agents");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByText("Goes to Atlas").waitFor();
 check(team().mode === "hub", "Hub & Spoke sends tasks to the coordinator");
@@ -247,7 +275,10 @@ const chat = seen.filter((r) => r.path === "/v1/chat/completions");
 check(chat.length === 3 && chat.every((r) => r.headers.authorization === `Bearer ${OPENAI_KEY}`) && chat[0].body.model === "stub-large" && chat[1].body.model === "stub-small"
   && chat[0].body.tools.some((t) => t.function.name === "delegate_task") && !chat[1].body.tools.some((t) => t.function.name === "delegate_task"),
   "the stub saw three model calls with the dummy key: Atlas, Nova, Atlas");
-check(chat[0].body.messages[0].content.includes("Your direct reports: Nova (Researcher), Quill (Writer)"), "the system prompt lists the coordinator's direct reports");
+check(chat[0].body.messages[0].content.includes("Your direct reports: Oracle (Strategy Advisor), Nova (Market Researcher), Forge (Product Developer), Echo (Customer Service Lead)"), "the system prompt lists the coordinator's direct reports");
+const novaPrompt = chat[1].body.messages[0].content;
+check(novaPrompt.includes("## About the company\nWe sell kites to schools in Singapore.") && novaPrompt.includes("## Your soul\n# Nova\n\nI check every number twice.") && /## Your memory\n[^\n]+\n- \d{4}-\d\d-\d\d: The owner prefers short reports/.test(novaPrompt)
+  && chat[1].body.tools.some((t) => t.function.name === "remember"), "an agent's prompt carries the business profile, its soul and its memory, and it has the remember tool");
 await shot("6-hub-run.png");
 await top.getByRole("button", { name: "Report a problem with this answer" }).last().click();
 const reported = await until(async () => (await app.evaluate(() => globalThis.__links)).at(-1), 4000);
@@ -279,9 +310,9 @@ await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 check(team().cards[0].status === "blocked" && team().cards[0].comments.at(-1).by === "admin", "the card editor comments on a card and changes its status");
 
-// 8. A2A: Quill is still on Claude, which goes through the Anthropic SDK to the stub
+// 8. A2A: Echo is still on Claude, which goes through the Anthropic SDK to the stub
 await page.getByRole("radio", { name: "A2A" }).click();
-await page.getByLabel("Agent").selectOption({ label: "Quill, Writer" });
+await page.getByLabel("Agent").selectOption({ label: "Echo, Customer Service Lead" });
 await page.getByLabel("What should the team do?").fill("Write a line about otters");
 await page.getByRole("button", { name: "Send", exact: true }).click();
 const a2a = page.locator(".runs > .run", { hasText: "Write a line about otters" });
@@ -290,7 +321,7 @@ const claudeCall = seen.find((r) => r.method === "POST" && r.path.startsWith("/a
 check((await a2a.locator("> .run-body > [data-output]").innerText()) === "Whiskers on the tide." && claudeCall?.body.model === "claude-opus-5-6" && claudeCall.body.fallbacks === "default"
   && String(claudeCall.headers["anthropic-beta"]).includes("server-side-fallback-2026-07-01") && claudeCall.body.tools.some((t) => t.name === "send_message")
   && [claudeCall.headers.authorization, claudeCall.headers["x-api-key"]].some((h) => h?.includes(CLAUDE_KEY)),
-  "an A2A task to Quill reaches the Claude-format stub with the fallback beta and the message tool");
+  "an A2A task to Echo reaches the Claude-format stub with the fallback beta and the message tool");
 
 // 9. Runs
 await nav("Runs");
@@ -323,11 +354,11 @@ await dialog.getByLabel("Description").fill("Plain words, short sentences");
 await dialog.getByLabel("Instructions").fill("Write in plain English.");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
-await edit("Quill", async () => {
+await edit("Echo", async () => {
   await dialog.getByRole("switch", { name: "House style" }).click();
   await dialog.getByRole("switch", { name: "DeepWiki" }).click();
 });
-check(member("Quill").skillIds.length === 1 && member("Quill").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
+check(member("Echo").skillIds.length === 1 && member("Echo").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
 
 // 12. Incoming webhook: listener on 127.0.0.1, bearer secret, 404 without it
 await nav("Settings");
@@ -369,20 +400,20 @@ await page.getByRole("button", { name: "Export team file" }).click();
 await page.locator("[data-team-message]", { hasText: "Saved " }).waitFor();
 const file = fs.readFileSync(exported, "utf8");
 const exportedTeam = JSON.parse(file);
-check(exportedTeam.schema === "lahlah.workforce/1" && exportedTeam.members.length === 4 && exportedTeam.cards.length === 1 && exportedTeam.connectors.length === 1 && exportedTeam.skills.length === 1,
+check(exportedTeam.schema === "lahlah.workforce/1" && exportedTeam.members.length === 6 && exportedTeam.cards.length === 1 && exportedTeam.connectors.length === 1 && exportedTeam.skills.length === 1,
   "the exported team file has the members, card, connector and skill");
 check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => file.includes(s)), "no key or secret is in the exported file");
 await nav("Team");
-await page.locator('[data-member="Quill"]').getByRole("button", { name: "Delete" }).click();
-await page.locator('[data-member="Quill"]').getByRole("button", { name: "Press again to confirm" }).click();
-check(await until(() => team().members.length === 3, 4000), "deleting a member asks once more, then removes it");
+await page.locator('[data-member="Echo"]').getByRole("button", { name: "Delete" }).click();
+await page.locator('[data-member="Echo"]').getByRole("button", { name: "Press again to confirm" }).click();
+check(await until(() => team().members.length === 5, 4000), "deleting a member asks once more, then removes it");
 await nav("Settings");
 await page.getByRole("button", { name: "Import team file" }).click();
 const previewText = await dialog.locator("[data-import-preview]").innerText();
-check(/replaces your 3 members and 1 card with the 4 members and 1 card in workforce\.json/.test(previewText) && team().members.length === 3, `the import confirmation names what is replaced, and nothing changes before it: ${previewText}`);
+check(/replaces your 5 members and 1 card with the 6 members and 1 card in workforce\.json/.test(previewText) && team().members.length === 5, `the import confirmation names what is replaced, and nothing changes before it: ${previewText}`);
 await dialog.getByRole("button", { name: "Replace team" }).click();
-await page.locator("[data-team-message]", { hasText: "Imported 4 members" }).waitFor();
-check(team().members.length === 4 && member("Quill").skillIds.length === 1, "importing brings the exported team back");
+await page.locator("[data-team-message]", { hasText: "Imported 6 members" }).waitFor();
+check(team().members.length === 6 && member("Echo").skillIds.length === 1, "importing brings the exported team back");
 fs.writeFileSync(exported, JSON.stringify({ ...exportedTeam, members: exportedTeam.members.map((m) => (m.name === "You" ? { ...m, managerId: exportedTeam.members.find((x) => x.name === "Nova").id } : m)) }));
 await page.getByRole("button", { name: "Import team file" }).click();
 const rejected = await until(async () => /not imported/.test(await page.locator("[data-team-message]").innerText()) && page.locator("[data-team-message]").innerText(), 5000);
@@ -426,7 +457,7 @@ await app.close();
 
 ({ app, page } = await start());
 await nav("Team");
-check((await page.locator(".member").count()) === 4, "the team is still there after a restart");
+check((await page.locator(".member").count()) === 6, "the team is still there after a restart");
 await nav("Runs");
 check((await page.locator(".runs > .run").count()) === 5, "run history is still there after a restart");
 await nav("Settings");

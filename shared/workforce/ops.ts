@@ -2,13 +2,21 @@
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import {
-  addCard, allowedUrl, commentCard, deleteMember, isStatus, memberProblem, newCard, setManager, starterTeam, withCards, type Edit,
+  addCard, addMemory, allowedUrl, commentCard, coordinator, deleteMember, dropMemory, isStatus, memberProblem, newCard, setManager, withCards, type Edit,
 } from "./team";
-import { MODES, cut, iso, type Card, type CardStatus, type Connector, type Member, type Skill, type Team } from "./types";
+import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany } from "./templates";
+import { ABOUT_MAX, MODES, SOUL_MAX, cut, iso, type Card, type CardStatus, type Connector, type Member, type MemoryNote, type Skill, type Team } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
-  | { type: "starter" }
+  /** A new company's first team: with a human CEO at the top (`people`), or AI agents only. */
+  | { type: "team.start"; people: boolean }
+  /** The sample company for learners. Only into an empty team. */
+  | { type: "team.sample" }
+  | { type: "member.template"; template: string }
+  | { type: "memory.add"; id: string; text: string }
+  /** `note: null` clears the member's whole memory. */
+  | { type: "memory.drop"; id: string; note: MemoryNote | null }
   | { type: "member.save"; member: Member }
   | { type: "member.delete"; id: string }
   | { type: "member.manager"; id: string; managerId: string | null }
@@ -31,7 +39,11 @@ export function applyOp(team: Team, op: TeamOp): Edit {
     case "settings": {
       const next = { ...team };
       const p = op.patch ?? {};
-      if (p.company) next.company = { ...team.company, name: cut(String(p.company.name ?? ""), 200), mission: cut(String(p.company.mission ?? ""), 2000) };
+      if (p.company) {
+        const { about: _old, ...kept } = team.company;
+        const about = cut(String(p.company.about ?? ""), ABOUT_MAX);
+        next.company = { ...kept, name: cut(String(p.company.name ?? ""), 200), mission: cut(String(p.company.mission ?? ""), 2000), ...(about.trim() ? { about } : {}) };
+      }
       if (p.mode !== undefined) {
         if (!MODES.includes(p.mode)) return fail("That collaboration mode is not known.");
         next.mode = p.mode;
@@ -43,8 +55,23 @@ export function applyOp(team: Team, op: TeamOp): Edit {
       if (p.reviewBeforeDone !== undefined) next.reviewBeforeDone = p.reviewBeforeDone === true;
       return done(next);
     }
-    case "starter":
-      return team.members.length ? fail("The starter team is only offered when there are no members.") : done(starterTeam(team));
+    case "team.start":
+      return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, op.people === true));
+    case "team.sample":
+      return team.members.length ? fail("The sample company is only offered when there are no members.") : done(sampleCompany(team));
+    case "member.template": {
+      const template = roleTemplate(op.template);
+      if (!template) return fail("That template is not known.");
+      // Under the coordinator when there is one, else at the top; the admin moves it afterwards.
+      return done({ ...team, members: [...team.members, memberFromTemplate(team, template, coordinator(team)?.id ?? null)] });
+    }
+    case "memory.add": {
+      if (!team.members.some((m) => m.id === op.id && m.kind === "agent")) return fail("That agent no longer exists.");
+      const saved = addMemory(team, op.id, op.text, iso());
+      return saved ? done(saved.team) : fail("Write a note first.");
+    }
+    case "memory.drop":
+      return done(dropMemory(team, op.id, op.note ?? null));
     case "member.save": {
       const m = op.member;
       if (!m || !validId(m.id)) return fail("That member could not be saved.");
@@ -56,7 +83,13 @@ export function applyOp(team: Team, op: TeamOp): Edit {
         const before = old?.schedules.find((x) => x.id === s.id)?.lastRunAt ?? null;
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
-      const saved: Member = { ...m, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso() };
+      // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
+      const { soul: _soul, memory: _memory, ...rest } = m;
+      const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
+      const saved: Member = {
+        ...rest, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
+        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}),
+      };
       const next = { ...team, members: upsert(team.members, saved) };
       // The manager goes through the same check as a drag on the org chart.
       return m.managerId === saved.managerId ? done(next) : setManager(next, m.id, m.managerId);

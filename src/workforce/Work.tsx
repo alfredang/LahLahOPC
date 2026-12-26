@@ -5,7 +5,7 @@ import { coordinator, enabledAgent, newCard } from "../../shared/workforce/team"
 import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
 import { RunView, topRuns } from "./Runs";
-import { Seg, attempt, useShell } from "./ui";
+import { StartTeam, Seg, attempt, useShell } from "./ui";
 
 const ABOUT: Record<Mode, string> = {
   hub: "The coordinator takes the task and hands parts of it to its reports.",
@@ -30,9 +30,9 @@ export function Work({ state }: { state: WorkforceState }) {
       <div className="wf">
         <div className="card starter">
           <h2>Build your team</h2>
-          <p>A team is people and AI agents in an org chart. Start with a ready-made team of a coordinator, a researcher and a writer, or add your own members.</p>
+          <p>A team is people and AI agents in an org chart, or AI agents alone. Start with a ready-made company team (a chief of staff leading strategy, market research, product development and customer service), load a sample company to explore, or add your own members and start from scratch.</p>
           <div className="buttons">
-            <button className="btn primary" onClick={() => void attempt(window.workforce.edit({ type: "starter" }), setError)}>Create a starter team</button>
+            <StartTeam onError={setError} />
             <button className="btn" onClick={() => shell.go("team")}>Add members myself</button>
           </div>
           {error && <p className="run-error" role="alert">{error}</p>}

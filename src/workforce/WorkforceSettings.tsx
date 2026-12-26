@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, type ProviderInfo } from "../../shared/workforce/providers";
-import { Modal, SecretInput, Toggle, attempt, clock } from "./ui";
+import { Modal, SecretInput, StartTeam, Toggle, attempt, clock } from "./ui";
 
 export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -62,7 +62,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const device_ = (patch: Parameters<typeof window.workforce.setDevice>[0]) => void attempt(window.workforce.setDevice(patch), setMessage);
   const saveCompany = () => {
-    if (company.name !== team.company.name || company.mission !== team.company.mission) void attempt(window.workforce.edit({ type: "settings", patch: { company } }), setMessage);
+    if (company.name !== team.company.name || company.mission !== team.company.mission || (company.about ?? "") !== (team.company.about ?? "")) void attempt(window.workforce.edit({ type: "settings", patch: { company } }), setMessage);
   };
 
   return (
@@ -71,6 +71,9 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
       <div className="card">
         <label className="stack">Company name<input className="field" maxLength={200} value={company.name} onChange={(e) => setCompany({ ...company, name: e.target.value })} onBlur={saveCompany} /></label>
         <label className="stack">Mission<textarea className="field" rows={2} maxLength={2000} placeholder="Agents are told this at the start of every task." value={company.mission} onChange={(e) => setCompany({ ...company, mission: e.target.value })} onBlur={saveCompany} /></label>
+        <label className="stack">About the business<textarea className="field" rows={5} maxLength={8000} aria-label="About the business"
+          placeholder="What you sell and to whom, how the business earns, what you are working on now. Every agent reads this, so it can propose strategy, research, products and customer replies that fit your business."
+          value={company.about ?? ""} onChange={(e) => setCompany({ ...company, about: e.target.value })} onBlur={saveCompany} /></label>
       </div>
 
       <h2>Model providers</h2>
@@ -119,7 +122,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
             const picked = await attempt(window.workforce.importPick(), setMessage);
             if (picked && typeof picked === "object") setPreview(picked);
           }}>Import team file…</button>
-          {team.members.length === 0 && <button className="btn primary" onClick={() => void attempt(window.workforce.edit({ type: "starter" }), setMessage)}>Create a starter team</button>}
+          {team.members.length === 0 && <StartTeam onError={setMessage} />}
         </div>
         {message && <p role="status" data-team-message>{message}</p>}
       </div>

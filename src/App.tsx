@@ -26,7 +26,7 @@ const empty: Record<string, string> = {
   tasks: "No to-dos. Try “Buy printer paper”.",
   pinned: "Pin an item to keep it here.",
   archive: "Items you tick off are kept here.",
-  list: "This list is empty. Type below to add to it.",
+  list: "This project has no open items. Type below to add to it.",
 };
 
 export function App() {
@@ -141,7 +141,7 @@ export function App() {
   const deleteList = (list: List) => {
     commit(
       { ...data, lists: data.lists.filter((l) => l.id !== list.id), items: data.items.map((i) => (i.listId === list.id ? { ...i, listId: null } : i)) },
-      `Deleted the list ${list.name}. Its items were kept`,
+      `Deleted the project ${list.name}. Its items were kept`,
     );
     go({ type: "tasks" });
   };
@@ -184,8 +184,8 @@ export function App() {
           );
         })}
         <div className="side-head">
-          Lists
-          <button className="icon" aria-label="New list" title="New list" onClick={() => setNewList("")}><Plus size={15} /></button>
+          Projects
+          <button className="icon" aria-label="New project" title="New project" onClick={() => setNewList("")}><Plus size={15} /></button>
         </div>
         <div className="lists">
           {data.lists.map((l) => (
@@ -195,7 +195,7 @@ export function App() {
             </button>
           ))}
           {newList !== null && (
-            <input className="field" autoFocus aria-label="List name" placeholder="List name" maxLength={80} value={newList}
+            <input className="field" autoFocus aria-label="Project name" placeholder="Project name" maxLength={80} value={newList}
               onChange={(e) => setNewList(e.target.value)} onBlur={addList}
               onKeyDown={(e) => {
                 if (e.key === "Enter") addList();
@@ -209,7 +209,7 @@ export function App() {
       <main>
         <header>
           <h1>{title}</h1>
-          {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete list</button>}
+          {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete project</button>}
           {!area && view.type !== "settings" && (
             <label className="search">
               <Search size={15} />

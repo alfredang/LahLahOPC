@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 import { WorkforceStore, secretName, trimRuns, type Cipher } from "../electron/workforceStore";
 import {
   TeamFileError, addCard, allowedUrl, capCards, cardText, chartProblem, coordinator, deleteMember, duplicateMember, emptyTeam, memberProblem,
-  newCard, newConnector, newMember, newSchedule, newWebhook, parseTeam, serializeTeam, setManager, starterTeam,
+  addMemory, newCard, newConnector, newMember, newSchedule, newWebhook, parseTeam, serializeTeam, setManager, starterTeam,
 } from "../shared/workforce/team";
-import { SCHEMA, type Run, type Team } from "../shared/workforce/types";
+import { companyTeam, ROLE_TEMPLATES } from "../shared/workforce/templates";
+import { MODEL_CHOICES, SCHEMA, defaultModel, modelName, type Run, type Team } from "../shared/workforce/types";
 
 const team3 = () => {
   const a = newMember("agent", { name: "A" });
@@ -113,8 +114,54 @@ describe("spec section 10: import and export", () => {
   });
 });
 
+describe("spec section 11: business profile, soul, memory, model choices, templates", () => {
+  it("writes a team that uses none of them exactly as 4.0 did, and keeps them when they are set", () => {
+    const plain = JSON.parse(serializeTeam(parseTeam(serializeTeam(starterTeam()))));
+    expect("about" in plain.company).toBe(false);
+    expect(plain.members.some((m: any) => "soul" in m || "memory" in m)).toBe(false);
+    // Empty values in a file are dropped too, and unknown fields beside them survive.
+    const raw = JSON.parse(serializeTeam(starterTeam()));
+    raw.company.about = "";
+    Object.assign(raw.members[1], { soul: "  ", memory: [], futureField: 7 });
+    const tidy = JSON.parse(serializeTeam(parseTeam(JSON.stringify(raw))));
+    expect(["about" in tidy.company, "soul" in tidy.members[1], "memory" in tidy.members[1], tidy.members[1].futureField]).toEqual([false, false, false, 7]);
+
+    raw.company.about = "We sell kites.";
+    Object.assign(raw.members[1], { soul: "# Atlas\nCalm.", memory: [{ at: "2026-12-20T03:00:00Z", text: "Short reports", later: true }] });
+    const back = JSON.parse(serializeTeam(parseTeam(JSON.stringify(raw))));
+    expect(back.company.about).toBe("We sell kites.");
+    expect([back.members[1].soul, back.members[1].memory]).toEqual(["# Atlas\nCalm.", [{ at: "2026-12-20T03:00:00Z", text: "Short reports", later: true }]]);
+  });
+
+  it("keeps at most 100 memory notes, dropping the oldest, each cut to 500 characters", () => {
+    let t = starterTeam();
+    const id = t.members[1].id;
+    for (let i = 1; i <= 101; i++) t = addMemory(t, id, i === 101 ? "x".repeat(600) : `note ${i}`, "2026-12-24T02:00:00Z")!.team;
+    const notes = t.members[1].memory!;
+    expect([notes.length, notes[0].text, notes[99].text.length]).toEqual([100, "note 2", 500]);
+    expect(addMemory(t, id, " \n ", "2026-12-24T02:00:00Z")).toBeNull();
+    expect(addMemory(t, "nobody", "x", "2026-12-24T02:00:00Z")).toBeNull();
+  });
+
+  it("offers the model choices of the spec, default first", () => {
+    expect(MODEL_CHOICES.anthropic!.map((c) => c.id)).toEqual(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"]);
+    expect(MODEL_CHOICES.openai!.map((c) => c.id)).toEqual(["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"]);
+    expect(MODEL_CHOICES.deepseek!.map((c) => c.id)).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
+    expect([defaultModel("openai"), defaultModel("deepseek"), defaultModel("kimi")]).toEqual(["gpt-6.2-sol", "deepseek-flash", ""]);
+    expect([modelName("deepseek", "deepseek-flash"), modelName("openai", "my-own-id")]).toEqual(["DeepSeek V4.1 Flash (1214)", "my-own-id"]);
+  });
+
+  it("has the eight role templates in order, and an AI-only company team passes the chart check", () => {
+    expect(ROLE_TEMPLATES.map((t) => t.name)).toEqual(["Atlas", "Oracle", "Nova", "Forge", "Echo", "Muse", "Mercury", "Ledger"]);
+    expect(ROLE_TEMPLATES.every((t) => t.soul.startsWith(`# ${t.name}`) && t.systemPrompt.length > 80)).toBe(true);
+    const ai = companyTeam(emptyTeam(), false);
+    expect([ai.members.length, ai.members.filter((m) => m.kind === "human").length, coordinator(ai)?.name, chartProblem(ai.members)]).toEqual([5, 0, "Atlas", null]);
+    expect(parseTeam(serializeTeam(companyTeam(emptyTeam(), true))).members[0]).toMatchObject({ kind: "human", name: "You", role: "CEO", managerId: null });
+  });
+});
+
 describe("team rules", () => {
-  it("builds the starter team of spec section 7", () => {
+  it("builds the 4.0 starter team the tests use as a fixture", () => {
     const t = starterTeam();
     const [you, atlas, nova, quill] = t.members;
     expect([you.kind, you.name, you.role, you.managerId]).toEqual(["human", "You", "Owner", null]);

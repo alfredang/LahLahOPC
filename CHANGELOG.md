@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.1.0] — 2026-12-26
+
+### Added
+- Model choices in the agent editor, one click each: Claude Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2;
+  GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.1 Terra and GPT-6 Luna; DeepSeek V4.1 Flash (1214) and V4 Pro. "Load
+  models" and a typed id still work for every provider.
+- Soul: each agent has a soul.md for its character, values and voice, with Import and Export.
+- Memory: each agent keeps notes between tasks with a new `remember` tool. You can read, add, delete and
+  clear them in the editor.
+- About the business in Settings ▸ Company. Every agent reads it, so its strategy, research, product and
+  customer work fits your company.
+- A company team to start from: Atlas (Chief of Staff) leading Oracle (Strategy), Nova (Market Research),
+  Forge (Product Development) and Echo (Customer Service). Start with you as CEO at the top, or with AI
+  agents only.
+- "Load a sample company": Sunrise Bakes, a made-up bakery with a team, a business profile, a skill, a
+  connector, board cards, projects and to-dos, for learning the app before you build your own. It never
+  changes a planner that already has items.
+- "Add from a template" on the Team screen: eight ready-made roles, also Marketing, Sales and Finance.
+- Agents can file a to-do or appointment under a project, and see each item's project.
+
+### Changed
+- The planner's Lists are now called Projects.
+- The three-member starter team is replaced by the company team.
+
 ## [4.0.0] — 2026-12-24
 
 The first Windows release under the name **LahLah OPC** (One Person Company).

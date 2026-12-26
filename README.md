@@ -5,6 +5,18 @@ write and hand work to each other. You set up the team as an org chart, give it 
 hand-off. It also keeps the LahLah planner (to-dos, appointments, calendar) that the agents can read and
 add to.
 
+**Key features**
+
+- **Org chart** you build by dragging, with each member's role and model on its card.
+- **People and AI agents, or AI agents only.** Start from a ready-made company team either way, load
+  the sample company to explore, or start from scratch.
+- **Projects and tasks**, which agents can read and add to.
+- **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
+- **Multi-agent orchestration**: Hub & Spoke, Kanban and agent to agent (A2A).
+- **Your choice of model per agent**: Claude (Opus, Sonnet, Haiku, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
+  6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
+- **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
+
 <p>
   <a href="https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe">
     <img src="https://img.shields.io/badge/Download%20for%20Windows-LahLah--OPC--Setup.exe-E8743B?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" height="44">
@@ -12,9 +24,9 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.0.0
+· Windows 10 or 11, 64-bit · version 4.1.0
 
-![The org chart with the starter team: You, Atlas the coordinator, Nova the researcher and Quill the writer](screenshot.png)
+![The org chart with the company team: You as CEO, Atlas the chief of staff, and Oracle, Nova, Forge and Echo](screenshot.png)
 
 ## Installing
 
@@ -31,8 +43,14 @@ To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team
 
 ## What it does
 
-- **Team and org chart.** Members are AI agents or humans. Each agent has a role, instructions, a model,
-  tools, skills, schedules and webhooks. Drag a member onto another in the org chart to change who it
+- **Team and org chart.** Members are AI agents or humans, or AI agents only. Each agent has a role, a
+  soul, instructions, a model, tools, skills, a memory, schedules and webhooks. "Add from a template" adds
+  a ready-made role: Chief of Staff, Strategy, Market Research, Product Development, Customer Service,
+  Marketing, Sales or Finance.
+- **Soul and memory.** An agent's soul.md says who it is: its character, values and voice. Import or
+  export it as a file. Its memory is the notes it keeps between tasks with its `remember` tool, which you
+  can read and edit.
+- **About the business.** Describe your company once in Settings. Every agent reads it before each task. Drag a member onto another in the org chart to change who it
   reports to, or set "Reports to" in the editor. A loop is refused with the reason.
 - **Three ways to work.**
   - *Hub & Spoke*: the coordinator takes the task and hands parts of it to its direct reports.
@@ -41,13 +59,14 @@ To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team
   - *A2A*: you pick the agent, and every agent can message any other.
 - **Runs.** Every run shows its steps and the runs it handed off to, nested. A failed run shows its error.
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
-  key and an optional base URL. "Load models" lists what your key can use.
+  key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
+  "Load models" lists everything your key can use.
 - **Connectors.** Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button.
 - **Skills.** Reusable instructions you write once and switch on per agent.
 - **Schedules.** Interval, daily, weekly or cron, per agent. They run while the app is open or in the tray.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Planner.** To-dos, appointments, lists, a calendar and reminders. Agents with the Planner tool can
+- **Planner.** To-dos, appointments, projects, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on iPhone, iPad,
   Mac and Android.
@@ -99,7 +118,7 @@ plays the provider. The end-to-end script does make one request to the public MC
 `https://mcp.deepwiki.com/mcp` to check the connector Test button.
 
 The installer is built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml))
-on `windows-latest` when a tag such as `v4.0.0` is pushed, or when the workflow is run by hand. It is
+on `windows-latest` when a tag such as `v4.1.0` is pushed, or when the workflow is run by hand. It is
 attached to the GitHub Release for the tag as `LahLah-OPC-Setup.exe`.
 
 ### How the code is laid out

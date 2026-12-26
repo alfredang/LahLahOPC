@@ -33,6 +33,7 @@ const workforce: WorkforceBridge = {
   exportTeam: () => ipcRenderer.invoke("wf:export"),
   importPick: () => ipcRenderer.invoke("wf:import-pick"),
   importApply: (token) => ipcRenderer.invoke("wf:import-apply", token),
+  exportSoul: (name, text) => ipcRenderer.invoke("wf:soul-export", name, text),
 };
 
 contextBridge.exposeInMainWorld("planner", planner);
