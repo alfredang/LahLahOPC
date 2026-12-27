@@ -32,6 +32,9 @@
   them filled in.
 - A knowledge base for each agent: up to 30 texts you write or add from .txt and .md files. The agent sees their titles
   and opens or searches them when a task needs it. Its memory stays what it noted itself.
+- A skills library: 20 ready-made skills, from research and email drafting to proposals and decision memos. "Add from library"
+  on Skills adds one as your own copy. "Import a skill folder…" reads a folder with a SKILL.md. An agent with more than 5
+  skills sees those by name and description, and opens one when a task needs it.
 - Department, a new field for people and agents. Left empty, it is the manager's. The sample companies come with theirs.
 - Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
   what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.

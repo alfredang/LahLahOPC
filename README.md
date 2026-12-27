@@ -122,7 +122,8 @@ it? Your earlier data is still on the Mac: install
   connect, and you can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your
   browser where a service needs it; Google needs a client of your own, with the steps in the app. A tool that may send,
   change or delete something waits for your yes.
-- **Skills** (under Plugins). Reusable instructions you write once and switch on per agent.
+- **Skills** (under Plugins). Reusable instructions you switch on per agent. Write your own, add one of the 20 from the
+  library, or import a folder with a `SKILL.md`.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.

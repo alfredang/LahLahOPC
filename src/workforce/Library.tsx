@@ -3,6 +3,7 @@ import { BookOpen, Box, Cable, CalendarDays, Cpu, FolderGit2, HardDrive, Mail, P
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
+import { LIBRARY, SKILL_TEXT_MAX, WHOLE_SKILLS } from "../../shared/workforce/library";
 import { PROGRAM_SCHEME, isProgram } from "../../shared/workforce/program";
 import { newConnector, newSkill } from "../../shared/workforce/team";
 import type { Connector, Skill } from "../../shared/workforce/types";
@@ -235,22 +236,29 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
 export function Skills({ state }: { state: WorkforceState }) {
   const { team } = state;
   const [editing, setEditing] = useState<{ skill: Skill; isNew: boolean } | null>(null);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
+  const importOne = async () => {
+    const text = await attempt(window.workforce.importSkill(), setError);
+    if (text) setEditing({ skill: { ...newSkill(), ...text, source: "imported" }, isNew: true });
+  };
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>A skill is a set of instructions you write once and give to any agent. It is added to that agent's instructions.</p>
+        <p>A skill is a set of instructions you give to any agent. It is added to that agent's instructions. An agent with more than {WHOLE_SKILLS} skills opens those from the library or a folder when it needs them.</p>
+        <button className="btn" onClick={() => setPicking(true)}>Add from library</button>
+        <button className="btn" onClick={() => void importOne()}>Import a skill folder…</button>
         <button className="btn" onClick={() => setEditing({ skill: newSkill(), isNew: true })}>Add skill</button>
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
-      {team.skills.length === 0 ? <p className="empty">No skills yet. A good first one is your house style for writing.</p> : (
+      {team.skills.length === 0 ? <p className="empty">No skills yet. Add one from the library, or write your own: your house style is a good first one.</p> : (
         <ul className="rows" aria-label="Skills">
           {team.skills.map((s) => {
             const users = team.members.filter((m) => m.skillIds.includes(s.id)).length;
             return (
               <li key={s.id} className="row member" data-skill={s.name}>
                 <button type="button" className="body" onClick={() => setEditing({ skill: s, isNew: false })}>
-                  <span className="title">{s.name}</span>
+                  <span className="title">{s.name}{s.source && <span className="tag">{s.source === "library" ? "Library" : "Imported"}</span>}</span>
                   <span className="meta"><span className="clip">{s.description || "No description"}</span><span>{users === 1 ? "1 agent" : `${users} agents`}</span></span>
                 </button>
                 <button type="button" className="icon" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setEditing({ skill: s, isNew: false })}><Pencil size={15} /></button>
@@ -261,6 +269,21 @@ export function Skills({ state }: { state: WorkforceState }) {
         </ul>
       )}
       {editing && <SkillEditor key={editing.skill.id} {...editing} onClose={() => setEditing(null)} />}
+      {picking && (
+        <Modal title="Skills library" wide onClose={() => setPicking(false)}>
+          <p>Add the ones you need, then switch them on per agent in the member editor. Each becomes your own copy to change.</p>
+          <ul className="gallery" aria-label="Skills library">
+            {LIBRARY.map(({ id, ...text }) => (
+              <li key={id} data-library={text.name}>
+                <div><b>{text.name}</b><p>{text.description}</p></div>
+                {team.skills.some((s) => s.source === "library" && s.name === text.name) ? <span className="tag good">Added</span>
+                  : <button type="button" className="btn" aria-label={`Add ${text.name}`} onClick={() => void attempt(window.workforce.edit({ type: "skill.save", skill: { ...newSkill(), ...text, source: "library" } }), setError)}>Add</button>}
+              </li>
+            ))}
+          </ul>
+          <footer><span className="problem" role="alert">{error}</span><button type="button" className="btn primary" onClick={() => setPicking(false)}>Done</button></footer>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -273,8 +296,8 @@ function SkillEditor({ skill, isNew, onClose }: { skill: Skill; isNew: boolean; 
     <Modal title={isNew ? "New skill" : `Edit ${skill.name}`} wide onClose={onClose}>
       <form onSubmit={async (e) => { e.preventDefault(); if (await attempt(window.workforce.edit({ type: "skill.save", skill: draft }), setError)) onClose(); }}>
         <label>Name<input className="field" autoFocus maxLength={80} placeholder="e.g. House style" value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        <label>Description<input className="field" maxLength={200} placeholder="One line" value={draft.description} onChange={(e) => set({ description: e.target.value })} /></label>
-        <label>Instructions<textarea className="field" rows={9} maxLength={20000} placeholder="Markdown is fine." value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} /></label>
+        <label>Description<input className="field" maxLength={500} placeholder="One line" value={draft.description} onChange={(e) => set({ description: e.target.value })} /></label>
+        <label>Instructions<textarea className="field" rows={9} maxLength={SKILL_TEXT_MAX} placeholder="Markdown is fine." value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} /></label>
         <footer>
           <span className="problem" role="alert">{error}</span>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>

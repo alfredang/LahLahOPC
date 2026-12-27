@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
 import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
+import { readSkillFile } from "../shared/workforce/library";
 import { allowedUrl } from "../shared/workforce/team";
 import { PlannerStore } from "./store";
 import { WorkforceHost } from "./workforceHost";
@@ -289,6 +290,18 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     handle("wf:import-apply", (token) => wf.importApply(token));
+    handle("wf:skill-import", async () => {
+      const r = await dialog.showOpenDialog(win!, { title: "Choose the folder of a skill", properties: ["openDirectory"] });
+      if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+      const file = path.join(r.filePaths[0], "SKILL.md");
+      if (!fs.existsSync(file)) return { ok: false, error: "This folder has no SKILL.md. Choose the folder of one skill." };
+      try {
+        if (fs.statSync(file).size > 1_000_000) return { ok: false, error: "This SKILL.md is too large." };
+        return { ok: true, value: readSkillFile(fs.readFileSync(file, "utf8"), path.basename(r.filePaths[0])) };
+      } catch (e) {
+        return { ok: false, error: (e as NodeJS.ErrnoException).code ? "This SKILL.md could not be read." : (e as Error).message };
+      }
+    });
     handle("wf:soul-export", async (name: unknown, text: unknown) => {
       if (typeof text !== "string" || text.length > 64_000) return { ok: false, error: "This soul is too long to save." };
       const safe = String(typeof name === "string" ? name : "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || "agent";

@@ -191,7 +191,7 @@ export function readTeam(raw: unknown): Team {
     reviewBeforeDone: bool(raw.reviewBeforeDone, true),
     members: rawMembers.map(readMember),
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
-    skills: rawSkills.map((s) => ({ ...s, id: s.id, name: str(s.name), description: str(s.description), instructions: str(s.instructions), updatedAt: str(s.updatedAt) || iso() })),
+    skills: rawSkills.map(({ source, ...s }) => ({ ...s, id: s.id, name: str(s.name), description: str(s.description), instructions: str(s.instructions), updatedAt: str(s.updatedAt) || iso(), ...(source === "library" || source === "imported" ? { source } : {}) })),
     cards: rawCards.map(readCard),
   }, readGroups(raw.groups)), readTeams(raw.teams));
   const problem = chartProblem(team.members);

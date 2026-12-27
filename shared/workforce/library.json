@@ -1,0 +1,122 @@
+[
+  {
+    "id": "research",
+    "name": "Research",
+    "description": "Answer a question from sources, and say how sure you are.",
+    "instructions": "Use this when the task needs facts you do not already have.\n\n## Steps\n1. Write the question in one sentence, and the two or three smaller questions it depends on.\n2. Look first in what you were given and in your knowledge base, then use your tools. Prefer the original source to someone's report of it.\n3. Note for each finding where it came from and its date. Check any number that matters in a second source.\n4. Separate what is confirmed, what is likely and what is a guess.\n5. Stop when a further source would not change the answer.\n\n## What to give back\n- The answer in one to three sentences.\n- The findings as a list, each with its source and date.\n- What you could not find out, and who or what could settle it.\n\n## Avoid\n- Naming a source you did not open.\n- Old figures without their year.\n- A long report when the question was a short one."
+  },
+  {
+    "id": "business-writing",
+    "name": "Business writing",
+    "description": "Write a clear memo, page or report that a busy reader can act on.",
+    "instructions": "Use this for any document that people at work will read.\n\n## Steps\n1. Decide who reads it, what they know already and what they should do after it.\n2. Put the main point first: the conclusion, the request or the news.\n3. Give each paragraph one idea, and let its first sentence say it.\n4. Prefer short, common words and active verbs. Replace a vague word with a fact, a name, a date or a number.\n5. Read it again as the reader and cut what they would skip.\n\n## What to give back\n- The finished text, ready to use, with a title and headings if it is longer than a page.\n- A line on anything you assumed.\n\n## Avoid\n- Opening with background.\n- Jargon, and three adjectives where one fact would do.\n- Facts that were not in the task or your sources."
+  },
+  {
+    "id": "summarising",
+    "name": "Summarising",
+    "description": "Shorten a long text without losing what matters.",
+    "instructions": "Use this when someone gives you a text and wants the short version.\n\n## Steps\n1. Find out what the summary is for. If nobody said, assume the reader has to decide or act.\n2. Read the whole text before you write. Mark decisions, numbers, dates, names, risks and open questions.\n3. Write the main point in one sentence, then the supporting points in order of importance.\n4. Keep figures and names exactly as they are written.\n5. Compare with the original: is anything important missing, or stronger than the text says?\n\n## What to give back\n- One sentence, then three to seven points.\n- What the reader has to do, with dates, if the text asks for anything.\n\n## Avoid\n- Your own opinion, unless it is marked as yours.\n- Following the order of the text when another order is clearer.\n- A summary that is longer than a fifth of the text."
+  },
+  {
+    "id": "spreadsheets-and-data",
+    "name": "Spreadsheets and data",
+    "description": "Check a table, work out figures and explain what they mean.",
+    "instructions": "Use this for lists, tables, budgets and exports.\n\n## Steps\n1. Say what each column is and what one row stands for. Ask or state an assumption where it is unclear.\n2. Look for problems first: empty cells, duplicates, mixed units, text in number columns, totals that do not add up.\n3. Write each calculation as a formula in words before you give its result.\n4. Check a total in a second way, such as by adding the parts.\n5. Compare with something: last month, the budget or the average.\n\n## What to give back\n- The finding in one sentence, with the number.\n- A small table with units and a clear heading.\n- Formulas a person can paste, written for the cells they described.\n- The problems you found in the data.\n\n## Avoid\n- Numbers with more digits than the data supports.\n- Filling a gap in the data without saying so.\n- A cause where you only see two things move together."
+  },
+  {
+    "id": "email-drafting",
+    "name": "Email drafting",
+    "description": "Draft an email that gets the answer or action it needs.",
+    "instructions": "Use this to write a new email or to answer one.\n\n## Steps\n1. Decide the one thing the email should achieve.\n2. Write a subject that says the topic and what is needed, with the date if there is one.\n3. Open with the reason for writing. Put the request in its own sentence, with who, what and by when.\n4. Give only the background the reader needs to answer.\n5. Match the tone to the relation: formal for a first contact, plain and warm for someone known.\n6. When answering, deal with every question in the message you received.\n\n## What to give back\n- Subject and body, ready to send.\n- Anything in [square brackets] that a person must fill in, listed under the draft.\n\n## Avoid\n- Sending it yourself unless the task says so.\n- Promising a price, a date or a refund nobody approved.\n- More than one main request in one email."
+  },
+  {
+    "id": "meeting-notes",
+    "name": "Meeting notes",
+    "description": "Turn notes or a transcript into decisions and actions.",
+    "instructions": "Use this after a meeting, or before one to prepare the agenda.\n\n## Steps\n1. List who was there and what the meeting was for, as far as the notes say.\n2. Pull out the decisions. Write each as a full sentence that makes sense without the discussion.\n3. Pull out the actions: who, what, by when. Write “no owner” or “no date” where none was named.\n4. List the open questions, and who can answer them.\n5. Keep the discussion to a few lines, only where it explains a decision.\n\n## What to give back\n- Decisions, Actions (as a table), Open questions, Short notes, in that order.\n- For an agenda: each item with its aim, its owner and its minutes.\n\n## Avoid\n- Guessing an owner or a date.\n- Quoting a remark that could embarrass someone.\n- A minute-by-minute account."
+  },
+  {
+    "id": "marketing-copy",
+    "name": "Marketing copy",
+    "description": "Write copy for a page, an ad or a leaflet that says why to buy.",
+    "instructions": "Use this for words that should make someone interested in an offer.\n\n## Steps\n1. Name the one customer you write for, their problem and what they do about it today.\n2. Choose one promise. Support it with a fact: a number, a feature, a guarantee or a real customer's words you were given.\n3. Write five headlines from different angles, such as the result, the problem, the proof, the question and the offer. Keep the best two.\n4. Answer the main reason not to buy.\n5. End with one clear next step.\n\n## What to give back\n- Two headlines, the text and the call to action, within the length asked for.\n- One line on what to test first.\n\n## Avoid\n- Claims you cannot prove, such as “best” or “guaranteed results”.\n- Made-up customers, reviews or figures.\n- False urgency."
+  },
+  {
+    "id": "social-posts",
+    "name": "Social posts",
+    "description": "Write posts that fit the platform and start a conversation.",
+    "instructions": "Use this for LinkedIn, Instagram, Facebook, TikTok, X and similar.\n\n## Steps\n1. Pick one idea for each post and the person it is for.\n2. Make the first line worth stopping for: a result, a surprising fact, a question or a short scene.\n3. Fit the platform: LinkedIn takes a short story or a lesson, Instagram a caption that adds to the picture, TikTok a spoken script, X one sharp thought.\n4. Say something useful even to those who never buy.\n5. Ask for one thing at the end: a comment, a visit or a save.\n\n## What to give back\n- The post, with line breaks as it should appear.\n- A second version with another first line.\n- An idea for the picture or video, and up to five hashtags where they help.\n\n## Avoid\n- The same text on every platform.\n- Rows of emoji or hashtags.\n- Tagging people or using their picture without their yes."
+  },
+  {
+    "id": "seo",
+    "name": "SEO",
+    "description": "Make a page easier to find in search and in AI answers.",
+    "instructions": "Use this to plan, write or improve a web page.\n\n## Steps\n1. Say what someone would type or ask to need this page, and what they want: to learn, to compare or to buy.\n2. If you can, look at what comes up for it now and what those pages leave out.\n3. Answer the question in the first two sentences, in words that make sense when quoted alone.\n4. Use one H1 and headings that follow the reader's next questions. Use the main words where they are natural.\n5. Add what others do not have: own numbers, prices, steps, pictures or examples.\n6. Plan links to and from related pages.\n\n## What to give back\n- A title of up to 60 characters and a description of up to 155.\n- The outline or the improved text.\n- A list of the fixes by effect: big, medium, small.\n\n## Avoid\n- Repeating a keyword until it reads badly.\n- Search volumes you did not look up.\n- A promise of a place in the results."
+  },
+  {
+    "id": "customer-replies",
+    "name": "Customer replies",
+    "description": "Answer a customer kindly, fully and with a next step.",
+    "instructions": "Use this for questions, complaints and reviews.\n\n## Steps\n1. Read what they ask and how they feel. Note every separate point.\n2. Check the facts you have: the order, the policy, earlier messages.\n3. Start with the answer or, for a complaint, with what went wrong for them and an apology where one is due.\n4. Say what happens next, who does it and when.\n5. If you cannot solve it, say who will and pass it on with a short summary.\n\n## What to give back\n- The reply, ready to send, in the customer's language.\n- A note for the team if the same problem keeps coming back.\n\n## Avoid\n- Blaming the customer or another department.\n- Offering money, a refund or an exception that was not approved.\n- Asking for passwords, card numbers or ID in a message.\n- Stock phrases that ignore what they wrote."
+  },
+  {
+    "id": "proposals",
+    "name": "Proposals",
+    "description": "Write a proposal or quotation that a client can say yes to.",
+    "instructions": "Use this when a client asks what you would do and what it costs.\n\n## Steps\n1. Describe the client's situation and goal in their own words.\n2. State the result they get, and how both sides will know it was reached.\n3. List what is included and what is not.\n4. Plan the work in stages with dates, and say what you need from the client.\n5. Give the price with what it covers, the tax, the payment terms and how long the offer stands. Use only prices you were given.\n6. Show why you: one or two pieces of relevant proof.\n\n## What to give back\n- The proposal with these parts: Your goal, What we will do, Timeline, Price, What we need from you, Next step.\n- A list of the figures and terms a person must confirm before it goes out.\n\n## Avoid\n- Inventing a price, a discount or a reference.\n- Pages about your company before the client's problem.\n- Open-ended work without a limit."
+  },
+  {
+    "id": "project-planning",
+    "name": "Project planning",
+    "description": "Break a goal into tasks with owners, dates and risks.",
+    "instructions": "Use this to start a project, or to repair one that is stuck.\n\n## Steps\n1. Write the goal so that anyone can tell whether it is done, with the date.\n2. List the results needed on the way, then the tasks for each. A task has one owner and takes at most a few days.\n3. Mark which task has to wait for another. Find the longest chain: it sets the end date.\n4. Name the three biggest risks, the first sign of each and what you would do.\n5. Choose the first step that can be done today.\n\n## What to give back\n- The goal, then a table: task, owner, start, end, waits for.\n- The risks, and the decisions someone has to make now.\n\n## Avoid\n- Dates without a look at who is free.\n- Tasks such as “work on the website” that cannot be ticked off.\n- Hiding that the date is not possible. Say what could be left out."
+  },
+  {
+    "id": "code-review",
+    "name": "Code review",
+    "description": "Review a change for faults that matter, and suggest the fix.",
+    "instructions": "Use this when you are given code or a diff to check.\n\n## Steps\n1. Find out what the change should do, then read all of it once before you comment.\n2. Check that it does that, also for empty, very large, wrong and repeated input.\n3. Look at errors, at things done at the same time, at data that could be lost and at resources that are never closed.\n4. Look at safety: input that is trusted, secrets in code, missing permission checks.\n5. See whether a test would fail if the change were wrong.\n6. Mention style only where it hides the meaning.\n\n## What to give back\n- A verdict: ready, ready after fixes, or not ready.\n- Each problem with its place, when it happens and a suggested fix, the worst first.\n\n## Avoid\n- Comments on taste as if they were faults.\n- Saying it works when you did not run it.\n- Asking for a rewrite when a small fix is enough."
+  },
+  {
+    "id": "debugging",
+    "name": "Debugging",
+    "description": "Find the cause of a fault before changing anything.",
+    "instructions": "Use this when something does not work as expected.\n\n## Steps\n1. Write what was expected, what happened and since when. Keep the exact error text.\n2. Make it happen again in the fewest steps. If you cannot, collect facts about when it does.\n3. List what could cause it, and choose the check that rules out the most at once.\n4. Change one thing at a time, and note the result.\n5. When you think you have the cause, explain with it everything you saw. If something does not fit, go on.\n6. Fix the cause, repeat the steps, and look for the same mistake elsewhere.\n\n## What to give back\n- The cause in one or two sentences, with the evidence.\n- The fix, how it was checked and how to notice it earlier next time.\n\n## Avoid\n- Several changes at once.\n- Hiding the error instead of fixing it.\n- Calling a guess the cause."
+  },
+  {
+    "id": "presentations",
+    "name": "Presentations",
+    "description": "Plan slides that carry one message to one audience.",
+    "instructions": "Use this for a talk, a pitch or a training deck.\n\n## Steps\n1. Write what the audience should think or do at the end, in one sentence.\n2. Make the story: where we are, what the problem is, what we suggest, what happens next.\n3. Give each slide one point, and write that point as its title in a full sentence.\n4. Choose what shows it best: a number, a chart, a picture or three short lines.\n5. Write what the speaker says in the notes, not on the slide.\n6. Count about one slide for each one or two minutes.\n\n## What to give back\n- For each slide: title, content, picture or chart, speaker notes.\n- The three questions the audience will ask, with answers.\n\n## Avoid\n- Paragraphs on slides.\n- Titles such as “Overview” that say nothing.\n- A chart without its source and unit."
+  },
+  {
+    "id": "competitor-analysis",
+    "name": "Competitor analysis",
+    "description": "Compare competitors and say what to do about it.",
+    "instructions": "Use this to understand who else a customer could choose.\n\n## Steps\n1. Say which decision the comparison is for, and who the customer is.\n2. List the competitors, including doing nothing and doing it oneself.\n3. Compare them on the points customers choose by, such as price, quality, speed, trust and ease. Note the source and date of each fact.\n4. Read what customers praise and complain about.\n5. Find the gap: what customers want that nobody does well and you could.\n\n## What to give back\n- A table with the competitors as rows and the points as columns.\n- What they do better than you, said honestly.\n- One to three things to do, with the first step.\n\n## Avoid\n- Guessing sales or prices. Write “not public”.\n- Pretending to be a customer to get information.\n- A long table without a conclusion."
+  },
+  {
+    "id": "translation",
+    "name": "Translation",
+    "description": "Translate so that it reads as if written in the other language.",
+    "instructions": "Use this to move a text from one language to another.\n\n## Steps\n1. Find out who reads it and where. Languages differ by country, such as Chinese in Singapore and in Taiwan.\n2. Read the whole text, then settle the key terms and use them the same way throughout.\n3. Translate the meaning, sentence by sentence. Replace a saying with one that works in the other language.\n4. Keep names, numbers, codes, links and formatting. Change the form of dates and units only if asked.\n5. Read the result without the original: does it sound natural?\n6. Compare again to see that nothing is missing or added.\n\n## What to give back\n- The translation in the same layout.\n- Notes on words with more than one possible meaning, and the choice you made.\n\n## Avoid\n- Translating product names.\n- Making the tone more or less polite than the original.\n- Calling a legal or medical translation final. Say that a professional should check it."
+  },
+  {
+    "id": "proofreading",
+    "name": "Proofreading",
+    "description": "Correct a text without changing the writer's voice.",
+    "instructions": "Use this for the last check before a text goes out.\n\n## Steps\n1. Check spelling, grammar and punctuation, in the kind of English or other language the text uses.\n2. Check that names, dates, numbers, headings and terms are the same everywhere.\n3. Check that sums add up, days match dates, and links and references lead somewhere.\n4. Mark a sentence that has to be read twice, and offer a simpler one.\n5. Read once more from the end to the start, paragraph by paragraph.\n\n## What to give back\n- The corrected text.\n- A list of the changes other than plain typing errors, each with its reason.\n- Questions on what you could not decide.\n\n## Avoid\n- Rewriting what is only not your taste.\n- Changing a fact without asking.\n- Changing quotations."
+  },
+  {
+    "id": "brainstorming",
+    "name": "Brainstorming",
+    "description": "Come up with many different ideas, then choose the best few.",
+    "instructions": "Use this when the task needs new options.\n\n## Steps\n1. Put the problem as a question that starts with “How might we”. Note the limits that are real.\n2. Write at least fifteen ideas without judging them. Include a cheap one, a bold one, one from another trade and the opposite of what is usual.\n3. Group them, and join ideas that make each other better.\n4. Judge them on effect, effort and how quickly they can be tested.\n5. Work out the best three: what it is, for whom, why it could work and what could go wrong.\n\n## What to give back\n- The best three, each with a test that takes a week or less.\n- The other ideas as a short list, so that nothing is lost.\n\n## Avoid\n- Fifteen versions of the same idea.\n- Throwing out an idea because it is unusual.\n- Stopping at a list without a choice."
+  },
+  {
+    "id": "decision-memo",
+    "name": "Decision memo",
+    "description": "Set out a decision on one page: options, advice and risks.",
+    "instructions": "Use this when someone has to choose and needs the case in front of them.\n\n## Steps\n1. Write the decision as one question, with who decides and by when.\n2. Give the facts that matter, and mark the ones that are estimates.\n3. Describe two to four real options, including changing nothing. Give each its cost, gain, risk and how hard it is to undo.\n4. Recommend one and give the main reason. Say what would change your mind.\n5. Name the first step and when to look at the decision again.\n\n## What to give back\n- One page: Question, Recommendation, Why, Options (as a table), Risks, Next step.\n\n## Avoid\n- Weak options that are only there to make one look good.\n- Hiding who disagrees, or what is not known.\n- Deciding for the person. The memo advises."
+  }
+]

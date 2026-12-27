@@ -146,6 +146,8 @@ export interface Skill {
   description: string;
   instructions: string;
   updatedAt: string;
+  /** Where it came from. Left out when it was written in the app. */
+  source?: "library" | "imported";
 }
 
 export interface CardComment {

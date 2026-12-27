@@ -217,7 +217,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 21), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 22), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -290,7 +290,7 @@ await edit("Nova", async () => {
   check((await dialog.getByRole("textbox", { name: "Soul", exact: true }).inputValue()).startsWith("# Nova"), "the editor shows the agent's soul.md");
   await dialog.getByRole("textbox", { name: "Soul", exact: true }).fill("# Nova\n\nI check every number twice.");
   await dialog.getByLabel("New memory note").fill("  The owner   prefers short reports ");
-  await dialog.getByRole("button", { name: "Add note" }).click();
+  await dialog.locator("[data-memory]").getByRole("button", { name: "Add note" }).click();
   await dialog.locator(".memory li", { hasText: "The owner prefers short reports" }).waitFor();
 });
 check(member("Nova").soul === "# Nova\n\nI check every number twice." && member("Nova").memory.length === 1 && member("Nova").memory[0].text === "The owner prefers short reports",
@@ -782,6 +782,34 @@ await edit("Echo", async () => {
   await dialog.getByRole("switch", { name: "DeepWiki" }).click();
 });
 check(member("Echo").skillIds.length === 1 && member("Echo").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
+// The library and a skill folder, on a copy of the skills that is put back after.
+await nav("Skills");
+await page.getByRole("button", { name: "Add from library" }).click();
+check((await dialog.locator("[data-library]").count()) === 20, "the library has 20 skills");
+await shot("11-skills-library.png");
+await dialog.getByRole("button", { name: "Add Meeting notes" }).click();
+await dialog.locator('[data-library="Meeting notes"]', { hasText: "Added" }).waitFor();
+await dialog.getByRole("button", { name: "Done" }).click();
+const skillDir = path.join(work, "kite-care");
+fs.mkdirSync(skillDir);
+const pickFolder = (dir) => app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, dir);
+await pickFolder(skillDir);
+await page.getByRole("button", { name: "Import a skill folder…" }).click();
+check(await until(() => page.getByText("This folder has no SKILL.md.").isVisible(), 4000), "a folder without a SKILL.md is refused with the reason");
+fs.writeFileSync(path.join(skillDir, "SKILL.md"), '---\nname: "Kite care"\ndescription: How to look after a kite\nversion: 1.0\n---\n\n# Kite care\nDry it before you fold it.\n');
+await page.getByRole("button", { name: "Import a skill folder…" }).click();
+await dialog.waitFor();
+check((await dialog.getByLabel("Name").inputValue()) === "Kite care" && (await dialog.getByLabel("Instructions").inputValue()) === "# Kite care\nDry it before you fold it.", "an imported skill is shown before it is saved");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(team().skills.map((s) => s.source ?? "own").join("|") === "own|library|imported" && !("version" in team().skills[2]), "the team file says where each skill came from");
+await shot("11b-skills.png");
+for (const name of ["Meeting notes", "Kite care"]) {
+  const row = page.locator(`[data-skill="${name}"]`);
+  await row.getByRole("button", { name: "Delete" }).click();
+  await row.getByRole("button").last().click();
+  await row.waitFor({ state: "detached" });
+}
 
 // 12. Incoming webhook: listener on 127.0.0.1, bearer secret, 404 without it
 await nav("Settings");

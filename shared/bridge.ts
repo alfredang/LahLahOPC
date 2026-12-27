@@ -1,6 +1,7 @@
 // Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
 // The window never receives a secret: it only learns which secrets are set.
 import type { PlannerData } from "./types";
+import type { SkillText } from "./workforce/library";
 import type { TeamOp } from "./workforce/ops";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
@@ -76,6 +77,8 @@ export interface WorkforceBridge {
   /** Open dialog → the file is checked; nothing changes until importApply. Null when cancelled. */
   importPick(): Promise<Result<ImportPreview | null>>;
   importApply(token: string): Promise<Result>;
+  /** Folder dialog → the skill in its SKILL.md. Nothing is saved yet. Null when cancelled. */
+  importSkill(): Promise<Result<SkillText | null>>;
   /** Save dialog → `<agent name>-soul.md`. The value is the path, or null when cancelled. */
   exportSoul(name: string, text: string): Promise<Result<string | null>>;
 }
