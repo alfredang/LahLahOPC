@@ -205,6 +205,8 @@ export interface Run {
   itemId?: string;
   /** The team it is for. Left out for the whole company. */
   teamId?: string;
+  /** It was given to this agent, not to a team. */
+  direct?: boolean;
   /** The task is in the log files. Only on a top-level run. */
   logged?: boolean;
 }

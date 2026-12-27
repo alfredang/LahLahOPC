@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Dispatcher } from "../shared/workforce/dispatcher";
 import { Engine } from "../shared/workforce/engine";
 import { applyOp, type TeamOp } from "../shared/workforce/ops";
-import { TEAM_COLLABORATION } from "../shared/workforce/prompt";
+import { COLLABORATION, TEAM_COLLABORATION } from "../shared/workforce/prompt";
 import { addCard, deleteMember, emptyTeam, newCard, newMember, parseTeam, serializeTeam } from "../shared/workforce/team";
 import { EVERYONE, allCrews, crewById, routeTask } from "../shared/workforce/teams";
 import { SAMPLES, sampleCompany } from "../shared/workforce/templates";
@@ -127,6 +127,18 @@ describe("a task for one team", () => {
     expect(systemOf(first)).toContain("\nThis task is for the Marketing team: Mia, Leo, Ann [human]. Mia leads it.");
     expect(systemOf(first)).toContain(TEAM_COLLABORATION.hub);
     expect(toolNamed(stub.seen.find((r) => systemOf(r).startsWith("You are Leo"))!, "delegate_task")).toBeUndefined();
+  });
+  it("given to one agent alone reaches no one, and its board tool can assign to no one else", async () => {
+    const team = { ...company(), mode: "a2a" as const };
+    team.members[1] = { ...team.members[1], builtinTools: ["board"] };
+    const stub = await provider((req) => ({ json: toolMessages(req).length ? say("Done.") : toolCall("board_add", { title: "Write", assignee: "Leo" }) }));
+    const host = fakeHost(team, stub.url);
+    const run = await new Engine(host).start("mia", "Launch", "task", { direct: true, alone: true }).done;
+    expect(run).toMatchObject({ status: "succeeded", output: "Done.", direct: true });
+    expect(run.steps[0].detail).toContain('No member called "Leo". You can reach: Mia.');
+    expect(host.current.cards).toEqual([]);
+    expect(toolNamed(stub.seen[0], "delegate_task") ?? toolNamed(stub.seen[0], "send_message")).toBeUndefined();
+    expect(systemOf(stub.seen[0])).toContain(COLLABORATION.hubAlone);
   });
   it("can have a structure of its own, and A2A stays inside the team", async () => {
     const stub = await provider(() => ({ json: say("Hi.") }));

@@ -13,7 +13,7 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, newCard } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, enabledAgent, newCard } from "../shared/workforce/team";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
@@ -522,16 +522,20 @@ export class WorkforceHost {
     const text = String(input ?? "").trim();
     if (!text) return fail("Say what the team should do.");
     if (!this.deps.store.team.members.some((m) => m.id === memberId)) return fail("That team member no longer exists.");
-    return ok(this.engine.start(memberId, text, "task").runId);
+    return ok(this.engine.start(memberId, text, "task", { direct: true }).runId);
   }
 
-  /** Gives a task to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */
-  giveTask({ itemId, text, teamId, mode, memberId }: TaskInput): Result<string | null> {
+  /** Gives a task to one agent, or to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */
+  giveTask({ itemId, text, agentId, teamId, mode, memberId }: TaskInput): Result<string | null> {
     const { store, planner } = this.deps;
     const item = itemId ? planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done) : null;
     if (itemId && !item) return fail("That to-do is no longer open.");
     const task = item ? [item.title, item.notes.trim()].filter(Boolean).join("\n\n") : String(text ?? "").trim();
     if (!task) return fail("Say what the team should do.");
+    if (agentId) {
+      if (!enabledAgent(store.team.members.find((m) => m.id === agentId))) return fail("That agent is no longer on the team, or is switched off.");
+      return ok(this.engine.start(agentId, task, "task", { itemId: item?.id, direct: true, alone: true }).runId);
+    }
     if (teamId && crewById(store.team, teamId).id !== teamId) return fail("That team no longer exists.");
     if (mode !== undefined && !MODES.includes(mode)) return fail("That structure is not known.");
     const { crew, board, to, problem } = routeTask(store.team, { teamId, mode, memberId });

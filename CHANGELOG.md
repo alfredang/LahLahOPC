@@ -15,14 +15,18 @@
   the log. History has "Show its log".
 - Every finished task is also kept as text on your computer, one file per day, without your keys. "Open log folder" on
   Execution shows them. Clearing the history leaves them, and the history itself now holds 500 runs instead of 200.
-- Give a to-do to a team. "Give to a team" on its row starts it as a task, or as a card in Kanban. The row then says
+- Give a to-do to a team or to one agent. "Assign to" on its row starts it as a task, or as a card in Kanban. The row then says
   who is working on it, who did it, or that it failed, and opens its log. You tick the to-do off yourself.
 - Teams, a new page under Workforce. Every department is a team at once; without departments it is each manager with
   everyone below. You can create your own teams too, with anyone in them. Each team has a lead and a structure of its own:
   Hub & Spoke, Kanban or A2A.
 - Assign a task to a team. Its lead takes the task and works with that team only. Another structure for one task is a click,
-  and "Make this the team's default" keeps it. "Give to a team" on a to-do offers the same teams. A team of people gets
+  and "Make this the team's default" keeps it. "Assign to" on a to-do offers the same teams. A team of people gets
   its tasks as cards on the board.
+- Assign a task to one agent alone. "Assign to" lists every agent under the teams. The task goes straight to that agent,
+  who cannot hand parts of it to anyone.
+- Every task shows who it was assigned to, when it started and ended, and how long it took, in Execution, History and the
+  log files. The parts of a task show their times too.
 - Department, a new field for people and agents. Left empty, it is the manager's. The sample companies come with theirs.
 - Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
   what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.

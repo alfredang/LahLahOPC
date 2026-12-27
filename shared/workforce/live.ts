@@ -76,7 +76,7 @@ export const bossOf = (members: Member[], top: Run): string | null =>
   members.find((m) => m.kind === "human" && m.id === members.find((x) => x.id === top.memberId)?.managerId)?.id ?? null;
 
 export const seconds = (from: string, to: string | number) => Math.max(0, Math.round(((typeof to === "number" ? to : Date.parse(to)) - Date.parse(from)) / 1000));
-export const duration = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+export const duration = (s: number) => (s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`);
 
 export interface Spot { member: Member; layer: number; /** Middle of the member, in slots of equal width. */ x: number; managerId: string | null }
 /** The org chart as rows: each manager is above the middle of its reports. A member that is not shown is skipped, and its reports hang from the next one up. */

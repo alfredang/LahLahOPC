@@ -38,8 +38,8 @@ describe("the log files", () => {
     store.log([top]);
     store.log([top]);
     expect(file(dir)).toBe([
-      "2026-12-28 09:05:00  Atlas  Started  do top", "2026-12-28 09:05:00  Nova  Started  do part", "2026-12-28 09:05:03  Nova  Finished  3 s · part done",
-      "2026-12-28 09:05:03  Atlas  Hand-off  Delegated to Nova · two lines", "2026-12-28 09:05:05  Atlas  Failed  No answer.", "", "",
+      "2026-12-28 09:05:00  Atlas  Started  Assigned to Everyone · do top", "2026-12-28 09:05:00  Nova  Started  do part", "2026-12-28 09:05:03  Nova  Finished  Started 09:05 · Ended 09:05 · 3 s · part done",
+      "2026-12-28 09:05:03  Atlas  Hand-off  Delegated to Nova · two lines", "2026-12-28 09:05:05  Atlas  Failed  Started 09:05 · Ended 09:05 · 5 s · No answer.", "", "",
     ].join("\n"));
     if (process.platform !== "win32") expect(fs.statSync(path.join(dir, "execution-log", "2026-12-28.txt")).mode & 0o777).toBe(0o600);
     // Not again after a restart, and still there when the history is cleared.
@@ -53,7 +53,7 @@ describe("the log files", () => {
     fs.writeFileSync(path.join(dir, "runs.json"), JSON.stringify([run("cut", { status: "running", output: "", endedAt: null, startedAt: iso(T + 86_400_000) }), run("old")]));
     const store = open(dir);
     expect(file(dir)).toContain("do old");
-    expect(file(dir, "2026-12-29")).toMatch(/Failed {2}The app was closed before this run finished\./);
+    expect(file(dir, "2026-12-29")).toMatch(/Failed {2}Started 09:05 · Ended 09:05 · 0 s · The app was closed before this run finished\./);
     expect(store.runs.every((r) => r.logged)).toBe(true);
     open(dir);
     expect(file(dir).match(/do old/g)).toHaveLength(1);

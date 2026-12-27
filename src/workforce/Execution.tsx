@@ -2,10 +2,10 @@
 import { Copy, FolderOpen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { executionLog, logDay, logSize, logText, logTime, type LogLine, type LogShow } from "../../shared/workforce/log";
-import { topRuns } from "./Runs";
+import { assignedTo, executionLog, logDay, logSize, logText, logTime, type LogLine, type LogShow } from "../../shared/workforce/log";
+import { STATUS, TaskFacts, topRuns } from "./Runs";
 import { thisComputer } from "../platform";
-import { Seg, attempt, clock, nameOf } from "./ui";
+import { Seg, attempt, clock, nameOf, useNow } from "./ui";
 
 const PAGE = 200;
 const plural = (n: number) => `${n.toLocaleString()} ${n === 1 ? "line" : "lines"}`;
@@ -25,7 +25,10 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
   const members = [...new Set(runs.map((r) => r.memberId))].sort((a, b) => name(a).localeCompare(name(b)));
   // A pick that was cleared from the history no longer filters.
   const filter = { task: tasks.some((r) => r.id === task) ? task : "", member: members.includes(member) ? member : "", show };
-  const lines = useMemo(() => executionLog(runs, filter), [runs, filter.task, filter.member, show]);
+  const lines = useMemo(() => executionLog(runs, { ...filter, to: (r) => assignedTo(team, r) }), [runs, team, filter.task, filter.member, show]);
+  // The task picked, or those at work.
+  const heads = tasks.filter((r) => (filter.task ? r.id === filter.task : r.status === "running"));
+  const time = useNow(heads.some((r) => r.status === "running"));
   const folder = (
     <button type="button" className="btn" title={`Every finished task is kept there as text, one file per day, on ${thisComputer}`}
       onClick={() => void attempt(window.workforce.openLogFolder(), setNote)}><FolderOpen size={13} />Open log folder</button>
@@ -63,6 +66,13 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
         <span className="hint" data-log-count>{lines.length === total ? plural(total) : `${lines.length.toLocaleString()} of ${plural(total)}`}</span>
         <span className="hint" role="status">{note}</span>
       </div>
+      {heads.map((r) => (
+        <div key={r.id} className={`run ex-task ${r.status}`} data-task={r.id}>
+          <span className={`badge ${r.status}`}>{STATUS[r.status]}</span>
+          <b className="clip">{r.input.slice(0, 300)}</b>
+          <TaskFacts run={r} state={state} now={time} />
+        </div>
+      ))}
       {lines.length === 0 && <p>Nothing matches.</p>}
       {days.map(({ day, lines: of }) => (
         <section key={day} className="ex-day" aria-label={day}>

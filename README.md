@@ -103,10 +103,11 @@ it? Your earlier data is still on the Mac: install
   - *Kanban*: the task becomes a card. The lead assigns it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent on the team can message any other.
-- **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or choose "Give to a team": its row
-  says who is working on it and who did it.
+- **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or choose "Assign to" on its row,
+  which then says who is working on it and who did it. A task goes to a team, or to one agent alone.
 - **Execution** (a view of Tasks). One live log of every task on this computer: who started what, each tool, hand-off and
   note, and how it ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
+  Each task has who it was assigned to, its start, its end and how long it took.
   Every finished task is also written to a text file per day, without your keys: press "Open log folder". The app never
   deletes these files; you can.
 - **History** (a view of Tasks). Every task shows how it moved through the team: who asked whom, and each answer

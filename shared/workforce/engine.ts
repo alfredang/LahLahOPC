@@ -67,9 +67,12 @@ interface ToolOutcome { text: string; isError: boolean; title?: string; detail?:
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpSource; tools: McpTool[] }
 /** What the runs under one top-level run share. */
-interface Tree extends Work { children: number; mcp: Map<string, Promise<McpEntry>> }
-/** What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do. */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string }
+interface Tree extends Work { /** Who the top-level run is of. */ memberId: string; children: number; mcp: Map<string, Promise<McpEntry>> }
+/**
+ * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
+ * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
+ */
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; direct?: boolean; alone?: boolean }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -106,7 +109,7 @@ export class Engine {
    */
   start(memberId: string, input: string, origin: Origin, work: Work = {}): { runId: string; done: Promise<Run> } {
     const run = this.open(memberId, input, origin, null, work);
-    const tree: Tree = { ...work, children: 0, mcp: new Map() };
+    const tree: Tree = { ...work, memberId, children: 0, mcp: new Map() };
     const done = this.execute(run, 0, tree).then(() => this.announce(run)).catch(() => {}).then(() => {
       this.host.finished?.(run);
       return run;
@@ -114,8 +117,8 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId }: Work): Run {
-    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null, ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}) };
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, direct }: Work): Run {
+    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null, ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...(direct ? { direct } : {}) };
     this.host.addRun(run);
     return run;
   }
@@ -123,6 +126,7 @@ export class Engine {
   /** The team and structure of a task, as they are now. */
   private work(tree: Tree): { crew: Crew; mode: Mode } {
     const crew = crewById(this.host.team(), tree.teamId);
+    if (tree.alone) return { crew: { ...crew, members: crew.members.filter((m) => m.id === tree.memberId) }, mode: "hub" };
     return { crew, mode: tree.mode ?? crew.mode };
   }
 

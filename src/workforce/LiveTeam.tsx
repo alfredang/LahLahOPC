@@ -9,7 +9,7 @@ import type { Run } from "../../shared/workforce/types";
 import { Flow } from "./Flow";
 import { Person, Robot } from "./Robot";
 import { topRuns } from "./Runs";
-import { nameOf, reportProblem } from "./ui";
+import { nameOf, reportProblem, useNow } from "./ui";
 
 /** The floor in pixels: the narrowest slot, a layer, the space above the first, and the middle of a figure. */
 const SLOT = 88, ROW = 134, HEAD = 26, MID = 33;
@@ -44,13 +44,7 @@ export function LiveTeam({ state, show = null }: { state: WorkforceState; show?:
   const name = (id: string) => nameOf(team, id) || "A removed member";
   const live = tree.filter((r) => r.status === "running");
   // While someone works, the durations count up.
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!live.length) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [live.length > 0]);
+  const now = useNow(live.length > 0);
   const took = (r: Run) => duration(seconds(r.startedAt, r.endedAt ?? now));
 
   const working = live.filter((r) => !live.some((c) => c.parentRunId === r.id)).map((r) => name(r.memberId));

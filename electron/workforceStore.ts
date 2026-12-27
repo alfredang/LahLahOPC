@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readGrant } from "../shared/workforce/mcpAuth";
-import { executionLog, logText, withoutKeys } from "../shared/workforce/log";
+import { assignedTo, executionLog, logText, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
 import { emptyTeam, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
 import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
@@ -267,7 +267,7 @@ export class WorkforceStore {
     try {
       fs.mkdirSync(this.logDir, { recursive: true, mode: 0o700 });
       for (const task of waiting) {
-        const lines = executionLog(this.runs, { task: task.id });
+        const lines = executionLog(this.runs, { task: task.id, to: (r) => assignedTo(this.team, r) });
         if (!lines.length) continue;
         const text = lines.reverse().map((l) => withoutKeys(logText([l], name), secrets)).join("\n");
         fs.appendFileSync(path.join(this.logDir, `${new Date(lines.at(-1)!.at).toLocaleDateString("en-CA")}.txt`), `${text}\n\n`, { mode: 0o600 });

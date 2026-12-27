@@ -1,6 +1,8 @@
 // The execution log (Tasks ▸ Execution): every run as single events, newest first. Read from the run records; nothing is stored.
 import { duration, seconds } from "./live";
-import type { Run, RunStep } from "./types";
+import { memberName } from "./team";
+import { EVERYONE, crewById } from "./teams";
+import type { Run, RunStep, Team } from "./types";
 
 export type LogEvent = "Started" | "Tool" | "Hand-off" | "Note" | "Finished" | "Failed";
 export type LogShow = "all" | "running" | "failed";
@@ -12,8 +14,30 @@ const later = (a: string, b: string | null) => (b && b > a ? b : a);
 /** Webhooks are sent when a run has ended, so their notes come after its last line. */
 const afterEnd = (s: RunStep) => s.kind === "note" && s.title.startsWith('Webhook "');
 
-/** The events of the runs that pass the filters, newest first. `runs` is as stored: newest first. */
-export function executionLog(runs: Run[], { task = "", member = "", show = "all" as LogShow } = {}): LogLine[] {
+/** Who a task was given to: a team, or one agent. A schedule and a webhook belong to an agent. */
+export function assignedTo(team: Team, run: Run): string {
+  if (run.direct || (run.origin !== "task" && run.origin !== "card")) return memberName(team, run.memberId) || "A removed member";
+  const crew = crewById(team, run.teamId);
+  return crew.id === (run.teamId ?? EVERYONE) ? crew.name : "A removed team";
+}
+
+/** When a run ended: null while it runs. One cut off by closing the app has no real end, so it is its last event. */
+export function endOf(run: Run, runs: Run[]): string | null {
+  if (run.status === "running") return null;
+  const times = [...run.steps.filter((s) => !afterEnd(s)).map((s) => s.at), ...runs.filter((r) => r.parentRunId === run.id).map((r) => endOf(r, runs) ?? r.startedAt)];
+  return times.reduce(later, later(run.startedAt, run.endedAt));
+}
+
+/** "Started 09:02 · Ended 09:07 · 4 min 38 s", in local time. Dates are added when they are not the day of `near`. */
+export function runTimes(run: Run, end: string | null, near: string | number): string {
+  const day = (at: string | number) => new Date(at).toDateString();
+  const when = (at: string, dated: boolean) => { const d = new Date(at); return `${dated ? `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === new Date(near).getFullYear() ? "" : ` ${d.getFullYear()}`} ` : ""}${logTime(at).slice(0, 5)}`; };
+  const over = end !== null && day(end) !== day(run.startedAt);
+  return [`Started ${when(run.startedAt, over || day(run.startedAt) !== day(near))}`, end ? `Ended ${when(end, over)}` : "Running", duration(seconds(run.startedAt, end ?? near))].join(" · ");
+}
+
+/** The events of the runs that pass the filters, newest first. `runs` is as stored: newest first. `to` says who a task was given to. */
+export function executionLog(runs: Run[], { task = "", member = "", show = "all" as LogShow, to }: { task?: string; member?: string; show?: LogShow; to?(top: Run): string } = {}): LogLine[] {
   const ids = new Set(runs.map((r) => r.id));
   const tasks: Run[] = [];
   const children = new Map<string, Run[]>();
@@ -34,7 +58,7 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
       const step = (s: RunStep) => line(run.steps.indexOf(s), s.at, STEP[s.kind] ?? "Note", s.title, s.detail);
       const waiting = [...(children.get(run.id) ?? [])];
       let last = run.startedAt;
-      line("start", run.startedAt, "Started", "", run.input);
+      line("start", run.startedAt, "Started", run === top && to ? `Assigned to ${to(run)}` : "", run.input);
       for (const s of run.steps.filter((x) => !afterEnd(x))) {
         // A hand-off is written down when its answer is back, so the run it started comes first.
         if (s.kind === "handoff" && waiting[0] && waiting[0].startedAt <= s.at) last = later(last, add(waiting.shift()!));
@@ -45,8 +69,8 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
       // A run cut off by closing the app has no real end time, so it ends after its last event.
       if (run.status !== "running") {
         last = later(last, run.endedAt);
-        if (run.status === "failed") line("end", last, "Failed", "", run.error);
-        else line("end", last, "Finished", duration(seconds(run.startedAt, run.endedAt ?? last)), run.output);
+        const failed = run.status === "failed";
+        line("end", last, failed ? "Failed" : "Finished", runTimes(run, last, last), failed ? run.error : run.output);
       }
       run.steps.filter(afterEnd).forEach(step);
       return last;

@@ -2,18 +2,18 @@
 import { ArrowRightLeft, Flag, Play, ScrollText, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { EVERYONE, crewById } from "../../shared/workforce/teams";
+import { assignedTo, endOf, runTimes } from "../../shared/workforce/log";
 import type { Run, RunStep } from "../../shared/workforce/types";
 import { thisComputer } from "../platform";
 import { Flow } from "./Flow";
-import { attempt, clock, nameOf, reportProblem } from "./ui";
+import { attempt, nameOf, reportProblem, useNow } from "./ui";
 
 const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message" };
-const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
+export const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
 const stepIcon = (s: RunStep) => (s.kind === "handoff" ? <ArrowRightLeft size={13} /> : s.kind === "tool" ? <Wrench size={13} /> : <StickyNote size={13} />);
 
 /** The steps of a run as the app recorded them, with the runs it started nested inside. */
-function Detail({ run, runs, name }: { run: Run; runs: Run[]; name(id: string): string }) {
+function Detail({ run, runs, now, name }: { run: Run; runs: Run[]; now: number; name(id: string): string }) {
   const children = runs.filter((r) => r.parentRunId === run.id).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   return (
     <>
@@ -37,9 +37,10 @@ function Detail({ run, runs, name }: { run: Run; runs: Run[]; name(id: string): 
                 <b>{name(c.memberId)}</b>
                 <span className="clip run-input">{c.input}</span>
                 <span className="run-meta">{ORIGIN[c.origin] ?? c.origin}</span>
+                <span className="run-meta run-times">{runTimes(c, endOf(c, runs), now)}</span>
               </summary>
               <div className="run-body">
-                <Detail run={c} runs={runs} name={name} />
+                <Detail run={c} runs={runs} now={now} name={name} />
                 {c.error && <p className="run-error">{c.error}</p>}
                 {c.output && <div className="output" data-output>{c.output}</div>}
               </div>
@@ -51,21 +52,27 @@ function Detail({ run, runs, name }: { run: Run; runs: Run[]; name(id: string): 
   );
 }
 
+/** Who a task was given to, when it started and ended, and how long it took. */
+export function TaskFacts({ run, state, now }: { run: Run; state: WorkforceState; now: number }) {
+  return <span className="run-meta run-times" data-facts>Assigned to <b>{assignedTo(state.team, run)}</b> · {runTimes(run, endOf(run, state.runs), now)}</span>;
+}
+
 function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState; open: boolean; onShow(id: string, on: "live" | "log"): void }) {
   const [shown, setShown] = useState(open);
   const name = (id: string) => nameOf(state.team, id) || "A removed member";
-  const crew = crewById(state.team, run.teamId);
+  const now = useNow(run.status === "running");
   return (
     <details className={`run ${run.status}`} open={shown} onToggle={(e) => { if (e.target === e.currentTarget) setShown(e.currentTarget.open); }} data-run={run.id}>
       <summary>
         <span className={`badge ${run.status}`}>{STATUS[run.status]}</span>
         <b>{name(run.memberId)}</b>
         <span className="clip run-input">{run.input}</span>
-        <span className="run-meta">{ORIGIN[run.origin] ?? run.origin}{crew.id !== EVERYONE && ` · ${crew.name}`} · {clock(run.startedAt)}</span>
+        <span className="run-meta">{ORIGIN[run.origin] ?? run.origin}</span>
+        <TaskFacts run={run} state={state} now={now} />
       </summary>
       {shown && (
         <div className="run-body">
-          <Flow state={state} top={run} now={Date.now()} />
+          <Flow state={state} top={run} now={now} />
           {run.error && <p className="run-error" role="alert">{run.error}</p>}
           {run.output && <div className="output" data-output>{run.output}</div>}
           <div className="buttons">
@@ -75,7 +82,7 @@ function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState
           </div>
           <details className="raw">
             <summary>Every step in detail</summary>
-            <div className="run-body"><Detail run={run} runs={state.runs} name={name} /></div>
+            <div className="run-body"><Detail run={run} runs={state.runs} now={now} name={name} /></div>
           </details>
         </div>
       )}

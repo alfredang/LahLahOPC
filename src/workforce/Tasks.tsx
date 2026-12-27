@@ -2,14 +2,15 @@
 // watch it, and look back at every task.
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { EVERYONE, allCrews, routeTask } from "../../shared/workforce/teams";
+import { enabledAgent } from "../../shared/workforce/team";
+import { EVERYONE, routeTask } from "../../shared/workforce/teams";
 import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
 import { Execution } from "./Execution";
 import { LiveTeam } from "./LiveTeam";
 import { History } from "./Runs";
 import { thisComputer } from "../platform";
-import { STRUCTURES, StartTeam, Seg, attempt, useShell } from "./ui";
+import { AssignOptions, STRUCTURES, StartTeam, Seg, assignee, attempt, useShell } from "./ui";
 
 const ABOUT: Record<Mode, string> = {
   hub: "The coordinator takes the task and hands parts of it to its reports.",
@@ -51,7 +52,7 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
   const { team, device } = state;
   const shell = useShell();
   const [text, setText] = useState("");
-  const [teamId, setTeamId] = useState(EVERYONE);
+  const [assigned, setAssigned] = useState(`team:${EVERYONE}`);
   /** A structure and a member picked for this task alone. */
   const [picked, setPicked] = useState<{ mode?: Mode; memberId?: string }>({});
   const [error, setError] = useState("");
@@ -59,9 +60,12 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
 
   if (team.members.length === 0) return <div className="wf"><BuildTeam /></div>;
 
-  const crews = allCrews(team);
-  const task = { teamId, ...picked };
-  const { crew, mode, board, to } = routeTask(team, task);
+  const chosen = assignee(assigned);
+  /** One agent alone. Switched off or removed meanwhile, it is Everyone again. */
+  const agent = "agentId" in chosen ? team.members.filter(enabledAgent).find((m) => m.id === chosen.agentId) : undefined;
+  const task = { teamId: "teamId" in chosen ? chosen.teamId : EVERYONE, ...picked };
+  const route = routeTask(team, task);
+  const { crew, mode } = route, board = !agent && route.board, to = agent ?? route.to;
   const people = crew.id !== EVERYONE && !crew.lead;
   const choices = crew.members.filter((m) => (m.enabled && (board || m.kind === "agent")) || m.id === to?.id);
   /** Kanban opens the board; another structure leaves it. */
@@ -71,12 +75,19 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
     else if (view === "board") onView("live");
   };
 
+  const assign = (value: string) => {
+    setAssigned(value);
+    setPicked({});
+    // One agent has no board.
+    if ("agentId" in assignee(value) && view === "board") onView("live");
+  };
+
   const submit = async () => {
     if (!text.trim() || busy) return;
     setBusy(true);
     try {
       if (!board && to && !(await shell.consent())) return setError("Nothing was sent. Agents wait until you agree.");
-      if ((await attempt(window.workforce.giveTask({ ...task, text }), setError)) === undefined) return;
+      if ((await attempt(window.workforce.giveTask({ ...(agent ? { agentId: agent.id } : task), text }), setError)) === undefined) return;
       setText("");
       setPicked({});
       onView(board ? "board" : "live");
@@ -86,24 +97,25 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
     }
   };
 
+  const ask = `What should ${agent?.name ?? "the team"} do?`;
   return (
     <div className="wf">
-      <div className="wf-bar">
+      {agent ? <div className="wf-bar"><p>Goes to <b>{agent.name}</b> alone. No one else on the team is asked.</p></div> : <div className="wf-bar">
         <Seg label="Structure" value={mode} options={STRUCTURES} onPick={pickMode} />
         {mode !== crew.mode && <button type="button" className="btn slim" onClick={() => void attempt(window.workforce.edit({ type: "teams.set", id: crew.id, patch: { mode } }), setError)}>Make this the team's default</button>}
         <p>{people ? "No AI agent is on this team, so its tasks go on the board." : (crew.id === EVERYONE ? ABOUT : ABOUT_TEAM)[mode]}{mode !== crew.mode && " For this task only."}</p>
-      </div>
+      </div>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <textarea className="field" rows={2} aria-label="What should the team do?" placeholder="What should the team do?" maxLength={20000} value={text}
+        <textarea className="field" rows={2} aria-label={ask} placeholder={ask} maxLength={20000} value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
         <div className="composer-row">
           <label className="to">Assign to
-            <select className="field" aria-label="Assign to" value={crew.id} onChange={(e) => { setTeamId(e.target.value); setPicked({}); }}>
-              {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            <select className="field" aria-label="Assign to" value={agent ? `agent:${agent.id}` : `team:${crew.id}`} onChange={(e) => assign(e.target.value)}>
+              <AssignOptions team={team} />
             </select>
           </label>
-          {!board && mode === "hub" ? <span className="to">Goes to <b>{to?.name ?? "no one yet"}</b></span> : (
+          {agent ? null : !board && mode === "hub" ? <span className="to">Goes to <b>{to?.name ?? "no one yet"}</b></span> : (
             <label className="to">Goes to
               <select className="field" aria-label={board ? "Member" : "Agent"} value={to?.id ?? ""} onChange={(e) => setPicked({ ...picked, memberId: e.target.value || undefined })}>
                 {board && !people && <option value="">Let {crew.lead?.name ?? "the coordinator"} assign it</option>}

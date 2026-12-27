@@ -88,6 +88,16 @@ describe("giving a to-do to the team", () => {
     expect(host.giveTask({ text: "Hi", teamId: "gone" })).toMatchObject({ ok: false, error: "That team no longer exists." });
   });
 
+  it("goes to one agent alone, on no board, whatever the company's structure", () => {
+    const { store, host } = open("kanban");
+    expect(host.giveTask({ itemId: "item-1", agentId: atlas.id, teamId: "ignored", mode: "kanban" })).toEqual({ ok: true, value: store.runs[0].id });
+    expect(store.runs[0]).toMatchObject({ memberId: atlas.id, origin: "task", itemId: "item-1", direct: true });
+    expect(store.runs[0]).not.toHaveProperty("teamId");
+    expect(store.team.cards).toEqual([]);
+    store.setTeam({ ...store.team, members: store.team.members.map((m) => (m.id === nova.id ? { ...m, enabled: false } : m)) });
+    for (const agentId of [nova.id, "gone"]) expect(host.giveTask({ text: "Hi", agentId })).toMatchObject({ ok: false, error: expect.stringContaining("switched off") });
+  });
+
   it("says why when there is no agent, or the to-do is gone", () => {
     expect(open("hub", []).host.giveTask({ itemId: "item-1" })).toMatchObject({ ok: false, error: expect.stringContaining("Add an agent") });
     expect(open("hub").host.giveTask({ itemId: "nope" })).toMatchObject({ ok: false, error: expect.stringContaining("no longer open") });

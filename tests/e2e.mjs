@@ -463,7 +463,7 @@ check(await reportsTo("Forge", "Atlas") && await reportsTo("Echo", "Atlas"), "th
 await tasks("Live team");
 await page.getByRole("radio", { name: "Kanban" }).click();
 await page.locator(".board").waitFor();
-check(team().mode === "hub" && (await page.locator(".column").count()) === 6 && (await page.getByLabel("Assign to").locator("option").allInnerTexts()).join("|") === "Everyone|Atlas's team", "Kanban shows the board with six columns, for this task only; the picker has Everyone and the team of the org chart");
+check(team().mode === "hub" && (await page.locator(".column").count()) === 6 && (await page.getByLabel("Assign to").locator("option").allInnerTexts()).map((t) => t.split(",")[0]).join("|") === "Everyone|Atlas's team|Atlas|Oracle|Nova|Forge|Echo", "Kanban shows the board with six columns, for this task only; the picker has Everyone, the team of the org chart and every agent");
 const makeDefault = () => page.getByRole("button", { name: "Make this the team's default" }).click();
 await makeDefault();
 check(await until(() => team().mode === "kanban", 4000) && (await until(async () => (await page.getByRole("button", { name: "Make this the team's default" }).count()) === 0, 4000)), "“Make this the team's default” keeps it");
@@ -576,9 +576,12 @@ await page.getByRole("radio", { name: "Execution" }).click();
 await page.getByRole("radio", { name: "Running" }).click();
 const logLines = async () => (await page.locator(".ex-line").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
 const live = (await until(async () => (await logLines()).length && logLines(), 1500)) || [];
-check(live.length === 1 && /^\d\d:\d\d:\d\d Echo Started Write a line about otters$/.test(live[0]), `Execution shows a running task: ${live.join("|")}`);
+check(live.length === 1 && /^\d\d:\d\d:\d\d Echo Started Assigned to Everyone · Write a line about otters$/.test(live[0]), `Execution shows a running task: ${live.join("|")}`);
+const facts = async (box) => (await box.locator("[data-facts]").innerText()).replace(/\s+/g, " ").trim();
+check(/^Assigned to Everyone · Started \d\d:\d\d · Running · \d+ s$/.test(await facts(page.locator(".ex-task"))), "with who it was assigned to, its start and the time so far");
+await shot("9-execution-running.png");
 await page.getByRole("radio", { name: "All", exact: true }).click();
-check(await until(async () => /Echo Finished \d+ s · Whiskers on the tide\.$/.test((await logLines())[0]), 8000), "and follows it live, newest first");
+check(await until(async () => /Echo Finished Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s · Whiskers on the tide\.$/.test((await logLines())[0]), 8000), "and follows it live, newest first");
 delay = 0;
 await page.getByRole("radio", { name: "History" }).click();
 const a2a = page.locator(".runs > .run", { hasText: "Write a line about otters" });
@@ -604,6 +607,7 @@ await page.locator(".runs > .run").last().locator("> summary").click();
 await page.locator(".runs > .run").last().getByRole("button", { name: "Show its log" }).click();
 const story = (await logLines()).map((t) => t.slice(9));
 check(/Research|otter/i.test(await page.getByLabel("Task").locator("option:checked").innerText()) && story.map((t) => t.split(" ").slice(0, 2).join(" ")).join("|") === "Atlas Finished|Atlas Hand-off|Nova Finished|Nova Started|Atlas Started", `“Show its log” opens one task's log, the hand-off's run included: ${story.join("|")}`);
+check(/^Assigned to Everyone · Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s$/.test(await facts(page.locator(".ex-task"))), "above it are who the task was assigned to, its start, end and duration");
 check((await page.locator(".ex-day h2").allInnerTexts()).join("|") === "Today", "the log has a heading for the day");
 await page.locator(".ex-line").first().focus();
 await page.keyboard.press("Enter");
@@ -613,7 +617,7 @@ await page.getByLabel("Who").selectOption({ label: "Nova" });
 check((await logLines()).length === 2, "the log can show one agent");
 await page.evaluate(() => { navigator.clipboard.writeText = async (t) => void (window.__copied = t); });
 await page.getByRole("button", { name: "Copy log" }).click();
-check(await until(() => page.evaluate(() => window.__copied), 3000).then((t) => /^\d{4}-\d\d-\d\d [\d:]{8}  Nova  Finished  \d+ s · Sea otters hold hands.*\n[\d :-]{19}  Nova  Started  /.test(t)), "Copy log copies the lines shown as plain text");
+check(await until(() => page.evaluate(() => window.__copied), 3000).then((t) => /^\d{4}-\d\d-\d\d [\d:]{8}  Nova  Finished  Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s · Sea otters hold hands.*\n[\d :-]{19}  Nova  Started  /.test(t)), "Copy log copies the lines shown as plain text");
 await page.getByRole("radio", { name: "Failed" }).click();
 check(await page.getByText("Nothing matches.").isVisible() && await page.getByRole("button", { name: "Copy log" }).isDisabled(), "the log says when nothing matches");
 await page.getByRole("radio", { name: "All", exact: true }).click();
@@ -903,7 +907,7 @@ check((await page.locator(".row").count()) === 1 && (await page.locator(".pill")
   && (await page.locator("nav").getByRole("button", { name: /^Tasks/ }).innerText()).replace(/\s+/g, " ") === "Tasks 2", "the chips and the sidebar count the open to-dos, and Pinned tasks lists the pinned one");
 await page.getByRole("button", { name: /^All tasks/ }).click();
 delay = 1500;
-await todoRow("Ask about").getByLabel("Give to a team").selectOption({ label: "Everyone" });
+await todoRow("Ask about").getByLabel("Assign to a team or an agent").selectOption({ label: "Everyone" });
 const given = async (text) => (await todoRow(text).locator("[data-given]").innerText()).trim();
 check(await until(async () => (await given("Ask about")) === "Atlas is working", 5000), "a to-do given to the team says who is working on it");
 await shot("15-todo.png");
@@ -919,7 +923,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 await page.getByRole("radio", { name: "Kanban" }).click();
 await makeDefault();
 await tasks("To-do");
-await todoRow("Look into").getByLabel("Give to a team").selectOption({ label: "Everyone" });
+await todoRow("Look into").getByLabel("Assign to a team or an agent").selectOption({ label: "Everyone" });
 check(await until(async () => (await given("Look into")) === "Done by Nova", 45000) && team().cards.some((c) => c.title === "Look into the otter market" && c.status === "review"), "in Kanban it becomes a card, and the row follows the card");
 const boardItem = planner().items.find((i) => i.title === "Look into the otter market").id;
 check(team().cards.filter((c) => c.itemId === boardItem).length === 1 && readJson("runs.json").filter((r) => r.itemId === boardItem && !r.parentRunId && r.origin === "card").length === 2, "the card and the runs made from it carry the id of the to-do");
@@ -971,17 +975,39 @@ const teamCall = seen.slice(teamCalls).find((r) => r.body?.messages);
 check(teamRun?.memberId === member("Nova").id && teamRun.teamId === own?.id && teamCall.body.messages[0].content.includes("This task is for the Launch crew team: Nova (Market Researcher), Echo (Customer Service Lead). Nova leads it.")
   && /You can reach: Echo\.$/.test(teamCall.body.tools.find((t) => t.function.name === "delegate_task")?.function.description), "a task for the team goes to its lead, who may hand work to that team only");
 await tasks("History");
-check(/Task · Launch crew ·/.test(await page.locator(".runs > .run").first().locator("summary").first().innerText()), "History names the team");
+check(await until(async () => /^Assigned to Launch crew · Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s$/.test(await facts(page.locator(".runs > .run").first().locator("> summary"))), 4000), "History has the team, the start, the end and the duration");
 await tasks("Execution");
 
-// 15c. The log files: every finished task as text, and the button that shows them
+// 15c. One agent alone, from the composer and from a to-do
+await tasks("Board");
+await page.getByLabel("Assign to").selectOption({ label: "Atlas, Chief of Staff" });
+check((await page.getByRole("radiogroup", { name: "Structure" }).count()) === 0 && await page.getByText("Goes to Atlas alone.").isVisible() && await page.locator(".live").isVisible(), "a task for one agent has no structure and no board, and says it goes to that agent alone");
+await page.getByLabel("What should Atlas do?").fill("Name one otter");
+await shot("15c-agent.png");
+const aloneCalls = seen.length;
+await page.getByRole("button", { name: "Send", exact: true }).click();
+const aloneRun = await until(() => { const r = readJson("runs.json")[0]; return r.input === "Name one otter" && r.status !== "running" && r; }, 8000);
+const aloneCall = seen.slice(aloneCalls).find((r) => r.body?.messages);
+check(aloneRun?.memberId === member("Atlas").id && aloneRun.direct && !aloneRun.teamId && aloneCall.body.messages[0].content.includes("You cannot contact other team members.") && !aloneCall.body.tools.some((t) => /delegate_task|send_message/.test(t.function.name)), "it runs as that agent, who can hand nothing on");
+await page.getByRole("radio", { name: "History" }).click();
+check(await until(async () => /^Assigned to Atlas · Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s$/.test(await facts(page.locator(".runs > .run").first().locator("> summary"))), 4000), "History says it was assigned to that agent");
+check(await page.evaluate(() => { const c = document.querySelector(".content"); return c.scrollWidth <= c.clientWidth && [...document.querySelectorAll(".run")].every((r) => r.scrollWidth <= r.clientWidth + 1); }), "a long task does not widen History");
+await shot("15c-history.png");
+await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
+await tasks("To-do");
+await page.getByLabel("Add an item").fill("Count the otters");
+await page.getByLabel("Add an item").press("Enter");
+await todoRow("Count the").getByLabel("Assign to a team or an agent").selectOption({ label: "Nova, Market Researcher" });
+check(await until(async () => (await given("Count the")) === "Done by Nova", 8000), "a to-do can go to one agent alone too");
+
+// 15d. The log files: every finished task as text, and the button that shows them
 await tasks("Execution");
 await page.getByRole("button", { name: "Open log folder" }).click();
 const logDir = path.join(dataDir, "execution-log");
 check(await until(async () => (await app.evaluate(() => globalThis.__folders)).join() === logDir, 4000), "“Open log folder” opens the folder with the log files");
 const logFiles = () => fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).join("\n");
 const everyTop = readJson("runs.json").filter((r) => !r.parentRunId);
-check(fs.readdirSync(logDir).every((f) => /^\d{4}-\d\d-\d\d\.txt$/.test(f)) && everyTop.every((r) => r.logged) && logFiles().trim().split("\n\n").length === everyTop.length && /Nova {2}Finished .*Sea otters hold hands/.test(logFiles()), `the log files have each of the ${everyTop.length} finished tasks once`);
+check(fs.readdirSync(logDir).every((f) => /^\d{4}-\d\d-\d\d\.txt$/.test(f)) && everyTop.every((r) => r.logged) && logFiles().trim().split("\n\n").length === everyTop.length && /Nova {2}Finished {2}Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s · Sea otters hold hands/.test(logFiles()) && /Atlas {2}Started {2}Assigned to Atlas · Name one otter/.test(logFiles()), `the log files have each of the ${everyTop.length} finished tasks once`);
 check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => logFiles().includes(s)), "no key or secret is in the log files");
 await shot("9-execution-files.png");
 
@@ -1017,7 +1043,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 12, "run history is still there after a restart");
+check((await page.locator(".runs > .run").count()) === 14, "run history is still there after a restart");
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0);

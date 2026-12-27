@@ -2,7 +2,8 @@
 import { X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
-import { coordinator } from "../../shared/workforce/team";
+import { coordinator, enabledAgent } from "../../shared/workforce/team";
+import { allCrews } from "../../shared/workforce/teams";
 import { SAMPLES } from "../../shared/workforce/templates";
 import type { Member, Mode, Team } from "../../shared/workforce/types";
 import { secureStorage, systemName, thisComputer } from "../platform";
@@ -90,6 +91,30 @@ export function Seg<T extends string>({ label, value, options, onPick }: { label
       {options.map(([v, name]) => <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onPick(v)}>{name}</button>)}
     </div>
   );
+}
+
+/** Whom a task can go to: a team, or one agent. The value goes through `assignee`. */
+export function AssignOptions({ team }: { team: Team }) {
+  const agents = team.members.filter(enabledAgent);
+  return (
+    <>
+      <optgroup label="Teams">{allCrews(team).map((c) => <option key={c.id} value={`team:${c.id}`}>{c.name}</option>)}</optgroup>
+      {agents.length > 0 && <optgroup label="Agents">{agents.map((m) => <option key={m.id} value={`agent:${m.id}`}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}</optgroup>}
+    </>
+  );
+}
+export const assignee = (value: string): { teamId: string } | { agentId: string } => (value.startsWith("agent:") ? { agentId: value.slice(6) } : { teamId: value.slice(5) });
+
+/** The time now, every second while something runs. */
+export function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [ticking]);
+  return now;
 }
 
 /** A write-only secret: the window can set or remove it, and is only ever told whether one is saved. */
