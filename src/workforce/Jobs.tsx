@@ -2,7 +2,7 @@
 import { CalendarClock, Pencil, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { nextRun, scheduleProblem, scheduleSummary } from "../../shared/workforce/schedule";
+import { nextRun, owedRun, scheduleProblem, scheduleSummary } from "../../shared/workforce/schedule";
 import { coordinator, enabledAgent, newSchedule } from "../../shared/workforce/team";
 import type { Member, Schedule } from "../../shared/workforce/types";
 import { thisComputer, tray } from "../platform";
@@ -10,9 +10,9 @@ import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
 import { Modal, StartTeam, Switch, attempt, clock, useShell } from "./ui";
 
-/** The next run as this computer will start it: an interval that has not run yet counts from when it was first seen. */
+/** The next run as this computer will start it: an interval counts from its last run, or from when the job was first seen. */
 function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date | null {
-  const next = nextRun(s, s.kind === "interval" && !s.lastRunAt && firstSeen ? new Date(firstSeen) : now);
+  const next = s.kind === "interval" ? owedRun(s, firstSeen ? new Date(firstSeen) : now) : nextRun(s, now);
   return next && next < now ? now : next;
 }
 

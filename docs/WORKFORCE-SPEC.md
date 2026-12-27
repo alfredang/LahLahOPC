@@ -705,7 +705,7 @@ An empty team is offered two: **Kopi Kakis** (`kopi-kakis`, a coffee brand, the 
 ### When a job is due (changes section 1)
 `nextRun(schedule, max(lastRunAt, appFirstSeenIt)) <= now`. The app forgets when it first saw a job while the job or its
 agent is off, and starts again when its timing changes, so switching a job on or changing its time never fires it for a time
-already past. A job due while the app was closed still fires once on the next launch.
+already past. An interval counts from that same moment: `max(lastRunAt, appFirstSeenIt) + everyMinutes`. A job due while the app was closed still fires once on the next launch.
 
 ### What an agent runs on
 `runner` is `api` (a provider and an API key), `claude-code` (the Claude Code app on that Mac, with the owner's Claude
@@ -716,3 +716,4 @@ company's own Mac app. The other apps keep the value and run that agent on its `
 - A team with group Staff (human) and one human in it survives a write and a read. The same `groupId` on an agent is no group.
 - A second human group named ` staff ` is refused; an agent group named `Staff` is allowed.
 - Daily 08:00, last run yesterday 08:00, switched on again at 09:00 today: not due until tomorrow 08:00.
+- Every 60 minutes, last run days ago, switched on again at 07:30: due at 08:30.

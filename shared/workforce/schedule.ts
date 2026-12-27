@@ -143,13 +143,18 @@ export function nextRun(s: Schedule, after: Date, zone: string = localZone()): D
   return null;
 }
 
+/** The first run after the later of the last run and the moment this computer first saw the job; it may be in the past. */
+export function owedRun(s: Schedule, firstSeen: Date, zone: string = localZone()): Date | null {
+  const last = s.lastRunAt ? Date.parse(s.lastRunAt) : NaN;
+  return nextRun({ ...s, lastRunAt: null }, new Date(Math.max(Number.isFinite(last) ? last : 0, firstSeen.getTime())), zone);
+}
+
 /**
  * Due: the schedule is on, its member is an enabled agent, and its next run has arrived, counted from the
  * last run or from when this PC first saw the schedule as it is now, whichever is later. Missed runs collapse into one.
  */
 export function isDue(s: Schedule, member: Member, firstSeen: Date, now: Date, zone: string = localZone()): boolean {
   if (!s.enabled || !member.enabled || member.kind !== "agent" || scheduleProblem(s)) return false;
-  const last = s.lastRunAt ? Date.parse(s.lastRunAt) : NaN;
-  const next = nextRun(s, new Date(Math.max(Number.isFinite(last) ? last : 0, firstSeen.getTime())), zone);
+  const next = owedRun(s, firstSeen, zone);
   return next !== null && next.getTime() <= now.getTime();
 }

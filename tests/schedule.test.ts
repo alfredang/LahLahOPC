@@ -86,6 +86,9 @@ describe("other rules", () => {
     expect(isDue(s, agent, now, now, SG)).toBe(false); // first seen just now: nothing was missed
     // Switched back on (or given a new time) after a run days ago: it counts from now, not from that run.
     expect(isDue({ ...s, lastRunAt: "2026-12-20T00:00:00Z" }, agent, at("2026-12-24T07:30:00+08:00"), now, SG)).toBe(false);
+    const hourly = sched({ kind: "interval", everyMinutes: 60, lastRunAt: "2026-12-20T00:00:00Z" });
+    expect(isDue(hourly, agent, at("2026-12-24T07:30:00+08:00"), now, SG)).toBe(false);
+    expect(isDue(hourly, agent, at("2026-12-24T07:00:00+08:00"), now, SG)).toBe(true);
   });
   it("checks a schedule before it is saved", () => {
     expect(scheduleProblem(sched({ kind: "interval", everyMinutes: 4 }))).toBeTruthy();
