@@ -16,6 +16,7 @@
 ### Changed
 - When a connector does not work, the message says what to do about it: a wrong address, a server of the old kind, a
   refused token, no answer in time. A task that meets a connector without its sign-in says so and carries on.
+- The headings in the sidebar are larger and bolder, and each one folds. The app remembers which.
 - A connector with more than 60 tools is offered to agents as a search and a call, so it no longer fills every request.
 
 ## [4.6.0] — 2026-12-27

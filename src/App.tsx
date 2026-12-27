@@ -1,5 +1,5 @@
 import { Archive, CalendarDays, CalendarHeart, ChevronRight, CircleCheckBig, List as ListIcon, Network, Pin, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { parseEntry } from "../shared/parser";
 import { addDays, isOverdue, itemsFor, searchItems, startOfDay, type View } from "../shared/planner";
 import type { Item, List, PlannerData } from "../shared/types";
@@ -38,7 +38,7 @@ export function App() {
   const [area, setArea] = useState<WorkforceView | null>("work");
   // On the Human and Agent pages: the one group to show, or null for all of them.
   const [group, setGroup] = useState<string | null>(null);
-  // Which of Human and Agent are folded in the sidebar. Kept on this computer.
+  // What is folded in the sidebar: headings ("head:…"), Human and Agent. Kept on this computer.
   const [folded, setFolded] = useState<string[]>(() => (localStorage.getItem("side.folded") ?? "").split(",").filter(Boolean));
   const workforce = useWorkforce();
   const [query, setQuery] = useState("");
@@ -178,6 +178,13 @@ export function App() {
       <Icon size={16} />{title}{id === "work" && running > 0 && <span className="count">{running}</span>}
     </button>
   );
+  const unfolded = (name: string) => !folded.includes(`head:${name}`);
+  const heading = (name: string, extra?: ReactNode) => (
+    <div className="side-head">
+      <button className="side-name" aria-expanded={unfolded(name)} onClick={() => fold(`head:${name}`)}>{name}<ChevronRight size={14} /></button>
+      {extra}
+    </div>
+  );
 
   return (
     <WorkforceShell state={workforce} go={openArea}>
@@ -187,10 +194,10 @@ export function App() {
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
         </div>
         <div className="side-scroll">
-        <div className="side-head first">Company</div>
-        {COMPANY_VIEWS.map(areaRow)}
-        <div className="side-head">Workforce</div>
-        {WORKFORCE_VIEWS.map((v) => {
+        {heading("Company")}
+        {unfolded("Company") && COMPANY_VIEWS.map(areaRow)}
+        {heading("Workforce")}
+        {unfolded("Workforce") && WORKFORCE_VIEWS.map((v) => {
           const groups = v.id === "human" || v.id === "agent" ? groupsOf(workforce.team, v.id) : [];
           const open = !folded.includes(v.id);
           return (
@@ -207,11 +214,11 @@ export function App() {
             </Fragment>
           );
         })}
-        <div className="side-head">Plugins</div>
-        {PLUGIN_VIEWS.map(areaRow)}
-        <div className="side-head">Schedules</div>
-        {SCHEDULE_VIEWS.map(areaRow)}
-        {views.map(({ type, title, icon: Icon }) => {
+        {heading("Plugins")}
+        {unfolded("Plugins") && PLUGIN_VIEWS.map(areaRow)}
+        {heading("Schedules")}
+        {unfolded("Schedules") && SCHEDULE_VIEWS.map(areaRow)}
+        {unfolded("Schedules") && views.map(({ type, title, icon: Icon }) => {
           const count = type === "calendar" || type === "archive" ? 0 : itemsFor({ type }, data.items, now).length;
           return (
             <button key={type} className="nav" aria-current={!area && !query && view.type === type ? "page" : undefined} onClick={() => go({ type })}>
@@ -219,11 +226,8 @@ export function App() {
             </button>
           );
         })}
-        <div className="side-head">
-          Projects
-          <button className="icon" aria-label="New project" title="New project" onClick={() => setNewList("")}><Plus size={15} /></button>
-        </div>
-        <div className="lists">
+        {heading("Projects", <button className="icon" aria-label="New project" title="New project" onClick={() => { if (!unfolded("Projects")) fold("head:Projects"); setNewList(""); }}><Plus size={15} /></button>)}
+        {unfolded("Projects") && <div className="lists">
           {data.lists.map((l) => (
             <button key={l.id} className="nav" aria-current={!area && !query && view.type === "list" && view.id === l.id ? "page" : undefined} onClick={() => go({ type: "list", id: l.id })}>
               <ListIcon size={16} /><span className="clip">{l.name}</span>
@@ -238,7 +242,7 @@ export function App() {
                 if (e.key === "Escape") setNewList(null);
               }} />
           )}
-        </div>
+        </div>}
         </div>
         <button className="nav" aria-current={!area && !query && view.type === "settings" ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Settings</button>
         <div className="version">{versionLabel}</div>

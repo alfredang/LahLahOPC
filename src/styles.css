@@ -44,15 +44,17 @@ p { margin: 0; color: var(--muted); }
 .nav[aria-current] svg { color: var(--ember-ink); }
 .nav svg { flex: none; }
 .count { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.side-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); padding: 14px 4px 2px 9px; }
+.side-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 3px 0 0; }
+.side-name { display: flex; align-items: center; gap: 4px; min-height: 26px; padding: 0 9px; border-radius: 8px; font-size: 15px; font-weight: 700; }
+.side-name:hover { background: var(--select); }
+.side-name svg { color: var(--muted); }
 .side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; padding: 1px 10px 8px; }
-.side-head { flex: none; }
 .nav.nav-child { min-height: 27px; padding-left: 34px; font-size: 13px; color: var(--muted); }
 .nav.nav-child[aria-current] { color: var(--ink); }
 .nav-fold { position: relative; flex: none; }
 .nav-fold > .icon { position: absolute; right: 3px; top: 3px; width: 26px; height: 26px; color: var(--muted); }
-.nav-fold > .icon svg { transition: transform 0.15s; }
-.nav-fold > .icon[aria-expanded="true"] svg { transform: rotate(90deg); }
+.nav-fold > .icon svg, .side-name svg { transition: transform 0.15s; }
+.nav-fold > .icon[aria-expanded="true"] svg, .side-name[aria-expanded="true"] svg { transform: rotate(90deg); }
 .version { flex: none; padding: 6px 9px 0; font-size: 12px; color: var(--muted); }
 
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -141,7 +143,7 @@ dialog footer { display: flex; align-items: center; gap: 8px; }
 .toast button { font-weight: 700; text-decoration: underline; }
 
 /* ---- Workforce ---- */
-.side-head.first { padding-top: 2px; }
+.side-scroll > .side-head:first-child { padding-top: 0; }
 .wf { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
 .wf h2 { margin: 6px 0 -4px; }
 .wf-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

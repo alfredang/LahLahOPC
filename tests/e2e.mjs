@@ -326,6 +326,31 @@ await page.getByRole("button", { name: "Human groups" }).waitFor();
 check((await page.locator(".side [data-side-group]").count()) === 0, "Human stays folded after a restart");
 await page.getByRole("button", { name: "Human groups" }).click();
 await nav("Human");
+// Each heading folds with the mouse or the keyboard, and stays that way.
+const headButton = (name) => page.locator(".side-head").getByRole("button", { name, exact: true });
+const rows = () => page.locator(".side-scroll .nav").allInnerTexts().then((all) => all.map((t) => t.trim().split("\n")[0]));
+await headButton("Schedules").click();
+await headButton("Company").focus();
+await page.keyboard.press("Enter");
+check(!(await rows()).some((t) => ["Company profile", "Today", "Archive"].includes(t)) && (await rows()).includes("Org chart") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
+await headButton("Projects").click();
+await page.waitForTimeout(250); // the arrows turn
+await shot("3d-folded.png");
+await page.getByRole("button", { name: "New project" }).click();
+check(await page.getByLabel("Project name").isVisible(), "New project opens a folded Projects");
+await page.keyboard.press("Escape");
+await page.reload();
+await headButton("Company").waitFor();
+check((await headButton("Company").getAttribute("aria-expanded")) === "false" && !(await rows()).includes("Today"), "folded headings stay folded after a restart");
+await headButton("Company").click();
+await headButton("Schedules").click();
+await nav("Human");
+check(await page.evaluate(() => {
+  const head = document.querySelector(".side-name"), icon = document.querySelector(".side-scroll .nav svg"), font = getComputedStyle(head);
+  const text = document.createRange();
+  text.selectNodeContents(head.firstChild);
+  return font.fontSize === "15px" && font.fontWeight === "700" && Math.abs(text.getBoundingClientRect().x - icon.getBoundingClientRect().x) < 1;
+}), "the headings are 15px bold and line up with the icons of the rows");
 await page.locator('.side [data-side-group="Trainers"]').click();
 check((await page.locator("h1").innerText()) === "Trainers" && (await page.locator(".member").count()) === 1 && (await page.locator('.nav[aria-current="page"]').innerText()) === "Trainers", "a group in the sidebar opens on its own");
 await page.locator('[data-member="Tan Wei"]').getByRole("button", { name: "Delete" }).click();
