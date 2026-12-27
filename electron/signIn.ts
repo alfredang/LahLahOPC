@@ -7,7 +7,7 @@ import { authorizeUrl, discover, exchange, randomText, readAnswer, register, typ
 const HOST = "127.0.0.1";
 export const SIGN_IN_TIMEOUT = 5 * 60_000;
 
-export interface SignInRequest { url: string; fetch: typeof fetch; appVersion: string; open(url: string): Promise<void>; signal: AbortSignal; timeout?: number }
+export interface SignInRequest { url: string; fetch: typeof fetch; appVersion: string; open(url: string): Promise<void>; signal: AbortSignal; timeout?: number; own?: { id: string; secret: string; scope: string } }
 
 const page = (text: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>LahLah OPC</title><body style="font:16px system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 20px"><p>${text}</p><p>You can close this tab and go back to LahLah OPC.</p></body></html>`;
 
@@ -47,21 +47,27 @@ async function listen(state: string, signal: AbortSignal, timeout: number): Prom
   };
 }
 
-export async function signIn({ url, fetch, appVersion, open, signal, timeout = SIGN_IN_TIMEOUT }: SignInRequest): Promise<Grant> {
+export async function signIn({ url, fetch, appVersion, open, signal, timeout = SIGN_IN_TIMEOUT, own }: SignInRequest): Promise<Grant> {
   const web = ((input: string, init: RequestInit) => fetch(input, { ...init, signal: init.signal ? AbortSignal.any([init.signal, signal]) : signal })) as typeof globalThis.fetch;
-  const refused = await new McpClient(url, null, web, appVersion).listTools().then(() => null, (e) => e);
-  if (!refused) throw new McpError("This service works without a sign-in.");
-  if (!(refused instanceof McpSignInError)) throw refused;
-  const server = await discover(url, refused.challenge, web);
+  let challenge: string | null = null;
+  // `own` is the person's own Google client. Google answers without a sign-in until a tool is used, so there is no 401 to start from.
+  if (!own) {
+    const refused = await new McpClient(url, null, web, appVersion).listTools().then(() => null, (e) => e);
+    if (!refused) throw new McpError("This service works without a sign-in.");
+    if (!(refused instanceof McpSignInError)) throw refused;
+    challenge = refused.challenge;
+  }
+  const found = await discover(url, challenge, web, !!own);
+  const server = own ? { ...found, scope: own.scope } : found;
   const state = randomText(), verifier = randomText();
   const wait = await listen(state, signal, timeout);
   try {
-    const clientId = await register(server, wait.redirect, web);
-    const link = await authorizeUrl(server, clientId, wait.redirect, state, verifier);
+    const clientId = own?.id ?? (await register(server, wait.redirect, web));
+    const link = await authorizeUrl(server, clientId, wait.redirect, state, verifier, own ? { access_type: "offline", prompt: "consent" } : {});
     signal.throwIfAborted();
     await open(link).catch(() => { throw new McpError("Your browser could not be opened."); });
     const code = readAnswer(server, await wait.answer);
-    return await exchange({ url, resource: server.resource, tokenEndpoint: server.tokenEndpoint, clientId }, code, wait.redirect, verifier, web);
+    return await exchange({ url, resource: server.resource, tokenEndpoint: server.tokenEndpoint, clientId, ...(own ? { clientSecret: own.secret } : {}) }, code, wait.redirect, verifier, web);
   } finally {
     wait.close();
   }

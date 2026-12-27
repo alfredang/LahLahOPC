@@ -1,6 +1,7 @@
 // Every change the admin can make to the team from the window, as one checked operation.
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
+import { isProgram } from "./program";
 import {
   addCard, addMemory, allowedUrl, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit,
 } from "./team";
@@ -169,7 +170,7 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       const c = op.connector;
       if (!c || !validId(c.id)) return fail("That connector could not be saved.");
       if (!c.name.trim()) return fail("Give the connector a name.");
-      if (!allowedUrl(c.url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
+      if (!allowedUrl(c.url) && !isProgram(c.url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
       return done({ ...team, connectors: upsert(team.connectors, { ...c, name: c.name.trim(), url: c.url.trim(), updatedAt: iso() }) });
     }
     case "connector.delete":

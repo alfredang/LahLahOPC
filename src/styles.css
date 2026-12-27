@@ -207,6 +207,23 @@ dialog footer { display: flex; align-items: center; gap: 8px; }
 .children .run { background: var(--bg); }
 .output { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; justify-self: stretch; max-height: 320px; overflow: auto; font-weight: 400; font-size: 14px; }
 .run-error { color: var(--danger); overflow-wrap: anywhere; }
+.gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.gallery li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.gallery li > svg { flex: none; color: var(--ember-ink); }
+.gallery li > div { flex: 1; min-width: 0; }
+.gallery b { font-weight: 600; }
+.gallery p { font-size: 12.5px; }
+.gallery .tag { margin-left: 0; }
+.mono { font-family: ui-monospace, Consolas, monospace; }
+dialog label .mono { font-size: 12.5px; overflow-wrap: anywhere; resize: vertical; }
+.steps-google { font-size: 12.5px; color: var(--muted); }
+.steps-google summary { cursor: pointer; color: var(--ink); font-weight: 500; }
+.steps-google ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 5px; }
+.ask { position: fixed; right: 20px; bottom: 96px; z-index: 5; width: 440px; max-width: calc(100vw - 40px); max-height: calc(100vh - 116px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--ember); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.28); }
+.ask h2 { margin: 0; font-size: 15px; }
+.ask dl { margin: 0; min-height: 0; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; display: grid; gap: 6px; }
+.ask dt { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ask dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-wait { color: var(--ember-ink); font-weight: 500; }
 
 .member { padding: 4px 10px 4px 12px; gap: 8px; }

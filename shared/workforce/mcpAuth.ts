@@ -6,12 +6,12 @@ import { allowedUrl } from "./team";
 import { cut } from "./types";
 
 const TIMEOUT = 20_000;
-export const NEEDS_TOKEN = "This service does not offer a sign-in this app can use. It needs a token: create one on the service's website and paste it under Bearer token.";
+export const NEEDS_TOKEN = "This service does not offer a sign-in this app can use. It needs a token: create one on the service's website and paste it in the token field.";
 const MISMATCH = "The sign-in details of this service do not match its address, so the sign-in was stopped.";
 const UNREACHABLE = "The service's sign-in could not be reached. Try again later.";
 
 /** What a sign-in leaves behind, kept as one encrypted secret. It is good for `url` only. */
-export interface Grant { url: string; resource: string; tokenEndpoint: string; clientId: string; accessToken: string; refreshToken: string | null; expiresAt: number | null }
+export interface Grant { url: string; resource: string; tokenEndpoint: string; clientId: string; clientSecret?: string; accessToken: string; refreshToken: string | null; expiresAt: number | null }
 export interface AuthServer { issuer: string; authorizationEndpoint: string; tokenEndpoint: string; registrationEndpoint: string; sendsIssuer: boolean; resource: string; scope: string }
 /** The service turned the renewal down: only a new sign-in helps. */
 export class SignInEnded extends McpError {}
@@ -41,8 +41,8 @@ const covers = (resource: string, url: URL) => {
   return r.origin === url.origin && `${url.pathname}/`.startsWith(`${r.pathname.replace(/\/$/, "")}/`);
 };
 
-/** Finds the service's sign-in from its address and the WWW-Authenticate header of its 401. */
-export async function discover(server: string, challenge: string | null, http: typeof fetch): Promise<AuthServer> {
+/** Finds the service's sign-in from its address and the WWW-Authenticate header of its 401. With a client of the person's own, it need not offer registration. */
+export async function discover(server: string, challenge: string | null, http: typeof fetch, ownClient = false): Promise<AuthServer> {
   const at = new URL(server);
   // Only a server on this computer may point to plain http, and then only to this computer.
   const usable = (u: unknown): u is string => typeof u === "string" && allowedUrl(u) && (at.protocol === "http:" || new URL(u).protocol === "https:");
@@ -79,12 +79,12 @@ export async function discover(server: string, challenge: string | null, http: t
       continue;
     }
     const methods = meta.code_challenge_methods_supported;
-    if (!meta.registration_endpoint || (Array.isArray(methods) && !methods.includes("S256"))) throw new McpError(NEEDS_TOKEN);
-    if (![meta.authorization_endpoint, meta.token_endpoint, meta.registration_endpoint].every(usable)) throw new McpError(MISMATCH);
+    if ((!ownClient && !meta.registration_endpoint) || (Array.isArray(methods) && !methods.includes("S256"))) throw new McpError(NEEDS_TOKEN);
+    if (![meta.authorization_endpoint, meta.token_endpoint, ...(ownClient ? [] : [meta.registration_endpoint])].every(usable)) throw new McpError(MISMATCH);
     const scopes = Array.isArray(about?.scopes_supported) ? about.scopes_supported.filter((s: unknown) => typeof s === "string").join(" ") : "";
     return {
       issuer, resource, scope: param(challenge, "scope") ?? scopes, sendsIssuer: meta.authorization_response_iss_parameter_supported === true,
-      authorizationEndpoint: meta.authorization_endpoint, tokenEndpoint: meta.token_endpoint, registrationEndpoint: meta.registration_endpoint,
+      authorizationEndpoint: meta.authorization_endpoint, tokenEndpoint: meta.token_endpoint, registrationEndpoint: ownClient ? "" : meta.registration_endpoint,
     };
   }
   throw new McpError(mismatch ? MISMATCH : unreachable ? UNREACHABLE : NEEDS_TOKEN);
@@ -109,14 +109,14 @@ export async function register(server: AuthServer, redirect: string, http: typeo
   return r.json.client_id;
 }
 
-export async function authorizeUrl(server: AuthServer, clientId: string, redirect: string, state: string, verifier: string): Promise<string> {
+export async function authorizeUrl(server: AuthServer, clientId: string, redirect: string, state: string, verifier: string, extra: Record<string, string> = {}): Promise<string> {
   const url = new URL(server.authorizationEndpoint);
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   const query: Record<string, string> = { response_type: "code", client_id: clientId, redirect_uri: redirect, state, code_challenge: challenge, code_challenge_method: "S256", resource: server.resource };
   if (server.scope) query.scope = server.scope;
   // OpenID Connect gives a renewable sign-in only when the consent page is shown.
   if (server.scope.split(" ").includes("offline_access")) query.prompt = "consent";
-  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+  for (const [k, v] of Object.entries({ ...query, ...extra })) url.searchParams.set(k, v);
   return url.href;
 }
 
@@ -130,15 +130,15 @@ export function readAnswer(server: AuthServer, answer: URLSearchParams): string 
   return code;
 }
 
-type Client = Pick<Grant, "url" | "resource" | "tokenEndpoint" | "clientId">;
+type Client = Pick<Grant, "url" | "resource" | "tokenEndpoint" | "clientId" | "clientSecret">;
 async function tokens(client: Client, form: Record<string, string>, old: string | null, http: typeof fetch): Promise<Grant> {
-  const r = await post(client.tokenEndpoint, "application/x-www-form-urlencoded", new URLSearchParams({ ...form, client_id: client.clientId, resource: client.resource }).toString(), http);
+  const r = await post(client.tokenEndpoint, "application/x-www-form-urlencoded", new URLSearchParams({ ...form, client_id: client.clientId, ...(client.clientSecret ? { client_secret: client.clientSecret } : {}), resource: client.resource }).toString(), http);
   if (r.status === 400 || r.status === 401) throw new SignInEnded("The service did not accept the sign-in. Sign in again.");
   const t = r.json;
   if (!r.ok || typeof t?.access_token !== "string" || !t.access_token || (t.token_type && String(t.token_type).toLowerCase() !== "bearer")) throw new McpError("The service did not finish the sign-in. Try again later.");
-  const { url, resource, tokenEndpoint, clientId } = client;
+  const { url, resource, tokenEndpoint, clientId, clientSecret } = client;
   return {
-    url, resource, tokenEndpoint, clientId, accessToken: t.access_token,
+    url, resource, tokenEndpoint, clientId, ...(clientSecret ? { clientSecret } : {}), accessToken: t.access_token,
     refreshToken: typeof t.refresh_token === "string" && t.refresh_token ? t.refresh_token : old,
     expiresAt: Number(t.expires_in) > 0 ? Date.now() + Number(t.expires_in) * 1000 : null,
   };

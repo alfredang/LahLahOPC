@@ -207,6 +207,14 @@ if (!app.requestSingleInstanceLock()) {
         if (!allowedUrl(url)) throw new Error("Not a web address.");
         await shell.openExternal(url);
       },
+      notify: (title, body) => {
+        if (win?.isFocused() || !Notification.isSupported()) return;
+        const n = new Notification({ title, body });
+        live.add(n);
+        n.on("click", showWindow);
+        n.on("close", () => live.delete(n));
+        n.show();
+      },
       appVersion: app.getVersion(),
       deviceName: os.hostname(),
       send: (patch) => {
@@ -245,6 +253,9 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:sign-in", (id) => wf.signIn(id));
     handle("wf:sign-in-cancel", () => wf.cancelSignIn());
     handle("wf:sign-out", (id) => wf.signOut(id));
+    handle("wf:program", (id, command) => wf.setProgram(id, command));
+    handle("wf:answer-ask", (id, answer) => wf.answerAsk(id, answer));
+    handle("wf:ask-again", (id) => wf.askAgain(id));
     handle("wf:run", (memberId, input) => wf.run(memberId, input));
     handle("wf:clear-runs", () => wf.clearRuns());
     handle("wf:export", async () => {

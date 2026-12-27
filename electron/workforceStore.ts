@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readGrant } from "../shared/workforce/mcpAuth";
+import { isProgram } from "../shared/workforce/program";
 import { emptyTeam, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
 import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
@@ -24,6 +25,8 @@ export const secretName = {
   connector: (id: string) => `connector:${id}`,
   /** A browser sign-in (a Grant as JSON), good for one connector at one address. */
   signIn: (id: string) => `signin:${id}`,
+  /** Keys and settings of a connector that is a program. */
+  env: (id: string) => `env:${id}`,
   webhook: (id: string) => `webhook:${id}`,
 };
 
@@ -101,6 +104,8 @@ export class WorkforceStore {
         incoming: { enabled: d.incoming?.enabled === true, port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.incoming.port },
         firstSeen: d.firstSeen && typeof d.firstSeen === "object" ? (d.firstSeen as Record<string, string>) : {},
         defaultModel: readDefaultModel(d.defaultModel),
+        programs: Object.fromEntries(Object.entries(d.programs ?? {}).filter(([, v]) => typeof v === "string" && v)),
+        allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
       };
     }
 
@@ -130,8 +135,16 @@ export class WorkforceStore {
   setTeam(team: Team) {
     const clean = readTeam(JSON.parse(JSON.stringify(team)));
     writeAtomic(this.teamFile, serializeTeam(clean), this.teamBackup);
+    const before = this.team.connectors;
     this.team = clean;
     this.pruneSecrets();
+    // A command, and what may run without asking, belong to one connector at one address.
+    const kept = new Set(clean.connectors.filter((c) => before.some((b) => b.id === c.id && b.url === c.url)).map((c) => c.id));
+    const { programs, allowedTools } = this.device;
+    if ([...Object.keys(programs), ...Object.keys(allowedTools)].some((id) => !kept.has(id))) {
+      const only = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => kept.has(id)));
+      this.setDevice({ programs: only(programs), allowedTools: only(allowedTools) });
+    }
   }
 
   /** Parses and checks a file to import. Throws TeamFileError with the reason; changes nothing. */
@@ -174,11 +187,12 @@ export class WorkforceStore {
     const alive = new Set<string>([
       ...this.team.connectors.map((c) => secretName.connector(c.id)),
       ...this.team.connectors.map((c) => secretName.signIn(c.id)).filter((name, i) => readGrant(this.getSecret(name))?.url === this.team.connectors[i].url),
+      ...this.team.connectors.filter((c) => isProgram(c.url)).map((c) => secretName.env(c.id)),
       ...this.team.members.flatMap((m) => m.webhooks.map((w) => secretName.webhook(w.id))),
     ]);
     let changed = false;
     for (const name of [...this.secrets.keys()]) {
-      if (!name.startsWith("provider:") && !alive.has(name)) {
+      if (!/^(provider|client):/.test(name) && !alive.has(name)) {
         this.secrets.delete(name);
         changed = true;
       }

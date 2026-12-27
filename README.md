@@ -103,8 +103,10 @@ it? Your earlier data is still on the Mac: install
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
-- **Connectors** (under Plugins). Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button. A service
-  that needs it lets you sign in in your browser; the app renews the sign-in by itself.
+- **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, DeepWiki, REA and Blender are ready to
+  connect, and you can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your
+  browser where a service needs it; Google needs a client of your own, with the steps in the app. A tool that may send,
+  change or delete something waits for your yes.
 - **Skills** (under Plugins). Reusable instructions you write once and switch on per agent.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
@@ -119,7 +121,7 @@ it? Your earlier data is still on the Mac: install
 
 ## Your keys and your data
 
-- **API keys, connector tokens and webhook secrets** are encrypted with Electron `safeStorage`, which on
+- **API keys, connector tokens and sign-ins, and webhook secrets** are encrypted with Electron `safeStorage`, which on
   Windows uses the Data Protection API tied to your Windows account and on a Mac uses the Keychain. They are stored encrypted in
   `secrets.json` in the data folder named above. They are never written to the team file, an export, the run
   history or a log.
@@ -146,7 +148,7 @@ Every edition implements the same shared spec: [docs/WORKFORCE-SPEC.md](docs/WOR
 
 ## Building and testing
 
-You need Node.js 22 or later.
+You need Node.js 22.18 or later.
 
 ```sh
 npm ci
@@ -176,6 +178,6 @@ holds the few words that differ between the two systems.
 |---|---|
 | `shared/workforce/` | The engine as plain TypeScript with no Electron: team file, schedules, provider clients (Claude through `@anthropic-ai/sdk`, the others through `fetch`), MCP client, agent loop and tools, Kanban dispatcher, webhooks. |
 | `shared/` | The planner model, the natural-language entry parser and the typed bridge between window and main process. |
-| `electron/` | The main process: secure storage, files, the 127.0.0.1 webhook listener, the tray, and the bridge handlers. |
+| `electron/` | The main process: secure storage, files, the 127.0.0.1 webhook listener, the browser sign-in, connectors that are programs, the tray, and the bridge handlers. |
 | `src/` | The window (React). It is sandboxed, has no Node access and no network access of its own. |
-| `tests/` | Unit tests, the stub provider and MCP server, and the end-to-end script. |
+| `tests/` | Unit tests, the stub provider, MCP servers and sign-in service, and the end-to-end script. |

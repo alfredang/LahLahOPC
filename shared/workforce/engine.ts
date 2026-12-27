@@ -2,13 +2,15 @@
 // its limits, the run record, and the outgoing webhooks when a top-level run ends.
 //
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
-import { McpClient, McpError, McpSignInError, mcpToolName, type McpTool, type McpToken } from "./mcp";
+import { galleryItem } from "./gallery";
+import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
+import { isProgram } from "./program";
 import { systemPrompt } from "./prompt";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { addCard, addMemory, allowedUrl, commentCard, directReports, enabledAgent, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
-import { cut, id8, iso, type Card, type Connector, type Member, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
+import { cut, id8, iso, type Ask, type Card, type Connector, type Member, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
 
@@ -16,12 +18,17 @@ export const MAX_MODEL_CALLS = 12;
 export const MAX_DEPTH = 3;
 export const MAX_CHILD_RUNS = 20;
 const STEP_MAX = 4000;
+/** A connector with more tools than this is offered as a search and a call: every tool's description goes to the model each time. */
+export const LIST_LIMIT = 60;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Workforce before any task is sent to a model provider.";
 export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
 export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
 export const HUMAN_APPROVES = "A human approves finished cards. Set the status to review instead of done.";
+
+export const SAID_NO = "The person said no. Nothing was done. Do not try this again; say in your answer what you wanted to do.";
+export const NO_ANSWER = "No one answered within 10 minutes. Nothing was done. Do not try this again; say in your answer what is waiting for their yes.";
 
 export interface EngineHost {
   team(): Team;
@@ -33,6 +40,12 @@ export interface EngineHost {
   /** The key is used for the request and nothing else; it is never stored on a run or logged. */
   provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
   connectorToken(connector: Connector): McpToken;
+  /** A connector that is a program on this computer; throws McpError when it is not set up here. */
+  program(connector: Connector): McpSource;
+  /** True when the person lets agents run this tool without asking. */
+  mayRun(connectorId: string, tool: string): boolean;
+  /** Waits for the person's answer to one call. No answer in 10 minutes is "late". */
+  ask(ask: Omit<Ask, "id" | "at">): Promise<"yes" | "no" | "late">;
   webhookSecret(webhookId: string): string | null;
   consent(): boolean;
   fetch: typeof fetch;
@@ -46,7 +59,7 @@ export class RunFailure extends Error {}
 
 interface ToolOutcome { text: string; isError: boolean; title?: string; detail?: string }
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
-interface McpEntry { client: McpClient; tools: McpTool[] }
+interface McpEntry { client: McpSource; tools: McpTool[] }
 /** What the runs under one top-level run share. */
 interface Tree { children: number; mcp: Map<string, Promise<McpEntry>> }
 
@@ -55,6 +68,13 @@ const err = (text: string, title?: string): ToolOutcome => ({ text, isError: tru
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const schema = (properties: Record<string, unknown>, required: string[]) => ({ type: "object", properties, required });
 const s = (description: string) => ({ type: "string", description });
+
+/** The tools that match a search best: a word in the name counts more than one in the description. */
+export function findTools(query: string, tools: McpTool[]): McpTool[] {
+  const words = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+  const score = (t: McpTool) => words.reduce((n, w) => n + (t.name.toLowerCase().includes(w) ? 3 : 0) + (t.description.toLowerCase().includes(w) ? 1 : 0), 0);
+  return tools.map((t) => ({ t, n: score(t) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => x.t);
+}
 
 /** The fixed tool definitions of spec section 3. */
 export const TOOL_DEFS = {
@@ -199,14 +219,24 @@ export class Engine {
         let entry = tree.mcp.get(connector.id);
         if (!entry) tree.mcp.set(connector.id, (entry = this.connect(connector)));
         const { client, tools: remote } = await entry;
+        if (remote.length > LIST_LIMIT) {
+          add({ name: mcpToolName(connector.name, "find_tools"), description: `${connector.name} has ${remote.length} tools. Search them by what you want to do. Returns the best matches with their inputs.`, schema: schema({ query: s("What you want to do, in a few words.") }, ["query"]) }, "tool", (i) => {
+            const found = findTools(text(i.query), remote);
+            return ok(JSON.stringify({ tools: found.slice(0, 6).map((t) => ({ name: t.name, description: cut(t.description, 600), inputs: t.inputSchema })), alsoMatching: found.slice(6, 26).map((t) => t.name) }));
+          });
+          add({ name: mcpToolName(connector.name, "use_tool"), description: `Runs one of ${connector.name}'s tools found with find_tools.`, schema: schema({ name: s("The tool's name."), arguments: { type: "object", description: "Its inputs, as find_tools describes them." } }, ["name"]) }, "tool", async (i) => {
+            const t = remote.find((x) => x.name === text(i.name));
+            if (!t) return err(`${connector.name} has no tool called "${text(i.name)}". Use find_tools to search them.`);
+            const input = i.arguments && typeof i.arguments === "object" ? (i.arguments as Record<string, unknown>) : {};
+            return { ...(await this.remoteCall(run, member, connector, client, t, input)), title: mcpToolName(connector.name, t.name) };
+          });
+          continue;
+        }
         for (const t of remote) {
           const name = mcpToolName(connector.name, t.name);
           // Providers refuse tool names outside this pattern, and one bad name would fail every call.
           if (!TOOL_NAME.test(name) || tools.has(name)) continue;
-          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", async (i) => {
-            const r = await client.callTool(t.name, i);
-            return r.isError ? err(r.text || "The tool reported an error.") : ok(r.text);
-          });
+          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", (i) => this.remoteCall(run, member, connector, client, t, i));
         }
       } catch (e) {
         this.step(run, "note", `Connector "${connector.name}" ${e instanceof McpSignInError ? "needs a sign-in" : "is unavailable"}`, e instanceof McpError ? e.message : "It could not be reached.");
@@ -215,9 +245,29 @@ export class Engine {
     return tools;
   }
 
+  /** One call to a connector's tool. Unless the tool only reads, or the person said "always", it waits for their yes. */
+  private async remoteCall(run: Run, member: Member, connector: Connector, client: McpSource, tool: McpTool, input: Record<string, unknown>): Promise<ToolOutcome> {
+    if (!tool.readOnly && !this.host.mayRun(connector.id, tool.name)) {
+      const details = Object.entries(input).map(([name, v]) => ({ name, value: cut(typeof v === "string" ? v : JSON.stringify(v), 8000) }));
+      this.step(run, "note", `Waits for your yes: ${connector.name}, ${tool.name}`, JSON.stringify(input));
+      const answer = await this.host.ask({ agent: member.name, connectorId: connector.id, connector: connector.name, tool: tool.name, details });
+      if (answer === "no") return err(SAID_NO);
+      if (answer === "late") return err(NO_ANSWER);
+    }
+    const r = await client.callTool(tool.name, input);
+    return r.isError ? err(r.text || "The tool reported an error.") : ok(r.text);
+  }
+
   private async connect(connector: Connector): Promise<McpEntry> {
+    if (isProgram(connector.url)) {
+      const client = this.host.program(connector);
+      return { client, tools: await client.listTools() };
+    }
     if (!allowedUrl(connector.url)) throw new McpError("Its URL must start with https://.");
-    const client = new McpClient(connector.url, this.host.connectorToken(connector), this.host.fetch, this.host.appVersion);
+    const token = this.host.connectorToken(connector);
+    // Google shows its tools to anyone and refuses only when one is used, so ask for the sign-in now.
+    if (galleryItem(connector.url)?.connect === "google" && !(typeof token === "function" ? await token() : token)) throw new McpSignInError(null, false);
+    const client = new McpClient(connector.url, token, this.host.fetch, this.host.appVersion);
     return { client, tools: await client.listTools() };
   }
 

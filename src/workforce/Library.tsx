@@ -1,11 +1,14 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { Pencil } from "lucide-react";
+import { BookOpen, Box, Cable, CalendarDays, Cpu, FolderGit2, HardDrive, Mail, Pencil, Search, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import type { WorkforceState } from "../../shared/bridge";
+import type { Result, WorkforceState } from "../../shared/bridge";
+import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
+import { PROGRAM_SCHEME, isProgram } from "../../shared/workforce/program";
 import { newConnector, newSkill } from "../../shared/workforce/team";
 import type { Connector, Skill } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
-import { Modal, SecretInput, Switch, Toggle, attempt } from "./ui";
+import { secureStorage, thisComputer } from "../platform";
+import { Modal, SecretInput, Seg, Switch, Toggle, attempt } from "./ui";
 
 const toolList = (names: string[]) => `Connected. ${names.length} ${names.length === 1 ? "tool" : "tools"}${names.length ? `: ${names.slice(0, 12).join(", ")}${names.length > 12 ? "…" : ""}` : ""}`;
 /** What the last test or sign-in of a connector said. */
@@ -21,7 +24,7 @@ export function Connectors({ state }: { state: WorkforceState }) {
   const note = (id: string, n?: Note) => setNotes((all) => ({ ...all, [id]: n }));
   const actions: Actions = {
     async test({ id, url }, token) {
-      note(id, { text: "Connecting…" });
+      note(id, { text: isProgram(url) ? "Starting… The first time can take a few minutes." : "Connecting…" });
       const r = await attempt(window.workforce.testConnector({ id, url, token }), (e) => e && note(id, { text: e }));
       if (r) note(id, "signIn" in r ? { text: r.signIn, state: "sign-in" } : { text: toolList(r.tools) });
     },
@@ -39,29 +42,23 @@ export function Connectors({ state }: { state: WorkforceState }) {
     setEditing({ connector, isNew });
   };
   const add = (patch: Partial<Connector> = {}) => open({ ...newConnector(), ...patch }, true);
-  const has = (kind: "connector" | "signin", id: string) => state.secrets.includes(`${kind}:${id}`);
+  const has = (kind: "connector" | "signin" | "env", id: string) => state.secrets.includes(`${kind}:${id}`);
+  const { programs } = state.device;
+  const ready = (item: GalleryItem, c: Connector) => (item.connect === "program" ? !!programs[c.id] : item.connect === "none" || has("connector", c.id) || has("signin", c.id));
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>Remote MCP servers (Streamable HTTP) your agents can use as tools. Switch them on per agent in the member editor.</p>
+        <p>Services and programs your agents can use as tools. Switch them on per agent in the member editor. Anything that sends, changes or deletes waits for your yes.</p>
         <button className="btn" onClick={() => add()}>Add connector</button>
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
-      {team.connectors.length === 0 ? (
-        <div className="empty" data-no-connectors>
-          <p>No connectors yet. Add the address of an MCP server, or try DeepWiki: it answers questions about public GitHub projects and needs no sign-in.</p>
-          <div className="buttons">
-            <button className="btn primary" onClick={() => add()}>Add connector</button>
-            <button className="btn" onClick={() => add({ name: "DeepWiki", url: "https://mcp.deepwiki.com/mcp" })}>Add DeepWiki</button>
-          </div>
-        </div>
-      ) : (
+      {team.connectors.length === 0 ? <p data-no-connectors>No connectors yet. Pick one below, or add your own.</p> : (
         <ul className="rows" aria-label="Connectors">
           {team.connectors.map((c) => (
             <li key={c.id} className={`row member${c.enabled ? "" : " off"}`} data-connector={c.name}>
               <button type="button" className="body" onClick={() => open(c, false)}>
                 <span className="title">{c.name}{has("connector", c.id) && <span className="tag">Token set</span>}{has("signin", c.id) && <span className="tag good">Signed in</span>}</span>
-                <span className="meta"><span className="clip">{c.url}</span></span>
+                <span className="meta"><span className="clip">{isProgram(c.url) ? programs[c.id] ?? `A program that is not set up on ${thisComputer}.` : c.url}</span></span>
                 {notes[c.id] && <span className="meta" role="status"><span className="wrap">{notes[c.id]!.text}</span></span>}
               </button>
               <Switch label={`${c.name} enabled`} checked={c.enabled} onChange={(enabled) => void attempt(window.workforce.edit({ type: "connector.save", connector: { ...c, enabled } }), setError)} />
@@ -72,39 +69,102 @@ export function Connectors({ state }: { state: WorkforceState }) {
           ))}
         </ul>
       )}
+      <h2>Ready to connect</h2>
+      <ul className="gallery" aria-label="Ready to connect">
+        {GALLERY.map((item) => {
+          const Icon = ICONS[item.id] ?? Cable;
+          const c = team.connectors.find((x) => x.url === item.url);
+          return (
+            <li key={item.id} data-gallery={item.name}>
+              <Icon size={18} />
+              <div><b>{item.name}</b><p>{item.about}</p></div>
+              {c && ready(item, c) ? <span className="tag good">Connected</span>
+                : <button type="button" className="btn" aria-label={`${c ? "Finish" : "Connect"} ${item.name}`} onClick={() => (c ? open(c, false) : add({ name: item.name, url: item.url }))}>{c ? "Finish" : "Connect"}</button>}
+            </li>
+          );
+        })}
+        <li data-gallery="own">
+          <Cable size={18} />
+          <div><b>Your own</b><p>Any MCP server by its address, or a program on {thisComputer}.</p></div>
+          <button type="button" className="btn" onClick={() => add()}>Add your own</button>
+        </li>
+      </ul>
       {editing && (
-        <ConnectorEditor key={editing.connector.id} {...editing} saved={team.connectors.find((c) => c.id === editing.connector.id)} hasToken={has("connector", editing.connector.id)}
+        <ConnectorEditor key={editing.connector.id} {...editing} state={state} saved={team.connectors.find((c) => c.id === editing.connector.id)} hasToken={has("connector", editing.connector.id)}
           signedIn={has("signin", editing.connector.id)} note={notes[editing.connector.id]} clearNote={() => note(editing.connector.id)} actions={actions} onClose={() => setEditing(null)} />
       )}
     </div>
   );
 }
 
+const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, deepwiki: BookOpen, rea: Cpu, blender: Box };
+
 /** Test, and what a service with a sign-in needs around it. */
-function ConnectButtons({ note, signedIn, disabled, onTest, onSignIn, onSignOut }: { note?: Note; signedIn: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onSignOut(): void }) {
+function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onSignOut(): void }) {
   if (note?.state === "waiting") return <button type="button" className="btn" onClick={() => void window.workforce.cancelSignIn()}>Cancel sign-in</button>;
   return (
     <>
-      {note?.state === "sign-in" && <button type="button" className="btn primary" onClick={onSignIn}>Sign in</button>}
+      {(offer || note?.state === "sign-in") && <button type="button" className="btn primary" onClick={onSignIn}>Sign in</button>}
       <button type="button" className="btn" disabled={disabled} onClick={onTest}>Test</button>
       {signedIn && !note?.state && <button type="button" className="btn" onClick={onSignOut}>Sign out</button>}
     </>
   );
 }
 
-function ConnectorEditor({ connector, isNew, saved, hasToken, signedIn, note, clearNote, actions, onClose }: {
-  connector: Connector; isNew: boolean; saved?: Connector; hasToken: boolean; signedIn: boolean; note?: Note; clearNote(): void; actions: Actions; onClose(): void;
+const Link = ({ url, children }: { url: string; children: string }) => <button type="button" className="link" onClick={() => void window.planner.openLink(url)}>{children}</button>;
+
+/** Where the person's own Google client comes from. Google offers no other way for an app like this. */
+function GoogleSteps() {
+  return (
+    <details className="steps-google" open>
+      <summary>Google needs a client of your own. You make it once, for Gmail, Calendar and Drive.</summary>
+      <ol>
+        <li>Open <Link url="https://console.cloud.google.com/projectcreate">Google Cloud console</Link> and create a project.</li>
+        <li>Under APIs &amp; Services ▸ Library, enable the Gmail, Google Calendar and Google Drive APIs, and the Gmail MCP, Calendar MCP and Drive MCP APIs.</li>
+        <li>Open <Link url="https://console.cloud.google.com/auth/overview">Google Auth Platform</Link>, press Get started and give the app a name. Choose Internal if you can. With External, add your own email under Audience ▸ Test users; Google then asks you to sign in again every 7 days.</li>
+        <li>Under Clients, create a client of the type <b>Desktop app</b>. Copy its client ID and client secret into the fields here.</li>
+      </ol>
+    </details>
+  );
+}
+
+function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, note, clearNote, actions, onClose }: {
+  connector: Connector; isNew: boolean; saved?: Connector; state: WorkforceState; hasToken: boolean; signedIn: boolean; note?: Note; clearNote(): void; actions: Actions; onClose(): void;
 }) {
   const [draft, setDraft] = useState(connector);
   const [token, setToken] = useState("");
   const [removed, setRemoved] = useState(false);
+  const [command, setCommand] = useState(state.device.programs[connector.id] ?? galleryItem(connector.url)?.command ?? "");
+  const [env, setEnv] = useState("");
+  const [client, setClient] = useState({ id: "", secret: "" });
   const [kept, setKept] = useState(false);
   const [error, setError] = useState("");
   const set = (patch: Partial<Connector>) => setDraft({ ...draft, ...patch });
+  const item = galleryItem(draft.url);
+  const program = isProgram(draft.url), google = item?.connect === "google";
+  const hasClient = state.secrets.includes("client:google"), hasEnv = state.secrets.includes(`env:${draft.id}`);
+  const allowed = state.device.allowedTools[draft.id] ?? [];
   const waiting = note?.state === "waiting";
   // A sign-in belongs to one address, so it does not count for an address just typed.
   const here = signedIn && saved?.url === draft.url;
-  const store = () => attempt(window.workforce.edit({ type: "connector.save", connector: draft }), setError);
+  const call = (r: Promise<Result>) => attempt(r, setError);
+  const store = async () => {
+    if (!(await call(window.workforce.edit({ type: "connector.save", connector: draft })))) return false;
+    if (program && !(await call(window.workforce.setProgram(draft.id, command)))) return false;
+    if (program && env.trim() && !(await call(window.workforce.setSecret(`env:${draft.id}`, env)))) return false;
+    if (google && (client.id || client.secret) && !(await call(window.workforce.setSecret("client:google", JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))))) return false;
+    setEnv("");
+    setClient({ id: "", secret: "" });
+    return true;
+  };
+  const test = async () => {
+    // A program is only started once its command is saved here.
+    if (program) {
+      if (!(await store())) return;
+      setKept(true);
+    }
+    void actions.test(draft, token || undefined);
+  };
   const signIn = async () => {
     // A sign-in is kept with a saved connector.
     if (!(await store())) return;
@@ -115,7 +175,7 @@ function ConnectorEditor({ connector, isNew, saved, hasToken, signedIn, note, cl
   const save = async () => {
     if (!(await store())) return;
     if (token.trim() || removed) {
-      if (!(await attempt(window.workforce.setSecret(`connector:${draft.id}`, token.trim()), setError))) return;
+      if (!(await call(window.workforce.setSecret(`connector:${draft.id}`, token.trim())))) return;
     }
     onClose();
   };
@@ -124,17 +184,44 @@ function ConnectorEditor({ connector, isNew, saved, hasToken, signedIn, note, cl
     onClose();
   };
   return (
-    <Modal title={isNew ? "New connector" : `Edit ${connector.name}`} onClose={cancel}>
+    <Modal title={!isNew ? `Edit ${connector.name}` : item ? `Connect ${item.name}` : "New connector"} onClose={cancel}>
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <label>Name<input className="field" autoFocus maxLength={80} placeholder="e.g. DeepWiki" value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        <label>Server URL<input className="field" type="url" spellCheck={false} placeholder="https://mcp.example.com/mcp" disabled={waiting} value={draft.url} onChange={(e) => { clearNote(); set({ url: e.target.value.trim() }); }} /></label>
-        <SecretInput label="Bearer token (optional)" isSet={hasToken && !removed} value={token} onChange={setToken} onRemove={() => setRemoved(true)} />
+        {item && <p>{item.about}</p>}
+        {isNew && !galleryItem(connector.url) && !kept && (
+          <Seg label="Where it runs" value={program ? "program" : "web"} options={[["web", "On the web"], ["program", `On ${thisComputer}`]]}
+            onPick={(v) => { clearNote(); set({ url: v === "web" ? "" : `${PROGRAM_SCHEME}program-${draft.id.slice(0, 8)}` }); }} />
+        )}
+        <label>Name<input className="field" autoFocus maxLength={80} placeholder={program ? "e.g. My notes" : "e.g. DeepWiki"} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
+        {program ? (
+          <>
+            <label>Command<textarea className="field mono" rows={3} spellCheck={false} placeholder="npx -y some-mcp-server" value={command} onChange={(e) => { clearNote(); setCommand(e.target.value.replace(/\n/g, " ")); }} />
+              <small>LahLah OPC starts this program on {thisComputer}, with your rights, when an agent uses it. Only add programs you trust. It is kept on {thisComputer}, never in the team file.</small>
+            </label>
+            <label>Keys and settings (optional)<textarea className="field mono" rows={2} spellCheck={false} autoComplete="off" placeholder={hasEnv ? "Saved. Type new ones to replace them" : "NAME=value, one per line"} value={env} onChange={(e) => setEnv(e.target.value)} />
+              <small className={hasEnv ? "good" : undefined}>Kept in {secureStorage}.</small>
+            </label>
+          </>
+        ) : !google && (
+          <label>Server URL<input className="field" type="url" spellCheck={false} placeholder="https://mcp.example.com/mcp" disabled={waiting} value={draft.url} onChange={(e) => { clearNote(); set({ url: e.target.value.trim() }); }} /></label>
+        )}
+        {google && !hasClient && (
+          <>
+            <GoogleSteps />
+            <label>Client ID<input className="field" spellCheck={false} placeholder="….apps.googleusercontent.com" value={client.id} onChange={(e) => setClient({ ...client, id: e.target.value })} /></label>
+            <SecretInput label="Client secret" isSet={false} value={client.secret} onChange={(secret) => setClient({ ...client, secret })} />
+          </>
+        )}
+        {google && hasClient && <p>Your Google client is saved in {secureStorage}. <button type="button" className="link" onClick={() => void call(window.workforce.setSecret("client:google", ""))}>Use another one</button></p>}
+        {!program && !google && <SecretInput label={item?.connect === "token" ? "Token" : "Bearer token (optional)"} isSet={hasToken && !removed} value={token} onChange={setToken} onRemove={() => setRemoved(true)} />}
+        {item?.help && <p><Link url={item.help.url}>{item.help.label}</Link></p>}
         <Toggle label="Enabled" checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
+        {allowed.length > 0 && <p data-allowed>Runs without asking you: {allowed.join(", ")}. <button type="button" className="link" onClick={() => void call(window.workforce.askAgain(draft.id))}>Ask me again</button></p>}
         <div className="buttons">
-          <ConnectButtons note={note} signedIn={here} disabled={!draft.url} onTest={() => void actions.test(draft, token || undefined)} onSignIn={() => void signIn()} onSignOut={() => actions.signOut(draft)} />
+          <ConnectButtons note={note} signedIn={here} offer={!here && (google || (item?.connect === "browser" && !hasToken && !token))} disabled={program ? !command.trim() : !draft.url}
+            onTest={() => void test()} onSignIn={() => void signIn()} onSignOut={() => actions.signOut(draft)} />
           {here && <span className="tag good">Signed in</span>}
         </div>
-        {note && <p role="status" data-test-result>{note.text}</p>}
+        {note && <p role="status" data-test-result ref={(el) => el?.scrollIntoView({ block: "nearest" })}>{note.text}</p>}
         <footer>
           <span className="problem" role="alert">{error}</span>
           <button type="button" className="btn" onClick={cancel}>{kept ? "Close" : "Cancel"}</button>

@@ -7,7 +7,8 @@ const CONNECT_TIMEOUT = 20_000;
 const CALL_TIMEOUT = 120_000;
 const MAX_TOOLS = 200;
 
-export interface McpTool { name: string; description: string; inputSchema: Record<string, unknown> }
+/** `readOnly`: the server says the tool changes nothing. Not said counts as a change. */
+export interface McpTool { name: string; description: string; inputSchema: Record<string, unknown>; readOnly: boolean }
 export interface McpResult { text: string; isError: boolean }
 export class McpError extends Error {}
 /** The server answered 401. `refused` is true when it turned down a pasted token. */
@@ -77,13 +78,53 @@ async function fromEventStream(res: Response, id: number): Promise<any> {
   throw new McpError("The server closed the stream without answering.");
 }
 
-export class McpClient {
+/** What an agent needs from an MCP server, however it is reached. */
+export interface McpSource {
+  listTools(): Promise<McpTool[]>;
+  callTool(name: string, args: unknown): Promise<McpResult>;
+}
+
+export abstract class McpBase implements McpSource {
+  protected maxTools = MAX_TOOLS;
+  abstract connect(): Promise<void>;
+  protected abstract request(method: string, params: unknown): Promise<any>;
+
+  async listTools(): Promise<McpTool[]> {
+    await this.connect();
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    do {
+      const result = await this.request("tools/list", cursor ? { cursor } : {});
+      for (const t of Array.isArray(result?.tools) ? result.tools : []) {
+        if (tools.length >= this.maxTools) break;
+        if (t && typeof t.name === "string") {
+          const schema = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
+          tools.push({ name: t.name, description: typeof t.description === "string" ? t.description : "", inputSchema: schema, readOnly: t.annotations?.readOnlyHint === true });
+        }
+      }
+      cursor = typeof result?.nextCursor === "string" && result.nextCursor ? result.nextCursor : undefined;
+    } while (cursor && tools.length < this.maxTools);
+    return tools;
+  }
+
+  async callTool(name: string, args: unknown): Promise<McpResult> {
+    await this.connect();
+    const result = await this.request("tools/call", { name, arguments: args ?? {} });
+    const items: any[] = Array.isArray(result?.content) ? result.content : [];
+    const text = items.map((c) => (c?.type === "text" && typeof c.text === "string" ? c.text : `[${String(c?.type ?? "unknown")} content]`)).join("\n");
+    return { text, isError: result?.isError === true };
+  }
+}
+
+export class McpClient extends McpBase {
   private nextId = 1;
   private session: string | null = null;
   private version: string | null = null;
   private ready = false;
 
-  constructor(private url: string, private token: McpToken, private fetcher: typeof fetch, private appVersion: string) {}
+  constructor(private url: string, private token: McpToken, private fetcher: typeof fetch, private appVersion: string) {
+    super();
+  }
 
   private headers(token: string | null): Record<string, string> {
     const h: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
@@ -131,7 +172,7 @@ export class McpClient {
     }
   }
 
-  private async request(method: string, params: unknown, timeout = CALL_TIMEOUT, retry = true): Promise<any> {
+  protected async request(method: string, params: unknown, timeout = CALL_TIMEOUT, retry = true): Promise<any> {
     const id = this.nextId++;
     const hadSession = this.session !== null;
     const res = await this.post({ jsonrpc: "2.0", id, method, params }, timeout);
@@ -165,31 +206,5 @@ export class McpClient {
     const res = await this.post({ jsonrpc: "2.0", method: "notifications/initialized" }, CONNECT_TIMEOUT);
     await res.body?.cancel().catch(() => {});
     this.ready = true;
-  }
-
-  async listTools(): Promise<McpTool[]> {
-    await this.connect();
-    const tools: McpTool[] = [];
-    let cursor: string | undefined;
-    do {
-      const result = await this.request("tools/list", cursor ? { cursor } : {});
-      for (const t of Array.isArray(result?.tools) ? result.tools : []) {
-        if (tools.length >= MAX_TOOLS) break;
-        if (t && typeof t.name === "string") {
-          const schema = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
-          tools.push({ name: t.name, description: typeof t.description === "string" ? t.description : "", inputSchema: schema });
-        }
-      }
-      cursor = typeof result?.nextCursor === "string" && result.nextCursor ? result.nextCursor : undefined;
-    } while (cursor && tools.length < MAX_TOOLS);
-    return tools;
-  }
-
-  async callTool(name: string, args: unknown): Promise<McpResult> {
-    await this.connect();
-    const result = await this.request("tools/call", { name, arguments: args ?? {} });
-    const items: any[] = Array.isArray(result?.content) ? result.content : [];
-    const text = items.map((c) => (c?.type === "text" && typeof c.text === "string" ? c.text : `[${String(c?.type ?? "unknown")} content]`)).join("\n");
-    return { text, isError: result?.isError === true };
   }
 }

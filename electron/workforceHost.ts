@@ -5,22 +5,26 @@ import type { ConnectorTest, DevicePatch, ImportPreview, Result, WorkforceState 
 import type { PlannerData } from "../shared/types";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
 import { Engine, type EngineHost } from "../shared/workforce/engine";
+import { galleryItem, readGoogleClient } from "../shared/workforce/gallery";
 import { McpClient, McpError, McpSignInError, type McpToken } from "../shared/workforce/mcp";
 import { NEEDS_TOKEN, SignInEnded, discover, readGrant, renew, type Grant } from "../shared/workforce/mcpAuth";
 import { listModels } from "../shared/workforce/models";
 import { applyOp, type TeamOp } from "../shared/workforce/ops";
+import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl } from "../shared/workforce/team";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
-import { iso, readDefaultModel, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
+import { cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
+import { ProgramClient } from "./program";
 import { signIn } from "./signIn";
 import { secretName, type WorkforceStore } from "./workforceStore";
 
+export const ASK_TIMEOUT = 10 * 60_000;
 const SCHEDULE_CHECK_MS = 20_000;
-const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|openrouter)|(connector|webhook):[0-9A-Za-z-]{1,64})$/;
+const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|openrouter)|(connector|webhook|env):[0-9A-Za-z-]{1,64}|client:google)$/;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const done: Result = { ok: true, value: undefined };
 const fail = (error: string): Result<never> => ({ ok: false, error });
@@ -31,6 +35,8 @@ export interface HostDeps {
   fetch: typeof fetch;
   /** Opens an allowed web address in the default browser. */
   openBrowser(url: string): Promise<void>;
+  /** Tells the person something while the window is not in front. */
+  notify?(title: string, body: string): void;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -48,6 +54,8 @@ export class WorkforceHost {
   private kickTimer: NodeJS.Timeout | null = null;
   private pendingImport: { token: string; team: Team } | null = null;
   private stopped = false;
+  private asks = new Map<string, { ask: Ask; settle(answer: "yes" | "no" | "late"): void }>();
+  private programs = new Map<string, { key: string; client: ProgramClient }>();
   private signingIn: AbortController | null = null;
   private renewing = new Map<string, Promise<string | null>>();
 
@@ -68,6 +76,9 @@ export class WorkforceHost {
       },
       provider: (id) => this.access(id),
       connectorToken: (c) => this.connectorToken(c),
+      program: (c) => this.program(c),
+      mayRun: (id, tool) => store.device.allowedTools[id]?.includes(tool) === true,
+      ask: (ask) => this.ask(ask),
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
       consent: () => store.device.consent,
       fetch: deps.fetch,
@@ -97,6 +108,8 @@ export class WorkforceHost {
   async stop() {
     this.stopped = true;
     this.cancelSignIn();
+    for (const { settle } of [...this.asks.values()]) settle("no");
+    for (const { client } of this.programs.values()) client.stop();
     for (const t of this.timers) clearInterval(t);
     if (this.kickTimer) clearTimeout(this.kickTimer);
     if (this.runsTimer) clearTimeout(this.runsTimer);
@@ -107,12 +120,19 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
-    this.deps.store.setTeam(team);
-    this.deps.send({ team: this.deps.store.team, secrets: this.deps.store.secretNames() });
+    const { store } = this.deps;
+    const device = store.device;
+    store.setTeam(team);
+    this.deps.send({ team: store.team, secrets: store.secretNames(), ...(store.device === device ? {} : { device: store.device }) });
+    for (const [id, { client }] of this.programs) {
+      if (store.device.programs[id]) continue;
+      client.stop();
+      this.programs.delete(id);
+    }
     // A new or moved card should not wait up to 15 seconds for the next pass.
     if (!this.kickTimer && !this.stopped) {
       this.kickTimer = setTimeout(() => {
@@ -277,6 +297,7 @@ export class WorkforceHost {
   }
 
   setSecret(name: string, value: string): Result {
+    if (name === "client:google" && value && !readGoogleClient(value)) return fail("That does not look like a Google client. The client ID ends in .apps.googleusercontent.com, and the secret is next to it.");
     if (typeof name !== "string" || !SECRET_NAME.test(name) || typeof value !== "string" || value.length > 4096) return fail("That secret could not be saved.");
     try {
       this.deps.store.setSecret(name, value.trim());
@@ -343,17 +364,107 @@ export class WorkforceHost {
     this.deps.send({ secrets: this.deps.store.secretNames() });
   }
 
+  private program(connector: Connector): ProgramClient {
+    const { store } = this.deps;
+    const line = store.device.programs[connector.id];
+    if (!line) throw new McpError(`${connector.name} is a program that is not set up on this computer. Open it on the Connectors page to set it up.`);
+    const env = store.getSecret(secretName.env(connector.id)) ?? "";
+    const key = JSON.stringify([connector.name, line, env]);
+    const known = this.programs.get(connector.id);
+    if (known?.key === key) return known.client;
+    known?.client.stop();
+    const command = parseCommand(line);
+    const client = new ProgramClient(connector.name, { argv: command.argv, env: { ...command.env, ...parseEnv(env) } }, this.deps.appVersion);
+    this.programs.set(connector.id, { key, client });
+    return client;
+  }
+
+  setProgram(id: string, command: string): Result {
+    const { store } = this.deps;
+    const line = String(command ?? "").trim();
+    const connector = store.team.connectors.find((c) => c.id === id);
+    if (!connector || !isProgram(connector.url)) return fail("Save the connector first.");
+    if (line.length > 4000 || /[\r\n\0]/.test(line) || !parseCommand(line).argv[0]) return fail("Type the command that starts the program, for example: npx -y some-mcp-server");
+    if (store.device.programs[id] === line) return done;
+    const { [id]: _, ...allowedTools } = store.device.allowedTools;
+    return this.saveDevice({ programs: { ...store.device.programs, [id]: line }, allowedTools });
+  }
+
+  askAgain(id: string): Result {
+    const { [id]: _, ...allowedTools } = this.deps.store.device.allowedTools;
+    return this.saveDevice({ allowedTools });
+  }
+
+  private saveDevice(patch: Parameters<WorkforceStore["setDevice"]>[0]): Result {
+    try {
+      this.deps.store.setDevice(patch);
+    } catch {
+      return fail("The setting could not be saved. Check that the disk is not full.");
+    }
+    this.deps.send({ device: this.deps.store.device });
+    return done;
+  }
+
+  // ---- calls that wait for a yes ----
+
+  private openAsks = () => [...this.asks.values()].map((a) => a.ask);
+
+  private ask(input: Omit<Ask, "id" | "at">): Promise<"yes" | "no" | "late"> {
+    if (this.stopped) return Promise.resolve("no");
+    const ask: Ask = { ...input, id: crypto.randomUUID(), at: iso() };
+    return new Promise((resolve) => {
+      const settle = (answer: "yes" | "no" | "late") => {
+        clearTimeout(timer);
+        this.asks.delete(ask.id);
+        this.deps.send({ asks: this.openAsks() });
+        resolve(answer);
+      };
+      const timer = setTimeout(() => settle("late"), ASK_TIMEOUT);
+      this.asks.set(ask.id, { ask, settle });
+      this.deps.send({ asks: this.openAsks() });
+      this.deps.notify?.(`${ask.agent} needs your yes`, `${ask.connector}: ${ask.tool}`);
+    });
+  }
+
+  answerAsk(id: string, answer: "once" | "always" | "no") {
+    const one = this.asks.get(id);
+    if (!one) return;
+    if (answer !== "always") return one.settle(answer === "once" ? "yes" : "no");
+    const { connectorId, tool } = one.ask;
+    const { allowedTools } = this.deps.store.device;
+    this.saveDevice({ allowedTools: { ...allowedTools, [connectorId]: [...new Set([...(allowedTools[connectorId] ?? []), tool])] } });
+    for (const { ask, settle } of [...this.asks.values()]) if (ask.connectorId === connectorId && ask.tool === tool) settle("yes");
+  }
+
   async testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>> {
     const url = String(input?.url ?? "").trim();
+    const { store } = this.deps;
+    const names = (tools: { name: string }[]) => ok({ tools: tools.map((t) => t.name) });
+    if (isProgram(url)) {
+      const connector = store.team.connectors.find((c) => c.id === input.id && c.url === url);
+      try {
+        return connector ? names(await this.program(connector).listTools(true)) : fail("Save the connector first.");
+      } catch (e) {
+        return fail(e instanceof McpError ? e.message : "The program could not be started.");
+      }
+    }
     if (!allowedUrl(url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
     const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : this.connectorToken({ id: String(input.id), url });
+    const item = galleryItem(url);
+    const google = item?.connect === "google";
     try {
-      const tools = await new McpClient(url, token, this.deps.fetch, this.deps.appVersion).listTools();
-      return ok({ tools: tools.map((t) => t.name) });
+      if (google && !(typeof token === "function" ? await token() : token)) return ok({ signIn: "This service needs you to sign in." });
+      const client = new McpClient(url, token, this.deps.fetch, this.deps.appVersion);
+      const tools = await client.listTools();
+      if (item?.probe) {
+        const r = await client.callTool(item.probe.tool, item.probe.input);
+        if (r.isError) return fail(`You are signed in, but the service refused a test: ${cut(r.text, 400)}`);
+      }
+      return names(tools);
     } catch (e) {
       if (!(e instanceof McpSignInError)) return fail(e instanceof McpError ? e.message : "The server could not be reached.");
       try {
-        await discover(url, e.challenge, this.deps.fetch);
+        await discover(url, e.challenge, this.deps.fetch, google);
         return ok({ signIn: e.refused ? "This service did not accept the token. Paste a new one, or sign in." : "This service needs you to sign in." });
       } catch (why) {
         const message = why instanceof McpError ? why.message : NEEDS_TOKEN;
@@ -366,11 +477,16 @@ export class WorkforceHost {
     const { store } = this.deps;
     const url = store.team.connectors.find((c) => c.id === id)?.url;
     if (!url || !allowedUrl(url)) return fail("Save the connector first.");
+    // The person's Google client goes to Google's own servers only, never to another service that points to Google's sign-in.
+    const item = galleryItem(url);
+    const client = item?.connect === "google" ? readGoogleClient(store.getSecret("client:google")) : null;
+    if (item?.connect === "google" && !client) return fail("Add your Google client ID and secret first.");
     // One at a time: a new sign-in takes the place of one still waiting.
     this.cancelSignIn();
     const stop = (this.signingIn = new AbortController());
     try {
-      const grant = await signIn({ url, fetch: this.deps.fetch, appVersion: this.deps.appVersion, open: this.deps.openBrowser, signal: stop.signal });
+      const own = client ? { ...client, scope: item!.scope! } : undefined;
+      const grant = await signIn({ url, fetch: this.deps.fetch, appVersion: this.deps.appVersion, open: this.deps.openBrowser, signal: stop.signal, own });
       if (stop.signal.aborted) return fail("The sign-in was cancelled.");
       if (store.team.connectors.find((c) => c.id === id)?.url !== url) return fail("The connector was changed during the sign-in. Sign in again.");
       store.setSecret(secretName.signIn(id), JSON.stringify(grant));

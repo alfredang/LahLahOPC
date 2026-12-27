@@ -61,7 +61,7 @@ describe("MCP client over Streamable HTTP", () => {
       const client = new McpClient(`${stub.url}/mcp`, null, fetch, "4.0.0");
       const tools = await client.listTools();
       expect(tools.map((t) => t.name)).toEqual(["search", "read_page"]);
-      expect(tools[0]).toEqual({ name: "search", description: "Search the wiki", inputSchema: { type: "object", properties: { q: { type: "string" } } } });
+      expect(tools[0]).toEqual({ name: "search", description: "Search the wiki", inputSchema: { type: "object", properties: { q: { type: "string" } } }, readOnly: false });
       expect(await client.callTool("search", { q: "ember" })).toEqual({ text: "found ember\n[image content]\nsecond line", isError: false });
       expect(await client.callTool("fail", {})).toEqual({ text: "no such page", isError: true });
 

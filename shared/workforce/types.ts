@@ -197,7 +197,14 @@ export interface DeviceSettings {
   firstSeen: Record<string, string>;
   /** The model a new AI agent starts with on this PC (spec section 12). Null until the admin picks one. */
   defaultModel: DefaultModel | null;
+  /** The command line of each connector that is a program, by connector id: chosen or typed on this device. */
+  programs: Record<string, string>;
+  /** Tools the person let agents run without asking, by connector id. */
+  allowedTools: Record<string, string[]>;
 }
+
+/** A tool call that may change something, waiting for the person's yes. */
+export interface Ask { id: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string }
 
 export interface DefaultModel {
   provider: ProviderId;
@@ -225,6 +232,8 @@ export const defaultDevice = (): DeviceSettings => ({
   incoming: { enabled: false, port: 8765 },
   firstSeen: {},
   defaultModel: null,
+  programs: {},
+  allowedTools: {},
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

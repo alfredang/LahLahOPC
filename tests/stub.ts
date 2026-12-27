@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { emptyData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import type { EngineHost } from "../shared/workforce/engine";
+import { McpError } from "../shared/workforce/mcp";
 import { PROVIDERS } from "../shared/workforce/providers";
 import { emptyTeam, newMember } from "../shared/workforce/team";
 import type { Member, ProviderId, Run, Team } from "../shared/workforce/types";
@@ -70,6 +71,9 @@ export function fakeHost(team: Team, baseUrl: string, patch: Partial<FakeHost> =
     updateRun: () => {},
     provider: (id) => ({ apiKey: host.keys[id] ?? null, baseUrl: id === "anthropic" ? baseUrl : `${baseUrl}/v1` }),
     connectorToken: () => null,
+    program: () => { throw new McpError("Not set up here."); },
+    mayRun: () => false,
+    ask: async () => "yes",
     webhookSecret: () => null,
     consent: () => host.consented,
     fetch: (input, init) => fetch(input, init),

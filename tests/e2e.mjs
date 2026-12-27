@@ -52,6 +52,7 @@ function answer(req) {
     const system = messages[0].content;
     const user = messages.find((m) => m.role === "user").content;
     const results = messages.filter((m) => m.role === "tool");
+    if (user.startsWith("Paint the room")) return results.length ? say(`The room said: ${results.at(-1).content}`) : call("my_room__change", { colour: "warm white", note: "Two coats, please." });
     if (system.startsWith("You are Atlas")) {
       if (user.startsWith("Triage this card")) {
         if (results.length) return say("Assigned to Nova.");
@@ -204,7 +205,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 16), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 19), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -543,10 +544,12 @@ check(await until(async () => /Atlas asks Nova/.test(await flowLines()), 4000), 
 
 // 10. Connectors: Test against the public DeepWiki MCP server
 await nav("Connectors");
-check((await page.getByRole("button", { name: "Add connector" }).count()) === 2 && (await page.locator("[data-no-connectors]").getByRole("button", { name: "Add connector" }).isVisible()), "an empty Connectors page offers Add connector in the bar and in the middle");
+const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|DeepWiki|REA|Blender|own"
+  && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
-await page.getByRole("button", { name: "Add DeepWiki" }).click();
-check((await dialog.getByLabel("Name").inputValue()) === "DeepWiki" && (await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.deepwiki.com/mcp", "Add DeepWiki fills in its name and address");
+await page.getByRole("button", { name: "Connect DeepWiki" }).click();
+check((await dialog.getByLabel("Name").inputValue()) === "DeepWiki" && (await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.deepwiki.com/mcp", "Connect DeepWiki fills in its name and address");
 await dialog.getByRole("button", { name: "Test", exact: true }).click();
 const tested = await until(async () => {
   const text = await dialog.locator("[data-test-result]").innerText();
@@ -557,6 +560,7 @@ check(/^Connected\. \d+ tools?/.test(tested || ""), "Test connects to https://mc
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 check(team().connectors.length === 1 && team().connectors[0].url === "https://mcp.deepwiki.com/mcp", "the connector is saved in the team file");
+check(/Connected/.test(await gallery("DeepWiki").innerText()) && (await gallery("DeepWiki").getByRole("button").count()) === 0, "a connected one shows as connected in the gallery");
 await shot("10-connectors.png");
 
 // 10a. A connector that needs a sign-in, against a local service. The browser is this script, following the recorded link.
@@ -602,6 +606,74 @@ await notesRow.getByRole("button", { name: "Delete" }).click();
 await notesRow.getByRole("button").last().click();
 check(await until(() => team().connectors.length === 1, 4000), "the connector is deleted again");
 await service.close();
+
+// 10b. The gallery's other kinds. Nothing here reaches Google, GitHub or a real program.
+await page.getByRole("button", { name: "Connect Gmail" }).click();
+check(/Desktop app/.test(await dialog.innerText()) && await dialog.getByLabel("Client ID").isVisible() && (await dialog.getByLabel("Bearer token").count()) === 0, "Gmail explains the Google client and asks for its ID and secret");
+await dialog.getByRole("button", { name: "Test", exact: true }).click();
+check(await testResult("This service needs you to sign in."), "Gmail does not say Connected before a sign-in");
+await shot("10g-google.png");
+await dialog.getByLabel("Client ID").fill("not-a-client");
+await dialog.getByLabel("Client secret").fill("x");
+await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+check(await until(async () => /client ID ends in/.test(await dialog.locator("footer").innerText()), 4000), "a wrong client ID is refused with the reason");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(/Finish/.test(await gallery("Gmail").innerText()), "one that is added but not signed in says Finish, not Connected");
+const deleteRow = async (name) => {
+  const row = page.locator(`[data-connector="${name}"]`);
+  await row.getByRole("button", { name: "Delete" }).click();
+  await row.getByRole("button").last().click();
+  await row.waitFor({ state: "detached" });
+};
+await deleteRow("Gmail");
+await page.getByRole("button", { name: "Connect GitHub" }).click();
+await dialog.getByRole("button", { name: "Create a token on GitHub" }).click();
+check(await until(async () => (await lastLink()) === "https://github.com/settings/personal-access-tokens/new", 4000) && await dialog.getByLabel("Token", { exact: true }).last().isVisible(), "GitHub asks for a token and links to the page that makes one");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await page.getByRole("button", { name: "Connect REA" }).click();
+check((await dialog.getByLabel("Command").inputValue()) === "REA_GHIDRA_STARTUP_TIMEOUT_MS=900000 npx -y rea-agents@6.7.0 mcp" && team().connectors.length === 1, "a program shows its command before anything is saved or started");
+await shot("10h-program.png");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+
+// 10c. A program of one's own, and a change that waits for a yes
+await page.getByRole("button", { name: "Add your own" }).click();
+await dialog.getByRole("radio", { name: /^On this (PC|Mac)$/ }).click();
+await dialog.getByLabel("Name").fill("My room");
+await dialog.getByLabel("Command").fill(`"${process.execPath}" "${path.join(root, "tests", "programStub.mjs")}"`);
+await dialog.getByRole("button", { name: "Test", exact: true }).click();
+check(await testResult("Connected. 2 tools: look, change"), "Test starts a program on this computer and lists its tools");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("programStub") && Object.values(readJson("device.json").programs)[0].includes("programStub"), "the command is kept on this computer, not in the team file");
+await edit("Nova", () => dialog.getByRole("switch", { name: "My room" }).click());
+await nav("Today");
+const paint = async () => (await page.evaluate((id) => window.workforce.run(id, "Paint the room"), member("Nova").id)).value;
+const runOf = async (id) => (await page.evaluate(() => window.workforce.state())).runs.find((x) => x.id === id);
+let painted = await paint();
+const question = page.locator("[data-ask]");
+await question.waitFor();
+check(/Nova wants to use My room/.test(await question.innerText()) && /warm white/.test(await question.innerText()) && (await runOf(painted)).status === "running", "a change waits for a yes on any page, and shows exactly what would be sent");
+await shot("10i-ask.png");
+await question.getByRole("button", { name: "No", exact: true }).click();
+check(await until(async () => /said no/.test((await runOf(painted)).output), 8000) && (await question.count()) === 0, "No: nothing is done, and the agent is told");
+painted = await paint();
+await question.getByRole("button", { name: "Always allow this tool" }).click();
+check(await until(async () => /change done/.test((await runOf(painted)).output), 8000), "Always allow: it is done");
+painted = await paint();
+check(await until(async () => /change done/.test((await runOf(painted)).output), 8000) && (await question.count()) === 0, "and it is not asked again");
+await nav("Connectors");
+await page.getByRole("button", { name: "Edit My room" }).click();
+check(/Runs without asking you: change/.test(await dialog.locator("[data-allowed]").innerText()), "the connector shows what runs without asking");
+await shot("10j-allowed.png");
+await dialog.getByRole("button", { name: "Ask me again" }).click();
+check(await until(() => Object.keys(readJson("device.json").allowedTools).length === 0, 4000), "and it can be taken back");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await deleteRow("My room");
+check(await until(() => Object.keys(readJson("device.json").programs).length === 0 && team().connectors.length === 1, 4000), "deleting it forgets the command");
 await nav("Org chart");
 await drag(chip("DeepWiki"), box("You"));
 check(/Drop it on an agent/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || "") && member("You").connectorIds.length === 0, "a connector dropped on a human is refused with the reason");
@@ -758,7 +830,7 @@ check(agentsAfter === 5 && (await page.locator(".member").count()) === 1 && (awa
 await nav("Work");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 5, "run history is still there after a restart");
+check((await page.locator(".runs > .run").count()) === 8, "run history is still there after a restart");
 await nav("Settings");
 check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
   && (await page.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.2-sol", "the saved key, the consent and the default model are still there after a restart");

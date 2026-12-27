@@ -1,16 +1,22 @@
 # Changelog
 
-## [4.6.1] — 2026-12-28
+## [4.7.0] — 2026-12-28
 
 ### Added
-- Sign in to a connector in your browser. Services such as Notion and Tavily need it: press Test, then Sign in. The app
-  renews the sign-in by itself, and Sign out forgets it. It is encrypted on this computer, never in the team file, and only
-  ever sent to the address it was made for.
-- Add connector also stands in the middle of an empty Connectors page, next to Add DeepWiki, which fills in the details.
+- Ready-made connectors: Gmail, Google Calendar, Google Drive, GitHub, Tavily, DeepWiki, REA and Blender. Press Connect,
+  and the app asks for just what that one needs. Google needs a client of your own, made once for all three; the steps are
+  in the app. "Add your own" takes any other MCP server.
+- Sign in to a connector in your browser. The app renews the sign-in by itself, and Sign out forgets it. It is encrypted
+  on this computer, never in the team file, and only ever sent to the address it was made for.
+- Connectors can be programs on your computer. The app starts one when an agent uses it, and stops it after 10 idle
+  minutes and when you quit. Its command is one you chose or typed here; a team file you import cannot start anything.
+- Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
+  what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.
 
 ### Changed
 - When a connector does not work, the message says what to do about it: a wrong address, a server of the old kind, a
   refused token, no answer in time. A task that meets a connector without its sign-in says so and carries on.
+- A connector with more than 60 tools is offered to agents as a search and a call, so it no longer fills every request.
 
 ## [4.6.0] — 2026-12-27
 

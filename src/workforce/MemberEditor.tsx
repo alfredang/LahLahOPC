@@ -3,6 +3,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
+import { isProgram } from "../../shared/workforce/program";
 import { groupOf, groupsOf, memberProblem, newSchedule, newWebhook } from "../../shared/workforce/team";
 import { EFFORTS, defaultModel, modelChoices, type BuiltinTool, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
@@ -181,7 +182,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 <Toggle key={id} label={label} hint={hint} checked={draft.builtinTools.includes(id)} onChange={(on) => set({ builtinTools: toggled(draft.builtinTools, id, on) })} />
               ))}
               {team.connectors.map((c) => (
-                <Toggle key={c.id} label={c.name} hint={c.enabled ? c.url : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
+                <Toggle key={c.id} label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
                   onChange={(on) => set({ connectorIds: toggled(draft.connectorIds, c.id, on) })} />
               ))}
               {team.connectors.length === 0 && <p>Add MCP servers under Plugins ▸ Connectors to give this agent more tools.</p>}

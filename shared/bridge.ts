@@ -2,7 +2,7 @@
 // The window never receives a secret: it only learns which secrets are set.
 import type { PlannerData } from "./types";
 import type { TeamOp } from "./workforce/ops";
-import type { DeviceSettings, ProviderId, Run, Team } from "./workforce/types";
+import type { Ask, DeviceSettings, ProviderId, Run, Team } from "./workforce/types";
 
 export interface PlannerBridge {
   load(): Promise<{ data: PlannerData; warning: string | null }>;
@@ -23,9 +23,11 @@ export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error:
 export interface WorkforceState {
   team: Team;
   device: DeviceSettings;
-  /** Names of the secrets that are set, e.g. "provider:openai", "connector:<id>", "signin:<id>", "webhook:<id>". Never their values. */
+  /** Names of the secrets that are set, e.g. "provider:openai", "connector:<id>", "signin:<id>", "env:<id>", "client:google", "webhook:<id>". Never their values. */
   secrets: string[];
   runs: Run[];
+  /** Tool calls waiting for a yes, oldest first. */
+  asks: Ask[];
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
@@ -51,6 +53,12 @@ export interface WorkforceBridge {
   signIn(connectorId: string): Promise<Result>;
   cancelSignIn(): Promise<void>;
   signOut(connectorId: string): Promise<Result>;
+  /** Keeps the command line of a saved connector that is a program on this computer. */
+  setProgram(connectorId: string, command: string): Promise<Result>;
+  /** "always" also lets this tool run without asking from now on. */
+  answerAsk(id: string, answer: "once" | "always" | "no"): Promise<void>;
+  /** Takes back every "always" given for a connector. */
+  askAgain(connectorId: string): Promise<Result>;
   /** Starts a run and returns its id; progress arrives through onChange. */
   run(memberId: string, input: string): Promise<Result<string>>;
   clearRuns(): Promise<Result>;

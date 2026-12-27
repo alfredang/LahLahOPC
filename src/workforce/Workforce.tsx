@@ -3,6 +3,7 @@ import { Bot, Building2, Cable, CalendarClock, GitFork, Kanban, Sparkles, UserRo
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
+import { Asks } from "./Asks";
 import { Company } from "./Company";
 import { Jobs } from "./Jobs";
 import { Connectors, Skills } from "./Library";
@@ -43,7 +44,7 @@ export function WorkforceScreen({ view, group, state }: { view: WorkforceView; g
   }
 }
 
-/** Provides the member editor and the consent question to everything inside it. */
+/** Provides the member editor, the questions of waiting tools and the consent question to everything inside it. */
 export function WorkforceShell({ state, go, children }: { state: WorkforceState; go(view: string): void; children: ReactNode }) {
   const [editing, setEditing] = useState<{ member: Member; isNew: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -69,6 +70,7 @@ export function WorkforceShell({ state, go, children }: { state: WorkforceState;
   return (
     <ShellContext.Provider value={shell}>
       {children}
+      <Asks state={state} />
       {editing && <MemberEditor key={editing.member.id} member={editing.member} isNew={editing.isNew} state={state} onClose={() => setEditing(null)} />}
       {asking && (
         <Modal title="Before agents start" onClose={() => answer(false)}>
