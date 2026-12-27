@@ -107,6 +107,8 @@ it? Your earlier data is still on the Mac: install
   says who is working on it and who did it.
 - **Execution** (a view of Tasks). One live log of every task on this computer: who started what, each tool, hand-off and
   note, and how it ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
+  Every finished task is also written to a text file per day, without your keys: press "Open log folder". The app never
+  deletes these files; you can.
 - **History** (a view of Tasks). Every task shows how it moved through the team: who asked whom, and each answer
   coming back. Open "Every step in detail" for the full record. A failed task shows its error.
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API

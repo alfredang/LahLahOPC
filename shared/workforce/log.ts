@@ -76,3 +76,16 @@ export const logText = (lines: LogLine[], name: (memberId: string) => string) =>
   const text = [l.title, l.detail].map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ");
   return [`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${logTime(l.at)}`, name(l.memberId), l.event, text].filter(Boolean).join("  ");
 }).join("\n");
+
+/** Shapes of well-known keys and tokens, for one that is not stored in the app. */
+const KEY_SHAPES = /\b(?:sk-|gh[opsu]_|github_pat_|xox[abprs]-|ya29\.|1\/\/|AIza|tvly-|ntn_|eyJ[\w-]+\.)[\w.\-/]{8,}|\bBearer\s+[\w.~+/=-]{8,}/g;
+const REMOVED = "[key removed]";
+/** A log line without keys and tokens: the ones the app holds, whole or cut off at the end, and anything that looks like one. */
+export function withoutKeys(line: string, secrets: string[]): string {
+  for (const secret of secrets) {
+    for (const form of new Set([secret, encodeURIComponent(secret), JSON.stringify(secret).slice(1, -1)])) line = line.split(form).join(REMOVED);
+    // A long step is cut at a fixed length, which may leave the first part of one.
+    for (let n = secret.length - 1; n >= 8; n--) if (line.endsWith(secret.slice(0, n))) { line = line.slice(0, -n) + REMOVED; break; }
+  }
+  return line.replace(KEY_SHAPES, REMOVED);
+}

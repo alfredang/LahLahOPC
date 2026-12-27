@@ -261,6 +261,12 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:ask-again", (id) => wf.askAgain(id));
     handle("wf:run", (memberId, input) => wf.run(memberId, input));
     handle("wf:give-task", (task) => wf.giveTask(task));
+    handle("wf:open-log-folder", async () => {
+      const dir = workforceStore!.logDir;
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const problem = await shell.openPath(dir);
+      return problem ? { ok: false, error: "The log folder could not be opened." } : { ok: true, value: undefined };
+    });
     handle("wf:clear-runs", () => wf.clearRuns());
     handle("wf:export", async () => {
       const r = await dialog.showSaveDialog(win!, { defaultPath: "workforce.json", filters: [{ name: "Team file", extensions: ["json"] }] });

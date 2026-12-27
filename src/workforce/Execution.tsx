@@ -1,10 +1,11 @@
 // Execution, a view of the Tasks page: one log of every task on this computer, a line per event, newest first and live.
-import { Copy } from "lucide-react";
+import { Copy, FolderOpen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { executionLog, logDay, logSize, logText, logTime, type LogLine, type LogShow } from "../../shared/workforce/log";
 import { topRuns } from "./Runs";
-import { Seg, clock, nameOf } from "./ui";
+import { thisComputer } from "../platform";
+import { Seg, attempt, clock, nameOf } from "./ui";
 
 const PAGE = 200;
 const plural = (n: number) => `${n.toLocaleString()} ${n === 1 ? "line" : "lines"}`;
@@ -25,7 +26,11 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
   // A pick that was cleared from the history no longer filters.
   const filter = { task: tasks.some((r) => r.id === task) ? task : "", member: members.includes(member) ? member : "", show };
   const lines = useMemo(() => executionLog(runs, filter), [runs, filter.task, filter.member, show]);
-  if (runs.length === 0) return <p>Nothing has run yet. Give the team a task above, and every step will show here.</p>;
+  const folder = (
+    <button type="button" className="btn" title={`Every finished task is kept there as text, one file per day, on ${thisComputer}`}
+      onClick={() => void attempt(window.workforce.openLogFolder(), setNote)}><FolderOpen size={13} />Open log folder</button>
+  );
+  if (runs.length === 0) return <div className="wf-bar"><p>Nothing has run yet. Give the team a task above, and every step will show here.</p>{folder}<span className="hint" role="status">{note}</span></div>;
 
   const total = logSize(runs);
   const shown = lines.slice(0, count);
@@ -54,6 +59,7 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
         </select>
         <Seg label="Show" value={show} options={[["all", "All"], ["running", "Running"], ["failed", "Failed"]]} onPick={first<LogShow>(setShow)} />
         <button type="button" className="btn" disabled={shown.length === 0} onClick={() => void copy()}><Copy size={13} />Copy log</button>
+        {folder}
         <span className="hint" data-log-count>{lines.length === total ? plural(total) : `${lines.length.toLocaleString()} of ${plural(total)}`}</span>
         <span className="hint" role="status">{note}</span>
       </div>

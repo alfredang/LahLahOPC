@@ -75,6 +75,7 @@ export class WorkforceHost {
         store.updateRun(run);
         this.sendRunsSoon();
       },
+      finished: (run) => store.log([run]),
       provider: (id) => this.access(id),
       connectorToken: (c) => this.connectorToken(c),
       program: (c) => this.program(c),

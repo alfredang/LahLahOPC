@@ -4,12 +4,14 @@
 //   secrets.json    API keys, connector tokens and sign-ins, and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
 //   runs.json       run history, newest first.
+//   execution-log/  every finished task as text, a file per day (yyyy-MM-dd.txt). The app never shortens it.
 // This file has no Electron import, so it can be tested with a stand-in cipher.
 import fs from "node:fs";
 import path from "node:path";
 import { readGrant } from "../shared/workforce/mcpAuth";
-import { isProgram } from "../shared/workforce/program";
-import { emptyTeam, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
+import { executionLog, logText, withoutKeys } from "../shared/workforce/log";
+import { isProgram, parseEnv } from "../shared/workforce/program";
+import { emptyTeam, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
 import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
 
@@ -19,7 +21,7 @@ export interface Cipher {
   decrypt(data: Buffer): string;
 }
 
-export const MAX_RUNS = 200;
+export const MAX_RUNS = 500;
 export const secretName = {
   provider: (id: ProviderId | string) => `provider:${id}`,
   connector: (id: string) => `connector:${id}`,
@@ -40,13 +42,13 @@ function rootsOf(runs: Run[]): (r: Run) => string {
   };
 }
 
-/** Keeps whole runs (a top-level run with everything under it), newest first, within the limit. */
+/** Keeps whole runs (a top-level run with everything under it), newest first, within the limit. One that still runs always stays. */
 export function trimRuns(runs: Run[], max = MAX_RUNS): Run[] {
   if (runs.length <= max) return runs;
   const rootOf = rootsOf(runs);
-  const keep = new Set<string>();
-  let count = 0;
-  for (const root of runs.filter((r) => rootOf(r) === r.id)) {
+  const keep = new Set(runs.filter((r) => r.status === "running").map(rootOf));
+  let count = runs.filter((r) => keep.has(rootOf(r))).length;
+  for (const root of runs.filter((r) => rootOf(r) === r.id && !keep.has(r.id))) {
     const size = runs.filter((r) => rootOf(r) === root.id).length;
     if (count > 0 && count + size > max) break;
     keep.add(root.id);
@@ -61,6 +63,7 @@ export class WorkforceStore {
   private deviceFile: string;
   private secretsFile: string;
   private runsFile: string;
+  readonly logDir: string;
   private secrets = new Map<string, string>();
   private runsTimer: NodeJS.Timeout | null = null;
   team: Team = emptyTeam();
@@ -73,6 +76,7 @@ export class WorkforceStore {
     this.deviceFile = path.join(dir, "device.json");
     this.secretsFile = path.join(dir, "secrets.json");
     this.runsFile = path.join(dir, "runs.json");
+    this.logDir = path.join(dir, "execution-log");
   }
 
   /** Reads everything. Returns a warning for the admin when the team file had to be recovered. */
@@ -134,6 +138,9 @@ export class WorkforceStore {
       for (const run of this.runs) {
         if (run.status === "running") Object.assign(run, { status: "failed", error: "The app was closed before this run finished.", endedAt: run.endedAt ?? run.startedAt });
       }
+      // Those, and tasks from before there was a log, oldest first.
+      const rootOf = rootsOf(this.runs);
+      this.log(this.runs.filter((x) => rootOf(x) === x.id).reverse());
     }
     return warning;
   }
@@ -213,7 +220,7 @@ export class WorkforceStore {
 
   // ---- runs ----
   addRun(run: Run) {
-    this.runs = trimRuns([run, ...this.runs]);
+    this.keepOnly(trimRuns([run, ...this.runs]));
     this.saveRunsSoon();
   }
 
@@ -227,8 +234,54 @@ export class WorkforceStore {
     // A task that still runs keeps everything under it.
     const rootOf = rootsOf(this.runs);
     const live = new Set(this.runs.filter((r) => r.status === "running").map(rootOf));
-    this.runs = this.runs.filter((r) => live.has(rootOf(r)));
+    this.keepOnly(this.runs.filter((r) => live.has(rootOf(r))));
     this.saveRunsSoon();
+  }
+
+  /** Nothing leaves the history before it is in the log. */
+  private keepOnly(next: Run[]) {
+    const kept = new Set(next.map((r) => r.id)), rootOf = rootsOf(this.runs);
+    this.log(this.runs.filter((r) => !kept.has(r.id) && rootOf(r) === r.id).reverse());
+    this.runs = next;
+  }
+
+  /** Adds finished tasks to the file of the day they ended, each once: the lines of Execution, oldest first, without keys. */
+  log(tasks: Run[]) {
+    const waiting = tasks.filter((r) => r.status !== "running" && !r.logged);
+    if (!waiting.length) return;
+    const secrets = this.secretValues();
+    const name = (id: string) => memberName(this.team, id) || "A removed member";
+    try {
+      fs.mkdirSync(this.logDir, { recursive: true, mode: 0o700 });
+      for (const task of waiting) {
+        const lines = executionLog(this.runs, { task: task.id });
+        if (!lines.length) continue;
+        const text = lines.reverse().map((l) => withoutKeys(logText([l], name), secrets)).join("\n");
+        fs.appendFileSync(path.join(this.logDir, `${new Date(lines.at(-1)!.at).toLocaleDateString("en-CA")}.txt`), `${text}\n\n`, { mode: 0o600 });
+        task.logged = true;
+      }
+    } catch {
+      // A full disk must not stop the app. What is not marked is tried again at the next start.
+    }
+    // At once, so a crash cannot make the next start write them a second time.
+    this.saveRunsSoon();
+    this.flush();
+  }
+
+  /** Every key, token and password the app holds, longest first. */
+  private secretValues(): string[] {
+    const all: string[] = [];
+    for (const [name, value] of this.secrets) {
+      if (name.startsWith("env:")) all.push(...Object.values(parseEnv(value)).filter((v) => v.length >= 8));
+      else if (value.startsWith("{")) {
+        try {
+          all.push(...Object.entries(JSON.parse(value)).flatMap(([key, v]) => (/token$|secret/i.test(key) && typeof v === "string" ? [v] : [])));
+        } catch {
+          all.push(value);
+        }
+      } else all.push(value);
+    }
+    return all.filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
   }
 
   private saveRunsSoon() {

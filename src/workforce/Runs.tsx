@@ -92,7 +92,7 @@ export function History({ state, onShow }: { state: WorkforceState; onShow(id: s
     <>
       <div className="wf-bar">
         <p>{top.length ? `The last ${top.length === 1 ? "task" : `${top.length} tasks`} on ${thisComputer}. History stays on this device.` : "Nothing has run yet. Give the team a task above, and every hand-off and answer will show here."}</p>
-        {top.length > 0 && <button className="btn" onClick={() => void attempt(window.workforce.clearRuns(), setError)}>Clear history</button>}
+        {top.length > 0 && <button className="btn" title="The files in the log folder of Execution stay" onClick={() => void attempt(window.workforce.clearRuns(), setError)}>Clear history</button>}
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
       <div className="runs" aria-label="History">{top.map((r, i) => <RunView key={r.id} run={r} state={state} open={i === 0} onShow={onShow} />)}</div>

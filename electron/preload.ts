@@ -38,6 +38,7 @@ const workforce: WorkforceBridge = {
   askAgain: (connectorId) => ipcRenderer.invoke("wf:ask-again", connectorId),
   run: (memberId, input) => ipcRenderer.invoke("wf:run", memberId, input),
   giveTask: (task) => ipcRenderer.invoke("wf:give-task", task),
+  openLogFolder: () => ipcRenderer.invoke("wf:open-log-folder"),
   clearRuns: () => ipcRenderer.invoke("wf:clear-runs"),
   exportTeam: () => ipcRenderer.invoke("wf:export"),
   importPick: () => ipcRenderer.invoke("wf:import-pick"),

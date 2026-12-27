@@ -66,6 +66,9 @@ export interface WorkforceBridge {
   run(memberId: string, input: string): Promise<Result<string>>;
   /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */
   giveTask(task: TaskInput): Promise<Result<string | null>>;
+  /** Shows the folder with the log files, one text file per day. */
+  openLogFolder(): Promise<Result>;
+  /** The log files stay. */
   clearRuns(): Promise<Result>;
   /** Save dialog → workforce.json. The value is the path, or null when cancelled. */
   exportTeam(): Promise<Result<string | null>>;

@@ -264,12 +264,16 @@ describe("device-local store", () => {
   it("keeps 200 run records as whole trees, newest first, and closes runs left open by a crash", () => {
     const run = (id: string, parentRunId: string | null = null): Run => ({ id, parentRunId, memberId: "m", origin: "task", input: "", output: "", status: "succeeded", error: "", steps: [], startedAt: "2026-12-24T00:00:00Z", endedAt: "2026-12-24T00:00:01Z" });
     const runs: Run[] = [];
-    for (let i = 0; i < 80; i++) runs.unshift(run(`child-a-${i}`, `top-${i}`), run(`child-b-${i}`, `top-${i}`), run(`top-${i}`));
+    for (let i = 0; i < 180; i++) runs.unshift(run(`child-a-${i}`, `top-${i}`), run(`child-b-${i}`, `top-${i}`), run(`top-${i}`));
     const kept = trimRuns(runs);
-    expect(kept.length).toBeLessThanOrEqual(200);
-    expect(kept.length).toBe(198);
+    expect(kept.length).toBeLessThanOrEqual(500);
+    expect(kept.length).toBe(498);
     expect(kept.every((r) => !r.parentRunId || kept.some((p) => p.id === r.parentRunId))).toBe(true);
-    expect(kept.some((r) => r.id === "top-79") && !kept.some((r) => r.id === "top-0")).toBe(true);
+    expect(kept.some((r) => r.id === "top-179") && !kept.some((r) => r.id === "top-0")).toBe(true);
+    // One that still runs is never dropped, however old.
+    const old = trimRuns(runs.map((r) => (r.id === "top-0" ? { ...r, status: "running" as const } : r)));
+    expect(old.length).toBeLessThanOrEqual(500);
+    expect(old.filter((r) => r.id.endsWith("-0"))).toHaveLength(3);
 
     const dir = tmp();
     const store = new WorkforceStore(dir, cipher);

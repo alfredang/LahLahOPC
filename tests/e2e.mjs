@@ -124,6 +124,8 @@ const start = async () => {
   await app.evaluate(({ shell, Notification }) => {
     globalThis.__links = [];
     shell.openExternal = async (url) => void globalThis.__links.push(url);
+    globalThis.__folders = [];
+    shell.openPath = async (dir) => { globalThis.__folders.push(dir); return ""; };
     Notification.prototype.show = () => {};
   });
   return { app, page };
@@ -215,7 +217,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 20), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 21), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -966,6 +968,17 @@ check(teamRun?.memberId === member("Nova").id && teamRun.teamId === own?.id && t
 await tasks("History");
 check(/Task · Launch crew ·/.test(await page.locator(".runs > .run").first().locator("summary").first().innerText()), "History names the team");
 await tasks("Execution");
+
+// 15c. The log files: every finished task as text, and the button that shows them
+await tasks("Execution");
+await page.getByRole("button", { name: "Open log folder" }).click();
+const logDir = path.join(dataDir, "execution-log");
+check(await until(async () => (await app.evaluate(() => globalThis.__folders)).join() === logDir, 4000), "“Open log folder” opens the folder with the log files");
+const logFiles = () => fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).join("\n");
+const everyTop = readJson("runs.json").filter((r) => !r.parentRunId);
+check(fs.readdirSync(logDir).every((f) => /^\d{4}-\d\d-\d\d\.txt$/.test(f)) && everyTop.every((r) => r.logged) && logFiles().trim().split("\n\n").length === everyTop.length && /Nova {2}Finished .*Sea otters hold hands/.test(logFiles()), `the log files have each of the ${everyTop.length} finished tasks once`);
+check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => logFiles().includes(s)), "no key or secret is in the log files");
+await shot("9-execution-files.png");
 
 // 16. Secrets on disk, and what the app printed
 const onDisk = fs.readdirSync(dataDir).filter((f) => f.endsWith(".json")).map((f) => fs.readFileSync(path.join(dataDir, f), "utf8")).join("\n");

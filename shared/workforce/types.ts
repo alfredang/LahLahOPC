@@ -203,6 +203,8 @@ export interface Run {
   itemId?: string;
   /** The team it is for. Left out for the whole company. */
   teamId?: string;
+  /** The task is in the log files. Only on a top-level run. */
+  logged?: boolean;
 }
 
 /** Settings that stay on this PC (spec section 6). Secrets are not here: see electron/workforceStore.ts. */

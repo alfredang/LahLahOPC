@@ -38,6 +38,8 @@ export interface EngineHost {
   setPlanner(data: PlannerData): void;
   addRun(run: Run): void;
   updateRun(run: Run): void;
+  /** A top-level run and its webhooks are done. */
+  finished?(run: Run): void;
   /** The key is used for the request and nothing else; it is never stored on a run or logged. */
   provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
   connectorToken(connector: Connector): McpToken;
@@ -107,7 +109,10 @@ export class Engine {
   start(memberId: string, input: string, origin: Origin, work: Work = {}): { runId: string; done: Promise<Run> } {
     const run = this.open(memberId, input, origin, null, work);
     const tree: Tree = { ...work, children: 0, mcp: new Map() };
-    const done = this.execute(run, 0, tree).then(() => this.announce(run)).then(() => run, () => run);
+    const done = this.execute(run, 0, tree).then(() => this.announce(run)).catch(() => {}).then(() => {
+      this.host.finished?.(run);
+      return run;
+    });
     return { runId: run.id, done };
   }
 

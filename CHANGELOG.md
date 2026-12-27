@@ -13,6 +13,8 @@
 - Execution, a new view on Tasks: one live log of every task, whoever or whatever started it, with a line for each start,
   tool, hand-off, note and result. Filter it by task, agent, running or failed, open a line for its full text, and copy
   the log. History has "Show its log".
+- Every finished task is also kept as text on your computer, one file per day, without your keys. "Open log folder" on
+  Execution shows them. Clearing the history leaves them, and the history itself now holds 500 runs instead of 200.
 - Give a to-do to a team. "Give to a team" on its row starts it as a task, or as a card in Kanban. The row then says
   who is working on it, who did it, or that it failed, and opens its log. You tick the to-do off yourself.
 - Teams, a new page under Workforce. Every department is a team at once; without departments it is each manager with
@@ -37,7 +39,7 @@
 
 ### Fixed
 - What you folded in the sidebar is still folded after you quit and open the app again.
-- Clear history keeps the finished parts of a task that is still running.
+- Clear history keeps the finished parts of a task that is still running, and a long task is never dropped while it runs.
 
 ## [4.6.0] — 2026-12-27
 
