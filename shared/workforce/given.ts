@@ -1,4 +1,5 @@
 // A to-do given to the team: what its row says. The link is `itemId`, on the run and on the board card.
+import { personalTask } from "./log";
 import type { Run, Team } from "./types";
 
 export interface GivenState { kind: "waiting" | "working" | "done" | "failed"; text: string; /** The run to show; null while a card waits for its first one. */ runId: string | null }
@@ -11,6 +12,8 @@ export function givenState(itemId: string, { team, runs }: { team: Team; runs: R
   if (run?.status === "running") return { kind: "working", text: `${name(run.memberId)} is working`, runId };
   // A card says more than its last run, which may only have triaged it. A later task given another way goes first.
   if (card && (!run || run.origin === "card" || run.startedAt < card.createdAt)) {
+    const person = team.members.find((m) => m.id === card.assigneeId && m.kind === "human");
+    if (person) return { ...(card.status === "done" ? { kind: "done", text: `Done by ${person.name}` } : { kind: "waiting", text: `Waiting for ${person.name}` }), runId: personalTask(card).id };
     if (card.status === "running") return { kind: "working", text: `${name(card.assigneeId)} is working`, runId };
     if (card.status === "blocked") return { kind: "failed", text: "Failed", runId };
     if (card.status === "review" || card.status === "done") return { kind: "done", text: `Done by ${name(card.assigneeId)}`, runId };

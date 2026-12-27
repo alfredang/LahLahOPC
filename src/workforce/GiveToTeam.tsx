@@ -1,4 +1,4 @@
-// On a to-do's row: give it to a team or one agent, then how far they are. The person ticks the to-do off, not the app.
+// On a to-do's row: give it to a team, an agent or a person, then how far they are. The person ticks the to-do off, not the app.
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -12,12 +12,13 @@ export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; 
   const { team, runs, device } = state;
   const given = givenState(itemId, { team, runs });
   const give = async (value: string) => {
-    const to = assignee(value);
+    const task = assignee(value);
     setBusy(true);
     try {
-      const route = "agentId" in to ? null : routeTask(team, to), board = route?.board === true;
-      if (!board && (!route || route.to) && !(await shell.consent())) return onError("Nothing was sent. Agents wait until you agree.");
-      const given = await attempt(window.workforce.giveTask({ itemId, ...to }), (m) => m && onError(m));
+      const person = "to" in task && team.members.find((m) => m.id === task.to)?.kind === "human";
+      const route = "to" in task ? null : routeTask(team, task), board = route?.board === true;
+      if (!person && !board && (!route || route.to) && !(await shell.consent())) return onError("Nothing was sent. Agents wait until you agree.");
+      const given = await attempt(window.workforce.giveTask({ itemId, ...task }), (m) => m && onError(m));
       if (given !== undefined && board && route?.to?.kind !== "human" && !device.consent) void shell.consent();
     } finally {
       setBusy(false);
@@ -32,7 +33,7 @@ export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; 
         </button>
       )}
       {(!given || given.kind === "failed") && (
-        <select className="field pick give" aria-label={`Assign to a team or an agent: ${title}`} disabled={busy} value="" onChange={(e) => void give(e.target.value)}>
+        <select className="field pick give" aria-label={`Assign to a team, an agent or a person: ${title}`} disabled={busy} value="" onChange={(e) => void give(e.target.value)}>
           <option value="">Assign to…</option>
           <AssignOptions team={team} />
         </select>

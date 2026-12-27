@@ -7,7 +7,7 @@ import { WorkforceStore, type Cipher } from "../electron/workforceStore";
 import { emptyData } from "../shared/planner";
 import type { Item } from "../shared/types";
 import { givenState } from "../shared/workforce/given";
-import { executionLog, logSize } from "../shared/workforce/log";
+import { allTasks, endOf, executionLog, logSize, runTimes } from "../shared/workforce/log";
 import { emptyTeam, newCard, newMember, parseTeam, readTeam } from "../shared/workforce/team";
 import type { CardStatus, Run } from "../shared/workforce/types";
 
@@ -90,12 +90,34 @@ describe("giving a to-do to the team", () => {
 
   it("goes to one agent alone, on no board, whatever the company's structure", () => {
     const { store, host } = open("kanban");
-    expect(host.giveTask({ itemId: "item-1", agentId: atlas.id, teamId: "ignored", mode: "kanban" })).toEqual({ ok: true, value: store.runs[0].id });
+    expect(host.giveTask({ itemId: "item-1", to: atlas.id, teamId: "ignored", mode: "kanban" })).toEqual({ ok: true, value: store.runs[0].id });
     expect(store.runs[0]).toMatchObject({ memberId: atlas.id, origin: "task", itemId: "item-1", direct: true });
     expect(store.runs[0]).not.toHaveProperty("teamId");
     expect(store.team.cards).toEqual([]);
     store.setTeam({ ...store.team, members: store.team.members.map((m) => (m.id === nova.id ? { ...m, enabled: false } : m)) });
-    for (const agentId of [nova.id, "gone"]) expect(host.giveTask({ text: "Hi", agentId })).toMatchObject({ ok: false, error: expect.stringContaining("switched off") });
+    for (const to of [nova.id, "gone"]) expect(host.giveTask({ text: "Hi", to })).toMatchObject({ ok: false, error: expect.stringContaining("switched off") });
+  });
+
+  it("goes to a person as a card on their list, with no run, and to the log file when it is done", () => {
+    const sam = newMember("human", { name: "Sam", managerId: atlas.id });
+    const { dir, store, host } = open("hub", [atlas, nova, sam]);
+    expect(host.giveTask({ itemId: "item-1", to: sam.id })).toEqual({ ok: true, value: null });
+    const [card] = store.team.cards;
+    expect(card).toMatchObject({ title: "Find a venue", detail: "Near the MRT.", status: "todo", assigneeId: sam.id, itemId: "item-1" });
+    expect(card).not.toHaveProperty("teamId");
+    expect(store.runs).toEqual([]);
+    const state = () => givenState("item-1", { team: store.team, runs: store.runs });
+    expect(state()).toEqual({ kind: "waiting", text: "Waiting for Sam", runId: `card:${card.id}` });
+    const [task] = allTasks(store.team, store.runs);
+    expect(runTimes(task, endOf(task, []), Date.parse(card.createdAt) + 65_000, "Waiting for Sam")).toMatch(/^Started \d\d:\d\d · Waiting for Sam · 1 min 5 s$/);
+    const log = () => { const at = path.join(dir, "execution-log"); return fs.existsSync(at) ? fs.readdirSync(at).map((f) => fs.readFileSync(path.join(at, f), "utf8")).join("") : ""; };
+    host.edit({ type: "card.move", id: card.id, status: "review" });
+    expect([state()!.text, log()]).toEqual(["Waiting for Sam", ""]);
+    host.edit({ type: "card.move", id: card.id, status: "done" });
+    host.edit({ type: "card.comment", id: card.id, text: "Booked" });
+    expect(state()).toMatchObject({ kind: "done", text: "Done by Sam" });
+    expect(allTasks(store.team, [])[0]).toMatchObject({ status: "succeeded", memberId: sam.id, startedAt: card.createdAt });
+    expect(log()).toMatch(/^\S+ \S+  Sam  Started  Assigned to Sam · Find a venue Near the MRT\.\n\S+ \S+  Sam  Finished  Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s\n\n$/);
   });
 
   it("says why when there is no agent, or the to-do is gone", () => {

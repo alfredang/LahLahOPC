@@ -104,7 +104,8 @@ it? Your earlier data is still on the Mac: install
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent on the team can message any other.
 - **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or choose "Assign to" on its row,
-  which then says who is working on it and who did it. A task goes to a team, or to one agent alone.
+  which then says who is working on it and who did it. A task goes to a team, to one agent alone, or
+  to a person, who gets it as a card on the board.
 - **Execution** (a view of Tasks). One live log of every task on this computer: who started what, each tool, hand-off and
   note, and how it ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
   Each task has who it was assigned to, its start, its end and how long it took.

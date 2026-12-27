@@ -40,8 +40,8 @@ export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | 
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */
-/** `agentId` gives the task to that agent alone; the team, structure and member do not count then. */
-export interface TaskInput { agentId?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string }
+/** `to` gives the task to one member: an agent runs it alone, a person gets a card. The team, structure and member do not count then. */
+export interface TaskInput { to?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string }
 
 export interface WorkforceBridge {
   state(): Promise<WorkforceState>;

@@ -13,7 +13,7 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, enabledAgent, newCard } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, newCard } from "../shared/workforce/team";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
@@ -525,24 +525,28 @@ export class WorkforceHost {
     return ok(this.engine.start(memberId, text, "task", { direct: true }).runId);
   }
 
-  /** Gives a task to one agent, or to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */
-  giveTask({ itemId, text, agentId, teamId, mode, memberId }: TaskInput): Result<string | null> {
+  /** Gives a task to one agent or person, or to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */
+  giveTask({ itemId, text, to: only, teamId, mode, memberId }: TaskInput): Result<string | null> {
     const { store, planner } = this.deps;
     const item = itemId ? planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done) : null;
     if (itemId && !item) return fail("That to-do is no longer open.");
     const task = item ? [item.title, item.notes.trim()].filter(Boolean).join("\n\n") : String(text ?? "").trim();
     if (!task) return fail("Say what the team should do.");
-    if (agentId) {
-      if (!enabledAgent(store.team.members.find((m) => m.id === agentId))) return fail("That agent is no longer on the team, or is switched off.");
-      return ok(this.engine.start(agentId, task, "task", { itemId: item?.id, direct: true, alone: true }).runId);
+    const title = (item?.title ?? task.split("\n")[0]).slice(0, 120), detail = task === title ? "" : title === item?.title ? item.notes.trim() : task;
+    const link = item ? { itemId: item.id } : {};
+    if (only) {
+      const member = store.team.members.find((m) => m.id === only && m.enabled);
+      if (!member) return fail("That member is no longer on the team, or is switched off.");
+      if (member.kind === "agent") return ok(this.engine.start(only, task, "task", { ...link, direct: true, alone: true }).runId);
+      const saved = this.edit({ type: "card.save", card: newCard({ title, detail, status: "todo", assigneeId: only, ...link }) });
+      return saved.ok ? ok(null) : saved;
     }
     if (teamId && crewById(store.team, teamId).id !== teamId) return fail("That team no longer exists.");
     if (mode !== undefined && !MODES.includes(mode)) return fail("That structure is not known.");
     const { crew, board, to, problem } = routeTask(store.team, { teamId, mode, memberId });
     if (problem) return fail(problem);
-    if (!board) return ok(this.engine.start(to!.id, task, "task", { ...teamField(crew), mode, itemId: item?.id }).runId);
-    const title = (item?.title ?? task.split("\n")[0]).slice(0, 120);
-    const card = newCard({ title, detail: task === title ? "" : title === item?.title ? item.notes.trim() : task, status: to ? "todo" : "triage", assigneeId: to?.id ?? null, ...teamField(crew), ...(item ? { itemId: item.id } : {}) });
+    if (!board) return ok(this.engine.start(to!.id, task, "task", { ...teamField(crew), mode, ...link }).runId);
+    const card = newCard({ title, detail, status: to ? "todo" : "triage", assigneeId: to?.id ?? null, ...teamField(crew), ...link });
     // The mark first: the board may start the card at once.
     if (crew.id === EVERYONE && store.team.mode !== "kanban") this.saveDevice({ boardCards: [...store.device.boardCards, card.id] });
     const saved = this.edit({ type: "card.save", card });

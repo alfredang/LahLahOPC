@@ -2,23 +2,24 @@
 import { Copy, FolderOpen } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { assignedTo, executionLog, logDay, logSize, logText, logTime, type LogLine, type LogShow } from "../../shared/workforce/log";
-import { STATUS, TaskFacts, topRuns } from "./Runs";
+import { allTasks, assignedTo, executionLog, isPersonal, logDay, logSize, logText, logTime, type LogLine, type LogShow } from "../../shared/workforce/log";
+import { TaskFacts, statusOf, topRuns } from "./Runs";
 import { thisComputer } from "../platform";
 import { Seg, attempt, clock, nameOf, useNow } from "./ui";
 
-const PAGE = 200;
+const PAGE = 200, HEADS = 5;
 const plural = (n: number) => `${n.toLocaleString()} ${n === 1 ? "line" : "lines"}`;
 const firstWords = (text: string) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > 48 ? `${t.slice(0, 48).trimEnd()}…` : t; };
 
 /** `pick` is a task picked in History, to open on it. */
 export function Execution({ state, pick }: { state: WorkforceState; pick: string | null }) {
-  const { runs, team } = state;
+  const { team } = state;
+  const runs = useMemo(() => allTasks(team, state.runs), [team, state.runs]);
   const [task, setTask] = useState(pick ?? "");
   const [member, setMember] = useState("");
   const [show, setShow] = useState<LogShow>("all");
   const [count, setCount] = useState(PAGE);
-  const [open, setOpen] = useState<string[]>([]);
+  const [opened, setOpened] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const name = (id: string) => nameOf(team, id) || "A removed member";
   const tasks = topRuns(runs);
@@ -26,8 +27,9 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
   // A pick that was cleared from the history no longer filters.
   const filter = { task: tasks.some((r) => r.id === task) ? task : "", member: members.includes(member) ? member : "", show };
   const lines = useMemo(() => executionLog(runs, { ...filter, to: (r) => assignedTo(team, r) }), [runs, team, filter.task, filter.member, show]);
-  // The task picked, or those at work.
-  const heads = tasks.filter((r) => (filter.task ? r.id === filter.task : r.status === "running"));
+  // The task picked, or those at work and then those that wait for a person.
+  const open = tasks.filter((r) => (filter.task ? r.id === filter.task : r.status === "running")).sort((a, b) => Number(isPersonal(a)) - Number(isPersonal(b)));
+  const heads = open.slice(0, HEADS);
   const time = useNow(heads.some((r) => r.status === "running"));
   const folder = (
     <button type="button" className="btn" title={`Every finished task is kept there as text, one file per day, on ${thisComputer}`}
@@ -68,21 +70,22 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
       </div>
       {heads.map((r) => (
         <div key={r.id} className={`run ex-task ${r.status}`} data-task={r.id}>
-          <span className={`badge ${r.status}`}>{STATUS[r.status]}</span>
+          <span className={`badge ${r.status}`}>{statusOf(r)}</span>
           <b className="clip">{r.input.slice(0, 300)}</b>
           <TaskFacts run={r} state={state} now={time} />
         </div>
       ))}
+      {open.length > HEADS && <p>{open.length - HEADS} more are running or waiting. Pick a task above to see it.</p>}
       {lines.length === 0 && <p>Nothing matches.</p>}
       {days.map(({ day, lines: of }) => (
         <section key={day} className="ex-day" aria-label={day}>
           <h2>{day}</h2>
           <ol className="ex-log">
             {of.map((l) => {
-              const expanded = open.includes(l.id);
+              const expanded = opened.includes(l.id);
               return (
                 <li key={l.id} data-event={l.event}>
-                  <button type="button" className="ex-line" aria-expanded={expanded} onClick={() => setOpen(expanded ? open.filter((x) => x !== l.id) : [...open, l.id])}>
+                  <button type="button" className="ex-line" aria-expanded={expanded} onClick={() => setOpened(expanded ? opened.filter((x) => x !== l.id) : [...opened, l.id])}>
                     <time dateTime={l.at}>{logTime(l.at)}</time>
                     <b className="clip">{name(l.memberId)}</b>
                     <span className="ex-event">{l.event}</span>

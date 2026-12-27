@@ -2,7 +2,7 @@
 import { duration, seconds } from "./live";
 import { memberName } from "./team";
 import { EVERYONE, crewById } from "./teams";
-import type { Run, RunStep, Team } from "./types";
+import type { Card, Run, RunStep, Team } from "./types";
 
 export type LogEvent = "Started" | "Tool" | "Hand-off" | "Note" | "Finished" | "Failed";
 export type LogShow = "all" | "running" | "failed";
@@ -13,6 +13,24 @@ const STEP: Record<RunStep["kind"], LogEvent> = { tool: "Tool", handoff: "Hand-o
 const later = (a: string, b: string | null) => (b && b > a ? b : a);
 /** Webhooks are sent when a run has ended, so their notes come after its last line. */
 const afterEnd = (s: RunStep) => s.kind === "note" && s.title.startsWith('Webhook "');
+
+const PERSON = "card:";
+/** A card for a person, seen as a task: it waits for them from the day it was made until it is done. */
+export const isPersonal = (run: Run) => run.id.startsWith(PERSON);
+export const personalTask = (card: Card): Run => {
+  const done = card.status === "done";
+  return {
+    id: PERSON + card.id, parentRunId: null, memberId: card.assigneeId!, origin: "card", input: [card.title, card.detail.trim()].filter(Boolean).join("\n\n"), output: done ? card.result : "",
+    status: done ? "succeeded" : "running", error: "", steps: [], startedAt: card.createdAt, endedAt: done ? card.updatedAt : null, direct: true, ...(card.itemId ? { itemId: card.itemId } : {}),
+  };
+};
+const isPerson = (team: Team, id: string | null) => team.members.some((m) => m.id === id && m.kind === "human");
+export const personalTasks = (team: Team): Run[] => team.cards.filter((c) => isPerson(team, c.assigneeId)).map(personalTask);
+/** The runs and the tasks of people, newest first. */
+export const allTasks = (team: Team, runs: Run[]): Run[] => {
+  const people = personalTasks(team);
+  return people.length ? [...people.reverse(), ...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt)) : runs;
+};
 
 /** Who a task was given to: a team, or one agent. A schedule and a webhook belong to an agent. */
 export function assignedTo(team: Team, run: Run): string {
@@ -29,11 +47,11 @@ export function endOf(run: Run, runs: Run[]): string | null {
 }
 
 /** "Started 09:02 · Ended 09:07 · 4 min 38 s", in local time. Dates are added when they are not the day of `near`. */
-export function runTimes(run: Run, end: string | null, near: string | number): string {
+export function runTimes(run: Run, end: string | null, near: string | number, open = "Running"): string {
   const day = (at: string | number) => new Date(at).toDateString();
   const when = (at: string, dated: boolean) => { const d = new Date(at); return `${dated ? `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === new Date(near).getFullYear() ? "" : ` ${d.getFullYear()}`} ` : ""}${logTime(at).slice(0, 5)}`; };
   const over = end !== null && day(end) !== day(run.startedAt);
-  return [`Started ${when(run.startedAt, over || day(run.startedAt) !== day(near))}`, end ? `Ended ${when(end, over)}` : "Running", duration(seconds(run.startedAt, end ?? near))].join(" · ");
+  return [`Started ${when(run.startedAt, over || day(run.startedAt) !== day(near))}`, end ? `Ended ${when(end, over)}` : open, duration(seconds(run.startedAt, end ?? near))].join(" · ");
 }
 
 /** The events of the runs that pass the filters, newest first. `runs` is as stored: newest first. `to` says who a task was given to. */

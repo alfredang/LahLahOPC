@@ -2,7 +2,7 @@
 import { X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
-import { coordinator, enabledAgent } from "../../shared/workforce/team";
+import { coordinator } from "../../shared/workforce/team";
 import { allCrews } from "../../shared/workforce/teams";
 import { SAMPLES } from "../../shared/workforce/templates";
 import type { Member, Mode, Team } from "../../shared/workforce/types";
@@ -93,17 +93,21 @@ export function Seg<T extends string>({ label, value, options, onPick }: { label
   );
 }
 
-/** Whom a task can go to: a team, or one agent. The value goes through `assignee`. */
+/** Whom a task can go to: a team, or one agent or person. The value goes through `assignee`. */
 export function AssignOptions({ team }: { team: Team }) {
-  const agents = team.members.filter(enabledAgent);
+  const group = (label: string, kind: Member["kind"]) => {
+    const members = team.members.filter((m) => m.enabled && m.kind === kind);
+    return members.length > 0 && <optgroup label={label}>{members.map((m) => <option key={m.id} value={`member:${m.id}`}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}</optgroup>;
+  };
   return (
     <>
       <optgroup label="Teams">{allCrews(team).map((c) => <option key={c.id} value={`team:${c.id}`}>{c.name}</option>)}</optgroup>
-      {agents.length > 0 && <optgroup label="Agents">{agents.map((m) => <option key={m.id} value={`agent:${m.id}`}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}</optgroup>}
+      {group("Agents", "agent")}
+      {group("People", "human")}
     </>
   );
 }
-export const assignee = (value: string): { teamId: string } | { agentId: string } => (value.startsWith("agent:") ? { agentId: value.slice(6) } : { teamId: value.slice(5) });
+export const assignee = (value: string): { teamId: string } | { to: string } => (value.startsWith("member:") ? { to: value.slice(7) } : { teamId: value.slice(5) });
 
 /** The time now, every second while something runs. */
 export function useNow(ticking: boolean): number {

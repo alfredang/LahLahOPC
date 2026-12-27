@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readGrant } from "../shared/workforce/mcpAuth";
-import { assignedTo, executionLog, logText, withoutKeys } from "../shared/workforce/log";
+import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
 import { emptyTeam, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
 import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
@@ -164,7 +164,11 @@ export class WorkforceStore {
     const clean = readTeam(JSON.parse(JSON.stringify(team)));
     writeAtomic(this.teamFile, serializeTeam(clean), this.teamBackup);
     const before = this.team.connectors;
+    // What a person has just finished goes in the log files too.
+    const open = new Set(this.team.cards.filter((c) => c.status !== "done").map((c) => personalTask(c).id));
     this.team = clean;
+    const finished = personalTasks(clean).filter((t) => t.status === "succeeded" && open.has(t.id));
+    if (finished.length) this.log(finished, finished);
     this.pruneSecrets();
     // A command, and what may run without asking, belong to one connector at one address.
     const kept = new Set(clean.connectors.filter((c) => before.some((b) => b.id === c.id && b.url === c.url)).map((c) => c.id));
@@ -259,7 +263,7 @@ export class WorkforceStore {
   }
 
   /** Adds finished tasks to the file of the day they ended, each once: the lines of Execution, oldest first, without keys. */
-  log(tasks: Run[]) {
+  log(tasks: Run[], runs = this.runs) {
     const waiting = tasks.filter((r) => r.status !== "running" && !r.logged);
     if (!waiting.length) return;
     const secrets = this.secretValues();
@@ -267,7 +271,7 @@ export class WorkforceStore {
     try {
       fs.mkdirSync(this.logDir, { recursive: true, mode: 0o700 });
       for (const task of waiting) {
-        const lines = executionLog(this.runs, { task: task.id, to: (r) => assignedTo(this.team, r) });
+        const lines = executionLog(runs, { task: task.id, to: (r) => assignedTo(this.team, r) });
         if (!lines.length) continue;
         const text = lines.reverse().map((l) => withoutKeys(logText([l], name), secrets)).join("\n");
         fs.appendFileSync(path.join(this.logDir, `${new Date(lines.at(-1)!.at).toLocaleDateString("en-CA")}.txt`), `${text}\n\n`, { mode: 0o600 });
