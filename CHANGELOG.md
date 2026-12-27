@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.3.0] — 2026-12-27
+
+### Added
+- Live team on the Work screen: every member is on the floor in org chart order, and you see who is working,
+  who is waiting for whom, and tasks and answers travelling between them. Below it, the task is shown as
+  numbered steps; click a step or a member to read what they wrote. "Live activity" lists what happened and
+  when. "List" (or "Board" in Kanban) shows the earlier view.
+- The org chart is built on the chart itself, with as many layers as you like. Drag "AI agent", "Human" or a
+  ready-made role onto a box to add it there. Drag the + under a box to another box to draw the line between
+  them. Click the + to add someone new or move someone already on the team, without dragging.
+- Drag a connector onto an agent to let it use that connector. An agent's box shows its connectors.
+
+### Changed
+- The strip for the top of the chart is always shown, and the chart scrolls by itself so the chips stay in reach.
+- The chart no longer moves under the pointer when a drag starts while an error is shown.
+
 ## [4.2.0] — 2026-12-27
 
 ### Added

@@ -13,7 +13,8 @@ export type TeamOp =
   | { type: "team.start"; people: boolean }
   /** The sample company for learners. Only into an empty team. */
   | { type: "team.sample" }
-  | { type: "member.template"; template: string }
+  /** Under `managerId` when given (null is the top of the chart), else under the coordinator. */
+  | { type: "member.template"; template: string; managerId?: string | null }
   /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
   | { type: "members.model"; model: DefaultModel }
   | { type: "memory.add"; id: string; text: string }
@@ -66,8 +67,9 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
     case "member.template": {
       const template = roleTemplate(op.template);
       if (!template) return fail("That template is not known.");
-      // Under the coordinator when there is one, else at the top; the admin moves it afterwards.
-      return done({ ...team, members: [...team.members, memberFromTemplate(team, template, coordinator(team)?.id ?? null, model)] });
+      const managerId = op.managerId === undefined ? coordinator(team)?.id ?? null : op.managerId;
+      if (managerId !== null && !team.members.some((m) => m.id === managerId)) return fail("That manager no longer exists.");
+      return done({ ...team, members: [...team.members, memberFromTemplate(team, template, managerId, model)] });
     }
     case "members.model": {
       const to = readDefaultModel(op.model);

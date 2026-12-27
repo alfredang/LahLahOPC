@@ -183,6 +183,25 @@ describe("spec section 10 (c): the 12-call limit", () => {
   });
 });
 
+describe("a hub team with several layers", () => {
+  it("work goes down three layers below the coordinator, and a fourth is told to answer itself", async () => {
+    const { team, atlas } = trio();
+    const names = ["Ada", "Muse", "Quill", "Pixel", "Penny"];
+    const members = names.map((name) => newMember("agent", { name, role: "Agent", model: atlas.model, builtinTools: [] }));
+    members.forEach((m, i) => { m.managerId = i ? members[i - 1].id : null; });
+    const stub = await provider((req) => {
+      const me = /^You are (\w+),/.exec(systemOf(req))![1];
+      const below = names[names.indexOf(me) + 1];
+      if (!below) return { json: say(me) };
+      return { json: toolMessages(req).length ? say(`${me} < ${toolMessages(req)[0].content}`) : toolCall("delegate_task", { to: below, task: "pass it on" }) };
+    });
+    const host = fakeHost({ ...team, members, coordinatorId: members[0].id }, stub.url);
+    const run = await new Engine(host).start(members[0].id, "Start", "task").done;
+    expect(run.output).toBe(`Ada < Muse < Quill < Pixel < ${TOO_DEEP}`);
+    expect(host.runs).toHaveLength(4);
+  });
+});
+
 describe("spec section 10 (d): board_update to done", () => {
   it("is refused while reviewBeforeDone is on, and allowed when it is off", async () => {
     const { team, nova } = trio();

@@ -7,7 +7,8 @@ add to.
 
 **Key features**
 
-- **Org chart** you build by dragging, with each member's role and model on its card.
+- **Live team view**: watch your agents work, hand tasks to each other and finish, step by step.
+- **Org chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
 - **People and AI agents, or AI agents only.** Start from a ready-made company team either way, load
   the sample company to explore, or start from scratch.
 - **Projects and tasks**, which agents can read and add to.
@@ -26,21 +27,26 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.2.0
+· Windows 10 or 11, 64-bit · version 4.3.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
 · macOS 14 or newer, Apple silicon and Intel · `LahLah-OPC.dmg`
 
 ![The org chart with the company team: You as CEO, Atlas the chief of staff, and Oracle, Nova, Forge and Echo](screenshot.png)
 
+![The live team at work: Quill is writing while Muse and Atlas wait, and Ledger and Penny are done](docs/live-team.png)
+
 ## Installing
 
 1. Download `LahLah-OPC-Setup.exe` with the button above and run it. It installs for your Windows user
    only and needs no administrator rights.
-2. **Windows SmartScreen may stop it.** The installer is not code-signed, so Windows cannot show a
-   publisher name and may say "Windows protected your PC". If you downloaded the file from this
-   repository's Releases page, choose **More info**, then **Run anyway**. Your browser may also ask you to
-   confirm that you want to keep the file.
+2. **Your browser and Windows will warn you.** The installer is not code-signed yet, so they cannot check who
+   made it. Continue only if you downloaded it with the button above or from this repository's Releases page.
+   - **Edge** says the file "isn't commonly downloaded". Open **Downloads**, point at the file, choose
+     **…** ▸ **Keep**, then **Show more** ▸ **Keep anyway**.
+   - **Windows** may then say "Windows protected your PC". Choose **More info**, then **Run anyway**.
+   - If there is no **Run anyway**, the PC is probably managed by a company or school. Ask its IT team to allow
+     the app.
 3. Open **LahLah OPC** from the Start menu or the desktop shortcut.
 
 To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team and planner are kept in

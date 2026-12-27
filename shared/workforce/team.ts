@@ -195,6 +195,14 @@ export function chartProblem(members: Member[]): string | null {
 
 export type Edit = { ok: true; team: Team } | { ok: false; error: string };
 
+/** The ids of everyone above a member, up to the top of the chart. */
+export function managersAbove(members: Member[], memberId: string): Set<string> {
+  const byId = new Map(members.map((m) => [m.id, m]));
+  const above = new Set<string>();
+  for (let up = byId.get(memberId)?.managerId ?? null; up !== null && !above.has(up); up = byId.get(up)?.managerId ?? null) above.add(up);
+  return above;
+}
+
 /** Changes who a member reports to. Refused, with the reason, when it would make a loop. */
 export function setManager(team: Team, memberId: string, managerId: string | null): Edit {
   const byId = new Map(team.members.map((m) => [m.id, m]));

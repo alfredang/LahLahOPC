@@ -40,6 +40,8 @@ const OPENAI_KEY = "e2e-dummy-key-openai-0123456789";
 const CLAUDE_KEY = "e2e-dummy-key-claude-0123456789";
 const seen = [];
 let callNo = 0;
+/** How long the stub takes over an answer, so the live view can be seen at work. */
+let delay = 0;
 const say = (content) => ({ choices: [{ message: { role: "assistant", content } }] });
 const call = (name, args) => ({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: `call_${++callNo}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] } }] });
 function answer(req) {
@@ -81,8 +83,10 @@ const stub = http.createServer((req, res) => {
     } catch (e) {
       console.log("stub error", e);
     }
-    res.writeHead(reply ? 200 : 404, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(reply ?? { error: { message: "not found" } }));
+    setTimeout(() => {
+      res.writeHead(reply ? 200 : 404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(reply ?? { error: { message: "not found" } }));
+    }, delay);
   });
 });
 await new Promise((r) => stub.listen(0, "127.0.0.1", r));
@@ -213,7 +217,7 @@ await pickDefault.selectOption("openai");
 check(await until(() => JSON.stringify(readJson("device.json").defaultModel) === JSON.stringify({ provider: "openai", model: "gpt-6.2-sol" }), 4000)
   && (await ai.locator('[aria-label="Default model choices"] button').allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "choosing OpenAI as the default offers its four models and stores GPT-6.2 Sol in device.json");
 await ai.locator('[aria-label="Default model choices"]').getByRole("button", { name: "GPT-6.3 Astra" }).click();
-check(await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-astra", 4000) && (await ai.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.3-astra"
+check(await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-astra", 4000) && await until(async () => (await ai.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.3-astra", 4000)
   && /New AI agents start on OpenAI · GPT-6\.3 Astra\./.test(await ai.locator("[data-default-note]").innerText()), "a model button changes the default");
 check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("defaultModel") && team().members.filter((m) => m.kind === "agent").every((m) => m.model.model === "claude-opus-5-6"),
   "the default is not in the team file, and choosing it changes no existing agent");
@@ -290,6 +294,56 @@ const refusal = await until(() => page.getByRole("alert").first().innerText(), 4
 check(/Atlas cannot report to Nova/.test(refusal || "") && member("Atlas").managerId === member("You").id, `a drag that would make a loop is refused with the reason: ${refusal}`);
 await shot("4-org-chart.png");
 
+// 4b. The chart is built by dragging, with as many layers as wanted
+const box = (name) => page.locator(`[data-node="${name}"]`);
+const plus = (name) => page.locator(`[data-add="${name}"]`);
+const chip = (id) => page.locator(`[data-chip="${id}"]`);
+const reportsTo = (name, manager) => until(() => member(name).managerId === (manager ? member(manager).id : null), 4000);
+const layers = () => page.locator(".node").evaluateAll((all) => Math.max(...all.map((n) => { let d = 0; for (let e = n.closest("li"); e; e = e.parentElement.closest("li")) d++; return d; })));
+await drag(box("Echo"), box("Nova"));
+check(await reportsTo("Echo", "Nova") && (await layers()) === 4, "dropping Echo on Nova makes a fourth layer");
+// Draw a line by hand, with the pointer half way, to see it on screen
+const a = await plus("Echo").boundingBox(), b = await box("Forge").boundingBox();
+await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+await page.mouse.down();
+await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2 + 20, { steps: 8 });
+await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+check(await until(() => page.locator(".draw-line line").isVisible(), 3000), "a line follows the pointer while it is dragged from the +");
+await shot("4b-draw-line.png");
+await page.mouse.up();
+check(await reportsTo("Forge", "Echo") && (await layers()) === 5 && (await page.locator(".draw-line").count()) === 0, "drawing a line from Echo's + to Forge makes Forge report to Echo: a fifth layer");
+await drag(chip("marketing"), box("Forge"));
+check(await until(() => member("Muse")?.managerId === member("Forge").id, 4000) && await until(async () => (await layers()) === 6, 4000), "dropping the Marketing role on Forge adds Muse below: a sixth layer");
+await drag(plus("Muse"), box("Atlas"));
+check(/Atlas cannot report to Muse/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || ""), "a line that would make a loop is refused with the reason");
+await drag(chip("agent"), box("Muse"));
+await dialog.waitFor();
+check((await dialog.getByLabel("Reports to").inputValue()) === member("Muse").id, "dropping “AI agent” on Muse opens a new agent that reports to Muse");
+await dialog.getByLabel("Name", { exact: true }).fill("Quill");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(await reportsTo("Quill", "Muse") && (await layers()) === 7, "saving it makes a seventh layer");
+await shot("4c-seven-layers.png");
+await plus("Oracle").click();
+await dialog.waitFor();
+const movers = await dialog.getByLabel("Someone already on the team").locator("option").allInnerTexts();
+check(!movers.some((t) => /^(You|Atlas|Oracle)\b/.test(t)) && movers.some((t) => t.startsWith("Quill")), "+ offers only people who can move there");
+await shot("4d-add-under.png");
+await dialog.getByLabel("Someone already on the team").selectOption(member("Quill").id);
+check(await reportsTo("Quill", "Oracle"), "choosing someone in the + list moves them, without dragging");
+await drag(box("Quill"), page.locator(".top-drop"));
+check(await reportsTo("Quill", null) && (await page.locator(".tree > ul > li").count()) === 2, "dropping a box on the strip puts it at the top of the chart");
+await nav("Team");
+for (const name of ["Muse", "Quill"]) {
+  await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Delete" }).click();
+  await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Press again to confirm" }).click();
+  await until(() => !member(name), 4000);
+}
+await nav("Org chart");
+await drag(box("Forge"), box("Atlas"));
+await drag(box("Echo"), box("Atlas"));
+check(await reportsTo("Forge", "Atlas") && await reportsTo("Echo", "Atlas"), "the chart is put back as it was");
+
 // 5. Work: the three modes
 await nav("Work");
 await page.getByRole("radio", { name: "Kanban" }).click();
@@ -312,8 +366,26 @@ check(consentText === "Agents send the task, their instructions and tool results
 await dialog.getByRole("button", { name: "Not now" }).click();
 await page.getByText("Nothing was sent").waitFor();
 check(seen.length === before && (await page.locator(".run").count()) === 0, "“Not now” sends nothing");
+const bot = (name) => page.locator(`[data-bot="${name}"]`);
+const bots = (name, state) => until(async () => (await bot(name).getAttribute("data-state")) === state, 8000);
+check((await page.locator(".bot").count()) === 6 && (await bot("Atlas").getAttribute("data-state")) === "idle" && /Ready/.test(await page.locator("[data-headline]").innerText()), "the live team shows all six members, idle, before any task");
+await shot("6a-live-ready.png");
+delay = 1500;
 await page.getByRole("button", { name: "Send", exact: true }).click();
 await dialog.getByRole("button", { name: "Agree" }).click();
+check(await bots("Atlas", "thinking"), "Atlas is shown working as soon as the task is sent");
+check(await bots("Nova", "thinking") && await bots("Atlas", "waiting") && /Waiting for Nova/.test(await bot("Atlas").innerText()) && (await page.locator(".wires line.on").count()) === 1, "Nova works, Atlas waits for Nova, and the line between them is lit");
+check(await until(() => page.locator(".packet").count(), 1000) >= 1, "a note flies along the line with the task");
+await shot("6b-live-working.png");
+check(await bots("Atlas", "done") && await bots("Nova", "done") && /^Finished in/.test(await page.locator("[data-headline]").innerText()), "both are shown done at the end");
+delay = 0;
+check((await page.locator(".flow").count()) === 3 && (await page.locator('.flow[data-step="succeeded"]').count()) === 3 && /Summary from the team/.test(await page.locator("[data-answer] .output").innerText()), "the steps are all completed and the answer is shown");
+await sleep(1300);
+await shot("6c-live-done.png");
+await bot("Nova").click();
+check(/^Sea otters hold hands/.test(await page.locator("[data-answer] .output").innerText()), "clicking Nova shows what Nova wrote");
+check((await page.locator(".log li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").replace(/^[\d:]+( [AP]M)? /i, "")).join("|") === "You gave the task to Atlas|Atlas asked Nova: Find one fact about sea otters.|Nova finished|Atlas finished", `the activity tells the story in order: ${(await page.locator(".log li").allInnerTexts()).join("|").replace(/\s+/g, " ")}`);
+await page.getByRole("radio", { name: "List" }).click();
 const top = page.locator(".runs > .run").first();
 await top.locator("> .run-body > [data-output]").waitFor();
 const hubOutput = await top.locator("> .run-body > [data-output]").innerText();
@@ -341,6 +413,7 @@ await page.getByRole("radio", { name: "Kanban" }).click();
 await page.getByLabel("What should the team do?").fill("Research the otter market");
 await page.getByRole("button", { name: "Add card" }).click();
 await page.locator(".kcard", { hasText: "Research the otter market" }).waitFor();
+check(await page.locator(".board").isVisible(), "Kanban still opens on its board");
 check(team().cards.length === 1 && team().cards[0].createdBy === "admin", "the task became a card");
 const reviewed = await until(() => team().cards[0].status === "review" && team().cards[0], 45000);
 check(reviewed && reviewed.assigneeId === member("Nova").id && /Sea otters hold hands/.test(reviewed.result) && reviewed.comments.some((c) => c.text === "Nova should research this."),
@@ -396,6 +469,12 @@ await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 check(team().connectors.length === 1 && team().connectors[0].url === "https://mcp.deepwiki.com/mcp", "the connector is saved in the team file");
 await shot("10-connectors.png");
+await nav("Org chart");
+await drag(chip("DeepWiki"), box("You"));
+check(/Drop it on an agent/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || "") && member("You").connectorIds.length === 0, "a connector dropped on a human is refused with the reason");
+await drag(chip("DeepWiki"), box("Oracle"));
+check(await until(() => member("Oracle").connectorIds[0] === team().connectors[0].id, 4000) && /DeepWiki/.test(await box("Oracle").locator("[data-tools]").innerText()), "dropping a connector on an agent gives it that connector, shown on its box");
+await shot("10b-connector-on-chart.png");
 
 // 11. Skills
 await nav("Skills");
@@ -544,9 +623,13 @@ await until(() => readJson("device.json").keepInBackground === false, 4000);
 await page.getByRole("button", { name: "Withdraw" }).click();
 check(await until(() => readJson("device.json").consent === false, 4000), "consent can be withdrawn in Settings");
 await nav("Work");
-await page.getByRole("radio", { name: "Kanban" }).click();
+await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));
 await sleep(500);
+check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".content").scrollWidth <= document.querySelector(".content").clientWidth), "the live team fits the smallest window");
+await shot("13-live-small.png");
+await page.getByRole("radio", { name: "Kanban" }).click();
+await sleep(300);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing overflows at the smallest window size");
 await shot("17-small.png");
 const exited = new Promise((r) => app.process().once("exit", r));

@@ -7,7 +7,7 @@ import { WorkforceStore, secretName, trimRuns, type Cipher } from "../electron/w
 import { emptyData } from "../shared/planner";
 import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS } from "../shared/workforce/providers";
 import {
-  TeamFileError, addCard, allowedUrl, capCards, cardText, chartProblem, coordinator, deleteMember, duplicateMember, emptyTeam, memberProblem,
+  TeamFileError, addCard, allowedUrl, capCards, cardText, chartProblem, coordinator, deleteMember, duplicateMember, emptyTeam, managersAbove, memberProblem,
   addMemory, newCard, newConnector, newMember, newSchedule, newWebhook, parseTeam, serializeTeam, setManager, starterTeam,
 } from "../shared/workforce/team";
 import { companyTeam, ROLE_TEMPLATES } from "../shared/workforce/templates";
@@ -34,6 +34,17 @@ describe("spec section 10: org chart", () => {
     const fine = setManager(team, c.id, a.id);
     expect(fine.ok && fine.team.members.find((m) => m.id === c.id)!.managerId).toBe(a.id);
     expect(team.members.find((m) => m.id === a.id)!.managerId).toBeNull(); // the refused edit changed nothing
+  });
+  it("has no limit on layers: a chain of 12 is built one drag at a time, saved and read back", () => {
+    let team: Team = { ...emptyTeam(), members: Array.from({ length: 12 }, (_, i) => newMember("agent", { name: `L${i + 1}` })) };
+    for (let i = 1; i < 12; i++) {
+      const r = setManager(team, team.members[i].id, team.members[i - 1].id);
+      if (!r.ok) throw new Error(r.error);
+      team = r.team;
+    }
+    const back = parseTeam(serializeTeam(team));
+    expect(managersAbove(back.members, back.members[11].id).size).toBe(11);
+    expect(setManager(back, back.members[0].id, back.members[11].id).ok).toBe(false);
   });
   it("deleting a middle manager re-parents its reports to its manager and clears it from cards", () => {
     const { a, b, c, team } = team3();

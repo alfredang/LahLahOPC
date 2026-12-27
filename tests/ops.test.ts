@@ -57,6 +57,10 @@ describe("team operations", () => {
     expect([nova2.name, nova2.role, nova2.managerId]).toEqual(["Nova 2", "Market Researcher", named(team, "Atlas").id]);
     expect([ledger.name, ledger.model.model, ledger.builtinTools]).toEqual(["Ledger", "claude-opus-5-6", ["planner", "board"]]);
     expect(applyOp(team, { type: "member.template", template: "nope" })).toMatchObject({ ok: false });
+    // Dropped on a box of the org chart it goes under that member, or to the top.
+    expect(named(apply(team, { type: "member.template", template: "marketing", managerId: nova2.id }), "Muse").managerId).toBe(nova2.id);
+    expect(named(apply(team, { type: "member.template", template: "marketing", managerId: null }), "Muse").managerId).toBeNull();
+    expect(applyOp(team, { type: "member.template", template: "marketing", managerId: "gone" })).toMatchObject({ ok: false });
     // With a default model on this device, the new agent starts on it.
     const astra = apply(team, { type: "member.template", template: "sales" }, { provider: "openai", model: "gpt-6.3-astra" }).members.at(-1)!;
     expect([astra.name, astra.model]).toEqual(["Mercury", { provider: "openai", model: "gpt-6.3-astra", effort: "" }]);

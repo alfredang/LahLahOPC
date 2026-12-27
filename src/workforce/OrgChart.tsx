@@ -1,45 +1,98 @@
-// Org chart: the tree by manager. Drag a member onto another to change who it reports to.
-import { Bot, User } from "lucide-react";
-import { useState } from "react";
+// Org chart: the tree by manager, built by dragging. There is no limit on the number of layers.
+//  - drag a box onto another box: it reports to that box
+//  - drag the + under a box to another box: draws the line, and that box reports to the first one
+//  - drag a chip (AI agent, Human, a role, a connector) onto a box to add it there
+//  - click the + under a box: the same choices as a list, for people who do not drag
+import { Bot, Cable, Plus, User } from "lucide-react";
+import { useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import type { Member } from "../../shared/workforce/types";
+import type { TeamOp } from "../../shared/workforce/ops";
+import { managersAbove, newMember } from "../../shared/workforce/team";
+import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
+import { newAgentModel, type Member } from "../../shared/workforce/types";
 import { modelLabel } from "./Team";
-import { attempt, isCoordinator, useShell } from "./ui";
+import { Modal, attempt, isCoordinator, useShell } from "./ui";
+
+/** What is being dragged. `line` starts at a manager's +; `connector` is an MCP connector for an agent. */
+type Drag = { type: "member" | "line" | "template" | "connector"; id: string } | { type: "new"; kind: Member["kind"] };
+const TOP = "top";
 
 export function OrgChart({ state }: { state: WorkforceState }) {
   const { team } = state;
   const shell = useShell();
   const [error, setError] = useState("");
   const [over, setOver] = useState<string | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
+  const [line, setLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const [addUnder, setAddUnder] = useState<Member | null>(null);
+  const drag = useRef<{ what: Drag; from: HTMLElement } | null>(null);
   const ids = new Set(team.members.map((m) => m.id));
   const roots = team.members.filter((m) => !m.managerId || !ids.has(m.managerId));
+
+  const edit = (op: TeamOp) => void attempt(window.workforce.edit(op), setError);
   const setManager = (id: string, managerId: string | null) => {
-    setOver(null);
-    setDragging(null);
     const m = team.members.find((x) => x.id === id);
-    if (!m || id === managerId || m.managerId === managerId) return;
-    void attempt(window.workforce.edit({ type: "member.manager", id, managerId }), setError);
+    if (m && id !== managerId && m.managerId !== managerId) edit({ type: "member.manager", id, managerId });
   };
-  const drop = (managerId: string | null) => ({
-    onDragOver: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; setOver(managerId ?? "top"); },
-    onDragLeave: () => setOver(null),
-    onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); setManager(e.dataTransfer.getData("text/plain"), managerId); },
+  const create = (kind: Member["kind"], managerId: string | null) => shell.editMember(newMember(kind, { managerId, model: newAgentModel(state.device.defaultModel) }), true);
+
+  /** `target` is the box dropped on, or null for the strip at the top. */
+  const dropped = (what: Drag, target: Member | null) => {
+    const managerId = target?.id ?? null;
+    if (what.type === "member") setManager(what.id, managerId);
+    else if (what.type === "new") create(what.kind, managerId);
+    else if (what.type === "template") edit({ type: "member.template", template: what.id, managerId });
+    else if (what.type === "line") {
+      if (target) setManager(target.id, what.id);
+      else setError("Drop the line on the box of the person or agent who should report here.");
+    } else if (target?.kind !== "agent") setError("A connector gives tools to an AI agent. Drop it on an agent's box.");
+    else if (!target.connectorIds.includes(what.id)) edit({ type: "member.save", member: { ...target, connectorIds: [...target.connectorIds, what.id] } });
+  };
+  const end = () => { drag.current = null; setOver(null); setLine(null); };
+  const source = (what: Drag) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      e.stopPropagation();
+      e.dataTransfer.setData("text/plain", "lahlah-opc");
+      e.dataTransfer.effectAllowed = "move";
+      // Nothing on the page may move here: an error that disappeared now would shift the chart under the pointer.
+      drag.current = { what, from: e.currentTarget };
+    },
+    onDragEnd: end,
   });
+  const target = (m: Member | null) => ({
+    onDragOver: (e: React.DragEvent) => { if (drag.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(m?.id ?? TOP); } },
+    onDragLeave: () => setOver(null),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const what = drag.current?.what;
+      end();
+      setError("");
+      if (what) dropped(what, m);
+    },
+  });
+  /** The line being drawn follows the pointer, and keeps its start on the + while the chart scrolls. */
+  const follow = (e: React.DragEvent) => {
+    if (drag.current?.what.type !== "line") return;
+    const r = drag.current.from.getBoundingClientRect();
+    setLine({ x1: r.x + r.width / 2, y1: r.y + r.height / 2, x2: e.clientX, y2: e.clientY });
+  };
 
   const node = (m: Member) => {
     const reports = team.members.filter((x) => x.managerId === m.id);
+    const tools = team.connectors.filter((c) => m.connectorIds.includes(c.id));
     return (
       <li key={m.id}>
-        <button type="button" draggable data-node={m.name}
-          className={`node ${m.kind}${m.enabled ? "" : " off"}${over === m.id ? " over" : ""}`}
-          onDragStart={(e) => { e.dataTransfer.setData("text/plain", m.id); e.dataTransfer.effectAllowed = "move"; setDragging(m.id); setError(""); }}
-          onDragEnd={() => { setDragging(null); setOver(null); }}
-          {...drop(m.id)} onClick={() => shell.editMember(m)}>
-          <span className="node-name">{m.kind === "agent" ? <Bot size={14} /> : <User size={14} />}{m.name}</span>
-          <span className="node-role">{m.role || "No role"}</span>
-          <span className="node-kind">{m.kind === "agent" ? modelLabel(m) : "Human"}{isCoordinator(team, m) ? " · Coordinator" : ""}{m.enabled ? "" : " · Off"}</span>
-        </button>
+        <div className="node-box" {...target(m)}>
+          <button type="button" data-node={m.name} className={`node ${m.kind}${m.enabled ? "" : " off"}${over === m.id ? " over" : ""}`}
+            {...source({ type: "member", id: m.id })} onClick={() => shell.editMember(m)}>
+            <span className="node-name">{m.kind === "agent" ? <Bot size={14} /> : <User size={14} />}{m.name}</span>
+            <span className="node-role">{m.role || "No role"}</span>
+            <span className="node-kind">{m.kind === "agent" ? modelLabel(m) : "Human"}{isCoordinator(team, m) ? " · Coordinator" : ""}{m.enabled ? "" : " · Off"}</span>
+            {tools.length > 0 && <span className="node-tools" data-tools><Cable size={12} />{tools.map((c) => c.name).join(", ")}</span>}
+          </button>
+          <button type="button" className="node-add" data-add={m.name} aria-label={`Add someone under ${m.name}`} title="Click to add someone here, or drag to a box to connect it"
+            {...source({ type: "line", id: m.id })} onClick={() => { setError(""); setAddUnder(m); }}><Plus size={13} /></button>
+        </div>
         {reports.length > 0 && <ul>{reports.map(node)}</ul>}
       </li>
     );
@@ -49,13 +102,65 @@ export function OrgChart({ state }: { state: WorkforceState }) {
     return <div className="wf"><p className="empty">No members yet. Start a team on the Work screen, or add members on the Team screen.</p></div>;
   }
   return (
-    <div className="wf">
-      <div className="wf-bar">
-        <p>Drag a member onto another to change who it reports to, or click a member to edit it.</p>
-        {dragging && <div className={`top-drop${over === "top" ? " over" : ""}`} {...drop(null)}>Drop here for the top of the chart</div>}
+    <div className="wf org" onDragOver={follow}>
+      <p>Drag a box onto another to make it report there, as many layers deep as you like. Click + under a box to add someone below it, or drag the + to another box to connect them. Click a box to edit it.</p>
+      <div className="palette" aria-label="Drag onto the chart">
+        <span className="palette-title">Drag onto a box</span>
+        <button type="button" className="pchip" data-chip="agent" {...source({ type: "new", kind: "agent" })} onClick={() => create("agent", null)}><Bot size={13} />AI agent</button>
+        <button type="button" className="pchip" data-chip="human" {...source({ type: "new", kind: "human" })} onClick={() => create("human", null)}><User size={13} />Human</button>
+        {ROLE_TEMPLATES.map((t) => (
+          <span key={t.id} className="pchip" data-chip={t.id} title={t.summary} {...source({ type: "template", id: t.id })}><Bot size={13} />{t.title}</span>
+        ))}
       </div>
+      <div className="palette" aria-label="Connectors">
+        <span className="palette-title">Connectors</span>
+        {team.connectors.map((c) => (
+          <span key={c.id} className="pchip" data-chip={c.name} title={`Drag onto an agent to let it use ${c.name}`} {...source({ type: "connector", id: c.id })}><Cable size={13} />{c.name}</span>
+        ))}
+        <button type="button" className="link" onClick={() => shell.go("connectors")}>{team.connectors.length ? "Manage connectors" : "Add a connector"}</button>
+      </div>
+      <div className={`top-drop${over === TOP ? " over" : ""}`} {...target(null)}>Drop here to put someone at the top of the chart</div>
       {error && <p className="run-error" role="alert">{error}</p>}
       <div className="tree" aria-label="Org chart"><ul>{roots.map(node)}</ul></div>
+      {line && <svg className="draw-line" aria-hidden="true"><line {...line} /><circle cx={line.x2} cy={line.y2} r={4} /></svg>}
+      {addUnder && (
+        <AddUnder manager={addUnder} state={state} onClose={() => setAddUnder(null)}
+          onNew={(kind) => { setAddUnder(null); create(kind, addUnder.id); }}
+          onTemplate={(template) => { setAddUnder(null); edit({ type: "member.template", template, managerId: addUnder.id }); }}
+          onMove={(id) => { setAddUnder(null); setManager(id, addUnder.id); }} />
+      )}
     </div>
+  );
+}
+
+function AddUnder({ manager, state, onClose, onNew, onTemplate, onMove }: {
+  manager: Member; state: WorkforceState; onClose(): void; onNew(kind: Member["kind"]): void; onTemplate(id: string): void; onMove(id: string): void;
+}) {
+  // Someone already above this member cannot also be below it.
+  const above = managersAbove(state.team.members, manager.id);
+  const movable = state.team.members.filter((m) => m.id !== manager.id && m.managerId !== manager.id && !above.has(m.id));
+  return (
+    <Modal title={`Add under ${manager.name}`} onClose={onClose}>
+      <form onSubmit={(e) => e.preventDefault()}>
+        <div className="buttons">
+          <button type="button" className="btn" autoFocus onClick={() => onNew("agent")}><Bot size={14} />New AI agent</button>
+          <button type="button" className="btn" onClick={() => onNew("human")}><User size={14} />New human</button>
+        </div>
+        <label>Ready-made role
+          <select className="field" value="" onChange={(e) => e.target.value && onTemplate(e.target.value)}>
+            <option value="">Choose a role…</option>
+            {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title} ({t.name})</option>)}
+          </select>
+        </label>
+        {movable.length > 0 && (
+          <label>Someone already on the team
+            <select className="field" value="" onChange={(e) => e.target.value && onMove(e.target.value)}>
+              <option value="">Choose who moves here…</option>
+              {movable.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}
+            </select>
+          </label>
+        )}
+      </form>
+    </Modal>
   );
 }

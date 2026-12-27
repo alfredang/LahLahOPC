@@ -4,6 +4,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { coordinator, enabledAgent, newCard } from "../../shared/workforce/team";
 import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
+import { LiveTeam } from "./LiveTeam";
 import { RunView, topRuns } from "./Runs";
 import { StartTeam, Seg, attempt, useShell } from "./ui";
 
@@ -13,6 +14,10 @@ const ABOUT: Record<Mode, string> = {
   a2a: "You pick the agent. Every agent can message any other.",
 };
 
+type View = "live" | "list";
+/** The view last picked, kept while the app is open. Kanban opens on its board, the other modes on the live team. */
+let lastViews: { team: View; kanban: View } = { team: "live", kanban: "list" };
+
 export function Work({ state }: { state: WorkforceState }) {
   const { team, device } = state;
   const shell = useShell();
@@ -21,6 +26,13 @@ export function Work({ state }: { state: WorkforceState }) {
   const [assignee, setAssignee] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [views, setViews] = useState(lastViews);
+  const which = team.mode === "kanban" ? "kanban" : "team";
+  const view = views[which];
+  const pickView = (v: View) => {
+    lastViews = { ...views, [which]: v };
+    setViews(lastViews);
+  };
   const lead = coordinator(team);
   const agents = team.members.filter(enabledAgent);
   const target = team.mode === "a2a" ? agents.find((m) => m.id === agent) ?? lead : lead;
@@ -70,6 +82,7 @@ export function Work({ state }: { state: WorkforceState }) {
         <Seg label="Collaboration mode" value={team.mode} options={[["hub", "Hub & Spoke"], ["kanban", "Kanban"], ["a2a", "A2A"]]}
           onPick={(mode) => void attempt(window.workforce.edit({ type: "settings", patch: { mode } }), setError)} />
         <p>{ABOUT[team.mode]}</p>
+        <Seg label="View" value={view} options={[["live", "Live team"], ["list", team.mode === "kanban" ? "Board" : "List"]]} onPick={pickView} />
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <textarea className="field" rows={2} aria-label="What should the team do?" placeholder="What should the team do?" maxLength={20000} value={text}
@@ -101,7 +114,7 @@ export function Work({ state }: { state: WorkforceState }) {
       {team.mode === "kanban" && device.runOnThisDevice && !device.consent && (
         <p className="hint">Cards wait until you agree to send tasks to your model provider. <button type="button" className="link" onClick={() => void shell.consent()}>Review and agree</button></p>
       )}
-      {team.mode === "kanban" ? <Board state={state} /> : (
+      {view === "live" ? <LiveTeam state={state} /> : team.mode === "kanban" ? <Board state={state} /> : (
         <div className="runs" aria-label="Latest runs">
           {latest.length === 0 && <p className="empty">Nothing has run yet. The answer and every hand-off will show here.</p>}
           {latest.map((r, i) => <RunView key={r.id} run={r} runs={state.runs} team={team} open={i === 0} />)}
