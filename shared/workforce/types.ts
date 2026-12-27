@@ -3,6 +3,7 @@
 // Every object read from a team file keeps the fields this app does not know, so a newer app's file
 // survives an older app: `readTeam` copies each object with `{ ...raw, <known fields> }` and nothing
 // in the app rebuilds these objects from scratch.
+import type { ChannelLink } from "./channels";
 
 export const SCHEMA = "lahlah.workforce/1";
 export const CLAUDE_MODELS = ["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"] as const;
@@ -38,7 +39,7 @@ export const MEMORY_NOTE_MAX = 500;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message", "telegram", "discord", "slack"] as const;
 
 export type Mode = (typeof MODES)[number];
 export type CardStatus = (typeof STATUSES)[number];
@@ -239,10 +240,12 @@ export interface DeviceSettings {
   allowedTools: Record<string, string[]>;
   /** Cards of the whole company that go through the board although its structure is another one. */
   boardCards: string[];
+  /** The agents' bots in chat apps, by "<kind>:<member id>". Their tokens are in the secret store. */
+  channels: Record<string, ChannelLink>;
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
-export interface Ask { id: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string }
+export interface Ask { id: string; /** The run that waits. */ runId: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string }
 
 export interface DefaultModel {
   provider: ProviderId;
@@ -273,6 +276,7 @@ export const defaultDevice = (): DeviceSettings => ({
   programs: {},
   allowedTools: {},
   boardCards: [],
+  channels: {},
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

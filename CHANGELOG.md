@@ -32,6 +32,11 @@
   them filled in.
 - A knowledge base for each agent: up to 30 texts you write or add from .txt and .md files. The agent sees their titles
   and opens or searches them when a task needs it. Its memory stays what it noted itself.
+- Channels, a new page under Plugins: chat with an agent from your phone, in Telegram, Discord or Slack. Each agent gets a
+  bot of its own, and the page shows the steps. It answers only you: you prove who you are with a code that works once. It
+  goes on with the conversation, asks in the chat before it sends, changes or deletes something, and can send you the
+  results of its scheduled jobs. new, stop and help work in every chat. It works while the app is open and the computer is
+  awake. The bots' tokens are encrypted on this computer and never in the team file.
 - A skills library: 20 ready-made skills, from research and email drafting to proposals and decision memos. "Add from library"
   on Skills adds one as your own copy. "Import a skill folder…" reads a folder with a SKILL.md. An agent with more than 5
   skills sees those by name and description, and opens one when a task needs it.

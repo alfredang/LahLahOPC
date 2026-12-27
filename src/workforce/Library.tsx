@@ -112,7 +112,7 @@ function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onS
   );
 }
 
-const Link = ({ url, children }: { url: string; children: string }) => <button type="button" className="link" onClick={() => void window.planner.openLink(url)}>{children}</button>;
+export const Link = ({ url, children }: { url: string; children: string }) => <button type="button" className="link" onClick={() => void window.planner.openLink(url)}>{children}</button>;
 
 /** Where the person's own Google client comes from. Google offers no other way for an app like this. */
 function GoogleSteps() {

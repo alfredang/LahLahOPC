@@ -1,8 +1,9 @@
 // The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
-import type { ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
+import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
+import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
 import { Engine, type EngineHost } from "../shared/workforce/engine";
 import { galleryItem, readGoogleClient } from "../shared/workforce/gallery";
@@ -18,6 +19,8 @@ import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/te
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
+import { Channels } from "./channels";
+import { Problem, type ChatDeps } from "./chatApps";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
 import { signIn } from "./signIn";
@@ -38,6 +41,8 @@ export interface HostDeps {
   openBrowser(url: string): Promise<void>;
   /** Tells the person something while the window is not in front. */
   notify?(title: string, body: string): void;
+  /** Other addresses for the chat apps, for tests. */
+  chatApi?: ChatDeps["api"];
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -47,6 +52,7 @@ export interface HostDeps {
 
 export class WorkforceHost {
   private engine: Engine;
+  private channels: Channels;
   private dispatcher: Dispatcher;
   private hooks: HookServer | null = null;
   private listener: WorkforceState["listener"] = { running: false, port: 0, error: null };
@@ -75,7 +81,10 @@ export class WorkforceHost {
         store.updateRun(run);
         this.sendRunsSoon();
       },
-      finished: (run) => store.log([run]),
+      finished: (run) => {
+        store.log([run]);
+        this.channels.finished(run);
+      },
       provider: (id) => this.access(id),
       connectorToken: (c) => this.connectorToken(c),
       program: (c) => this.program(c),
@@ -92,6 +101,33 @@ export class WorkforceHost {
     };
     this.engine = new Engine(host);
     this.dispatcher = new Dispatcher(host, this.engine);
+    this.channels = new Channels({
+      fetch: deps.fetch,
+      socket: (url) => new WebSocket(url),
+      api: deps.chatApi,
+      dir: store.channelDir,
+      links: () => store.device.channels,
+      saveLinks: (channels) => void this.saveDevice({ channels }),
+      tokens: (key) => {
+        try {
+          return JSON.parse(store.getSecret(secretName.channel(key)) ?? "null") as ChannelTokens | null;
+        } catch {
+          return null;
+        }
+      },
+      saveTokens: (key, tokens) => {
+        try {
+          store.setSecret(secretName.channel(key), tokens ? JSON.stringify(tokens) : "");
+        } catch (e) {
+          throw new Problem((e as Error).message);
+        }
+        this.sendSecrets();
+      },
+      agent: (id) => store.team.members.find((m) => m.id === id && m.kind === "agent"),
+      run: (memberId, input, kind, signal) => this.engine.start(memberId, input, kind, { direct: true, signal }),
+      answer: (id, yes) => this.answerAsk(id, yes ? "once" : "no"),
+      changed: () => deps.send({ channels: this.channels.status }),
+    });
   }
 
   private access(id: ProviderId) {
@@ -102,6 +138,7 @@ export class WorkforceHost {
   /** Starts the clocks. Schedules that came due while the app was closed fire on the first check. */
   async start() {
     this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS));
+    this.channels.sync();
     await this.restartListener();
     setTimeout(() => {
       this.checkSchedules();
@@ -112,6 +149,7 @@ export class WorkforceHost {
   async stop() {
     this.stopped = true;
     this.cancelSignIn();
+    this.channels.close();
     for (const { settle } of [...this.asks.values()]) settle("no");
     for (const { client } of this.programs.values()) client.stop();
     for (const t of this.timers) clearInterval(t);
@@ -124,7 +162,7 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), channels: this.channels.status, listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
@@ -132,6 +170,7 @@ export class WorkforceHost {
     const device = store.device;
     store.setTeam(team);
     this.deps.send({ team: store.team, secrets: store.secretNames(), ...(store.device === device ? {} : { device: store.device }) });
+    if (store.device.channels !== device.channels) this.channels.sync();
     for (const [id, { client }] of this.programs) {
       if (store.device.programs[id]) continue;
       client.stop();
@@ -399,6 +438,17 @@ export class WorkforceHost {
     return this.saveDevice({ allowedTools });
   }
 
+  // ---- chats with agents on the owner's phone ----
+
+  connectChannel = (channel: ChannelInput, tokens: ChannelTokens) => this.channels.connect({ kind: channel?.kind, memberId: String(channel?.memberId) }, tokens);
+  pairChannel = ({ kind, memberId }: ChannelInput) => this.channels.newCode(channelKey(kind, memberId));
+  setChannel = ({ kind, memberId }: ChannelInput, patch: { sendsScheduled: boolean }) => this.channels.setScheduled(channelKey(kind, memberId), patch?.sendsScheduled === true);
+  disconnectChannel = ({ kind, memberId }: ChannelInput) => this.channels.disconnect(channelKey(kind, memberId));
+  /** The computer woke up. */
+  wake() {
+    this.channels.wake();
+  }
+
   private saveDevice(patch: Parameters<WorkforceStore["setDevice"]>[0]): Result {
     try {
       this.deps.store.setDevice(patch);
@@ -413,6 +463,12 @@ export class WorkforceHost {
 
   private openAsks = () => [...this.asks.values()].map((a) => a.ask);
 
+  /** The task a run belongs to. */
+  private topRun(id: string): string {
+    const parent = this.deps.store.runs.find((r) => r.id === id)?.parentRunId;
+    return parent ? this.topRun(parent) : id;
+  }
+
   private ask(input: Omit<Ask, "id" | "at">): Promise<"yes" | "no" | "late"> {
     if (this.stopped) return Promise.resolve("no");
     const ask: Ask = { ...input, id: crypto.randomUUID(), at: iso() };
@@ -421,11 +477,13 @@ export class WorkforceHost {
         clearTimeout(timer);
         this.asks.delete(ask.id);
         this.deps.send({ asks: this.openAsks() });
+        this.channels.answered(ask.id, answer);
         resolve(answer);
       };
       const timer = setTimeout(() => settle("late"), ASK_TIMEOUT);
       this.asks.set(ask.id, { ask, settle });
       this.deps.send({ asks: this.openAsks() });
+      this.channels.ask(ask, this.topRun(ask.runId));
       this.deps.notify?.(`${ask.agent} needs your yes`, `${ask.connector}: ${ask.tool}`);
     });
   }

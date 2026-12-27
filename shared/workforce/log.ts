@@ -1,4 +1,5 @@
 // The execution log (Tasks ▸ Execution): every run as single events, newest first. Read from the run records; nothing is stored.
+import { EARLIER } from "./channels";
 import { duration, seconds } from "./live";
 import { memberName } from "./team";
 import { EVERYONE, crewById } from "./teams";
@@ -76,7 +77,7 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
       const step = (s: RunStep) => line(run.steps.indexOf(s), s.at, STEP[s.kind] ?? "Note", s.title, s.detail);
       const waiting = [...(children.get(run.id) ?? [])];
       let last = run.startedAt;
-      line("start", run.startedAt, "Started", run === top && to ? `Assigned to ${to(run)}` : "", run.input);
+      line("start", run.startedAt, "Started", run === top && to ? `Assigned to ${to(run)}` : "", run.input.split(EARLIER)[0]);
       for (const s of run.steps.filter((x) => !afterEnd(x))) {
         // A hand-off is written down when its answer is back, so the run it started comes first.
         if (s.kind === "handoff" && waiting[0] && waiting[0].startedAt <= s.at) last = later(last, add(waiting.shift()!));

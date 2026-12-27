@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
 import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import { readSkillFile } from "../shared/workforce/library";
@@ -207,6 +207,8 @@ if (!app.requestSingleInstanceLock()) {
         },
       },
       fetch: agentFetch,
+      // Tests only: the app that people install talks to the real ones.
+      chatApi: app.isPackaged ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CHAT_API ?? "{}") as object),
       openBrowser: async (url) => {
         if (!allowedUrl(url)) throw new Error("Not a web address.");
         await shell.openExternal(url);
@@ -290,6 +292,10 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     handle("wf:import-apply", (token) => wf.importApply(token));
+    handle("wf:channel-connect", (channel, tokens) => wf.connectChannel(channel, tokens));
+    handle("wf:channel-pair", (channel) => wf.pairChannel(channel));
+    handle("wf:channel-set", (channel, patch) => wf.setChannel(channel, patch));
+    handle("wf:channel-disconnect", (channel) => wf.disconnectChannel(channel));
     handle("wf:skill-import", async () => {
       const r = await dialog.showOpenDialog(win!, { title: "Choose the folder of a skill", properties: ["openDirectory"] });
       if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
@@ -320,6 +326,7 @@ if (!app.requestSingleInstanceLock()) {
     syncTray();
     createWindow();
     setInterval(checkReminders, 20_000);
+    powerMonitor.on("resume", () => wf.wake());
     await wf.start();
   });
   app.on("window-all-closed", () => {

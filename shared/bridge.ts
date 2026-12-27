@@ -1,6 +1,7 @@
 // Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
 // The window never receives a secret: it only learns which secrets are set.
 import type { PlannerData } from "./types";
+import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/channels";
 import type { SkillText } from "./workforce/library";
 import type { TeamOp } from "./workforce/ops";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
@@ -29,6 +30,8 @@ export interface WorkforceState {
   runs: Run[];
   /** Tool calls waiting for a yes, oldest first. */
   asks: Ask[];
+  /** How the agents' bots in chat apps are doing, by the keys of `device.channels`. */
+  channels: Record<string, ChannelStatus>;
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
@@ -43,6 +46,8 @@ export interface ImportPreview { token: string; file: string; incoming: { member
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */
 /** `to` gives the task to one member: an agent runs it alone, a person gets a card. The team, structure and member do not count then. */
 export interface TaskInput { to?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string }
+
+export interface ChannelInput { kind: ChannelKind; memberId: string }
 
 export interface WorkforceBridge {
   state(): Promise<WorkforceState>;
@@ -77,6 +82,12 @@ export interface WorkforceBridge {
   /** Open dialog → the file is checked; nothing changes until importApply. Null when cancelled. */
   importPick(): Promise<Result<ImportPreview | null>>;
   importApply(token: string): Promise<Result>;
+  /** Checks the tokens of an agent's bot, keeps them and starts listening. The owner pairs with it next. */
+  connectChannel(channel: ChannelInput, tokens: ChannelTokens): Promise<Result>;
+  /** A new one-time code; whoever sends it to the bot first is the owner. */
+  pairChannel(channel: ChannelInput): Promise<Result>;
+  setChannel(channel: ChannelInput, patch: { sendsScheduled: boolean }): Promise<Result>;
+  disconnectChannel(channel: ChannelInput): Promise<Result>;
   /** Folder dialog → the skill in its SKILL.md. Nothing is saved yet. Null when cancelled. */
   importSkill(): Promise<Result<SkillText | null>>;
   /** Save dialog → `<agent name>-soul.md`. The value is the path, or null when cancelled. */

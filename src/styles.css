@@ -225,6 +225,14 @@ dialog label .mono { font-size: 12.5px; overflow-wrap: anywhere; resize: vertica
 .steps-google { font-size: 12.5px; color: var(--muted); }
 .steps-google summary { cursor: pointer; color: var(--ink); font-weight: 500; }
 .steps-google ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 5px; }
+.steps-chat ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 13px; }
+.row.channel { flex-wrap: wrap; padding: 10px 12px; }
+.channel .body { flex: 1 1 200px; cursor: default; }
+.channel > .run-error, .channel > .pairing, .channel > p, .channel > .setting { flex: 1 0 100%; margin: 0; }
+.pairing { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.pairing code { padding: 10px 14px; border-radius: 10px; background: var(--ember-soft); color: var(--ember-ink); font-size: 20px; font-weight: 600; letter-spacing: 0.12em; user-select: all; }
+.pairing > div { flex: 1 1 260px; display: grid; gap: 4px; }
+.pairing p { margin: 0; }
 .ask-box { position: fixed; right: 20px; bottom: 96px; z-index: 5; width: 440px; max-width: calc(100vw - 40px); max-height: calc(100vh - 116px); display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--ember); border-radius: 14px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.28); }
 .ask-box h2 { margin: 0; font-size: 15px; }
 .ask-box dl { margin: 0; min-height: 0; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; display: grid; gap: 6px; }

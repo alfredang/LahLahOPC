@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
+import { DISCORD_TOKEN, TELEGRAM_TOKEN, chatServer } from "./chatStub.ts";
 import { signInServer } from "./signInStub.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,7 +102,8 @@ const freePort = await new Promise((resolve) => {
 });
 
 // ---- The app ----
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir };
+const chats = await chatServer();
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api) };
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
@@ -217,7 +219,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 22), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 26), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -310,7 +312,7 @@ await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press 
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 13).join("|") === "Company profile|Human|Agent|Teams|Org chart|Tasks|Connectors|Skills|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar lists Human, Agent, Teams and Org chart first, then Plugins, then Schedules from Scheduled jobs");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 14).join("|") === "Company profile|Human|Agent|Teams|Org chart|Tasks|Connectors|Skills|Channels|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar lists Human, Agent, Teams and Org chart first, then Plugins, then Schedules from Scheduled jobs");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -1142,6 +1144,65 @@ for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi 
   await sleep(300);
   await shot(file);
 }
+
+// 19. Channels: an agent in Telegram and Discord, both stand-ins on this computer
+{
+  const box = page.locator("dialog[open]");
+  await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click();
+  await nav("Channels");
+  await page.getByText("No chats yet.").waitFor();
+  check(/only while LahLah OPC is open/.test(await page.locator(".wf-bar").innerText()) && !/WhatsApp/i.test(await page.content()), "the page says that it works only while the app is open");
+  await page.getByRole("button", { name: "Connect Telegram" }).click();
+  await box.getByRole("button", { name: "Agree" }).click();
+  await box.getByLabel("Agent").waitFor();
+  const agent = (await box.getByLabel("Agent").locator("option:checked").innerText()).split(",")[0];
+  await shot("20-channel-connect.png");
+  await box.getByLabel("Token").fill("123:wrong");
+  await box.getByRole("button", { name: "Connect", exact: true }).click();
+  check(await until(async () => /does not know this token/.test(await box.locator(".problem").innerText()), 4000), "a wrong token is refused with the reason");
+  await box.getByLabel("Token").fill(TELEGRAM_TOKEN);
+  await box.getByRole("button", { name: "Connect", exact: true }).click();
+  await box.waitFor({ state: "detached" });
+  const row = page.locator(`[data-channel="${agent} Telegram"]`);
+  await row.getByText("Waiting for you").waitFor();
+  const code = await row.locator("[data-pairing] code").innerText();
+  await shot("20-channel-pairing.png");
+  await row.getByRole("button", { name: /^Open in Telegram/ }).click();
+  check(await until(async () => (await app.evaluate(() => globalThis.__links)).at(-1) === `https://t.me/nova_test_bot?start=${code}`, 4000), "the link opens the bot with the code");
+  chats.telegram("let me in", 8);
+  chats.telegram(`/start ${code}`);
+  await row.getByText("Connected", { exact: true }).waitFor();
+  chats.telegram("Write a haiku");
+  const told = await until(() => chats.sent("telegram")[1]);
+  check(await until(() => { const r = readJson("runs.json").find((x) => x.origin === "telegram"); return r?.status === "succeeded" && r.output === told; }), "a message from the phone is a task, and its answer goes back to the chat");
+  check(chats.calls.filter((c) => c.method === "sendMessage").every((c) => String(c.body.chat_id) === "7"), "nobody but the owner gets an answer");
+  await page.getByRole("button", { name: "Connect Discord" }).click();
+  await box.getByLabel("Bot token").fill(DISCORD_TOKEN);
+  await box.getByRole("button", { name: "Connect", exact: true }).click();
+  await box.waitFor({ state: "detached" });
+  const second = page.locator('[data-channel$=" Discord"]');
+  await second.getByText("Waiting for you").waitFor();
+  chats.discord("MESSAGE_CREATE", { channel_id: "55", author: { id: "7", username: "sam" }, content: await second.locator("[data-pairing] code").innerText() });
+  await second.getByText("Connected", { exact: true }).waitFor();
+  check(await until(() => /^Connected\. I am /.test(chats.sent("discord").at(-1) ?? "")), "Discord works over the app's own socket");
+  await shot("20-channels.png");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot("20-channels-dark.png");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("button", { name: "Connect Slack" }).click();
+  await shot("20-channel-slack.png");
+  await box.getByRole("button", { name: "Cancel" }).click();
+  check(Object.keys(readJson("device.json").channels).length === 2 && !fs.readdirSync(dataDir, { recursive: true }).some((f) => /\.(json|txt)$/.test(f) && [TELEGRAM_TOKEN, DISCORD_TOKEN].some((t) => fs.readFileSync(path.join(dataDir, String(f)), "utf8").includes(t))) && !/nova_test_bot/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")),
+    "the settings are on this device, the tokens are in no file in the clear, and the team file knows nothing of it");
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));
+  await sleep(400);
+  check(await page.evaluate(() => [document.documentElement, document.querySelector(".content")].every((e) => e.scrollWidth <= e.clientWidth)), "the channels fit the smallest window");
+  await shot("20-channels-small.png");
+  await second.getByRole("button", { name: "Disconnect" }).click();
+  await second.getByRole("button", { name: "Press again to confirm" }).click();
+  await second.waitFor({ state: "detached" });
+  await tasks("Live team");
+}
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));
 await sleep(500);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".content").scrollWidth <= document.querySelector(".content").clientWidth), "the live team fits the smallest window");
@@ -1174,6 +1235,7 @@ await app.close().catch(() => {});
 check(problems.length === 0, `no errors in the window${problems.length ? `: ${problems.join(" | ")}` : ""}`);
 stub.closeAllConnections();
 stub.close();
+void chats.close();
 fs.rmSync(dataDir, { recursive: true, force: true });
 console.log(failures ? `${failures} failed` : "all passed", "· screenshots in", shots);
 process.exit(failures ? 1 : 0);

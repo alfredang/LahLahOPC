@@ -28,6 +28,7 @@ const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Workforce before any task is sent to a model provider.";
 export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
 export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
+export const STOPPED = "You stopped this task.";
 export const HUMAN_APPROVES = "A human approves finished cards. Set the status to review instead of done.";
 
 export const SAID_NO = "The person said no. Nothing was done. Do not try this again; say in your answer what you wanted to do.";
@@ -74,7 +75,7 @@ interface Tree extends Work { /** Who the top-level run is of. */ memberId: stri
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; direct?: boolean; alone?: boolean }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -142,6 +143,9 @@ export class Engine {
 
   private async execute(run: Run, depth: number, tree: Tree): Promise<void> {
     let apiKey = "";
+    const { signal } = tree;
+    const stopped = new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new RunFailure(STOPPED)), { once: true }));
+    stopped.catch(() => {});
     try {
       const team = this.host.team();
       const member = team.members.find((m) => m.id === run.memberId);
@@ -158,6 +162,7 @@ export class Engine {
       if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
 
       const tools = await this.tools(run, member, team, depth, tree);
+      if (signal?.aborted) throw new RunFailure(STOPPED);
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
         effort: info.id === "anthropic" ? member.model.effort : "",
@@ -169,7 +174,7 @@ export class Engine {
       let calls = 0;
       let lastText = "";
       for (;;) {
-        const turn = await conversation.next();
+        const turn = await Promise.race([conversation.next(), stopped]);
         calls++;
         if (turn.type === "refusal") throw new RunFailure("The model declined this request.");
         if (turn.type === "answer") {
@@ -183,7 +188,11 @@ export class Engine {
           break;
         }
         const answers: ToolAnswer[] = [];
-        for (const call of turn.calls) answers.push(await this.call(run, tools, call));
+        for (const call of turn.calls) {
+          if (signal?.aborted) break;
+          answers.push(await this.call(run, tools, call));
+        }
+        if (signal?.aborted) throw new RunFailure(STOPPED);
         conversation.answer(answers);
       }
       run.status = "succeeded";
@@ -297,7 +306,7 @@ export class Engine {
     if (!tool.readOnly && !this.host.mayRun(connector.id, tool.name)) {
       const details = Object.entries(input).map(([name, v]) => ({ name, value: cut(typeof v === "string" ? v : JSON.stringify(v), 8000) }));
       this.step(run, "note", `Waits for your yes: ${connector.name}, ${tool.name}`, JSON.stringify(input));
-      const answer = await this.host.ask({ agent: member.name, connectorId: connector.id, connector: connector.name, tool: tool.name, details });
+      const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: connector.name, tool: tool.name, details });
       if (answer === "no") return err(SAID_NO);
       if (answer === "late") return err(NO_ANSWER);
     }

@@ -43,6 +43,10 @@ const workforce: WorkforceBridge = {
   exportTeam: () => ipcRenderer.invoke("wf:export"),
   importPick: () => ipcRenderer.invoke("wf:import-pick"),
   importApply: (token) => ipcRenderer.invoke("wf:import-apply", token),
+  connectChannel: (channel, tokens) => ipcRenderer.invoke("wf:channel-connect", channel, tokens),
+  pairChannel: (channel) => ipcRenderer.invoke("wf:channel-pair", channel),
+  setChannel: (channel, patch) => ipcRenderer.invoke("wf:channel-set", channel, patch),
+  disconnectChannel: (channel) => ipcRenderer.invoke("wf:channel-disconnect", channel),
   importSkill: () => ipcRenderer.invoke("wf:skill-import"),
   exportSoul: (name, text) => ipcRenderer.invoke("wf:soul-export", name, text),
 };

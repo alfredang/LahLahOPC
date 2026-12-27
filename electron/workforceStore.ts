@@ -3,11 +3,13 @@
 //   device.json     settings that never leave this PC: base URLs, consent, listener port, default model…
 //   secrets.json    API keys, connector tokens and sign-ins, and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
+//   channels/       the last messages of each chat with an agent in Telegram, Discord or Slack.
 //   runs.json       run history, newest first.
 //   execution-log/  every finished task as text, a file per day (yyyy-MM-dd.txt). The app never shortens it.
 // This file has no Electron import, so it can be tested with a stand-in cipher.
 import fs from "node:fs";
 import path from "node:path";
+import { readChannelKey, readChannels } from "../shared/workforce/channels";
 import { readGrant } from "../shared/workforce/mcpAuth";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
@@ -30,6 +32,8 @@ export const secretName = {
   /** Keys and settings of a connector that is a program. */
   env: (id: string) => `env:${id}`,
   webhook: (id: string) => `webhook:${id}`,
+  /** The tokens of an agent's bot in a chat app, as JSON. */
+  channel: (key: string) => `channel:${key}`,
 };
 
 /** Finds the top-level run a run belongs to. */
@@ -64,6 +68,7 @@ export class WorkforceStore {
   private secretsFile: string;
   private runsFile: string;
   readonly logDir: string;
+  readonly channelDir: string;
   private secrets = new Map<string, string>();
   private runsTimer: NodeJS.Timeout | null = null;
   team: Team = emptyTeam();
@@ -77,6 +82,7 @@ export class WorkforceStore {
     this.secretsFile = path.join(dir, "secrets.json");
     this.runsFile = path.join(dir, "runs.json");
     this.logDir = path.join(dir, "execution-log");
+    this.channelDir = path.join(dir, "channels");
   }
 
   /** Reads everything. Returns a warning for the admin when the team file had to be recovered. */
@@ -116,6 +122,7 @@ export class WorkforceStore {
         programs: Object.fromEntries(Object.entries(d.programs ?? {}).filter(([, v]) => typeof v === "string" && v)),
         allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
         boardCards: Array.isArray(d.boardCards) ? d.boardCards.filter((id) => typeof id === "string") : [],
+        channels: readChannels(d.channels),
       };
       this.moveLinks((d as { givenCards?: unknown }).givenCards, warning === null);
     }
@@ -169,6 +176,11 @@ export class WorkforceStore {
     this.team = clean;
     const finished = personalTasks(clean).filter((t) => t.status === "succeeded" && open.has(t.id));
     if (finished.length) this.log(finished, finished);
+    // A bot goes with its agent.
+    const { channels } = this.device;
+    const agents = new Set(clean.members.filter((m) => m.kind === "agent").map((m) => m.id));
+    const linked = Object.entries(channels).filter(([key]) => agents.has(readChannelKey(key)!.memberId));
+    if (linked.length < Object.keys(channels).length) this.setDevice({ channels: Object.fromEntries(linked) });
     this.pruneSecrets();
     // A command, and what may run without asking, belong to one connector at one address.
     const kept = new Set(clean.connectors.filter((c) => before.some((b) => b.id === c.id && b.url === c.url)).map((c) => c.id));
@@ -223,6 +235,7 @@ export class WorkforceStore {
       ...this.team.connectors.map((c) => secretName.connector(c.id)),
       ...this.team.connectors.map((c) => secretName.signIn(c.id)).filter((name, i) => readGrant(this.getSecret(name))?.url === this.team.connectors[i].url),
       ...this.team.connectors.filter((c) => isProgram(c.url)).map((c) => secretName.env(c.id)),
+      ...Object.keys(this.device.channels).map(secretName.channel),
       ...this.team.members.flatMap((m) => m.webhooks.map((w) => secretName.webhook(w.id))),
     ]);
     let changed = false;

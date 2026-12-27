@@ -1,9 +1,10 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Bot, Building2, Cable, CalendarClock, GitFork, ListChecks, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { Bot, Building2, Cable, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
 import { Asks } from "./Asks";
+import { Channels } from "./Channels";
 import { Company } from "./Company";
 import { Jobs } from "./Jobs";
 import { Connectors, Skills } from "./Library";
@@ -27,6 +28,7 @@ export const WORKFORCE_VIEWS = [
 export const PLUGIN_VIEWS = [
   { id: "connectors", title: "Connectors", icon: Cable },
   { id: "skills", title: "Skills", icon: Sparkles },
+  { id: "channels", title: "Channels", icon: MessageCircle },
 ] as const;
 /** The top of Schedules; the planner's own views follow it. */
 export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled jobs", icon: CalendarClock }] as const;
@@ -44,6 +46,7 @@ export function WorkforceScreen({ view, group, state, tasks }: { view: Workforce
     case "org": return <OrgChart state={state} />;
     case "connectors": return <Connectors state={state} />;
     case "skills": return <Skills state={state} />;
+    case "channels": return <Channels state={state} />;
   }
 }
 

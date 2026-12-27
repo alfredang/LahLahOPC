@@ -124,6 +124,8 @@ it? Your earlier data is still on the Mac: install
   change or delete something waits for your yes.
 - **Skills** (under Plugins). Reusable instructions you switch on per agent. Write your own, add one of the 20 from the
   library, or import a folder with a `SKILL.md`.
+- **Channels** (under Plugins). Chat with an agent from your phone through a bot of its own in Telegram, Discord or Slack.
+  Only the person who sends the one-time code is answered. It works while the app is open and the computer is awake.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
@@ -145,7 +147,8 @@ it? Your earlier data is still on the Mac: install
   set. All model, connector and webhook calls are made by the app's main process.
 - **What leaves your computer.** When an agent runs, its task, instructions and tool results go to the model
   provider you chose, using your key. Calls to connectors and outgoing webhooks go to the addresses you
-  entered. Nothing is sent to Tertiary Infotech, there is no telemetry and there is no auto-updater. The
+  entered. A chat with an agent goes through the chat app you connected it to; its last 24 messages are kept on your
+  computer until you start a new conversation or disconnect. Nothing is sent to Tertiary Infotech, there is no telemetry and there is no auto-updater. The
   app asks for your consent before the first model call, and you can withdraw it in Settings.
 - **Incoming webhooks** are off until you turn them on. The listener binds to `127.0.0.1` only, so
   other devices on your network cannot reach it, and every webhook needs its own secret.

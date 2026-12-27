@@ -41,7 +41,7 @@ export async function sendOutgoing(hook: Webhook, body: string, secret: string |
 export interface IncomingRequest { method: string; path: string; authorization: string | undefined; body: string }
 export type IncomingResult = { status: 404 } | { status: 202; member: Member; input: string };
 
-const sameSecret = (given: string, expected: string) => {
+export const sameSecret = (given: string, expected: string) => {
   const a = Buffer.from(given), b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
 };
