@@ -228,19 +228,19 @@ await shot("2-settings.png");
 
 // 2b. Company: the business profile every agent reads
 check((await page.locator(".settings h2").allInnerTexts()).slice(0, 2).join("|") === "AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
-check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|Workforce|Planner|Projects", "the sidebar has a Company section above Workforce");
+check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|Workforce|Plugins|Schedules|Projects", "the sidebar has Company, Workforce, Plugins, Schedules and Projects");
 await nav("Company profile");
 for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
 await page.getByLabel("Company name").click();
 check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", about: "We sell kites to schools in Singapore." }), 4000), "the company name, mission, vision and business are saved to the team file");
 await shot("2b-company.png");
-await nav("Team");
+await nav("Agent");
 await nav("Company profile");
 check((await page.getByLabel("Vision").inputValue()) === "A kite in every school.", "the company profile is still there after leaving the screen");
 
 // 3. Edit members: Atlas and Nova move to the stub's OpenAI-format models
 const edit = async (name, change) => {
-  await nav("Team");
+  await nav("Agent");
   await page.locator(`[data-member="${name}"] .body`).click();
   await dialog.waitFor();
   await change();
@@ -281,7 +281,7 @@ await edit("Nova", async () => {
 });
 check(member("Nova").soul === "# Nova\n\nI check every number twice." && member("Nova").memory.length === 1 && member("Nova").memory[0].text === "The owner prefers short reports",
   "the soul and a hand-written memory note are saved, and saving the editor keeps the note");
-await nav("Team");
+await nav("Agent");
 await page.getByLabel("Add from a template").selectOption("finance");
 check(await until(() => member("Ledger")?.role === "Finance Lead" && member("Ledger").managerId === member("Atlas").id && member("Ledger").soul.startsWith("# Ledger"), 4000), "“Add from a template” adds Ledger (Finance) under the coordinator");
 check(JSON.stringify(member("Ledger").model) === JSON.stringify({ provider: "openai", model: "gpt-6.3-astra", effort: "" }), "an agent from a template starts on the default model");
@@ -294,6 +294,65 @@ await dialog.waitFor({ state: "detached" });
 await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Delete" }).click();
 await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press again to confirm" }).click();
 await until(() => !member("Ledger"), 4000);
+
+// 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 14).join("|") === "Company profile|Human|Agent|Org chart|Work|Connectors|Skills|Scheduled jobs|Appointments|Today|To-Do|Calendar|Pinned|Archive", "the sidebar lists Human, Agent and Org chart first, then Plugins, then Schedules from Scheduled jobs");
+await nav("Human");
+check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
+const newGroup = async (name) => {
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.getByLabel("Group name").fill(name);
+  await page.getByRole("button", { name: "Save group" }).click();
+  await page.locator(`[data-group="${name}"]`).waitFor();
+};
+await newGroup("Staff");
+await newGroup("Trainers");
+await page.getByLabel("Group of You").selectOption({ label: "Staff" });
+check(await until(() => member("You").groupId === team().groups.find((g) => g.name === "Staff").id, 4000) && team().groups.every((g) => g.kind === "human"), "two groups are made for humans, and a person is moved into one on their row");
+await page.getByRole("button", { name: "Add human to Trainers" }).click();
+await dialog.getByLabel("Name").fill("Tan Wei");
+await dialog.getByLabel("Role").fill("Python trainer");
+check((await dialog.getByLabel("Group").locator("option:checked").innerText()) === "Trainers", "adding someone from a group starts in that group");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await page.locator('[data-group="Trainers"] [data-member="Tan Wei"]').waitFor();
+await shot("3c-human.png");
+await page.locator('.side [data-side-group="Trainers"]').click();
+check((await page.locator("h1").innerText()) === "Trainers" && (await page.locator(".member").count()) === 1 && (await page.locator('.nav[aria-current="page"]').innerText()) === "Trainers", "a group in the sidebar opens on its own");
+await page.locator('[data-member="Tan Wei"]').getByRole("button", { name: "Delete" }).click();
+await page.locator('[data-member="Tan Wei"]').getByRole("button", { name: "Press again to confirm" }).click();
+await until(() => !member("Tan Wei"), 4000);
+await page.locator('[data-group="Trainers"]').getByRole("button", { name: "Delete group" }).click();
+await page.locator('[data-group="Trainers"]').getByRole("button", { name: "Press again to confirm" }).click();
+check(await until(() => team().groups.length === 1, 4000) && (await until(async () => (await page.locator("h1").innerText()) === "Human", 4000)) && member("You").groupId, "deleting a group keeps the other one and its people");
+await nav("Agent");
+check((await page.locator(".member").count()) === 5 && (await page.getByLabel("Group of Atlas").count()) === 0, "Agent shows only AI agents, and human groups are not offered there");
+
+// 3d. Scheduled jobs: made for an agent without opening it
+await nav("Scheduled jobs");
+await page.getByRole("button", { name: "New scheduled job" }).click();
+await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+check(await until(async () => /say what the agent should do/.test(await dialog.locator(".problem").innerText()), 4000), "a job with nothing to do is refused with the reason");
+await dialog.getByLabel("Schedule name").fill("Morning brief");
+await dialog.getByLabel("What the agent should do").fill("List today's appointments.");
+await dialog.getByRole("radio", { name: "Weekly" }).click();
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+const job = page.locator('[data-job="Morning brief"]');
+await job.waitFor();
+check(member("Nova").schedules.length === 1 && /Nova/.test(await job.innerText()) && /Mon, Tue, Wed, Thu, Fri at 07:00/.test(await job.innerText()) && /Next run/.test(await job.innerText()), "a scheduled job is made for Nova and says when it runs next");
+await shot("3d-jobs.png");
+await job.getByRole("switch").click();
+check(await until(() => member("Nova").schedules[0].enabled === false, 4000) && (await until(async () => /Off/.test(await job.innerText()), 4000)), "a job can be switched off from the list");
+await job.getByRole("button", { name: "Edit Morning brief" }).click();
+await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Oracle, Strategy Advisor" });
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(member("Nova").schedules.length === 0 && member("Oracle").schedules.length === 1, "a job can be given to another agent");
+await job.getByRole("button", { name: "Delete" }).click();
+await job.getByRole("button", { name: "Press again to confirm" }).click();
+check(await until(() => member("Oracle").schedules.length === 0, 4000), "a job can be deleted");
 
 // 4. Org chart: drag to change the manager; a loop is refused
 await nav("Org chart");
@@ -343,7 +402,7 @@ await dialog.getByLabel("Someone already on the team").selectOption(member("Quil
 check(await reportsTo("Quill", "Oracle"), "choosing someone in the + list moves them, without dragging");
 await drag(box("Quill"), page.locator(".top-drop"));
 check(await reportsTo("Quill", null) && (await page.locator(".tree > ul > li").count()) === 2, "dropping a box on the strip puts it at the top of the chart");
-await nav("Team");
+await nav("Agent");
 for (const name of ["Muse", "Quill"]) {
   await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Delete" }).click();
   await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Press again to confirm" }).click();
@@ -554,7 +613,7 @@ const exportedTeam = JSON.parse(file);
 check(exportedTeam.schema === "lahlah.workforce/1" && exportedTeam.members.length === 6 && exportedTeam.cards.length === 1 && exportedTeam.connectors.length === 1 && exportedTeam.skills.length === 1,
   "the exported team file has the members, card, connector and skill");
 check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => file.includes(s)), "no key or secret is in the exported file");
-await nav("Team");
+await nav("Agent");
 await page.locator('[data-member="Echo"]').getByRole("button", { name: "Delete" }).click();
 await page.locator('[data-member="Echo"]').getByRole("button", { name: "Press again to confirm" }).click();
 check(await until(() => team().members.length === 5, 4000), "deleting a member asks once more, then removes it");
@@ -610,6 +669,13 @@ await page.getByLabel("Add an item").fill("Lunch with Sam tomorrow at 1pm");
 check((await page.locator(".preview").innerText()).startsWith("Appointment Lunch with Sam · Tomorrow"), "the planner previews what will be added");
 await page.getByLabel("Add an item").press("Enter");
 await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("checkbox").click();
+await page.locator("nav").getByRole("button", { name: /^Appointments/ }).click();
+check((await page.locator(".row").count()) === 1 && (await page.locator(".row", { hasText: "Lunch with Sam" }).count()) === 1, "Appointments lists appointments, not to-dos");
+await page.getByRole("button", { name: "New appointment" }).click();
+check((await dialog.getByRole("radio", { name: "Appointment" }).getAttribute("aria-checked")) === "true", "New appointment opens the form for one");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
+await shot("15-appointments.png");
 await nav("Archive");
 check((await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1 && planner().items.length === 2 && planner().items.find((i) => i.title === "Buy printer paper").done, "a planner item can be added and archived");
 
@@ -632,8 +698,10 @@ check(hidden, "closing the window hides it and the app keeps running");
 await app.close();
 
 ({ app, page } = await start());
-await nav("Team");
-check((await page.locator(".member").count()) === 6, "the team is still there after a restart");
+await nav("Agent");
+const agentsAfter = await page.locator(".member").count();
+await nav("Human");
+check(agentsAfter === 5 && (await page.locator(".member").count()) === 1 && (await page.locator('[data-group="Staff"] [data-member="You"]').count()) === 1, "the team and its groups are still there after a restart");
 await nav("Work");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
@@ -654,6 +722,8 @@ for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi 
   check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), `loading ${name} says what it replaces`);
   await box2.getByRole("button", { name: "Replace team" }).click();
   check(await until(() => team().company.name === name && team().members.length === members, 4000), `${name} is loaded with ${members} members`);
+  await nav("Agent");
+  await shot(file.replace(".png", "-agent.png"));
   await nav("Work");
   await page.getByRole("radio", { name: "Hub & Spoke" }).click();
   await page.getByRole("radio", { name: "Live team" }).click();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDue, nextRun, parseCron, scheduleProblem } from "../shared/workforce/schedule";
+import { isDue, nextRun, parseCron, scheduleProblem, scheduleSummary } from "../shared/workforce/schedule";
 import { newMember, newSchedule } from "../shared/workforce/team";
 import type { Schedule } from "../shared/workforce/types";
 
@@ -84,6 +84,8 @@ describe("other rules", () => {
     expect(isDue(s, { ...agent, enabled: false }, firstSeen, now, SG)).toBe(false);
     expect(isDue(s, { ...agent, kind: "human" }, firstSeen, now, SG)).toBe(false);
     expect(isDue(s, agent, now, now, SG)).toBe(false); // first seen just now: nothing was missed
+    // Switched back on (or given a new time) after a run days ago: it counts from now, not from that run.
+    expect(isDue({ ...s, lastRunAt: "2026-12-20T00:00:00Z" }, agent, at("2026-12-24T07:30:00+08:00"), now, SG)).toBe(false);
   });
   it("checks a schedule before it is saved", () => {
     expect(scheduleProblem(sched({ kind: "interval", everyMinutes: 4 }))).toBeTruthy();
@@ -92,5 +94,12 @@ describe("other rules", () => {
     expect(scheduleProblem(sched({ kind: "daily", time: "7:00" }))).toBeTruthy();
     expect(scheduleProblem(sched({ kind: "weekly", weekdays: [] }))).toBeTruthy();
     expect(scheduleProblem(sched({ prompt: " " }))).toBeTruthy();
+  });
+});
+
+describe("one-line summary", () => {
+  it("says when a job runs", () => {
+    expect([sched({ kind: "interval", everyMinutes: 60 }), sched({ kind: "daily", time: "07:00" }), sched({ kind: "weekly", weekdays: [3, 1], time: "09:30" }), sched({ kind: "cron", cron: "0 9 * * 1-5" })].map(scheduleSummary))
+      .toEqual(["Every 60 min", "Daily at 07:00", "Mon, Wed at 09:30", "Cron 0 9 * * 1-5"]);
   });
 });

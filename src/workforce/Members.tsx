@@ -1,0 +1,112 @@
+// The Human and Agent pages: everyone of one kind, sorted into the groups the owner makes (Staff, Trainers…).
+import { Bot, Copy, Pencil, Plus, User } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import type { WorkforceState } from "../../shared/bridge";
+import { providerInfo } from "../../shared/workforce/providers";
+import { duplicateMember, groupOf, groupsOf, newGroup, newMember } from "../../shared/workforce/team";
+import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
+import { modelName, newAgentModel, type Group, type Member } from "../../shared/workforce/types";
+import { ConfirmButton } from "./ConfirmButton";
+import { StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
+
+export const modelLabel = (m: Member) => `${providerInfo(m.model.provider)?.label ?? m.model.provider} · ${m.model.model ? modelName(m.model.provider, m.model.model) : "no model chosen"}`;
+
+const WORDS = {
+  human: { one: "human", all: "Humans", about: "The people on your team, such as staff and trainers. Agents know their name and role, not their contact.", example: "Group name, e.g. Staff or Trainers" },
+  agent: { one: "agent", all: "Agents", about: "The AI agents on your team. Switch one off to pause it without losing its setup.", example: "Group name, e.g. Marketing or Finance" },
+} as const;
+
+/** `group` is the id of the one group to show, or null for everyone of this kind. */
+export function Members({ state, kind, group }: { state: WorkforceState; kind: Member["kind"]; group: string | null }) {
+  const { team } = state;
+  const words = WORDS[kind];
+  const shell = useShell();
+  const [error, setError] = useState("");
+  // The group being named: a new one, or one being renamed.
+  const [naming, setNaming] = useState<Group | null>(null);
+  const edit = (op: Parameters<typeof window.workforce.edit>[0]) => attempt(window.workforce.edit(op), setError);
+  // A new agent's draft starts on this computer's default model.
+  const add = (groupId?: string) => shell.editMember(newMember(kind, { model: newAgentModel(state.device.defaultModel), ...(groupId ? { groupId } : {}) }), true);
+  const groups = groupsOf(team, kind);
+  const only = groups.find((g) => g.id === group) ?? null;
+  const members = team.members.filter((m) => m.kind === kind);
+  const loose = members.filter((m) => !groupOf(team, m));
+
+  const saveName = async (e: FormEvent) => {
+    e.preventDefault();
+    if (naming && (await edit({ type: "group.save", group: naming }))) setNaming(null);
+  };
+  const nameForm = naming && (
+    <form className="group-name" onSubmit={(e) => void saveName(e)}>
+      <input className="field" autoFocus aria-label="Group name" placeholder={words.example} maxLength={80} value={naming.name}
+        onChange={(e) => setNaming({ ...naming, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Escape") setNaming(null); }} />
+      <button className="btn primary" disabled={!naming.name.trim()}>Save group</button>
+      <button type="button" className="btn" onClick={() => setNaming(null)}>Cancel</button>
+    </form>
+  );
+
+  const row = (m: Member) => (
+    <li key={m.id} className={`row member${m.enabled ? "" : " off"}`} data-member={m.name}>
+      <span className="avatar">{kind === "agent" ? <Bot size={16} /> : <User size={16} />}</span>
+      <button type="button" className="body" onClick={() => shell.editMember(m)}>
+        <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}</span>
+        <span className="meta">
+          <span>{m.role || "No role"}</span>
+          {kind === "agent" && <span className="clip">{modelLabel(m)}</span>}
+          <span className="clip">{m.managerId ? `Reports to ${nameOf(team, m.managerId)}` : "Top of the chart"}</span>
+        </span>
+      </button>
+      {groups.length > 0 && (
+        <select className="field pick" aria-label={`Group of ${m.name}`} title="Move to another group" value={groupOf(team, m)?.id ?? ""} onChange={(e) => void edit({ type: "member.group", id: m.id, groupId: e.target.value || null })}>
+          <option value="">No group</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+      )}
+      <Switch label={`${m.name} enabled`} checked={m.enabled} onChange={(enabled) => void edit({ type: "member.save", member: { ...m, enabled } })} />
+      <button type="button" className="icon" aria-label={`Edit ${m.name}`} title="Edit" onClick={() => shell.editMember(m)}><Pencil size={15} /></button>
+      <button type="button" className="icon" aria-label={`Duplicate ${m.name}`} title="Duplicate" onClick={() => void edit({ type: "member.save", member: duplicateMember(m) })}><Copy size={15} /></button>
+      <ConfirmButton label="Delete" onConfirm={() => void edit({ type: "member.delete", id: m.id })} />
+    </li>
+  );
+  const list = (title: string, shown: Member[], head?: ReactNode) => (
+    <section className="group" key={title} data-group={title}>
+      {head}
+      {shown.length > 0 && <ul className="rows members" aria-label={title}>{shown.map(row)}</ul>}
+    </section>
+  );
+
+  return (
+    <div className="wf">
+      <div className="wf-bar">
+        <p>{words.about}</p>
+        {team.members.length === 0 && <StartTeam onError={setError} />}
+        {kind === "agent" && !only && (
+          <select className="field pick" aria-label="Add from a template" value="" title="Add an agent with its role, soul and instructions filled in"
+            onChange={(e) => { if (e.target.value) void edit({ type: "member.template", template: e.target.value }); }}>
+            <option value="">Add from a template…</option>
+            {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title} ({t.name})</option>)}
+          </select>
+        )}
+        {!only && <button className="btn" onClick={() => setNaming(newGroup(kind))}>New group</button>}
+        <button className="btn primary" onClick={() => add(only?.id)}>Add {words.one}</button>
+      </div>
+      {error && <p className="run-error" role="alert">{error}</p>}
+      {naming && !groups.some((g) => g.id === naming.id) && nameForm}
+      {(only ? [only] : groups).map((g) => {
+        const inside = members.filter((m) => groupOf(team, m)?.id === g.id);
+        return list(g.name, inside, naming?.id === g.id ? nameForm : (
+          <div className="group-head">
+            <h2>{g.name}</h2><span className="tag">{inside.length}</span>
+            <span className="spacer" />
+            {!only && <button type="button" className="icon" aria-label={`Add ${words.one} to ${g.name}`} title={`Add ${words.one}`} onClick={() => add(g.id)}><Plus size={15} /></button>}
+            <button type="button" className="icon" aria-label={`Rename ${g.name}`} title="Rename" onClick={() => setNaming(g)}><Pencil size={15} /></button>
+            <ConfirmButton label="Delete group" onConfirm={() => void edit({ type: "group.delete", id: g.id })} />
+            {inside.length === 0 && <p className="group-empty">Empty. Add {kind === "agent" ? "an agent" : "a human"} here, or pick this group on someone's row.</p>}
+          </div>
+        ));
+      })}
+      {!only && loose.length > 0 && list(words.all, loose, groups.length > 0 && <div className="group-head"><h2>No group</h2><span className="tag">{loose.length}</span></div>)}
+      {members.length === 0 && !naming && groups.length === 0 && <p className="empty">No {words.one}s yet.</p>}
+    </div>
+  );
+}

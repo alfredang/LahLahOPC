@@ -80,6 +80,13 @@ export interface MemoryNote {
   text: string;
 }
 
+/** A group the owner puts members in, such as Staff or Trainers (spec section 15). It holds only members of its own kind. */
+export interface Group {
+  id: string;
+  name: string;
+  kind: "agent" | "human";
+}
+
 export interface Member {
   id: string;
   kind: "agent" | "human";
@@ -101,6 +108,8 @@ export interface Member {
   soul?: string;
   /** Notes the agent keeps between tasks, oldest first. Left out of the file when empty. */
   memory?: MemoryNote[];
+  /** The group this member is in. Left out of the file when there is none. */
+  groupId?: string;
 }
 
 export interface Connector {
@@ -148,6 +157,8 @@ export interface Team {
   coordinatorId: string | null;
   reviewBeforeDone: boolean;
   members: Member[];
+  /** In the order they are shown. Left out of the file when there are none. */
+  groups?: Group[];
   connectors: Connector[];
   skills: Skill[];
   cards: Card[];

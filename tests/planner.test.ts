@@ -25,7 +25,7 @@ describe("views", () => {
   ];
   it("shows the right items", () => {
     expect(ids(itemsFor({ type: "today" }, items, now))).toEqual(["late", "lunch"]);
-    expect(ids(itemsFor({ type: "upcoming" }, items, now))).toEqual(["late", "lunch", "next"]);
+    expect(ids(itemsFor({ type: "appointments" }, items, now))).toEqual(["lunch"]);
     expect(ids(itemsFor({ type: "tasks" }, items, now))).toEqual(["pin", "urgent", "late", "next", "undated"]);
     expect(ids(itemsFor({ type: "archive" }, items, now))).toEqual(["gone"]);
   });

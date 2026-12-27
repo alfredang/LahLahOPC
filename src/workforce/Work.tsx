@@ -48,7 +48,7 @@ export function Work({ state }: { state: WorkforceState }) {
           <p>A team is people and AI agents in an org chart, or AI agents alone. Start with a ready-made company team (a chief of staff leading strategy, market research, product development and customer service), load a sample company to explore (Kopi Kakis, a coffee brand, or Drama Mama, a micro drama studio), or add your own members and start from scratch.</p>
           <div className="buttons">
             <StartTeam onError={setError} />
-            <button className="btn" onClick={() => shell.go("team")}>Add members myself</button>
+            <button className="btn" onClick={() => shell.go("agent")}>Add members myself</button>
           </div>
           {error && <p className="run-error" role="alert">{error}</p>}
         </div>

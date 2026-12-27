@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.6.0] — 2026-12-27
+
+### Added
+- Human and Agent, two pages under Workforce in place of Team. Add people on one and AI agents on the other.
+- Groups. Make your own on each page, for example Staff and Trainers under Human, and put members in them. Groups show
+  in the sidebar. Deleting a group keeps its members. The two sample companies come with groups.
+- Scheduled jobs. Every agent's jobs in one list: create one, switch it on or off, change it, or run it now.
+
+### Changed
+- The sidebar has a Plugins section, with Connectors and Skills.
+- Planner is now called Schedules. It starts with Scheduled jobs, then Appointments.
+- Appointments replaces Upcoming and lists appointments only. To-dos with a later date are in To-Do and Calendar.
+
+### Fixed
+- Switching a scheduled job on, or changing its time, no longer makes it run at once for a time already past.
+
 ## [4.5.0] — 2026-12-27
 
 ### Added

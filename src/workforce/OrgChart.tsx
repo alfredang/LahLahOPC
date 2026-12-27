@@ -10,7 +10,7 @@ import type { TeamOp } from "../../shared/workforce/ops";
 import { managersAbove, newMember } from "../../shared/workforce/team";
 import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { newAgentModel, type Member } from "../../shared/workforce/types";
-import { modelLabel } from "./Team";
+import { modelLabel } from "./Members";
 import { Modal, attempt, isCoordinator, useShell } from "./ui";
 
 /** What is being dragged. `line` starts at a manager's +; `connector` is an MCP connector for an agent. */
@@ -99,7 +99,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
   };
 
   if (!team.members.length) {
-    return <div className="wf"><p className="empty">No members yet. Start a team on the Work screen, or add members on the Team screen.</p></div>;
+    return <div className="wf"><p className="empty">No members yet. Start a team on the Work screen, or add members on the Human and Agent pages.</p></div>;
   }
   return (
     <div className="wf org" onDragOver={follow}>

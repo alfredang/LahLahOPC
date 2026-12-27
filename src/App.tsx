@@ -1,5 +1,5 @@
-import { Archive, CalendarDays, CircleCheckBig, Clock, List as ListIcon, Network, Pin, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Archive, CalendarDays, CalendarHeart, CircleCheckBig, List as ListIcon, Network, Pin, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { parseEntry } from "../shared/parser";
 import { addDays, isOverdue, itemsFor, searchItems, startOfDay, type View } from "../shared/planner";
 import type { Item, List, PlannerData } from "../shared/types";
@@ -8,13 +8,14 @@ import { Editor } from "./Editor";
 import { ItemRow } from "./ItemRow";
 import { SettingsView } from "./SettingsView";
 import { when } from "./format";
-import { AREA_VIEWS, COMPANY_VIEWS, WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
+import { AREA_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
+import { groupsOf } from "../shared/workforce/team";
 import { versionLabel } from "./platform";
 import { useWorkforce } from "./workforce/ui";
 
 const views = [
+  { type: "appointments", title: "Appointments", icon: CalendarHeart },
   { type: "today", title: "Today", icon: Sun },
-  { type: "upcoming", title: "Upcoming", icon: Clock },
   { type: "tasks", title: "To-Do", icon: CircleCheckBig },
   { type: "calendar", title: "Calendar", icon: CalendarDays },
   { type: "pinned", title: "Pinned", icon: Pin },
@@ -23,7 +24,7 @@ const views = [
 
 const empty: Record<string, string> = {
   today: "Nothing due today. Type below to add something.",
-  upcoming: "Nothing with a date yet. Try “Lunch with Sam tomorrow at 1pm”.",
+  appointments: "No appointments yet. Try “Lunch with Sam tomorrow at 1pm”.",
   tasks: "No to-dos. Try “Buy printer paper”.",
   pinned: "Pin an item to keep it here.",
   archive: "Items you tick off are kept here.",
@@ -35,6 +36,8 @@ export function App() {
   const [view, setView] = useState<View>({ type: "today" });
   // The Company or Workforce screen in front, or null while a planner view is.
   const [area, setArea] = useState<WorkforceView | null>("work");
+  // On the Human and Agent pages: the one group to show, or null for all of them.
+  const [group, setGroup] = useState<string | null>(null);
   const workforce = useWorkforce();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ item: Item; isNew: boolean } | null>(null);
@@ -100,7 +103,8 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const openArea = useCallback((name: string) => {
+  const openArea = useCallback((name: string, inGroup: string | null = null) => {
+    setGroup(inGroup);
     if (name === "settings") setView({ type: "settings" });
     setArea(name === "settings" ? null : (name as WorkforceView));
     setQuery("");
@@ -148,7 +152,8 @@ export function App() {
   };
 
   const currentList = view.type === "list" ? data.lists.find((l) => l.id === view.id) : undefined;
-  const title = area ? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
+  const openGroup = area === "human" || area === "agent" ? groupsOf(workforce.team, area).find((g) => g.id === group) : undefined;
+  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
   const shown = query ? searchItems(data.items, data.lists, query) : itemsFor(view, data.items, now);
   const rows = (items: Item[]) => (
     <ul className="rows">
@@ -159,6 +164,13 @@ export function App() {
     </ul>
   );
 
+  const running = workforce.runs.filter((r) => r.status === "running" && !r.parentRunId).length;
+  const areaRow = ({ id, title, icon: Icon }: (typeof AREA_VIEWS)[number]) => (
+    <button key={id} className="nav" aria-current={area === id && !openGroup ? "page" : undefined} onClick={() => openArea(id)}>
+      <Icon size={16} />{title}{id === "work" && running > 0 && <span className="count">{running}</span>}
+    </button>
+  );
+
   return (
     <WorkforceShell state={workforce} go={openArea}>
     <div className="app">
@@ -166,20 +178,22 @@ export function App() {
         <div className="wordmark">
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
         </div>
+        <div className="side-scroll">
         <div className="side-head first">Company</div>
-        {COMPANY_VIEWS.map(({ id, title, icon: Icon }) => (
-          <button key={id} className="nav" aria-current={area === id ? "page" : undefined} onClick={() => openArea(id)}><Icon size={16} />{title}</button>
-        ))}
+        {COMPANY_VIEWS.map(areaRow)}
         <div className="side-head">Workforce</div>
-        {WORKFORCE_VIEWS.map(({ id, title, icon: Icon }) => {
-          const count = id === "work" ? workforce.runs.filter((r) => r.status === "running" && !r.parentRunId).length : 0;
-          return (
-            <button key={id} className="nav" aria-current={area === id ? "page" : undefined} onClick={() => openArea(id)}>
-              <Icon size={16} />{title}{count > 0 && <span className="count">{count}</span>}
-            </button>
-          );
-        })}
-        <div className="side-head">Planner</div>
+        {WORKFORCE_VIEWS.map((v) => (
+          <Fragment key={v.id}>
+            {areaRow(v)}
+            {(v.id === "human" || v.id === "agent") && groupsOf(workforce.team, v.id).map((g) => (
+              <button key={g.id} className="nav nav-child" data-side-group={g.name} aria-current={area === v.id && group === g.id ? "page" : undefined} onClick={() => openArea(v.id, g.id)}><span className="clip">{g.name}</span></button>
+            ))}
+          </Fragment>
+        ))}
+        <div className="side-head">Plugins</div>
+        {PLUGIN_VIEWS.map(areaRow)}
+        <div className="side-head">Schedules</div>
+        {SCHEDULE_VIEWS.map(areaRow)}
         {views.map(({ type, title, icon: Icon }) => {
           const count = type === "calendar" || type === "archive" ? 0 : itemsFor({ type }, data.items, now).length;
           return (
@@ -208,6 +222,7 @@ export function App() {
               }} />
           )}
         </div>
+        </div>
         <button className="nav" aria-current={!area && !query && view.type === "settings" ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Settings</button>
         <div className="version">{versionLabel}</div>
       </nav>
@@ -216,6 +231,7 @@ export function App() {
         <header>
           <h1>{title}</h1>
           {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete project</button>}
+          {!area && !query && view.type === "appointments" && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
           {!area && view.type !== "settings" && (
             <label className="search">
               <Search size={15} />
@@ -228,7 +244,7 @@ export function App() {
         {error && <div className="notice" role="alert">{error}<button className="icon" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} /></button></div>}
 
         <section className="content">
-          {area ? <WorkforceScreen view={area} state={workforce} /> : query || !["calendar", "settings", "upcoming", "today"].includes(view.type) ? (
+          {area ? <WorkforceScreen view={area} group={openGroup?.id ?? null} state={workforce} /> : query || !["calendar", "settings", "appointments", "today"].includes(view.type) ? (
             shown.length ? rows(shown) : <p className="empty">{query ? "No matches." : empty[view.type]}</p>
           ) : view.type === "calendar" ? (
             <Calendar items={data.items} now={now} weekStart={data.settings.weekStart} rows={rows}

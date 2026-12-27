@@ -94,6 +94,17 @@ export function scheduleProblem(s: Schedule): string | null {
   return null;
 }
 
+const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** One line for lists: "Daily at 07:00", "Mon, Wed at 09:30", "Every 60 min", "Cron 0 9 * * 1-5". */
+export function scheduleSummary(s: Schedule): string {
+  switch (s.kind) {
+    case "interval": return `Every ${s.everyMinutes} min`;
+    case "daily": return `Daily at ${s.time}`;
+    case "weekly": return `${[...s.weekdays].sort().map((n) => DAY_NAMES[n]).join(", ") || "No days"} at ${s.time}`;
+    case "cron": return `Cron ${s.cron}`;
+  }
+}
+
 /** The first time strictly after `after` that the schedule runs, or null when it never does. */
 export function nextRun(s: Schedule, after: Date, zone: string = localZone()): Date | null {
   const from = after.getTime();
@@ -133,12 +144,12 @@ export function nextRun(s: Schedule, after: Date, zone: string = localZone()): D
 }
 
 /**
- * Due: the schedule is on, its member is an enabled agent, and its next run counted from the last run
- * (or from when this PC first saw the schedule) has arrived. Missed runs collapse into one.
+ * Due: the schedule is on, its member is an enabled agent, and its next run has arrived, counted from the
+ * last run or from when this PC first saw the schedule as it is now, whichever is later. Missed runs collapse into one.
  */
 export function isDue(s: Schedule, member: Member, firstSeen: Date, now: Date, zone: string = localZone()): boolean {
   if (!s.enabled || !member.enabled || member.kind !== "agent" || scheduleProblem(s)) return false;
-  const last = s.lastRunAt ? new Date(s.lastRunAt) : null;
-  const next = nextRun(s, last && Number.isFinite(last.getTime()) ? last : firstSeen, zone);
+  const last = s.lastRunAt ? Date.parse(s.lastRunAt) : NaN;
+  const next = nextRun(s, new Date(Math.max(Number.isFinite(last) ? last : 0, firstSeen.getTime())), zone);
   return next !== null && next.getTime() <= now.getTime();
 }

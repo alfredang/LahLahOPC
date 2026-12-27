@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../shared/workforce/ops";
 import { emptyData } from "../shared/planner";
-import { agentsOffModel, emptyTeam, newCard, newConnector, newMember, newSchedule, newSkill, parseTeam, serializeTeam, setAgentsModel, starterTeam } from "../shared/workforce/team";
+import { agentsOffModel, emptyTeam, groupOf, newCard, newConnector, newMember, newSchedule, newSkill, parseTeam, serializeTeam, setAgentsModel, starterTeam } from "../shared/workforce/team";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import type { Team } from "../shared/workforce/types";
 
@@ -235,5 +235,76 @@ describe("team operations", () => {
       expect(applyOp(team, { type: "members.model", model: bad as never })).toEqual({ ok: false, error: "Choose a provider and a model first." });
     }
     expect(apply(emptyTeam(), { type: "members.model", model: to }).members).toEqual([]);
+  });
+});
+
+describe("groups (spec section 15)", () => {
+  const base = () => apply(apply(starterTeam(), { type: "group.save", group: { id: "g-staff", name: "  Staff ", kind: "human" } }), { type: "group.save", group: { id: "g-sales", name: "Sales", kind: "agent" } });
+
+  it("makes, renames and deletes a group without touching the people in it", () => {
+    let team = base();
+    expect(team.groups).toEqual([{ id: "g-staff", name: "Staff", kind: "human" }, { id: "g-sales", name: "Sales", kind: "agent" }]);
+    team = apply(team, { type: "member.group", id: named(team, "You").id, groupId: "g-staff" });
+    expect(groupOf(team, named(team, "You"))?.name).toBe("Staff");
+    // A rename keeps the members, and never changes the kind.
+    team = apply(team, { type: "group.save", group: { id: "g-staff", name: "Trainers", kind: "agent" } });
+    expect(groupOf(team, named(team, "You"))).toEqual({ id: "g-staff", name: "Trainers", kind: "human" });
+    team = apply(team, { type: "group.delete", id: "g-staff" });
+    expect(team.members).toHaveLength(4);
+    expect(named(team, "You")).not.toHaveProperty("groupId");
+    team = apply(team, { type: "group.delete", id: "g-sales" });
+    expect(JSON.parse(serializeTeam(team))).not.toHaveProperty("groups");
+  });
+
+  it("refuses an empty or repeated name and a group of the other kind", () => {
+    const team = base();
+    expect(applyOp(team, { type: "group.save", group: { id: "x", name: "  ", kind: "human" } })).toEqual({ ok: false, error: "Give the group a name." });
+    expect(applyOp(team, { type: "group.save", group: { id: "x", name: "staff", kind: "human" } })).toEqual({ ok: false, error: "There is already a group called staff." });
+    expect(applyOp(team, { type: "group.save", group: { id: "x", name: "Staff", kind: "agent" } }).ok).toBe(true);
+    expect(applyOp(team, { type: "member.group", id: named(team, "Atlas").id, groupId: "g-staff" }).ok).toBe(false);
+    // The editor: a group of the wrong kind is dropped, the right one is kept.
+    expect(named(apply(team, { type: "member.save", member: { ...named(team, "Atlas"), groupId: "g-staff" } }), "Atlas")).not.toHaveProperty("groupId");
+    expect(named(apply(team, { type: "member.save", member: { ...named(team, "Atlas"), groupId: "g-sales" } }), "Atlas").groupId).toBe("g-sales");
+  });
+
+  it("survives a round trip, and a bad group is skipped instead of refusing the file", () => {
+    const team = base();
+    const raw = JSON.parse(serializeTeam(team));
+    raw.groups.push({ id: "g-staff", name: "Twice", kind: "human" }, { id: "n", name: " ", kind: "human" }, { id: "k", name: "K", kind: "robot" }, 7);
+    raw.groups[0].colour = "teal";
+    raw.members[0].groupId = "gone";
+    const read = parseTeam(JSON.stringify(raw));
+    expect(read.groups).toEqual([{ id: "g-staff", name: "Staff", kind: "human", colour: "teal" }, { id: "g-sales", name: "Sales", kind: "agent" }]);
+    expect(groupOf(read, read.members[0])).toBeNull();
+  });
+
+  it("gives each sample company its groups, with everyone in one", () => {
+    for (const sample of ["kopi-kakis", "drama-mama"]) {
+      const team = apply(emptyTeam(), { type: "team.sample", sample });
+      expect(team.groups!.length).toBeGreaterThan(3);
+      expect(team.members.every((m) => groupOf(team, m))).toBe(true);
+    }
+  });
+});
+
+describe("scheduled jobs (spec section 15)", () => {
+  const job = { ...newSchedule(), id: "job", name: " Brief ", prompt: "Say hello" };
+
+  it("adds a job to an agent, moves it to another, keeps the later last run and deletes it", () => {
+    let team = starterTeam();
+    const [atlas, nova] = [named(team, "Atlas").id, named(team, "Nova").id];
+    team = apply(team, { type: "schedule.save", memberId: atlas, schedule: job });
+    expect(named(team, "Atlas").schedules.map((s) => s.name)).toEqual(["Brief"]);
+    team = { ...team, members: team.members.map((m) => (m.id === atlas ? { ...m, schedules: [{ ...m.schedules[0], lastRunAt: "2026-12-24T01:00:00Z" }] } : m)) };
+    team = apply(team, { type: "schedule.save", memberId: nova, schedule: { ...job, time: "08:00" } });
+    expect(named(team, "Atlas").schedules).toEqual([]);
+    expect(named(team, "Nova").schedules.map((s) => [s.time, s.lastRunAt])).toEqual([["08:00", "2026-12-24T01:00:00Z"]]);
+    expect(named(apply(team, { type: "schedule.delete", id: "job" }), "Nova").schedules).toEqual([]);
+  });
+
+  it("refuses a job for a human, and one that is not ready", () => {
+    const team = starterTeam();
+    expect(applyOp(team, { type: "schedule.save", memberId: named(team, "You").id, schedule: job })).toEqual({ ok: false, error: "Choose the agent that does this job." });
+    expect(applyOp(team, { type: "schedule.save", memberId: named(team, "Nova").id, schedule: { ...job, prompt: "" } })).toEqual({ ok: false, error: "Not ready: say what the agent should do." });
   });
 });

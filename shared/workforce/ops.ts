@@ -2,10 +2,11 @@
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import {
-  addCard, addMemory, allowedUrl, commentCard, coordinator, deleteMember, dropMemory, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, type Edit,
+  addCard, addMemory, allowedUrl, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit,
 } from "./team";
+import { scheduleProblem } from "./schedule";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Member, type MemoryNote, type Skill, type Team } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Team } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -23,6 +24,15 @@ export type TeamOp =
   | { type: "member.save"; member: Member }
   | { type: "member.delete"; id: string }
   | { type: "member.manager"; id: string; managerId: string | null }
+  /** `groupId: null` takes the member out of its group. */
+  | { type: "member.group"; id: string; groupId: string | null }
+  /** Makes a group, or renames the one with this id. A group's kind never changes. */
+  | { type: "group.save"; group: Group }
+  /** The group's members stay on the team. */
+  | { type: "group.delete"; id: string }
+  /** Adds or changes one scheduled job. A job that another agent had moves to `memberId`. */
+  | { type: "schedule.save"; memberId: string; schedule: Schedule }
+  | { type: "schedule.delete"; id: string }
   | { type: "connector.save"; connector: Connector }
   | { type: "connector.delete"; id: string }
   | { type: "skill.save"; skill: Skill }
@@ -99,11 +109,12 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, ...rest } = m;
+      const { soul: _soul, memory: _memory, groupId, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       const saved: Member = {
         ...rest, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
         ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}),
+        ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
       };
       const next = { ...team, members: upsert(team.members, saved) };
       // The manager goes through the same check as a drag on the org chart.
@@ -113,6 +124,47 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       return done(deleteMember(team, op.id));
     case "member.manager":
       return setManager(team, op.id, op.managerId);
+    case "member.group": {
+      const m = team.members.find((x) => x.id === op.id);
+      if (!m) return fail("That member no longer exists.");
+      if (op.groupId !== null && !groupsOf(team, m.kind).some((g) => g.id === op.groupId)) return fail("That group no longer exists.");
+      const { groupId: _groupId, ...rest } = m;
+      const moved: Member = { ...rest, ...(op.groupId ? { groupId: op.groupId } : {}), updatedAt: iso() };
+      return done({ ...team, members: upsert(team.members, moved) });
+    }
+    case "group.save": {
+      const g = op.group;
+      if (!g || !validId(g.id) || (g.kind !== "agent" && g.kind !== "human")) return fail("That group could not be saved.");
+      const name = cut(String(g.name ?? "").replace(/\s+/g, " ").trim(), 80);
+      if (!name) return fail("Give the group a name.");
+      const all = team.groups ?? [];
+      const old = all.find((x) => x.id === g.id);
+      const kind = old?.kind ?? g.kind;
+      if (all.some((x) => x.id !== g.id && x.kind === kind && x.name.toLowerCase() === name.toLowerCase())) return fail(`There is already a group called ${name}.`);
+      return done(withGroups(team, upsert(all, { ...old, id: g.id, name, kind })));
+    }
+    case "group.delete":
+      return done(deleteGroup(team, op.id));
+    case "schedule.save": {
+      const s = op.schedule;
+      const agent = team.members.find((m) => m.id === op.memberId);
+      if (!agent || agent.kind !== "agent") return fail("Choose the agent that does this job.");
+      if (!s || !validId(s.id)) return fail("That job could not be saved.");
+      const problem = scheduleProblem(s);
+      if (problem) return fail(`Not ready: ${problem}`);
+      // It may have fired while the editor was open: keep the later "last run".
+      const before = team.members.flatMap((m) => m.schedules).find((x) => x.id === s.id)?.lastRunAt ?? null;
+      const saved: Schedule = { ...s, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt };
+      return done({
+        ...team,
+        members: team.members.map((m) => {
+          if (m.id === agent.id) return { ...m, schedules: upsert(m.schedules, saved), updatedAt: iso() };
+          return m.schedules.some((x) => x.id === s.id) ? { ...m, schedules: m.schedules.filter((x) => x.id !== s.id), updatedAt: iso() } : m;
+        }),
+      });
+    }
+    case "schedule.delete":
+      return done({ ...team, members: team.members.map((m) => (m.schedules.some((x) => x.id === op.id) ? { ...m, schedules: m.schedules.filter((x) => x.id !== op.id), updatedAt: iso() } : m)) });
     case "connector.save": {
       const c = op.connector;
       if (!c || !validId(c.id)) return fail("That connector could not be saved.");

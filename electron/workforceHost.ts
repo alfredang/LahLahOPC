@@ -12,7 +12,7 @@ import { ProviderError, missingKey, providerInfo } from "../shared/workforce/pro
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl } from "../shared/workforce/team";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
-import { iso, readDefaultModel, type ProviderId, type Team } from "../shared/workforce/types";
+import { iso, readDefaultModel, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
 import { secretName, type WorkforceStore } from "./workforceStore";
@@ -140,6 +140,8 @@ export class WorkforceHost {
     let seenChanged = false;
     for (const member of store.team.members) {
       for (const schedule of member.schedules) {
+        // One that is off is forgotten, so switching it on counts from then and does not make up for the time it was off.
+        if (!schedule.enabled || !member.enabled) continue;
         alive.add(schedule.id);
         if (!firstSeen[schedule.id]) {
           firstSeen[schedule.id] = iso(now);
@@ -168,10 +170,20 @@ export class WorkforceHost {
     if (seenChanged) {
       try {
         store.setDevice({ firstSeen });
+        this.deps.send({ device: store.device });
       } catch {
         // Tried again on the next check.
       }
     }
+  }
+
+  /** A job whose times changed counts from now: a new time earlier today must not fire at once. */
+  private recount(before: Team, after: Team) {
+    const { store } = this.deps;
+    const timing = (s: Schedule) => JSON.stringify([s.enabled, s.kind, s.everyMinutes, s.time, s.weekdays, s.cron]);
+    const old = new Map(before.members.flatMap((m) => m.schedules).map((s) => [s.id, timing(s)]));
+    const changed = after.members.flatMap((m) => m.schedules).filter((s) => store.device.firstSeen[s.id] && old.has(s.id) && old.get(s.id) !== timing(s));
+    if (changed.length) store.setDevice({ firstSeen: { ...store.device.firstSeen, ...Object.fromEntries(changed.map((s) => [s.id, iso()])) } });
   }
 
   private async restartListener() {
@@ -201,14 +213,16 @@ export class WorkforceHost {
 
   edit(op: TeamOp): Result {
     try {
-      const result = applyOp(this.deps.store.team, op, this.deps.store.device.defaultModel);
+      const before = this.deps.store.team;
+      const result = applyOp(before, op, this.deps.store.device.defaultModel);
       if (!result.ok) return fail(result.error);
       this.saveTeam(result.team);
+      this.recount(before, result.team);
       // A sample company also brings sample projects and to-dos, but only into an empty planner.
       if (op.type === "team.sample") {
-        const before = this.deps.planner.get();
-        const next = samplePlanner(before, Date.now(), sampleInfo(op.sample));
-        if (next !== before) this.deps.planner.set(next);
+        const items = this.deps.planner.get();
+        const next = samplePlanner(items, Date.now(), sampleInfo(op.sample));
+        if (next !== items) this.deps.planner.set(next);
       }
       return done;
     } catch (e) {

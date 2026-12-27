@@ -3,16 +3,14 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
-import { nextRun, scheduleProblem } from "../../shared/workforce/schedule";
-import { memberProblem, newSchedule, newWebhook } from "../../shared/workforce/team";
+import { groupOf, groupsOf, memberProblem, newSchedule, newWebhook } from "../../shared/workforce/team";
 import { EFFORTS, defaultModel, modelChoices, type BuiltinTool, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
+import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
 import { Modal, SecretInput, Seg, Toggle, attempt, clock, isCoordinator, randomSecret } from "./ui";
 
-const DAYS: [number, string][] = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]];
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
-const toggled = <T,>(list: T[], item: T, on: boolean) => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item));
 
 export function MemberEditor({ member, isNew, state, onClose }: { member: Member; isNew: boolean; state: WorkforceState; onClose(): void }) {
   const { team, device } = state;
@@ -50,6 +48,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const set = (patch: Partial<Member>) => setDraft((d) => ({ ...d, ...patch }));
   const agent = draft.kind === "agent";
   const claude = draft.model.provider === "anthropic";
+  const groups = groupsOf(team, draft.kind);
   const others = team.members.filter((m) => m.id !== draft.id);
   const setSchedule = (id: string, patch: Partial<Schedule>) => set({ schedules: draft.schedules.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   const setWebhook = (id: string, patch: Partial<Webhook>) => set({ webhooks: draft.webhooks.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
@@ -95,7 +94,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
             <label>Role<input className="field" maxLength={120} placeholder="e.g. Researcher" value={draft.role} onChange={(e) => set({ role: e.target.value })} /></label>
           </div>
           <div className="pair">
-            <label>Kind<Seg label="Kind" value={draft.kind} options={[["agent", "AI agent"], ["human", "Human"]]} onPick={(kind) => set({ kind })} /></label>
+            <label>Kind<Seg label="Kind" value={draft.kind} options={[["agent", "AI agent"], ["human", "Human"]]} onPick={(kind) => set({ kind, groupId: undefined })} /></label>
             <label>Reports to
               <select className="field" value={draft.managerId ?? ""} onChange={(e) => set({ managerId: e.target.value || null })}>
                 <option value="">No one (top of the chart)</option>
@@ -103,6 +102,14 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               </select>
             </label>
           </div>
+          {groups.length > 0 && (
+            <label>Group
+              <select className="field" value={groupOf(team, draft)?.id ?? ""} onChange={(e) => set({ groupId: e.target.value || undefined })}>
+                <option value="">No group</option>
+                {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </label>
+          )}
           <Toggle label="Enabled" hint="A member that is off takes no tasks and runs no schedules." checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
           {agent && <Toggle label="Coordinator" hint="Takes tasks in Hub & Spoke and triages the Kanban board." checked={lead} onChange={setLead} />}
         </fieldset>
@@ -177,7 +184,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 <Toggle key={c.id} label={c.name} hint={c.enabled ? c.url : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
                   onChange={(on) => set({ connectorIds: toggled(draft.connectorIds, c.id, on) })} />
               ))}
-              {team.connectors.length === 0 && <p>Add MCP servers on the Connectors screen to give this agent more tools.</p>}
+              {team.connectors.length === 0 && <p>Add MCP servers under Plugins ▸ Connectors to give this agent more tools.</p>}
             </fieldset>
 
             <fieldset>
@@ -185,7 +192,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               {team.skills.map((s) => (
                 <Toggle key={s.id} label={s.name} hint={s.description} checked={draft.skillIds.includes(s.id)} onChange={(on) => set({ skillIds: toggled(draft.skillIds, s.id, on) })} />
               ))}
-              {team.skills.length === 0 && <p>Skills are reusable instructions. Add them on the Skills screen.</p>}
+              {team.skills.length === 0 && <p>Skills are reusable instructions. Add them under Plugins ▸ Skills.</p>}
             </fieldset>
 
             <fieldset data-memory>
@@ -216,34 +223,9 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
             <fieldset>
               <legend>Schedules</legend>
-              {draft.schedules.map((s) => {
-                const problem = scheduleProblem(s);
-                const next = problem ? null : nextRun(s, new Date());
-                return (
-                  <div key={s.id} className="sub" data-schedule>
-                    <div className="sub-head">
-                      <input className="field" aria-label="Schedule name" placeholder="Name, e.g. Morning brief" maxLength={80} value={s.name} onChange={(e) => setSchedule(s.id, { name: e.target.value })} />
-                      <Toggle label="On" checked={s.enabled} onChange={(enabled) => setSchedule(s.id, { enabled })} />
-                      <button type="button" className="icon" aria-label="Remove schedule" title="Remove" onClick={() => set({ schedules: draft.schedules.filter((x) => x.id !== s.id) })}><Trash2 size={15} /></button>
-                    </div>
-                    <label>What the agent should do<textarea className="field" rows={2} maxLength={8000} value={s.prompt} onChange={(e) => setSchedule(s.id, { prompt: e.target.value })} /></label>
-                    <div className="sub-row">
-                      <Seg label="Repeats" value={s.kind} options={[["interval", "Every…"], ["daily", "Daily"], ["weekly", "Weekly"], ["cron", "Cron"]]} onPick={(kind) => setSchedule(s.id, { kind })} />
-                      {s.kind === "interval" && <label className="inline">minutes<input className="field narrow" type="number" min={5} max={10080} value={s.everyMinutes} onChange={(e) => setSchedule(s.id, { everyMinutes: Number(e.target.value) })} /></label>}
-                      {(s.kind === "daily" || s.kind === "weekly") && <label className="inline">at<input className="field narrow" type="time" value={s.time} onChange={(e) => setSchedule(s.id, { time: e.target.value })} /></label>}
-                      {s.kind === "cron" && <input className="field" aria-label="Cron line" spellCheck={false} placeholder="m h dom mon dow, e.g. 0 7 * * 1-5" value={s.cron} onChange={(e) => setSchedule(s.id, { cron: e.target.value })} />}
-                    </div>
-                    {s.kind === "weekly" && (
-                      <div className="days" role="group" aria-label="Weekdays">
-                        {DAYS.map(([n, name]) => (
-                          <button key={n} type="button" aria-pressed={s.weekdays.includes(n)} onClick={() => setSchedule(s.id, { weekdays: toggled(s.weekdays, n, !s.weekdays.includes(n)).sort() })}>{name}</button>
-                        ))}
-                      </div>
-                    )}
-                    <p role="status">{problem ? `Not ready: ${problem}` : next ? `Next run ${next.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}, while LahLah OPC is running.` : "This schedule never runs."}</p>
-                  </div>
-                );
-              })}
+              {draft.schedules.map((s) => (
+                <ScheduleFields key={s.id} schedule={s} onChange={(patch) => setSchedule(s.id, patch)} onRemove={() => set({ schedules: draft.schedules.filter((x) => x.id !== s.id) })} />
+              ))}
               <button type="button" className="btn" onClick={() => set({ schedules: [...draft.schedules, newSchedule()] })}>Add schedule</button>
             </fieldset>
 

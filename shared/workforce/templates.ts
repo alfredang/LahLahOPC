@@ -2,7 +2,7 @@
 import { addDays, startOfDay } from "../planner";
 import type { Item, PlannerData } from "../types";
 import samples from "./samples.json";
-import { newCard, newConnector, newMember, newSchedule, newSkill } from "./team";
+import { newCard, newConnector, newGroup, newMember, newSchedule, newSkill, withGroups } from "./team";
 import { iso, newAgentModel, type CardStatus, type Member, type ModelChoice, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
@@ -95,6 +95,7 @@ export interface Sample {
   company: { name: string; mission: string; vision: string; about: string };
   coordinator: string;
   members: { name: string; role: string; kind: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
+  groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
   cards: { title: string; status: string; assignee: string; result: string }[];
@@ -122,10 +123,15 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
     }),
   }));
   sample.members.forEach((m, i) => { members[i].managerId = m.reportsTo === null ? null : idOf(members, m.reportsTo); });
-  return {
+  const groups = (sample.groups ?? []).map((g) => {
+    const group = newGroup(g.kind === "human" ? "human" : "agent", g.name);
+    for (const m of members) if (g.members.includes(m.name)) m.groupId = group.id;
+    return group;
+  });
+  return withGroups({
     ...base, company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
     cards: sample.cards.map((c) => newCard({ title: c.title, status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result })),
-  };
+  }, groups);
 }
 
 /** The sample projects and items. A planner that already has any item is returned exactly as it was. */

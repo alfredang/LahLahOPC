@@ -16,7 +16,7 @@ export const addDays = (t: number, n: number) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
 };
 
-export type View = { type: "today" | "upcoming" | "tasks" | "pinned" | "calendar" | "archive" | "settings" } | { type: "list"; id: string };
+export type View = { type: "today" | "appointments" | "tasks" | "pinned" | "calendar" | "archive" | "settings" } | { type: "list"; id: string };
 
 /** Overdue means a to-do past its due time, or an appointment on an earlier day still not ticked off. */
 export function isOverdue(i: Item, now: number): boolean {
@@ -40,8 +40,8 @@ export function itemsFor(view: View, items: Item[], now: number): Item[] {
   switch (view.type) {
     case "today":
       return open.filter((i) => i.date !== null && i.date < addDays(now, 1)).sort(byDate);
-    case "upcoming":
-      return open.filter((i) => i.date !== null).sort(byDate);
+    case "appointments":
+      return open.filter((i) => i.kind === "appointment" && i.date !== null).sort(byDate);
     case "tasks":
       return open.filter((i) => i.kind === "task").sort(compareItems);
     case "pinned":

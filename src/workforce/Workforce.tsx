@@ -1,13 +1,14 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Building2, Cable, GitFork, Kanban, Sparkles, Users } from "lucide-react";
+import { Bot, Building2, Cable, CalendarClock, GitFork, Kanban, Sparkles, UserRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
 import { Company } from "./Company";
+import { Jobs } from "./Jobs";
 import { Connectors, Skills } from "./Library";
 import { MemberEditor } from "./MemberEditor";
+import { Members } from "./Members";
 import { OrgChart } from "./OrgChart";
-import { Team } from "./Team";
 import { Work } from "./Work";
 import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
@@ -15,20 +16,27 @@ import { Modal, ShellContext, attempt, type Shell } from "./ui";
 /** The Company section, above Workforce in the sidebar. */
 export const COMPANY_VIEWS = [{ id: "company", title: "Company profile", icon: Building2 }] as const;
 export const WORKFORCE_VIEWS = [
-  { id: "work", title: "Work", icon: Kanban },
-  { id: "team", title: "Team", icon: Users },
+  { id: "human", title: "Human", icon: UserRound },
+  { id: "agent", title: "Agent", icon: Bot },
   { id: "org", title: "Org chart", icon: GitFork },
+  { id: "work", title: "Work", icon: Kanban },
+] as const;
+export const PLUGIN_VIEWS = [
   { id: "connectors", title: "Connectors", icon: Cable },
   { id: "skills", title: "Skills", icon: Sparkles },
 ] as const;
-export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORKFORCE_VIEWS] as const;
+/** The top of Schedules; the planner's own views follow it. */
+export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled jobs", icon: CalendarClock }] as const;
+export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORKFORCE_VIEWS, ...PLUGIN_VIEWS, ...SCHEDULE_VIEWS] as const;
 export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];
 
-export function WorkforceScreen({ view, state }: { view: WorkforceView; state: WorkforceState }) {
+export function WorkforceScreen({ view, group, state }: { view: WorkforceView; group: string | null; state: WorkforceState }) {
   switch (view) {
     case "company": return <Company state={state} />;
     case "work": return <Work state={state} />;
-    case "team": return <Team state={state} />;
+    case "human":
+    case "agent": return <Members key={view} state={state} kind={view} group={group} />;
+    case "jobs": return <Jobs state={state} />;
     case "org": return <OrgChart state={state} />;
     case "connectors": return <Connectors state={state} />;
     case "skills": return <Skills state={state} />;

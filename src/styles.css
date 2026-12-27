@@ -45,7 +45,10 @@ p { margin: 0; color: var(--muted); }
 .nav svg { flex: none; }
 .count { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .side-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); padding: 14px 4px 2px 9px; }
-.lists { flex: 1; min-height: 0; overflow-y: auto; }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; padding: 1px 10px 8px; }
+.side-head { flex: none; }
+.nav.nav-child { min-height: 27px; padding-left: 34px; font-size: 13px; color: var(--muted); }
+.nav.nav-child[aria-current] { color: var(--ink); }
 .version { flex: none; padding: 6px 9px 0; font-size: 12px; color: var(--muted); }
 
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -203,6 +206,16 @@ dialog footer { display: flex; align-items: center; gap: 8px; }
 .member { padding: 4px 10px 4px 12px; gap: 8px; }
 .member.off .body, .member.off .avatar { opacity: 0.5; }
 .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--select); display: grid; place-items: center; flex: none; }
+.member .pick { min-height: 28px; padding: 2px 6px; font-size: 12px; max-width: 130px; }
+.group { display: grid; gap: 6px; }
+.group-head { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 30px; }
+.wf .group-head h2 { margin: 0; }
+.group-head .tag { margin-left: 4px; }
+.group-head .btn { min-height: 26px; padding: 0 9px; font-size: 12px; }
+.spacer { flex: 1; }
+.group-empty { flex-basis: 100%; font-size: 12.5px; }
+.group-name { display: flex; gap: 8px; max-width: 460px; }
+.group-name .field { flex: 1; min-width: 0; }
 .member .btn { min-height: 28px; padding: 0 9px; font-size: 12px; }
 
 .tree { overflow: auto; padding: 6px 0 24px; flex: 1; }

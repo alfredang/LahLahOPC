@@ -31,10 +31,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.5.0
+· Windows 10 or 11, 64-bit · version 4.6.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.5.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.6.0
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
@@ -89,6 +89,8 @@ it? Your earlier data is still on the Mac: install
   can read and edit.
 - **Company profile.** Write the company name, mission, vision and what the business does once, in the Company section
   at the top of the sidebar. Every agent reads it before each task.
+- **Human and Agent.** Two pages under Workforce: add people on Human and AI agents on Agent. On each, make your own
+  groups, such as Staff and Trainers, and put members in them. Your groups show in the sidebar.
 - **Reporting lines.** Drag a member onto another in the org chart to change who it
   reports to, or set "Reports to" in the editor. A loop is refused with the reason.
 - **Three ways to work.**
@@ -101,12 +103,13 @@ it? Your earlier data is still on the Mac: install
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
-- **Connectors.** Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button.
-- **Skills.** Reusable instructions you write once and switch on per agent.
-- **Schedules.** Interval, daily, weekly or cron, per agent. They run while the app is open or in the tray.
+- **Connectors** (under Plugins). Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button.
+- **Skills** (under Plugins). Reusable instructions you write once and switch on per agent.
+- **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
+  cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Planner.** To-dos, appointments, projects, a calendar and reminders. Agents with the Planner tool can
+- **Appointments and to-dos** (under Schedules). Appointments, to-dos, projects, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.
