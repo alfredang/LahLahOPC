@@ -1,4 +1,4 @@
-import { Archive, CalendarDays, CalendarHeart, CircleCheckBig, List as ListIcon, Network, Pin, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
+import { Archive, CalendarDays, CalendarHeart, ChevronRight, CircleCheckBig, List as ListIcon, Network, Pin, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { parseEntry } from "../shared/parser";
 import { addDays, isOverdue, itemsFor, searchItems, startOfDay, type View } from "../shared/planner";
@@ -38,6 +38,8 @@ export function App() {
   const [area, setArea] = useState<WorkforceView | null>("work");
   // On the Human and Agent pages: the one group to show, or null for all of them.
   const [group, setGroup] = useState<string | null>(null);
+  // Which of Human and Agent are folded in the sidebar. Kept on this computer.
+  const [folded, setFolded] = useState<string[]>(() => (localStorage.getItem("side.folded") ?? "").split(",").filter(Boolean));
   const workforce = useWorkforce();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ item: Item; isNew: boolean } | null>(null);
@@ -109,6 +111,12 @@ export function App() {
     setArea(name === "settings" ? null : (name as WorkforceView));
     setQuery("");
   }, []);
+
+  const fold = (id: string) => {
+    const next = folded.includes(id) ? folded.filter((f) => f !== id) : [...folded, id];
+    localStorage.setItem("side.folded", next.join(","));
+    setFolded(next);
+  };
 
   if (!data || !workforce) return null;
 
@@ -182,14 +190,23 @@ export function App() {
         <div className="side-head first">Company</div>
         {COMPANY_VIEWS.map(areaRow)}
         <div className="side-head">Workforce</div>
-        {WORKFORCE_VIEWS.map((v) => (
-          <Fragment key={v.id}>
-            {areaRow(v)}
-            {(v.id === "human" || v.id === "agent") && groupsOf(workforce.team, v.id).map((g) => (
-              <button key={g.id} className="nav nav-child" data-side-group={g.name} aria-current={area === v.id && group === g.id ? "page" : undefined} onClick={() => openArea(v.id, g.id)}><span className="clip">{g.name}</span></button>
-            ))}
-          </Fragment>
-        ))}
+        {WORKFORCE_VIEWS.map((v) => {
+          const groups = v.id === "human" || v.id === "agent" ? groupsOf(workforce.team, v.id) : [];
+          const open = !folded.includes(v.id);
+          return (
+            <Fragment key={v.id}>
+              {groups.length === 0 ? areaRow(v) : (
+                <div className="nav-fold">
+                  {areaRow(v)}
+                  <button className="icon" aria-expanded={open} aria-label={`${v.title} groups`} title={open ? "Hide groups" : "Show groups"} onClick={() => fold(v.id)}><ChevronRight size={14} /></button>
+                </div>
+              )}
+              {open && groups.map((g) => (
+                <button key={g.id} className="nav nav-child" data-side-group={g.name} aria-current={area === v.id && group === g.id ? "page" : undefined} onClick={() => openArea(v.id, g.id)}><span className="clip">{g.name}</span></button>
+              ))}
+            </Fragment>
+          );
+        })}
         <div className="side-head">Plugins</div>
         {PLUGIN_VIEWS.map(areaRow)}
         <div className="side-head">Schedules</div>

@@ -5,7 +5,8 @@
 ### Added
 - Human and Agent, two pages under Workforce in place of Team. Add people on one and AI agents on the other.
 - Groups. Make your own on each page, for example Staff and Trainers under Human, and put members in them. Groups show
-  in the sidebar. Deleting a group keeps its members. The two sample companies come with groups.
+  in the sidebar, and the arrow next to Human or Agent hides them. Deleting a group keeps its members. The two sample
+  companies come with groups.
 - Scheduled jobs. Every agent's jobs in one list: create one, switch it on or off, change it, or run it now.
 
 ### Changed
