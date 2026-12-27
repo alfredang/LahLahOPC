@@ -10,6 +10,8 @@
   on this computer, never in the team file, and only ever sent to the address it was made for.
 - Connectors can be programs on your computer. The app starts one when an agent uses it, and stops it after 10 idle
   minutes and when you quit. Its command is one you chose or typed here; a team file you import cannot start anything.
+- Execution, a new view on Work: one live log of all work, a line for each start, tool, hand-off, note and result. Filter
+  it by task, agent, running or failed, open a line for its full text, and copy the log. History has "Show its log".
 - Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
   what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.
 

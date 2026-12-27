@@ -7,7 +7,7 @@ export function Asks({ state }: { state: WorkforceState }) {
   if (!ask) return null;
   const answer = (a: "once" | "always" | "no") => void window.workforce.answerAsk(ask.id, a);
   return (
-    <section className="ask" role="alert" aria-label="Waiting for your yes" data-ask={ask.tool} key={ask.id}>
+    <section className="ask-box" role="alert" aria-label="Waiting for your yes" data-ask={ask.tool} key={ask.id}>
       <h2>{ask.agent} wants to use {ask.connector}</h2>
       <p><b>{ask.tool}</b> may send, change or delete something. Nothing happens until you say yes; after 10 minutes the answer is no.</p>
       {ask.details.length > 0 && <dl>{ask.details.map((d) => <div key={d.name}><dt>{d.name}</dt><dd>{d.value}</dd></div>)}</dl>}

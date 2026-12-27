@@ -4,6 +4,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { coordinator, enabledAgent, newCard } from "../../shared/workforce/team";
 import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
+import { Execution } from "./Execution";
 import { LiveTeam } from "./LiveTeam";
 import { History } from "./Runs";
 import { thisComputer } from "../platform";
@@ -15,7 +16,7 @@ const ABOUT: Record<Mode, string> = {
   a2a: "You pick the agent. Every agent can message any other.",
 };
 
-type View = "live" | "board" | "history";
+type View = "live" | "board" | "log" | "history";
 /** The view last picked, kept while the app is open. Kanban opens on its board, the other modes on the live team. */
 let lastViews: { team: View; kanban: View } = { team: "live", kanban: "board" };
 
@@ -87,7 +88,7 @@ export function Work({ state }: { state: WorkforceState }) {
         <Seg label="Collaboration mode" value={team.mode} options={[["hub", "Hub & Spoke"], ["kanban", "Kanban"], ["a2a", "A2A"]]}
           onPick={(mode) => void attempt(window.workforce.edit({ type: "settings", patch: { mode } }), setError)} />
         <p>{ABOUT[team.mode]}</p>
-        <Seg label="View" value={view} options={team.mode === "kanban" ? [["live", "Live team"], ["board", "Board"], ["history", "History"]] : [["live", "Live team"], ["history", "History"]]} onPick={pickView} />
+        <Seg label="View" value={view} options={[["live", "Live team"], ...(team.mode === "kanban" ? [["board", "Board"] as [View, string]] : []), ["log", "Execution"], ["history", "History"]]} onPick={pickView} />
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <textarea className="field" rows={2} aria-label="What should the team do?" placeholder="What should the team do?" maxLength={20000} value={text}
@@ -120,7 +121,8 @@ export function Work({ state }: { state: WorkforceState }) {
         <p className="hint">Cards wait until you agree to send tasks to your model provider. <button type="button" className="link" onClick={() => void shell.consent()}>Review and agree</button></p>
       )}
       {view === "live" ? <LiveTeam key={show ?? ""} state={state} show={show} /> : view === "board" ? <Board state={state} />
-        : <History state={state} onShow={(id) => { pickView("live"); setShow(id); }} />}
+        : view === "log" ? <Execution key={show ?? ""} state={state} pick={show} />
+        : <History state={state} onShow={(id, on) => { pickView(on); setShow(id); }} />}
     </div>
   );
 }

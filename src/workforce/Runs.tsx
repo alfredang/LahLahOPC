@@ -1,5 +1,5 @@
 // Run history, a view of the Work screen: each task with the flow through the team, the answer, and every step under it.
-import { ArrowRightLeft, Flag, Play, StickyNote, Wrench } from "lucide-react";
+import { ArrowRightLeft, Flag, Play, ScrollText, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Run, RunStep } from "../../shared/workforce/types";
@@ -50,7 +50,7 @@ function Detail({ run, runs, name }: { run: Run; runs: Run[]; name(id: string): 
   );
 }
 
-function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState; open: boolean; onShow(id: string): void }) {
+function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState; open: boolean; onShow(id: string, on: "live" | "log"): void }) {
   const [shown, setShown] = useState(open);
   const name = (id: string) => nameOf(state.team, id) || "A removed member";
   return (
@@ -67,7 +67,8 @@ function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState
           {run.error && <p className="run-error" role="alert">{run.error}</p>}
           {run.output && <div className="output" data-output>{run.output}</div>}
           <div className="buttons">
-            <button type="button" className="btn" onClick={() => onShow(run.id)}><Play size={13} />Show on the live team</button>
+            <button type="button" className="btn" onClick={() => onShow(run.id, "live")}><Play size={13} />Show on the live team</button>
+            <button type="button" className="btn" onClick={() => onShow(run.id, "log")}><ScrollText size={13} />Show its log</button>
             {run.output && <button type="button" className="link" onClick={() => reportProblem(run.id)}><Flag size={12} />Report a problem with this answer</button>}
           </div>
           <details className="raw">
@@ -82,7 +83,7 @@ function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState
 
 export const topRuns = (runs: Run[]) => runs.filter((r) => !r.parentRunId || !runs.some((p) => p.id === r.parentRunId));
 
-export function History({ state, onShow }: { state: WorkforceState; onShow(id: string): void }) {
+export function History({ state, onShow }: { state: WorkforceState; onShow(id: string, on: "live" | "log"): void }) {
   const [error, setError] = useState("");
   const top = topRuns(state.runs);
   return (

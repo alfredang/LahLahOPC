@@ -98,6 +98,8 @@ it? Your earlier data is still on the Mac: install
   - *Kanban*: the task becomes a card. The coordinator triages it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent can message any other.
+- **Execution.** One live log of all work on this computer: who started what, each tool, hand-off and note, and how it
+  ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
 - **History.** Every task on the Work screen shows how it moved through the team: who asked whom, and each answer
   coming back. Open "Every step in detail" for the full record. A failed task shows its error.
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
