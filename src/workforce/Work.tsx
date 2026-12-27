@@ -6,6 +6,7 @@ import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
 import { LiveTeam } from "./LiveTeam";
 import { RunView, topRuns } from "./Runs";
+import { thisComputer } from "../platform";
 import { StartTeam, Seg, attempt, useShell } from "./ui";
 
 const ABOUT: Record<Mode, string> = {
@@ -110,7 +111,7 @@ export function Work({ state }: { state: WorkforceState }) {
           <button className="btn primary" disabled={!text.trim() || busy}>{team.mode === "kanban" ? "Add card" : "Send"}</button>
         </div>
       </form>
-      {team.mode === "kanban" && !device.runOnThisDevice && <p className="hint">Agents are switched off on this PC, so cards wait. Turn on “Run agents on this PC” in Settings.</p>}
+      {team.mode === "kanban" && !device.runOnThisDevice && <p className="hint">Agents are switched off on {thisComputer}, so cards wait. Turn on “Run agents on {thisComputer}” in Settings.</p>}
       {team.mode === "kanban" && device.runOnThisDevice && !device.consent && (
         <p className="hint">Cards wait until you agree to send tasks to your model provider. <button type="button" className="link" onClick={() => void shell.consent()}>Review and agree</button></p>
       )}

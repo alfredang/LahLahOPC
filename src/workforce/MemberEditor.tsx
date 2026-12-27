@@ -7,6 +7,7 @@ import { nextRun, scheduleProblem } from "../../shared/workforce/schedule";
 import { memberProblem, newSchedule, newWebhook } from "../../shared/workforce/team";
 import { EFFORTS, defaultModel, modelChoices, type BuiltinTool, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
+import { thisComputer } from "../platform";
 import { Modal, SecretInput, Seg, Toggle, attempt, clock, isCoordinator, randomSecret } from "./ui";
 
 const DAYS: [number, string][] = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]];
@@ -266,7 +267,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                   ) : (
                     <>
                       <label>Instructions put before the incoming text<textarea className="field" rows={2} maxLength={8000} value={w.prompt} onChange={(e) => setWebhook(w.id, { prompt: e.target.value })} /></label>
-                      <label>Address (this PC only)
+                      <label>Address ({thisComputer} only)
                         <span className="secret">
                           <input className="field" readOnly aria-label="Incoming webhook address" value={`http://127.0.0.1:${device.incoming.port}/hooks/${w.id}`} onFocus={(e) => e.target.select()} />
                           <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(`http://127.0.0.1:${device.incoming.port}/hooks/${w.id}`)}>Copy</button>

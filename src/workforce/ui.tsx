@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
 import { coordinator } from "../../shared/workforce/team";
 import type { Member, Team } from "../../shared/workforce/types";
+import { secureStorage, systemName, thisComputer } from "../platform";
 
 declare global {
   interface Window {
@@ -96,7 +97,7 @@ export function SecretInput({ label, isSet, value, onChange, onRemove, onGenerat
         {onGenerate && <button type="button" className="btn" onClick={onGenerate}>Generate</button>}
         {isSet && onRemove && <button type="button" className="btn" onClick={onRemove}>Remove</button>}
       </span>
-      <small className={isSet ? "good" : undefined}>{isSet ? "Saved in Windows secure storage. It cannot be shown again." : "Kept in Windows secure storage on this PC, never in the team file."}</small>
+      <small className={isSet ? "good" : undefined}>{isSet ? `Saved in ${secureStorage}. It cannot be shown again.` : `Kept in ${secureStorage} on ${thisComputer}, never in the team file.`}</small>
     </label>
   );
 }
@@ -121,6 +122,6 @@ export const clock = (isoTime: string | null) => (isoTime ? new Date(isoTime).to
 const FEEDBACK = "https://www.tertiaryinfotech.com/contact-us";
 /** Opens the feedback page with the run id filled in, and puts the id on the clipboard for the form. */
 export function reportProblem(runId: string) {
-  void navigator.clipboard?.writeText(`LahLah OPC for Windows ${window.planner.version}, run ${runId}`).catch(() => {});
-  void window.planner.openLink(`${FEEDBACK}?app=lahlah-opc-windows&run=${encodeURIComponent(runId)}`);
+  void navigator.clipboard?.writeText(`LahLah OPC for ${systemName} ${window.planner.version}, run ${runId}`).catch(() => {});
+  void window.planner.openLink(`${FEEDBACK}?app=lahlah-opc-${systemName.toLowerCase()}&run=${encodeURIComponent(runId)}`);
 }

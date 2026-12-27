@@ -149,6 +149,9 @@ const drag = async (from, to) => {
 
 // 1. Starter team
 check((await page.locator("title").innerText()) === "LahLah OPC" && (await page.locator(".wordmark").innerText()).trim() === "LahLah OPC", "the window and the wordmark say LahLah OPC");
+const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+const system = process.platform === "darwin" ? "Mac" : "Windows";
+check(await page.locator(".side .version").isVisible() && (await page.locator(".side .version").innerText()) === `Version ${version} for ${system}`, "the version is always shown at the bottom of the sidebar");
 await page.getByRole("button", { name: "Start with people and AI agents" }).click();
 await page.getByLabel("What should the team do?").waitFor();
 const first = team();
@@ -182,7 +185,7 @@ const keyLinks = await until(async () => {
   return opened.length >= 3 && opened.slice(-3).join(" ");
 }, 4000);
 check(keyLinks === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys", `“Get a key” opens each provider's key page in the browser: ${keyLinks}`);
-check(!/subscription|sign in/i.test(await ai.innerText()) && /encrypted with Windows secure storage/.test(await ai.innerText()), "AI models offers API keys only, and says keys are encrypted and never exported");
+check(!/subscription|sign in/i.test(await ai.innerText()) && /encrypted with (Windows secure storage|the Mac Keychain)/.test(await ai.innerText()), "AI models offers API keys only, and says keys are encrypted and never exported");
 const untested = ai.locator('section[data-provider="deepseek"]');
 await untested.getByRole("button", { name: "Test key" }).click();
 check(await until(async () => (await untested.locator("[data-provider-note]").innerText()) === "Add a DeepSeek API key in Settings ▸ AI models.", 4000), "Test key without a key says to add one, in plain words");

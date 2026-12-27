@@ -1,4 +1,5 @@
-// LahLah OPC for Windows (Electron main process).
+// LahLah OPC for Windows and Mac (Electron main process). One code base; the Mac build is the training
+// edition learners download (scripts/build-mac.sh).
 //
 // The window's code is served from app://lahlah/ (the built dist/ folder), runs sandboxed with no Node
 // access and no network access of its own, and reaches this process only through the calls in
@@ -17,6 +18,7 @@ import { WorkforceHost } from "./workforceHost";
 import { WorkforceStore } from "./workforceStore";
 
 const NAME = "LahLah OPC";
+const isMac = process.platform === "darwin";
 const ORIGIN = "app://lahlah/";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(here, "..", "dist");
@@ -56,11 +58,12 @@ function createWindow() {
     minHeight: 520,
     title: NAME,
     backgroundColor: "#f1f1f3",
-    icon: process.platform === "darwin" ? undefined : path.join(here, "icon.png"),
+    icon: isMac ? undefined : path.join(here, "icon.png"),
     show: false,
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
-      additionalArguments: [`--lahlah-version=${app.getVersion()}`],
+      // The platform override is for tests only: it shows the other system's wording.
+      additionalArguments: [`--lahlah-version=${app.getVersion()}`, `--lahlah-platform=${process.env.LAHLAH_OPC_PLATFORM ?? process.platform}`],
       session: windowSession,
       contextIsolation: true,
       nodeIntegration: false,
@@ -78,7 +81,7 @@ function createWindow() {
     win?.hide();
     if (!toldAboutTray && Notification.isSupported()) {
       toldAboutTray = true;
-      new Notification({ title: `${NAME} is still running`, body: "Agents keep working in the background. Use the tray icon to open or quit." }).show();
+      new Notification({ title: `${NAME} is still running`, body: `Agents keep working in the background. Use the ${isMac ? "menu bar" : "tray"} icon to open or quit.` }).show();
     }
   });
   win.on("closed", () => (win = null));
@@ -107,11 +110,12 @@ function quit() {
 function syncTray() {
   const wanted = workforceStore?.device.keepInBackground === true;
   if (wanted && !tray) {
-    const image = nativeImage.createFromPath(path.join(here, process.platform === "win32" ? "icon.ico" : "icon.png"));
-    tray = new Tray(process.platform === "win32" ? image : image.resize({ width: 18, height: 18 }));
+    const image = nativeImage.createFromPath(path.join(here, isMac ? "trayTemplate.png" : process.platform === "win32" ? "icon.ico" : "icon.png"));
+    tray = new Tray(isMac || process.platform === "win32" ? image : image.resize({ width: 18, height: 18 }));
     tray.setToolTip(NAME);
     tray.setContextMenu(Menu.buildFromTemplate([{ label: `Open ${NAME}`, click: showWindow }, { type: "separator" }, { label: "Quit", click: quit }]));
-    tray.on("click", showWindow);
+    // On a Mac a click opens the menu, as with every other menu bar icon.
+    if (!isMac) tray.on("click", showWindow);
   } else if (!wanted && tray) {
     tray.destroy();
     tray = null;
@@ -270,7 +274,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     // The app draws its own controls; keep only the editing shortcuts.
-    Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }]) : null);
+    Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]) : null);
     syncTray();
     createWindow();
     setInterval(checkReminders, 20_000);

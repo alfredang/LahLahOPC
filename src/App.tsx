@@ -9,6 +9,7 @@ import { ItemRow } from "./ItemRow";
 import { SettingsView } from "./SettingsView";
 import { when } from "./format";
 import { WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
+import { versionLabel } from "./platform";
 import { useWorkforce } from "./workforce/ui";
 
 const views = [
@@ -204,6 +205,7 @@ export function App() {
           )}
         </div>
         <button className="nav" aria-current={!area && !query && view.type === "settings" ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Settings</button>
+        <div className="version">{versionLabel}</div>
       </nav>
 
       <main>

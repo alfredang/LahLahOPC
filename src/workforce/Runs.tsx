@@ -3,6 +3,7 @@ import { ArrowRightLeft, Flag, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Run, RunStep, Team } from "../../shared/workforce/types";
+import { thisComputer } from "../platform";
 import { attempt, clock, nameOf, reportProblem } from "./ui";
 
 const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message" };
@@ -56,7 +57,7 @@ export function Runs({ state }: { state: WorkforceState }) {
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>{top.length ? `The last ${top.length === 1 ? "run" : `${top.length} runs`} on this PC. History stays on this device.` : "No runs yet. Give the team a task on the Work screen."}</p>
+        <p>{top.length ? `The last ${top.length === 1 ? "run" : `${top.length} runs`} on ${thisComputer}. History stays on this device.` : "No runs yet. Give the team a task on the Work screen."}</p>
         {top.length > 0 && <button className="btn" onClick={() => void attempt(window.workforce.clearRuns(), setError)}>Clear history</button>}
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}

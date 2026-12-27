@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.3.1] — 2026-12-27
+
+### Added
+- LahLah OPC for Mac is now this same app, so Windows and Mac have the same screens and the same steps. One
+  download for Apple silicon and Intel, macOS 13 or newer, signed and notarized by Apple. It keeps its data in its own
+  folder: see "Moving from the earlier Mac app" in the README.
+- The version is shown at the bottom of the sidebar, for example "Version 4.3.1 for Windows".
+
 ## [4.3.0] — 2026-12-27
 
 ### Added

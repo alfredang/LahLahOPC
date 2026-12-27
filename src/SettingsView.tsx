@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { WorkforceState } from "../shared/bridge";
 import type { PlannerData, Settings } from "../shared/types";
+import { thisComputer, tray, versionLabel } from "./platform";
 import { WorkforceSettings } from "./workforce/WorkforceSettings";
 
 const site = "https://www.tertiaryinfotech.com";
@@ -34,12 +35,12 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
             {[0, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m === 0 ? "At the start" : m === 60 ? "1 hour" : `${m} minutes`}</option>)}
           </select>
         </label>
-        <p>Reminders appear while LahLah OPC is open, minimised or in the tray. A to-do reminds you when it is due.</p>
+        <p>Reminders appear while LahLah OPC is open, minimised or in the {tray}. A to-do reminds you when it is due.</p>
       </div>
       <WorkforceSettings state={workforce} />
       <h2>Planner data</h2>
       <div className="card">
-        <p>Your planner is kept on this PC. Agents with the Planner tool can read it and add to it; what they read goes to their model provider as part of the task. This edition does not sync with LahLah OPC on iPhone, iPad, Mac or Android: move your team with the team file above.</p>
+        <p>Your planner is kept on {thisComputer}. Agents with the Planner tool can read it and add to it; what they read goes to their model provider as part of the task. This app does not sync with LahLah OPC on other devices: move your team with the team file above.</p>
         <div className="buttons">
           <button className="btn" onClick={async () => {
             try {
@@ -58,7 +59,7 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
       </div>
       <h2>About</h2>
       <div className="card">
-        <p>LahLah OPC {window.planner.version} for Windows. Run a One Person Company: you, with a team of AI agents that plan, research, write and hand work to each other.</p>
+        <p>LahLah OPC. {versionLabel}. Run a One Person Company: you, with a team of AI agents that plan, research, write and hand work to each other.</p>
         <p>By Tertiary Infotech Academy Pte Ltd. AI answers can be wrong: check anything important.</p>
         <div className="buttons">
           <button className="btn" onClick={open(`${site}/privacy`)}>Privacy</button>

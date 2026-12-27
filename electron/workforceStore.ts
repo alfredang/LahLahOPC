@@ -2,7 +2,7 @@
 //   workforce.json  the team file, exactly what Export writes (workforce.bak.json is the previous save)
 //   device.json     settings that never leave this PC: base URLs, consent, listener port, default model…
 //   secrets.json    API keys, connector tokens and webhook secrets, each encrypted by the OS
-//                   (Electron safeStorage: DPAPI on Windows). Never written anywhere else.
+//                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
 //   runs.json       run history, newest first.
 // This file has no Electron import, so it can be tested with a stand-in cipher.
 import fs from "node:fs";
@@ -107,7 +107,7 @@ export class WorkforceStore {
         try {
           this.secrets.set(name, this.cipher.decrypt(Buffer.from(data, "base64")));
         } catch {
-          // A secret this Windows account cannot decrypt (a copied profile) is dropped; the admin enters it again.
+          // A secret this user account cannot decrypt (a copied profile) is dropped; the admin enters it again.
         }
       }
     }
@@ -154,7 +154,7 @@ export class WorkforceStore {
   setSecret(name: string, value: string) {
     if (!value) this.secrets.delete(name);
     else {
-      if (!this.cipher.available()) throw new Error("Windows could not provide secure storage, so the secret was not saved.");
+      if (!this.cipher.available()) throw new Error(`${process.platform === "darwin" ? "The Mac Keychain" : "Windows"} could not provide secure storage, so the secret was not saved.`);
       this.secrets.set(name, value);
     }
     this.saveSecrets();

@@ -5,6 +5,7 @@ import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS, PROVIDERS, providerInfo, type ProviderInfo } from "../../shared/workforce/providers";
 import { agentsOffModel } from "../../shared/workforce/team";
 import { defaultModel, modelChoices, modelName, newAgentModel, type DefaultModel, type ProviderId } from "../../shared/workforce/types";
+import { secureStorage, thisComputer, tray } from "../platform";
 import { Modal, SecretInput, StartTeam, Toggle, attempt, clock } from "./ui";
 
 export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
@@ -195,7 +196,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
 
       <h2>AI models</h2>
       <div className="card" data-ai-models>
-        <p>Paste an API key for one provider, press Test key, then choose the default model. Agents use your own API keys. A key is encrypted with Windows secure storage on this PC and is never shown again, exported or put in the team file.</p>
+        <p>Paste an API key for one provider, press Test key, then choose the default model. Agents use your own API keys. A key is encrypted with {secureStorage} on {thisComputer} and is never shown again, exported or put in the team file.</p>
         {FEATURED_PROVIDERS.map((p) => <Provider key={p.id} info={p} state={state} featured />)}
         <details className="provider" data-more-providers>
           <summary><b>More providers</b><span className="tag">{MORE_PROVIDERS.map((p) => p.label).join(", ")}</span>{moreKeys > 0 && <span className="tag good">{plural(moreKeys, "key")} set</span>}</summary>
@@ -204,12 +205,12 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
         <DefaultModelPicker state={state} />
       </div>
 
-      <h2>Agents on this PC</h2>
+      <h2>Agents on {thisComputer}</h2>
       <div className="card">
-        <Toggle label="Run agents on this PC" hint="Schedules and Kanban cards run here while LahLah OPC is open or in the tray." checked={device.runOnThisDevice} onChange={(runOnThisDevice) => device_({ runOnThisDevice })} />
+        <Toggle label={`Run agents on ${thisComputer}`} hint={`Schedules and Kanban cards run here while LahLah OPC is open or in the ${tray}.`} checked={device.runOnThisDevice} onChange={(runOnThisDevice) => device_({ runOnThisDevice })} />
         <Toggle label="Review before done" hint="A finished Kanban card waits in Review for you instead of going straight to Done." checked={team.reviewBeforeDone}
           onChange={(reviewBeforeDone) => void attempt(window.workforce.edit({ type: "settings", patch: { reviewBeforeDone } }), setMessage)} />
-        <Toggle label="Keep running in the background" hint="Closing the window keeps LahLah OPC in the tray so schedules and webhooks still run. Quit from the tray menu." checked={device.keepInBackground} onChange={(keepInBackground) => device_({ keepInBackground })} />
+        <Toggle label="Keep running in the background" hint={`Closing the window keeps LahLah OPC in the ${tray} so schedules and webhooks still run. Quit from the ${tray} icon.`} checked={device.keepInBackground} onChange={(keepInBackground) => device_({ keepInBackground })} />
         <div className="setting" data-consent={device.consent}>
           <span>Sending tasks to model providers
             <small>{device.consent ? `You agreed${device.consentAt ? ` on ${clock(device.consentAt)}` : ""}. ` : "Not agreed yet, so no agent can call a model. "}{CONSENT_TEXT}</small>
@@ -220,7 +221,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
 
       <h2>Incoming webhooks</h2>
       <div className="card">
-        <Toggle label="Listen for incoming webhooks" hint="Other apps on this PC can start an agent by posting to 127.0.0.1. Nothing outside this PC can reach it." checked={device.incoming.enabled}
+        <Toggle label="Listen for incoming webhooks" hint={`Other apps on ${thisComputer} can start an agent by posting to 127.0.0.1. Nothing outside ${thisComputer} can reach it.`} checked={device.incoming.enabled}
           onChange={(enabled) => device_({ incoming: { enabled, port: device.incoming.port } })} />
         <div className="setting">
           <span>Port<small>1024 to 65535. The default is 8765.</small></span>
@@ -259,7 +260,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
           }}>
             <p data-import-preview>
               This replaces your {plural(preview.replaces.members, "member")} and {plural(preview.replaces.cards, "card")} with the {plural(preview.incoming.members, "member")} and {plural(preview.incoming.cards, "card")} in {preview.file}.
-              API keys and secrets on this PC are kept. Export your current team first if you may want it back.
+              API keys and secrets on {thisComputer} are kept. Export your current team first if you may want it back.
             </p>
             <footer>
               <span className="problem" />

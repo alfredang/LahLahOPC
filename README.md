@@ -1,4 +1,4 @@
-# LahLah OPC for Windows
+# LahLah OPC for Windows and Mac
 
 **LahLah OPC** helps you run a One Person Company: you, plus a team of AI agents that plan, research,
 write and hand work to each other. You set up the team as an org chart, give it a task, and watch each
@@ -24,19 +24,24 @@ add to.
   <a href="https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe">
     <img src="https://img.shields.io/badge/Download%20for%20Windows-LahLah--OPC--Setup.exe-E8743B?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" height="44">
   </a>
+  <a href="https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg">
+    <img src="https://img.shields.io/badge/Download%20for%20Mac-LahLah--OPC.dmg-2C2C2C?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac" height="44">
+  </a>
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.3.0
+· Windows 10 or 11, 64-bit · version 4.3.1
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 14 or newer, Apple silicon and Intel · `LahLah-OPC.dmg`
+· macOS 13 or newer, Apple silicon and Intel · version 4.3.1
+
+It is the same app on both. The version you have is at the bottom of the sidebar.
 
 ![The org chart with the company team: You as CEO, Atlas the chief of staff, and Oracle, Nova, Forge and Echo](screenshot.png)
 
 ![The live team at work: Quill is writing while Muse and Atlas wait, and Ledger and Penny are done](docs/live-team.png)
 
-## Installing
+## Installing on Windows
 
 1. Download `LahLah-OPC-Setup.exe` with the button above and run it. It installs for your Windows user
    only and needs no administrator rights.
@@ -51,6 +56,24 @@ add to.
 
 To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team and planner are kept in
 `%APPDATA%\LahLah OPC` unless you delete that folder.
+
+## Installing on a Mac
+
+1. Download `LahLah-OPC.dmg` with the button above and open it.
+2. If an earlier LahLah OPC is open, quit it first (**LahLah OPC ▸ Quit**).
+3. Drag **LahLah OPC** onto **Applications**, then open it from there. It is signed and notarized by Apple, so macOS
+   only asks you to confirm that it came from the internet.
+
+To remove it, move it from **Applications** to the Bin. Your team and planner are kept in
+`~/Library/Application Support/LahLah OPC` unless you delete that folder.
+
+### Moving from the earlier Mac app
+
+Versions up to 4.2 for Mac were a different app that kept its data somewhere else and synced with iCloud. This one starts
+empty and does not sync with iCloud. **Before you replace it**, open the earlier app and choose **Team & Agents ▸ Settings ▸ Export team file**,
+then in this app import that file in **Settings**. To-dos and appointments do not move. Already replaced
+it? Your earlier data is still on the Mac: install
+[version 4.2](https://github.com/alfredang/lahlahopc/releases/tag/v4.2) again to open and export it.
 
 ## What it does
 
@@ -79,20 +102,20 @@ To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
 - **Planner.** To-dos, appointments, projects, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
-- **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on iPhone, iPad,
-  Mac and Android.
-- **Stays in the tray.** Closing the window keeps the app running so schedules, the board and webhooks
-  keep working. Open or quit it from the tray icon. You can turn this off in Settings.
+- **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
+  iPad and Android.
+- **Keeps running.** Closing the window keeps the app running so schedules, the board and webhooks
+  keep working. Open or quit it from its icon in the tray (Windows) or the menu bar (Mac). You can turn this off in Settings.
 
 ## Your keys and your data
 
 - **API keys, connector tokens and webhook secrets** are encrypted with Electron `safeStorage`, which on
-  Windows uses the Data Protection API tied to your Windows account. They are stored encrypted in
-  `%APPDATA%\LahLah OPC\secrets.json`. They are never written to the team file, an export, the run
+  Windows uses the Data Protection API tied to your Windows account and on a Mac uses the Keychain. They are stored encrypted in
+  `secrets.json` in the data folder named above. They are never written to the team file, an export, the run
   history or a log.
 - **The window never gets a key back.** After you save a key, the interface is told only that one is
   set. All model, connector and webhook calls are made by the app's main process.
-- **What leaves your PC.** When an agent runs, its task, instructions and tool results go to the model
+- **What leaves your computer.** When an agent runs, its task, instructions and tool results go to the model
   provider you chose, using your key. Calls to connectors and outgoing webhooks go to the addresses you
   entered. Nothing is sent to Tertiary Infotech, there is no telemetry and there is no auto-updater. The
   app asks for your consent before the first model call, and you can withdraw it in Settings.
@@ -105,9 +128,9 @@ To remove it, use **Settings ▸ Apps ▸ Installed apps** in Windows. Your team
 
 ## Other editions
 
-- iPhone, iPad and Mac: <https://github.com/alfredang/lahlahopc> ([download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg))
+- iPhone and iPad: <https://github.com/alfredang/lahlahopc>
 - Android: <https://github.com/alfredang/lahlahopc_android>
-- Windows (this repository): <https://github.com/alfredang/lahlahopc_windows>
+- Windows and Mac (this repository): <https://github.com/alfredang/lahlahopc_windows>
 
 Every edition implements the same shared spec: [docs/WORKFORCE-SPEC.md](docs/WORKFORCE-SPEC.md).
 
@@ -122,6 +145,7 @@ npm test            # unit tests (vitest): engine, schedules, team file, MCP cli
 npm start           # build and open the app
 npm run e2e         # build, then drive the real app with Playwright against local stub servers
 npm run dist:win    # build release/LahLah-OPC-Setup.exe (run this on Windows)
+npm run dist:mac    # build, sign and notarize release/LahLah-OPC.dmg (run this on the signing Mac)
 ```
 
 The unit tests and the end-to-end script need no API key and call no model provider: a local stub server
@@ -131,6 +155,10 @@ plays the provider. The end-to-end script does make one request to the public MC
 The installer is built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml))
 on `windows-latest` when a tag such as `v4.2.0` is pushed, or when the workflow is run by hand. It is
 attached to the GitHub Release for the tag as `LahLah-OPC-Setup.exe`.
+
+The Mac app is built and signed by hand on the signing Mac with `scripts/build-mac.sh`, then attached as `LahLah-OPC.dmg` to
+the latest release of [lahlahopc](https://github.com/alfredang/lahlahopc/releases), where the download link points. `src/platform.ts`
+holds the few words that differ between the two systems.
 
 ### How the code is laid out
 

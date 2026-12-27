@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { PlannerBridge, WorkforceBridge } from "../shared/bridge";
 
 const version = process.argv.find((a) => a.startsWith("--lahlah-version="))?.split("=")[1] ?? "";
+const platform = process.argv.find((a) => a.startsWith("--lahlah-platform="))?.split("=")[1] ?? process.platform;
 const subscribe = <T>(channel: string, listener: (value: T) => void) => {
   const handler = (_e: IpcRendererEvent, value: T) => listener(value);
   ipcRenderer.on(channel, handler);
@@ -18,6 +19,7 @@ const planner: PlannerBridge = {
   openLink: (url) => ipcRenderer.invoke("open-link", url),
   onChanged: (listener) => subscribe("planner:changed", listener),
   version,
+  platform,
 };
 
 const workforce: WorkforceBridge = {

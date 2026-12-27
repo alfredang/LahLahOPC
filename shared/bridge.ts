@@ -14,6 +14,8 @@ export interface PlannerBridge {
   /** The planner changed in the main process (an agent added an item). */
   onChanged(listener: (data: PlannerData) => void): () => void;
   version: string;
+  /** "win32" or "darwin": only the wording differs (src/platform.ts). */
+  platform: string;
 }
 
 export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
