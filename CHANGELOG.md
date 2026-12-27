@@ -31,7 +31,8 @@
 - Work is now called Tasks, as on the iPhone, and it starts with your to-dos: To-do, Live team, Board,
   Execution and History. To-Do and Pinned moved there from Schedules, as "All tasks" and "Pinned tasks". The app opens on
   the view you used last, and the sidebar shows how many to-dos are open.
-- Hub & Spoke, Kanban and A2A on Tasks now belong to the team you pick. "Everyone" is the whole company and works as before.
+- Hub & Spoke, Kanban and A2A on Tasks now belong to the team you pick. "Everyone" is the whole company and works as before. Your company
+  file, its cards and your history open as they are.
 - When a connector does not work, the message says what to do about it: a wrong address, a server of the old kind, a
   refused token, no answer in time. A task that meets a connector without its sign-in says so and carries on.
 - The headings in the sidebar are larger and bolder, and each one folds. The app remembers which.

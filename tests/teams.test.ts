@@ -85,6 +85,16 @@ describe("what is stored", () => {
     expect(back.teams).toEqual([{ id: "dept:gone", name: "Gone", memberIds: [], mode: "kanban", colour: "red" }]);
     expect(allCrews(parseTeam(JSON.stringify(raw)))).toHaveLength(3);
   });
+  it("opens a company from before there were teams, and saves it with nothing lost", () => {
+    const old = { ...JSON.parse(serializeTeam(chart(human("ceo", null), agent("atlas", "ceo"), agent("muse", "atlas"), agent("nova", "ceo")))), mode: "a2a", coordinatorId: "nova", groups: [{ id: "g", name: "Leads", kind: "agent" }], future: { a: 1 } };
+    old.members[1] = { ...old.members[1], groupId: "g", colour: "red" };
+    old.cards = [{ ...newCard({ title: "Book a hall", assigneeId: "muse" }), extra: [1] }];
+    const t = parseTeam(JSON.stringify(old));
+    expect(JSON.parse(serializeTeam(t))).toEqual(old);
+    // Everyone keeps the structure and lead the company had, and its cards; the branches are teams at once.
+    expect(allCrews(t).map((c) => [c.name, c.mode, c.lead?.id])).toEqual([["Everyone", "a2a", "nova"], ["Atlas's team", "hub", "atlas"]]);
+    expect(crewById(t, t.cards[0].teamId).id).toBe(EVERYONE);
+  });
   it("saves a member's department tidily", () => {
     const t = company(), leo = t.members[2];
     expect(apply(t, { type: "member.save", member: { ...leo, department: "  Social  media " } }).members[2].department).toBe("Social media");
