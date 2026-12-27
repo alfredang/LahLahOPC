@@ -232,7 +232,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               <p>Texts you give this agent to look things up in, such as a price list or a policy. It sees the titles and opens or searches a text when it needs it. Memory, below, is what the agent noted itself.</p>
               {knowledge.map((k) => (
                 <details key={k.id} className="sub" open={!k.text} data-text={k.title}>
-                  <summary><b className="clip">{k.title || "New note"}</b><small>{k.text.length.toLocaleString()} characters</small></summary>
+                  <summary><b className="clip">{k.title || "New note"}</b>{" "}<small>{k.text.length.toLocaleString()} characters</small></summary>
                   <label>Title<input className="field" maxLength={KNOWLEDGE_TITLE_MAX} value={k.title} onChange={(e) => setText(k.id, { title: e.target.value })} /></label>
                   <label>Text<textarea className="field" rows={6} maxLength={KNOWLEDGE_TEXT_MAX} value={k.text} onChange={(e) => setText(k.id, { text: e.target.value })} /></label>
                   <div className="buttons"><button type="button" className="btn" onClick={() => set({ knowledge: knowledge.filter((x) => x.id !== k.id) })}>Remove</button></div>
