@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { providerInfo } from "../../shared/workforce/providers";
 import { duplicateMember, groupOf, groupsOf, newGroup, newMember } from "../../shared/workforce/team";
+import { departmentOf } from "../../shared/workforce/teams";
 import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { modelName, newAgentModel, type Group, type Member } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
@@ -52,6 +53,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
         <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}</span>
         <span className="meta">
           <span>{m.role || "No role"}</span>
+          {departmentOf(team, m) && <span className="clip">{departmentOf(team, m)}</span>}
           {kind === "agent" && <span className="clip">{modelLabel(m)}</span>}
           <span className="clip">{m.managerId ? `Reports to ${nameOf(team, m.managerId)}` : "Top of the chart"}</span>
         </span>

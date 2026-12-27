@@ -13,15 +13,23 @@
 - Execution, a new view on Tasks: one live log of every task, whoever or whatever started it, with a line for each start,
   tool, hand-off, note and result. Filter it by task, agent, running or failed, open a line for its full text, and copy
   the log. History has "Show its log".
-- Give a to-do to the team. "Give to the team" on its row starts it as a task, or as a card in Kanban. The row then says
+- Give a to-do to a team. "Give to a team" on its row starts it as a task, or as a card in Kanban. The row then says
   who is working on it, who did it, or that it failed, and opens its log. You tick the to-do off yourself.
+- Teams, a new page under Workforce. Every department is a team at once; without departments it is each manager with
+  everyone below. You can create your own teams too, with anyone in them. Each team has a lead and a structure of its own:
+  Hub & Spoke, Kanban or A2A.
+- Assign a task to a team. Its lead takes the task and works with that team only. Another structure for one task is a click,
+  and "Make this the team's default" keeps it. "Give to a team" on a to-do offers the same teams. A team of people gets
+  its tasks as cards on the board.
+- Department, a new field for people and agents. Left empty, it is the manager's. The sample companies come with theirs.
 - Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
   what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.
 
 ### Changed
-- Work is now called Tasks, as on the iPhone, and it starts with your to-dos: To-do, Live team, Board (in Kanban),
+- Work is now called Tasks, as on the iPhone, and it starts with your to-dos: To-do, Live team, Board,
   Execution and History. To-Do and Pinned moved there from Schedules, as "All tasks" and "Pinned tasks". The app opens on
   the view you used last, and the sidebar shows how many to-dos are open.
+- Hub & Spoke, Kanban and A2A on Tasks now belong to the team you pick. "Everyone" is the whole company and works as before.
 - When a connector does not work, the message says what to do about it: a wrong address, a server of the old kind, a
   refused token, no answer in time. A task that meets a connector without its sign-in says so and carries on.
 - The headings in the sidebar are larger and bolder, and each one folds. The app remembers which.

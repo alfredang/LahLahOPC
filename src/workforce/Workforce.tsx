@@ -1,5 +1,5 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Bot, Building2, Cable, CalendarClock, GitFork, ListChecks, Sparkles, UserRound } from "lucide-react";
+import { Bot, Building2, Cable, CalendarClock, GitFork, ListChecks, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
@@ -11,6 +11,7 @@ import { MemberEditor } from "./MemberEditor";
 import { Members } from "./Members";
 import { OrgChart } from "./OrgChart";
 import { Tasks, type TasksView } from "./Tasks";
+import { Teams } from "./Teams";
 import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
@@ -19,6 +20,7 @@ export const COMPANY_VIEWS = [{ id: "company", title: "Company profile", icon: B
 export const WORKFORCE_VIEWS = [
   { id: "human", title: "Human", icon: UserRound },
   { id: "agent", title: "Agent", icon: Bot },
+  { id: "teams", title: "Teams", icon: UsersRound },
   { id: "org", title: "Org chart", icon: GitFork },
   { id: "tasks", title: "Tasks", icon: ListChecks },
 ] as const;
@@ -38,6 +40,7 @@ export function WorkforceScreen({ view, group, state, tasks }: { view: Workforce
     case "human":
     case "agent": return <Members key={view} state={state} kind={view} group={group} />;
     case "jobs": return <Jobs state={state} />;
+    case "teams": return <Teams state={state} />;
     case "org": return <OrgChart state={state} />;
     case "connectors": return <Connectors state={state} />;
     case "skills": return <Skills state={state} />;

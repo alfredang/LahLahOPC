@@ -1,7 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
   ABOUT_MAX, BUILTIN_MODEL, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
-  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Team, type Webhook,
+  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
 import { scheduleProblem } from "./schedule";
 
@@ -64,11 +64,15 @@ export const cleanNote = (text: unknown) => cut(String(typeof text === "string" 
 const readMemory = (raw: unknown): MemoryNote[] =>
   objects(raw).map((n) => ({ ...n, at: str(n.at) || iso(), text: cleanNote(n.text) })).filter((n) => n.text).slice(-MEMORY_MAX_NOTES);
 
+/** A name on one line, at most 80 characters. */
+export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").trim(), 80);
+
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, ...rest } = m;
+  const { soul, memory, groupId, department, ...rest } = m;
   const out: Member = rest;
   if (groupId) out.groupId = groupId;
+  if (cleanName(department)) out.department = cleanName(department);
   if (typeof soul === "string" && soul.trim()) out.soul = cut(soul, SOUL_MAX);
   if (memory?.length) out.memory = memory;
   return out;
@@ -85,7 +89,7 @@ function readMember(raw: Obj): Member {
   const model = isObj(raw.model) ? raw.model : {};
   return tidyMember({
     ...raw,
-    soul: str(raw.soul), memory: readMemory(raw.memory), groupId: str(raw.groupId),
+    soul: str(raw.soul), memory: readMemory(raw.memory), groupId: str(raw.groupId), department: str(raw.department),
     id: raw.id, kind: raw.kind === "human" ? "human" : "agent", name: str(raw.name), role: str(raw.role),
     managerId: typeof raw.managerId === "string" ? raw.managerId : null, enabled: bool(raw.enabled, true), systemPrompt: str(raw.systemPrompt),
     model: { ...model, provider: str(model.provider, "anthropic") as Member["model"]["provider"], model: str(model.model, BUILTIN_MODEL.model), effort: str(model.effort) },
@@ -97,8 +101,9 @@ function readMember(raw: Obj): Member {
 }
 function readCard(raw: Obj): Card {
   const now = iso();
+  const { teamId, ...rest } = raw;
   return {
-    ...raw,
+    ...rest, ...(str(teamId) ? { teamId } : {}),
     id: raw.id, title: str(raw.title), detail: str(raw.detail), status: STATUSES.includes(raw.status) ? raw.status : "triage",
     assigneeId: typeof raw.assigneeId === "string" ? raw.assigneeId : null, createdBy: str(raw.createdBy, "admin"),
     parentId: typeof raw.parentId === "string" ? raw.parentId : null,
@@ -132,6 +137,21 @@ export function deleteGroup(team: Team, id: string): Team {
   return { ...next, members: team.members.map((m) => (m.groupId === id ? tidyMember({ ...m, groupId: undefined, updatedAt: iso() }) : m)) };
 }
 
+/** Teams, read like groups: a bad one is skipped. One of the org chart's that is gone is kept, and does nothing. */
+function readTeams(raw: unknown): TeamRecord[] {
+  const seen = new Set<string>();
+  return objects(raw).flatMap(({ leadId, ...t }) => {
+    const name = cleanName(t.name);
+    if (typeof t.id !== "string" || !t.id || seen.has(t.id) || !name) return [];
+    seen.add(t.id);
+    return [{ ...t, id: t.id, name, memberIds: strings(t.memberIds), ...(str(leadId) ? { leadId } : {}), mode: MODES.includes(t.mode) ? t.mode : "hub" } as TeamRecord];
+  });
+}
+export function withTeams(team: Team, teams: TeamRecord[]): Team {
+  const { teams: _old, ...rest } = team;
+  return teams.length ? { ...rest, teams } : rest;
+}
+
 /**
  * Reads a team file (already parsed JSON). Throws TeamFileError with a plain reason when the file must
  * be refused: wrong schema, an id used twice, a manager that does not exist, or a manager cycle.
@@ -156,7 +176,7 @@ export function readTeam(raw: unknown): Team {
   unique("skill", rawSkills);
   unique("card", rawCards);
   const company = isObj(raw.company) ? raw.company : {};
-  const team: Team = withGroups({
+  const team: Team = withTeams(withGroups({
     ...raw,
     schema: SCHEMA,
     company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
@@ -167,7 +187,7 @@ export function readTeam(raw: unknown): Team {
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
     skills: rawSkills.map((s) => ({ ...s, id: s.id, name: str(s.name), description: str(s.description), instructions: str(s.instructions), updatedAt: str(s.updatedAt) || iso() })),
     cards: rawCards.map(readCard),
-  }, readGroups(raw.groups));
+  }, readGroups(raw.groups)), readTeams(raw.teams));
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   return team;
@@ -185,7 +205,7 @@ export const parseTeam = (json: string): Team => {
 
 /** The text of workforce.json. Secrets are never part of a team, so there is nothing to strip. */
 export const serializeTeam = (team: Team) =>
-  JSON.stringify({ ...withGroups(team, team.groups ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
+  JSON.stringify({ ...withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
 /** Adds a note to a member's memory: oldest first, at most 100, the oldest dropped. Null when the note is empty. */
 export function addMemory(team: Team, memberId: string, text: unknown, at: string): { team: Team; note: MemoryNote } | null {
@@ -249,12 +269,13 @@ export function setManager(team: Team, memberId: string, managerId: string | nul
   return { ok: true, team: { ...team, members: team.members.map((m) => (m.id === memberId ? { ...m, managerId, updatedAt: iso() } : m)) } };
 }
 
-/** Removes a member: its direct reports move to its manager and its cards lose their assignee. */
+/** Removes a member: its direct reports move to its manager, its cards lose their assignee, and it leaves its teams. */
 export function deleteMember(team: Team, memberId: string): Team {
   const gone = team.members.find((m) => m.id === memberId);
   if (!gone) return team;
+  const teams = (team.teams ?? []).map(({ leadId, ...t }) => ({ ...t, memberIds: t.memberIds.filter((id) => id !== memberId), ...(leadId && leadId !== memberId ? { leadId } : {}) }));
   return {
-    ...team,
+    ...withTeams(team, teams),
     coordinatorId: team.coordinatorId === memberId ? null : team.coordinatorId,
     members: team.members.filter((m) => m.id !== memberId).map((m) => (m.managerId === memberId ? { ...m, managerId: gone.managerId, updatedAt: iso() } : m)),
     cards: team.cards.map((c) => (c.assigneeId === memberId ? { ...c, assigneeId: null, updatedAt: iso() } : c)),
@@ -330,9 +351,9 @@ export function findMember(pool: Member[], who: string): Member | undefined {
   return pool.find((m) => m.id.toLowerCase() === key) ?? pool.find((m) => m.name.trim().toLowerCase() === key);
 }
 
-export function findCard(team: Team, ref: string): Card | undefined {
+export function findCard(cards: Card[], ref: string): Card | undefined {
   const key = ref.trim().toLowerCase();
-  return team.cards.find((c) => c.id.toLowerCase() === key) ?? team.cards.find((c) => id8(c.id).toLowerCase() === key);
+  return cards.find((c) => c.id.toLowerCase() === key) ?? cards.find((c) => id8(c.id).toLowerCase() === key);
 }
 
 const MAX_CARDS = 300;

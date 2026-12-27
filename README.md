@@ -14,7 +14,8 @@ add to.
   a sample company to explore (a coffee brand or a micro drama studio), or start from scratch.
 - **Projects and tasks**, which agents can read and add to.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
-- **Multi-agent orchestration**: Hub & Spoke, Kanban and agent to agent (A2A).
+- **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
+  agent (A2A).
 - **Your choice of model per agent**: Claude (Haiku 5.5 by default, Opus, Sonnet, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
 - **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
@@ -93,12 +94,16 @@ it? Your earlier data is still on the Mac: install
   groups, such as Staff and Trainers, and put members in them. Your groups show in the sidebar.
 - **Reporting lines.** Drag a member onto another in the org chart to change who it
   reports to, or set "Reports to" in the editor. A loop is refused with the reason.
-- **Three ways to work.**
-  - *Hub & Spoke*: the coordinator takes the task and hands parts of it to its direct reports.
-  - *Kanban*: the task becomes a card. The coordinator triages it, agents pick up their cards, and
+- **Teams.** Give a task to Everyone or to one team. Each department on the org chart is a team at once (set Department in
+  the member editor; left empty, it is the manager's), and you can create your own. A team has a lead, who gets its tasks,
+  and works with its own members only. A team of people gets its tasks as cards on the board.
+- **Three structures.** Each team has one as its default, and you can pick another for a single task.
+  - *Hub & Spoke*: the lead takes the task and hands parts of it to the team. For Everyone, the coordinator hands them to
+    its direct reports.
+  - *Kanban*: the task becomes a card. The lead assigns it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
-  - *A2A*: you pick the agent, and every agent can message any other.
-- **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or press "Give to the team": its row
+  - *A2A*: you pick the agent, and every agent on the team can message any other.
+- **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or choose "Give to a team": its row
   says who is working on it and who did it.
 - **Execution** (a view of Tasks). One live log of every task on this computer: who started what, each tool, hand-off and
   note, and how it ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.

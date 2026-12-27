@@ -308,7 +308,7 @@ await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press 
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 12).join("|") === "Company profile|Human|Agent|Org chart|Tasks|Connectors|Skills|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar lists Human, Agent and Org chart first, then Plugins, then Schedules from Scheduled jobs");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 13).join("|") === "Company profile|Human|Agent|Teams|Org chart|Tasks|Connectors|Skills|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar lists Human, Agent, Teams and Org chart first, then Plugins, then Schedules from Scheduled jobs");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -461,13 +461,18 @@ check(await reportsTo("Forge", "Atlas") && await reportsTo("Echo", "Atlas"), "th
 await tasks("Live team");
 await page.getByRole("radio", { name: "Kanban" }).click();
 await page.locator(".board").waitFor();
-check(team().mode === "kanban" && (await page.locator(".column").count()) === 6, "Kanban mode shows the board with six columns");
+check(team().mode === "hub" && (await page.locator(".column").count()) === 6 && (await page.getByLabel("Assign to").locator("option").allInnerTexts()).join("|") === "Everyone|Atlas's team", "Kanban shows the board with six columns, for this task only; the picker has Everyone and the team of the org chart");
+const makeDefault = () => page.getByRole("button", { name: "Make this the team's default" }).click();
+await makeDefault();
+check(await until(() => team().mode === "kanban", 4000) && (await until(async () => (await page.getByRole("button", { name: "Make this the team's default" }).count()) === 0, 4000)), "“Make this the team's default” keeps it");
 await page.getByRole("radio", { name: "A2A" }).click();
 await page.getByLabel("Agent").waitFor();
-check(team().mode === "a2a" && (await page.getByLabel("Agent").locator("option").count()) === 5, "A2A mode lets the admin pick any of the five agents");
+await makeDefault();
+check(await until(() => team().mode === "a2a", 4000) && (await page.getByLabel("Agent").locator("option").count()) === 5, "A2A mode lets the admin pick any of the five agents");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByText("Goes to Atlas").waitFor();
-check(team().mode === "hub", "Hub & Spoke sends tasks to the coordinator");
+await makeDefault();
+check(await until(() => team().mode === "hub", 4000), "Hub & Spoke sends tasks to the coordinator");
 
 // 6. A hub task against the stub: consent first, then the hand-off shows nested
 const before = seen.length;
@@ -483,7 +488,7 @@ const bot = (name) => page.locator(`[data-bot="${name}"]`);
 const bots = (name, state) => until(async () => (await bot(name).getAttribute("data-state")) === state, 8000);
 check((await page.locator(".bot").count()) === 6 && (await bot("Atlas").getAttribute("data-state")) === "idle" && /Ready/.test(await page.locator("[data-headline]").innerText()), "the live team shows all six members, idle, before any task");
 await shot("6a-live-ready.png");
-check((await page.getByRole("radiogroup", { name: "View" }).getByRole("radio").allInnerTexts()).join("|") === "To-do|Live team|Execution|History", "Tasks has the views To-do, Live team, Execution and History");
+check((await page.getByRole("radiogroup", { name: "View" }).getByRole("radio").allInnerTexts()).join("|") === "To-do|Live team|Board|Execution|History", "Tasks has the views To-do, Live team, Board, Execution and History");
 await page.getByRole("radio", { name: "Execution" }).click();
 check(await page.getByText("Nothing has run yet. Give the team a task above, and every step will show here.").isVisible(), "Execution says that nothing has run yet");
 await page.getByRole("radio", { name: "Live team" }).click();
@@ -538,7 +543,7 @@ await page.getByLabel("What should the team do?").fill("Research the otter marke
 await page.getByRole("button", { name: "Add card" }).click();
 await page.locator(".kcard", { hasText: "Research the otter market" }).waitFor();
 check(await page.locator(".board").isVisible(), "Kanban still opens on its board");
-check(team().cards.length === 1 && team().cards[0].createdBy === "admin", "the task became a card");
+check(team().cards.length === 1 && team().cards[0].createdBy === "admin" && team().mode === "hub", "the task became a card, and the company stays in Hub & Spoke");
 const reviewed = await until(() => team().cards[0].status === "review" && team().cards[0], 45000);
 check(reviewed && reviewed.assigneeId === member("Nova").id && /Sea otters hold hands/.test(reviewed.result) && reviewed.comments.some((c) => c.text === "Nova should research this."),
   `the dispatcher triaged the card to Nova, ran it and left it in Review (status ${team().cards[0].status})`);
@@ -548,7 +553,7 @@ await drag(page.locator('[data-status="review"] .kcard'), page.locator('[data-st
 check(await until(() => team().cards[0].status === "done", 4000), "dragging the card to Done moves it");
 await page.locator('[data-status="done"] .kcard').click();
 await dialog.getByRole("button", { name: "Report a problem with this answer" }).click();
-const cardReport = await until(async () => (await app.evaluate(() => globalThis.__links)).at(-1), 4000);
+const cardReport = await until(async () => { const last = (await app.evaluate(() => globalThis.__links)).at(-1); return last !== reported && last; }, 4000) || "";
 check(readJson("runs.json").some((r) => r.origin === "card" && r.memberId === member("Nova").id && cardReport.endsWith(`run=${r.id}`)), "a card's result can be reported with the id of the run that wrote it");
 await dialog.getByLabel("Add a comment").fill("Thanks, filed.");
 await dialog.getByRole("button", { name: "Comment", exact: true }).click();
@@ -896,7 +901,7 @@ check((await page.locator(".row").count()) === 1 && (await page.locator(".pill")
   && (await page.locator("nav").getByRole("button", { name: /^Tasks/ }).innerText()).replace(/\s+/g, " ") === "Tasks 2", "the chips and the sidebar count the open to-dos, and Pinned tasks lists the pinned one");
 await page.getByRole("button", { name: /^All tasks/ }).click();
 delay = 1500;
-await todoRow("Ask about").getByRole("button", { name: "Give to the team" }).click();
+await todoRow("Ask about").getByLabel("Give to a team").selectOption({ label: "Everyone" });
 const given = async (text) => (await todoRow(text).locator("[data-given]").innerText()).trim();
 check(await until(async () => (await given("Ask about")) === "Atlas is working", 5000), "a to-do given to the team says who is working on it");
 await shot("15-todo.png");
@@ -910,14 +915,57 @@ check(readJson("runs.json").filter((r) => r.itemId === askedItem).length === 1 &
 await todoRow("Ask about").locator("[data-given]").click();
 check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true" && /^Ask about sea otters/.test(await page.getByLabel("Task").locator("option:checked").innerText()) && (await logLines()).length === 5, "a click on it opens the log of that task");
 await page.getByRole("radio", { name: "Kanban" }).click();
+await makeDefault();
 await tasks("To-do");
-await todoRow("Look into").getByRole("button", { name: "Give to the team" }).click();
+await todoRow("Look into").getByLabel("Give to a team").selectOption({ label: "Everyone" });
 check(await until(async () => (await given("Look into")) === "Done by Nova", 45000) && team().cards.some((c) => c.title === "Look into the otter market" && c.status === "review"), "in Kanban it becomes a card, and the row follows the card");
 await page.getByLabel("Search").fill("printer");
 check((await page.locator(".row").count()) === 1 && (await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1, "search on To-do finds every item");
 await page.getByRole("button", { name: "Clear search" }).click();
 await tasks("Execution");
 await headButton("Plugins").click();
+
+// 15b. Teams: those of the org chart, one of your own, and a task for it
+await nav("Teams");
+const crew = (name) => page.locator(`[data-team="${name}"]`);
+const crewNames = () => page.locator("[data-team]").evaluateAll((all) => all.map((e) => e.dataset.team).join("|"));
+check((await crewNames()) === "Everyone|Atlas's team", `the teams come from the org chart: ${await crewNames()}`);
+await edit("Nova", async () => {
+  await dialog.getByLabel("Department").fill("Research");
+});
+await nav("Teams");
+check(await until(async () => (await crewNames()) === "Everyone|Atlas's team|Research", 4000) && member("Nova").department === "Research" && !("teams" in team()), "a department makes a team at once, and nothing about it is stored but the department");
+await crew("Research").getByRole("radio", { name: "A2A" }).click();
+check(await until(() => JSON.stringify(team().teams) === '[{"id":"dept:research","name":"Research","memberIds":[],"mode":"a2a"}]', 4000) && team().mode === "kanban", "a team's structure is its own default");
+await page.getByRole("button", { name: "Create team" }).click();
+await dialog.getByLabel("Name").fill("Launch crew");
+await dialog.getByLabel("Nova").check();
+await dialog.getByLabel("Echo").check();
+await shot("15b-create.png");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+const own = await until(() => team().teams.find((t) => t.name === "Launch crew"), 4000);
+check(own?.mode === "hub" && own.memberIds.length === 2 && /Your team/.test(await crew("Launch crew").innerText()) && (await crew("Launch crew").getByLabel("Lead of Launch crew").locator("option:checked").innerText()) === "Nova (highest)", "you can make a team of your own, led by its highest agent");
+await tasks("Live team");
+await page.getByLabel("Assign to").selectOption({ label: "Launch crew" });
+await page.getByText("Goes to Nova").waitFor();
+check((await page.getByRole("radiogroup", { name: "Structure" }).getByRole("radio", { checked: true }).innerText()) === "Hub & Spoke", "the switch shows the structure of the team picked");
+await page.getByLabel("What should the team do?").fill("Plan the otter launch");
+await shot("15b-assign.png");
+await page.getByRole("radiogroup", { name: "Structure" }).getByRole("radio", { name: "Kanban" }).click();
+await page.getByLabel("Member").selectOption({ label: "Echo, Customer Service Lead" });
+await shot("15b-once.png");
+check(team().teams.find((t) => t.name === "Launch crew").mode === "hub" && (await page.getByLabel("Member").locator("option").allInnerTexts()).join("|") === "Let Nova assign it|Nova, Market Researcher|Echo, Customer Service Lead", "a structure picked here is for this task only, and offers the team's members");
+await page.getByRole("radiogroup", { name: "Structure" }).getByRole("radio", { name: "Hub & Spoke" }).click();
+const teamCalls = seen.length;
+await page.getByRole("button", { name: "Send", exact: true }).click();
+const teamRun = await until(() => { const r = readJson("runs.json")[0]; return r.input === "Plan the otter launch" && r.status === "succeeded" && r; }, 8000);
+const teamCall = seen.slice(teamCalls).find((r) => r.body?.messages);
+check(teamRun?.memberId === member("Nova").id && teamRun.teamId === own?.id && teamCall.body.messages[0].content.includes("This task is for the Launch crew team: Nova (Market Researcher), Echo (Customer Service Lead). Nova leads it.")
+  && /You can reach: Echo\.$/.test(teamCall.body.tools.find((t) => t.function.name === "delegate_task")?.function.description), "a task for the team goes to its lead, who may hand work to that team only");
+await tasks("History");
+check(/Task · Launch crew ·/.test(await page.locator(".runs > .run").first().locator("summary").first().innerText()), "History names the team");
+await tasks("Execution");
 
 // 16. Secrets on disk, and what the app printed
 const onDisk = fs.readdirSync(dataDir).filter((f) => f.endsWith(".json")).map((f) => fs.readFileSync(path.join(dataDir, f), "utf8")).join("\n");
@@ -951,7 +999,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 11, "run history is still there after a restart");
+check((await page.locator(".runs > .run").count()) === 12, "run history is still there after a restart");
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0);
@@ -976,6 +1024,14 @@ for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi 
   check(await until(() => team().company.name === name && team().members.length === members, 4000), `${name} is loaded with ${members} members`);
   await nav("Agent");
   await shot(file.replace(".png", "-agent.png"));
+  await nav("Teams");
+  await page.locator('[data-team="Everyone"]').waitFor();
+  const all = (await page.locator("[data-team]").evaluateAll((e) => e.map((x) => x.dataset.team))).join("|");
+  check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality" : "Everyone|Marketing|Finance & Strategy|Operations"), `${name} has its departments as teams from the start: ${all}`);
+  await shot(file.replace(".png", "-teams.png"));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot(file.replace(".png", "-teams-dark.png"));
+  await page.emulateMedia({ colorScheme: "light" });
   await tasks("Live team");
   await page.getByRole("radio", { name: "Hub & Spoke" }).click();
   await sleep(300);
@@ -989,6 +1045,7 @@ await page.getByRole("radio", { name: "Kanban" }).click();
 await page.getByRole("radio", { name: "Execution" }).click();
 await sleep(300);
 check(await page.evaluate(() => [document.documentElement, document.querySelector(".content")].every((e) => e.scrollWidth <= e.clientWidth)), "the execution log fits the smallest window");
+check(await page.evaluate(() => { const box = document.querySelector(".composer"); return box.scrollWidth <= box.clientWidth; }), "and so does the composer");
 await page.locator(".ex-line").first().click();
 await page.locator(".ex-bar").scrollIntoViewIfNeeded();
 await shot("9-execution-small.png");
@@ -996,7 +1053,11 @@ await page.getByRole("radio", { name: "To-do" }).click();
 await sleep(300);
 check(await page.evaluate(() => [document.documentElement, document.querySelector(".content"), document.querySelector("header")].every((e) => e.scrollWidth <= e.clientWidth)), "the to-dos and the five views fit the smallest window");
 await shot("15-todo-small.png");
-await page.getByRole("radio", { name: "Board" }).click();
+await nav("Teams");
+await sleep(300);
+check(await page.evaluate(() => [document.documentElement, document.querySelector(".content")].every((e) => e.scrollWidth <= e.clientWidth)), "the teams fit the smallest window");
+await shot("19-teams-small.png");
+await tasks("Board");
 await sleep(300);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing overflows at the smallest window size");
 await shot("17-small.png");

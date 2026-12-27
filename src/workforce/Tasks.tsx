@@ -2,26 +2,31 @@
 // watch it, and look back at every task.
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { coordinator, enabledAgent, newCard } from "../../shared/workforce/team";
+import { EVERYONE, allCrews, routeTask } from "../../shared/workforce/teams";
 import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
 import { Execution } from "./Execution";
 import { LiveTeam } from "./LiveTeam";
 import { History } from "./Runs";
 import { thisComputer } from "../platform";
-import { StartTeam, Seg, attempt, useShell } from "./ui";
+import { STRUCTURES, StartTeam, Seg, attempt, useShell } from "./ui";
 
 const ABOUT: Record<Mode, string> = {
   hub: "The coordinator takes the task and hands parts of it to its reports.",
   kanban: "The task becomes a card. The coordinator triages it and agents pick up their cards.",
   a2a: "You pick the agent. Every agent can message any other.",
 };
+const ABOUT_TEAM: Record<Mode, string> = {
+  hub: "The team's lead takes the task and hands parts of it to the team.",
+  kanban: "The task becomes a card. The team's lead assigns it, and agents pick up their cards.",
+  a2a: "The lead, or the agent you pick, takes it. The team's members message each other.",
+};
 
 export const TASKS_VIEWS = [["todo", "To-do"], ["live", "Live team"], ["board", "Board"], ["log", "Execution"], ["history", "History"]] as const;
 export type TasksView = (typeof TASKS_VIEWS)[number][0];
-/** The switch at the top right of the page, on every view. The board is there in Kanban only. */
-export function ViewSwitch({ view, kanban, onView }: { view: TasksView; kanban: boolean; onView(v: TasksView): void }) {
-  return <Seg label="View" value={view} options={TASKS_VIEWS.filter(([v]) => kanban || v !== "board") as unknown as [TasksView, string][]} onPick={onView} />;
+/** The switch at the top right of the page, on every view. The board is always there: any task can go on it. */
+export function ViewSwitch({ view, onView }: { view: TasksView; onView(v: TasksView): void }) {
+  return <Seg label="View" value={view} options={TASKS_VIEWS as unknown as [TasksView, string][]} onPick={onView} />;
 }
 
 /** Shown on Tasks until there is a team. */
@@ -46,42 +51,36 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
   const { team, device } = state;
   const shell = useShell();
   const [text, setText] = useState("");
-  const [agent, setAgent] = useState("");
-  const [assignee, setAssignee] = useState("");
+  const [teamId, setTeamId] = useState(EVERYONE);
+  /** A structure and a member picked for this task alone. */
+  const [picked, setPicked] = useState<{ mode?: Mode; memberId?: string }>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  /** Kanban opens on its board; the board closes with it. */
-  const pickMode = async (mode: Mode) => {
-    if (!(await attempt(window.workforce.edit({ type: "settings", patch: { mode } }), setError))) return;
-    if (mode === "kanban") onView("board");
-    else if (view === "board") onView("live");
-  };
-  const lead = coordinator(team);
-  const agents = team.members.filter(enabledAgent);
-  const target = team.mode === "a2a" ? agents.find((m) => m.id === agent) ?? lead : lead;
 
   if (team.members.length === 0) return <div className="wf"><BuildTeam /></div>;
 
+  const crews = allCrews(team);
+  const task = { teamId, ...picked };
+  const { crew, mode, board, to } = routeTask(team, task);
+  const people = crew.id !== EVERYONE && !crew.lead;
+  const choices = crew.members.filter((m) => (m.enabled && (board || m.kind === "agent")) || m.id === to?.id);
+  /** Kanban opens the board; another structure leaves it. */
+  const pickMode = (next: Mode) => {
+    setPicked({ mode: next });
+    if (next === "kanban") onView("board");
+    else if (view === "board") onView("live");
+  };
+
   const submit = async () => {
-    const task = text.trim();
-    if (!task || busy) return;
+    if (!text.trim() || busy) return;
     setBusy(true);
     try {
-      if (team.mode === "kanban") {
-        const title = task.split("\n")[0].slice(0, 120);
-        const card = newCard({ title, detail: task === title ? "" : task, status: assignee ? "todo" : "triage", assigneeId: assignee || null });
-        if (await attempt(window.workforce.edit({ type: "card.save", card }), setError)) {
-          setText("");
-          if (!device.consent) void shell.consent();
-        }
-        return;
-      }
-      if (!target) return setError("Add an agent and switch it on before giving the team a task.");
-      if (!(await shell.consent())) return setError("Nothing was sent. Agents wait until you agree.");
-      if (await attempt(window.workforce.run(target.id, task), setError)) {
-        setText("");
-        onView("live");
-      }
+      if (!board && to && !(await shell.consent())) return setError("Nothing was sent. Agents wait until you agree.");
+      if ((await attempt(window.workforce.giveTask({ ...task, text }), setError)) === undefined) return;
+      setText("");
+      setPicked({});
+      onView(board ? "board" : "live");
+      if (board && !people && !device.consent) void shell.consent();
     } finally {
       setBusy(false);
     }
@@ -90,37 +89,35 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
   return (
     <div className="wf">
       <div className="wf-bar">
-        <Seg label="Collaboration mode" value={team.mode} options={[["hub", "Hub & Spoke"], ["kanban", "Kanban"], ["a2a", "A2A"]]} onPick={(mode) => void pickMode(mode)} />
-        <p>{ABOUT[team.mode]}</p>
+        <Seg label="Structure" value={mode} options={STRUCTURES} onPick={pickMode} />
+        {mode !== crew.mode && <button type="button" className="btn slim" onClick={() => void attempt(window.workforce.edit({ type: "teams.set", id: crew.id, patch: { mode } }), setError)}>Make this the team's default</button>}
+        <p>{people ? "No AI agent is on this team, so its tasks go on the board." : (crew.id === EVERYONE ? ABOUT : ABOUT_TEAM)[mode]}{mode !== crew.mode && " For this task only."}</p>
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <textarea className="field" rows={2} aria-label="What should the team do?" placeholder="What should the team do?" maxLength={20000} value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
         <div className="composer-row">
-          {team.mode === "hub" && <span className="to">Goes to <b>{lead?.name ?? "no one yet"}</b></span>}
-          {team.mode === "a2a" && (
+          <label className="to">Assign to
+            <select className="field" aria-label="Assign to" value={crew.id} onChange={(e) => { setTeamId(e.target.value); setPicked({}); }}>
+              {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          {!board && mode === "hub" ? <span className="to">Goes to <b>{to?.name ?? "no one yet"}</b></span> : (
             <label className="to">Goes to
-              <select className="field" aria-label="Agent" value={target?.id ?? ""} onChange={(e) => setAgent(e.target.value)}>
-                {agents.length === 0 && <option value="">No agent is switched on</option>}
-                {agents.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}
-              </select>
-            </label>
-          )}
-          {team.mode === "kanban" && (
-            <label className="to">Assign to
-              <select className="field" aria-label="Assign to" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-                <option value="">Let {lead?.name ?? "the coordinator"} triage it</option>
-                {team.members.filter((m) => m.enabled).map((m) => <option key={m.id} value={m.id}>{m.name}{m.kind === "human" ? " (human)" : ""}</option>)}
+              <select className="field" aria-label={board ? "Member" : "Agent"} value={to?.id ?? ""} onChange={(e) => setPicked({ ...picked, memberId: e.target.value || undefined })}>
+                {board && !people && <option value="">Let {crew.lead?.name ?? "the coordinator"} assign it</option>}
+                {!board && !to && <option value="">No agent is switched on</option>}
+                {choices.map((m) => <option key={m.id} value={m.id}>{m.name}{m.kind === "human" ? " (human)" : ""}{m.role ? `, ${m.role}` : ""}</option>)}
               </select>
             </label>
           )}
           <span className="problem" role="status">{error}</span>
-          <button className="btn primary" disabled={!text.trim() || busy}>{team.mode === "kanban" ? "Add card" : "Send"}</button>
+          <button className="btn primary" disabled={!text.trim() || busy}>{board ? "Add card" : "Send"}</button>
         </div>
       </form>
-      {team.mode === "kanban" && !device.runOnThisDevice && <p className="hint">Agents are switched off on {thisComputer}, so cards wait. Turn on “Run agents on {thisComputer}” in Settings.</p>}
-      {team.mode === "kanban" && device.runOnThisDevice && !device.consent && (
+      {board && !people && !device.runOnThisDevice && <p className="hint">Agents are switched off on {thisComputer}, so cards wait. Turn on “Run agents on {thisComputer}” in Settings.</p>}
+      {board && !people && device.runOnThisDevice && !device.consent && (
         <p className="hint">Cards wait until you agree to send tasks to your model provider. <button type="button" className="link" onClick={() => void shell.consent()}>Review and agree</button></p>
       )}
       {view === "live" ? <LiveTeam key={run ?? ""} state={state} show={run} /> : view === "board" ? <Board state={state} />

@@ -174,9 +174,7 @@ export function App() {
   const currentList = view.type === "list" ? data.lists.find((l) => l.id === view.id) : undefined;
   const openGroup = area === "human" || area === "agent" ? groupsOf(workforce.team, area).find((g) => g.id === group) : undefined;
   const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
-  const kanban = workforce.team.mode === "kanban";
-  const tasksView = pickedView === "board" && !kanban ? "live" : pickedView;
-  const todo = area === "tasks" && tasksView === "todo";
+  const todo = area === "tasks" && pickedView === "todo";
   const todos = itemsFor({ type: "tasks" }, data.items, now);
   const pinned = todos.filter((i) => i.pinned);
   const shown = query ? searchItems(data.items, data.lists, query) : todo ? (pinnedOnly ? pinned : todos) : itemsFor(view, data.items, now);
@@ -278,7 +276,7 @@ export function App() {
           {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete project</button>}
           {!area && !query && view.type === "appointments" && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
           {!area && view.type !== "settings" && search}
-          {area === "tasks" && <ViewSwitch view={tasksView} kanban={kanban} onView={setTasksView} />}
+          {area === "tasks" && <ViewSwitch view={pickedView} onView={setTasksView} />}
         </header>
         {workforce.warning && area && <div className="notice" role="alert">{workforce.warning}</div>}
         {error && <div className="notice" role="alert">{error}<button className="icon" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} /></button></div>}
@@ -295,7 +293,7 @@ export function App() {
               </div>
               {shown.length ? rows(shown) : <p className="empty">{query ? "No matches." : empty[pinnedOnly ? "pinned" : "tasks"]}</p>}
             </div>
-          ) : area ? <WorkforceScreen view={area} group={openGroup?.id ?? null} state={workforce} tasks={{ view: tasksView, run: tasksRun, onView: setTasksView }} /> : query || !["calendar", "settings", "appointments", "today"].includes(view.type) ? (
+          ) : area ? <WorkforceScreen view={area} group={openGroup?.id ?? null} state={workforce} tasks={{ view: pickedView, run: tasksRun, onView: setTasksView }} /> : query || !["calendar", "settings", "appointments", "today"].includes(view.type) ? (
             shown.length ? rows(shown) : <p className="empty">{query ? "No matches." : empty[view.type]}</p>
           ) : view.type === "calendar" ? (
             <Calendar items={data.items} now={now} weekStart={data.settings.weekStart} rows={rows}

@@ -112,6 +112,7 @@ export class WorkforceStore {
         programs: Object.fromEntries(Object.entries(d.programs ?? {}).filter(([, v]) => typeof v === "string" && v)),
         allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
         givenCards: Object.fromEntries(Object.entries(d.givenCards ?? {}).filter(([, v]) => typeof v === "string")),
+        boardCards: Array.isArray(d.boardCards) ? d.boardCards.filter((id) => typeof id === "string") : [],
       };
     }
 
@@ -151,9 +152,10 @@ export class WorkforceStore {
       const only = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => kept.has(id)));
       this.setDevice({ programs: only(programs), allowedTools: only(allowedTools) });
     }
-    const { givenCards } = this.device;
+    const { givenCards, boardCards } = this.device;
     const cards = new Set(clean.cards.map((c) => c.id));
     if (Object.keys(givenCards).some((id) => !cards.has(id))) this.setDevice({ givenCards: Object.fromEntries(Object.entries(givenCards).filter(([id]) => cards.has(id))) });
+    if (boardCards.some((id) => !cards.has(id))) this.setDevice({ boardCards: boardCards.filter((id) => cards.has(id)) });
   }
 
   /** Parses and checks a file to import. Throws TeamFileError with the reason; changes nothing. */

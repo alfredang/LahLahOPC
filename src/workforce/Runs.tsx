@@ -2,6 +2,7 @@
 import { ArrowRightLeft, Flag, Play, ScrollText, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
+import { EVERYONE, crewById } from "../../shared/workforce/teams";
 import type { Run, RunStep } from "../../shared/workforce/types";
 import { thisComputer } from "../platform";
 import { Flow } from "./Flow";
@@ -53,13 +54,14 @@ function Detail({ run, runs, name }: { run: Run; runs: Run[]; name(id: string): 
 function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState; open: boolean; onShow(id: string, on: "live" | "log"): void }) {
   const [shown, setShown] = useState(open);
   const name = (id: string) => nameOf(state.team, id) || "A removed member";
+  const crew = crewById(state.team, run.teamId);
   return (
     <details className={`run ${run.status}`} open={shown} onToggle={(e) => { if (e.target === e.currentTarget) setShown(e.currentTarget.open); }} data-run={run.id}>
       <summary>
         <span className={`badge ${run.status}`}>{STATUS[run.status]}</span>
         <b>{name(run.memberId)}</b>
         <span className="clip run-input">{run.input}</span>
-        <span className="run-meta">{ORIGIN[run.origin] ?? run.origin} · {clock(run.startedAt)}</span>
+        <span className="run-meta">{ORIGIN[run.origin] ?? run.origin}{crew.id !== EVERYONE && ` · ${crew.name}`} · {clock(run.startedAt)}</span>
       </summary>
       {shown && (
         <div className="run-body">

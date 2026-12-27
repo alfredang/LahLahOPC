@@ -1,5 +1,6 @@
 // The system prompt of a run (spec sections 3 and 11), in the fixed order of its eleven parts.
 import { directReports } from "./team";
+import { EVERYONE, crewById, reachable, type Crew } from "./teams";
 import type { Member, Mode, Team } from "./types";
 
 export const COLLABORATION = {
@@ -9,7 +10,15 @@ export const COLLABORATION = {
   a2a: "You can talk to any team member directly with send_message. Ask the member best placed to help, and answer messages you receive. Reply with the final result.",
 };
 
-export function collaborationText(mode: Mode, hasReports: boolean): string {
+/** The same for a task of one team, whose lead may hand work to all of it. */
+export const TEAM_COLLABORATION = {
+  hub: "Work as the hub. Split the work, hand each part to the right member of the team with delegate_task, then combine their answers into one result. Do small things yourself.",
+  a2a: "You can talk to the members of this team directly with send_message. Ask the member best placed to help, and answer messages you receive. Reply with the final result.",
+};
+
+export function collaborationText(mode: Mode, hasReports: boolean, oneTeam = false): string {
+  if (oneTeam && mode === "a2a") return TEAM_COLLABORATION.a2a;
+  if (oneTeam && mode === "hub" && hasReports) return TEAM_COLLABORATION.hub;
   if (mode === "kanban") return COLLABORATION.kanban;
   if (mode === "a2a") return COLLABORATION.a2a;
   return hasReports ? COLLABORATION.hubWithReports : COLLABORATION.hubAlone;
@@ -25,7 +34,9 @@ export const longDate = (d: Date) => `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${M
 
 const withRole = (m: Member) => `${m.name}${m.kind === "human" ? " [human]" : ""}${m.role.trim() ? ` (${m.role.trim()})` : ""}`;
 
-export function systemPrompt(team: Team, member: Member, now: Date): string {
+/** `work` is the team the task is for and its structure; the whole company in its own when left out. */
+export function systemPrompt(team: Team, member: Member, now: Date, work: { crew: Crew; mode: Mode } = { crew: crewById(team, EVERYONE), mode: team.mode }): string {
+  const { crew, mode } = work, oneTeam = crew.id !== EVERYONE;
   const parts: string[] = [];
   const company = team.company.name.trim(), role = member.role.trim();
   parts.push(`You are ${member.name}${role ? `, ${role}` : ""}${company ? ` at ${company}` : ""}.`);
@@ -43,8 +54,9 @@ export function systemPrompt(team: Team, member: Member, now: Date): string {
   const reports = directReports(team, member.id);
   const lines = ["## Your team", manager ? `You report to ${manager.name}${manager.role.trim() ? ` (${manager.role.trim()})` : ""}.` : "You are at the top of the org chart."];
   if (reports.length) lines.push(`Your direct reports: ${reports.map(withRole).join(", ")}`);
+  if (oneTeam) lines.push(`This task is for the ${crew.name} team: ${crew.members.filter((m) => m.enabled).map(withRole).join(", ")}.${crew.lead ? ` ${crew.lead.name} leads it.` : ""}`);
   parts.push(lines.join("\n"));
-  parts.push(collaborationText(team.mode, reports.length > 0));
+  parts.push(collaborationText(mode, reachable(member, crew, mode).length > 0, oneTeam));
   parts.push(REMEMBER_HINT);
   parts.push(`Today is ${longDate(now)}.`);
   return parts.join("\n\n");

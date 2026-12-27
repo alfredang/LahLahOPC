@@ -5,6 +5,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
 import { isProgram } from "../../shared/workforce/program";
 import { groupOf, groupsOf, memberProblem, newSchedule, newWebhook } from "../../shared/workforce/team";
+import { departmentOf, departments } from "../../shared/workforce/teams";
 import { EFFORTS, defaultModel, modelChoices, type BuiltinTool, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, toggled } from "./ScheduleFields";
@@ -50,6 +51,9 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const agent = draft.kind === "agent";
   const claude = draft.model.provider === "anthropic";
   const groups = groupsOf(team, draft.kind);
+  /** The department it gets from its managers when it has none of its own. */
+  const boss = team.members.find((m) => m.id === draft.managerId);
+  const above = boss && departmentOf(team, { ...draft, department: "" });
   const others = team.members.filter((m) => m.id !== draft.id);
   const setSchedule = (id: string, patch: Partial<Schedule>) => set({ schedules: draft.schedules.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   const setWebhook = (id: string, patch: Partial<Webhook>) => set({ webhooks: draft.webhooks.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
@@ -103,14 +107,21 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               </select>
             </label>
           </div>
-          {groups.length > 0 && (
-            <label>Group
-              <select className="field" value={groupOf(team, draft)?.id ?? ""} onChange={(e) => set({ groupId: e.target.value || undefined })}>
-                <option value="">No group</option>
-                {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
+          <div className="pair">
+            <label>Department
+              <input className="field" list="departments" maxLength={80} placeholder={above ? `${above}, as the manager` : "e.g. Marketing"} value={draft.department ?? ""} onChange={(e) => set({ department: e.target.value })} />
+              <datalist id="departments">{departments(team).map((d) => <option key={d} value={d} />)}</datalist>
+              <small>Everyone in a department is a team. Left empty, it is the manager's.</small>
             </label>
-          )}
+            {groups.length > 0 && (
+              <label>Group
+                <select className="field" value={groupOf(team, draft)?.id ?? ""} onChange={(e) => set({ groupId: e.target.value || undefined })}>
+                  <option value="">No group</option>
+                  {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
           <Toggle label="Enabled" hint="A member that is off takes no tasks and runs no schedules." checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
           {agent && <Toggle label="Coordinator" hint="Takes tasks in Hub & Spoke and triages the Kanban board." checked={lead} onChange={setLead} />}
         </fieldset>

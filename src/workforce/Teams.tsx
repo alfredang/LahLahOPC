@@ -1,0 +1,103 @@
+// The Teams page: the whole company, the teams of the org chart, and the ones you make. Each has a lead and
+// a structure of its own, which a task can change for itself.
+import { Bot, Pencil, User } from "lucide-react";
+import { useState } from "react";
+import type { WorkforceState } from "../../shared/bridge";
+import { enabledAgent } from "../../shared/workforce/team";
+import { EVERYONE, allCrews, firstPerson, type Crew } from "../../shared/workforce/teams";
+import type { Member, Team, TeamRecord } from "../../shared/workforce/types";
+import { ConfirmButton } from "./ConfirmButton";
+import { toggled } from "./ScheduleFields";
+import { Modal, STRUCTURES, Seg, StartTeam, attempt } from "./ui";
+
+const KIND: Record<Crew["kind"], string> = { everyone: "The whole company", department: "From the org chart", branch: "From the org chart", own: "Your team" };
+const icon = (m: Member) => (m.kind === "agent" ? <Bot size={13} /> : <User size={13} />);
+
+export function Teams({ state }: { state: WorkforceState }) {
+  const { team } = state;
+  const [error, setError] = useState("");
+  const [editing, setEditing] = useState<TeamRecord | null>(null);
+  const edit = (op: Parameters<typeof window.workforce.edit>[0]) => void attempt(window.workforce.edit(op), setError);
+  const record = (id: string) => team.teams?.find((r) => r.id === id);
+
+  return (
+    <div className="wf">
+      <div className="wf-bar">
+        <p>A team works on a task together, in its own structure. Teams from the org chart follow it: they are its departments, or a manager with everyone below.</p>
+        {team.members.length === 0 ? <StartTeam onError={setError} />
+          : <button className="btn primary" onClick={() => setEditing({ id: crypto.randomUUID(), name: "", memberIds: [], mode: "hub" })}>Create team</button>}
+      </div>
+      {error && <p className="run-error" role="alert">{error}</p>}
+      {team.members.length > 0 && (
+        <div className="team-grid">
+          {allCrews(team).map((c) => (
+            <section key={c.id} className="card team-card" data-team={c.name} aria-label={c.name}>
+              <div className="group-head">
+                <h2>{c.name}</h2><span className="tag">{KIND[c.kind]}</span>
+                <span className="spacer" />
+                {c.kind === "own" && <button type="button" className="icon" aria-label={`Edit ${c.name}`} title="Edit" onClick={() => setEditing(record(c.id)!)}><Pencil size={15} /></button>}
+                {c.kind === "own" && <ConfirmButton label="Delete" onConfirm={() => edit({ type: "teams.delete", id: c.id })} />}
+              </div>
+              <ul className="crew" aria-label={`Members of ${c.name}`}>
+                {c.members.map((m) => <li key={m.id} className={m.enabled ? undefined : "off"} title={m.enabled ? m.role : `${m.role} (switched off)`}>{icon(m)}{m.name}</li>)}
+              </ul>
+              <div className="team-foot">
+                <Seg label={`Structure of ${c.name}`} value={c.mode} options={STRUCTURES} onPick={(mode) => edit({ type: "teams.set", id: c.id, patch: { mode } })} />
+                <LeadPick team={team} label={`Lead of ${c.name}`} members={c.members} lead={c.lead} chosen={c.id === EVERYONE ? team.coordinatorId : record(c.id)?.leadId}
+                  onPick={(leadId) => edit({ type: "teams.set", id: c.id, patch: { leadId } })} />
+              </div>
+              {!c.lead && c.id !== EVERYONE && <small>No AI agent is on this team, so its tasks go on the board{firstPerson(team, c) ? ` for ${firstPerson(team, c)!.name}` : ""}.</small>}
+            </section>
+          ))}
+        </div>
+      )}
+      {editing && <TeamEditor key={editing.id} team={team} record={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+/** Only an agent that is on and in the team can lead. Without a choice it is the highest in the chart. */
+function LeadPick({ team, label, members, lead, chosen, onPick }: { team: Team; label: string; members: Member[]; lead: Member | null; chosen?: string | null; onPick(id: string | null): void }) {
+  const agents = members.filter(enabledAgent);
+  const own = agents.some((m) => m.id === chosen) ? chosen! : "";
+  if (!agents.length) return null;
+  return (
+    <label className="to">Lead
+      <select className="field" aria-label={label} title="Gets the team's tasks. Without a choice it is the agent highest in the org chart." value={own} onChange={(e) => onPick(e.target.value || null)}>
+        <option value="">{own || !lead ? "Highest in the chart" : `${lead.name} (highest)`}</option>
+        {agents.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function TeamEditor({ team, record, onClose }: { team: Team; record: TeamRecord; onClose(): void }) {
+  const [draft, setDraft] = useState(record);
+  const [error, setError] = useState("");
+  const isNew = !team.teams?.some((r) => r.id === record.id);
+  const set = (patch: Partial<TeamRecord>) => setDraft({ ...draft, ...patch });
+  const members = team.members.filter((m) => draft.memberIds.includes(m.id));
+  const save = async () => {
+    if (await attempt(window.workforce.edit({ type: "teams.save", team: draft }), setError)) onClose();
+  };
+  return (
+    <Modal title={isNew ? "New team" : `Edit ${record.name}`} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <label>Name<input className="field" autoFocus maxLength={80} placeholder="e.g. Launch crew" value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
+        <fieldset className="crew-pick">
+          <legend>Members</legend>
+          {team.members.map((m) => (
+            <label key={m.id}><input type="checkbox" checked={draft.memberIds.includes(m.id)} onChange={(e) => set({ memberIds: toggled(draft.memberIds, m.id, e.target.checked) })} />{icon(m)}<span className="clip">{m.name}{m.role && <small>{m.role}</small>}</span></label>
+          ))}
+        </fieldset>
+        <Seg label="Structure" value={draft.mode} options={STRUCTURES} onPick={(mode) => set({ mode })} />
+        <LeadPick team={team} label="Lead" members={members} lead={null} chosen={draft.leadId} onPick={(id) => set({ leadId: id ?? undefined })} />
+        <footer>
+          <span className="problem" role="status">{error}</span>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary">Save</button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}

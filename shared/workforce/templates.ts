@@ -2,7 +2,7 @@
 import { addDays, startOfDay } from "../planner";
 import type { Item, PlannerData } from "../types";
 import samples from "./samples.json";
-import { newCard, newConnector, newGroup, newMember, newSchedule, newSkill, withGroups } from "./team";
+import { newCard, newConnector, newGroup, newMember, newSchedule, newSkill, withGroups, withTeams } from "./team";
 import { iso, newAgentModel, type CardStatus, type Member, type ModelChoice, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
@@ -94,7 +94,7 @@ export interface Sample {
   id: string; title: string; summary: string;
   company: { name: string; mission: string; vision: string; about: string };
   coordinator: string;
-  members: { name: string; role: string; kind: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
+  members: { name: string; role: string; kind: string; department?: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
   groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
@@ -114,7 +114,7 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
   const connectors = sample.connectors.map((c) => ({ ...newConnector(), ...c }));
   const idOf = (list: { id: string; name: string }[], name: string) => list.find((x) => x.name === name)!.id;
   const members = sample.members.map((m) => newMember(m.kind === "human" ? "human" : "agent", {
-    name: m.name, role: m.role,
+    name: m.name, role: m.role, ...(m.department ? { department: m.department } : {}),
     ...(m.kind === "human" ? {} : {
       soul: m.soul, systemPrompt: m.systemPrompt, model: { ...model },
       schedules: (m.schedules ?? []).map((s) => ({ ...newSchedule(), ...s, enabled: false, kind: "daily" as const })),
@@ -129,7 +129,7 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
     return group;
   });
   return withGroups({
-    ...base, company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
+    ...withTeams(base, []), company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
     cards: sample.cards.map((c) => newCard({ title: c.title, status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result })),
   }, groups);
 }

@@ -32,7 +32,7 @@ const file = (dir: string) => fs.readFileSync(path.join(dir, "workforce.json"), 
 describe("giving a to-do to the team", () => {
   it("starts a task for the coordinator with the title and notes; the link stays on the run", async () => {
     const { dir, store, host } = open("hub");
-    expect(host.giveItem("item-1")).toEqual({ ok: true, value: undefined });
+    expect(host.giveTask({ itemId: "item-1" })).toEqual({ ok: true, value: expect.any(String) });
     expect(store.runs[0]).toMatchObject({ memberId: atlas.id, origin: "task", input: "Find a venue\n\nNear the MRT.", itemId: "item-1" });
     expect(file(dir)).not.toContain("item-1");
     // Nothing was agreed to, so it fails before the first model call, and that is in the log too.
@@ -43,7 +43,7 @@ describe("giving a to-do to the team", () => {
 
   it("makes a card in Kanban; the link is kept on this device and goes with the card", () => {
     const { dir, store, host } = open("kanban");
-    expect(host.giveItem("item-1").ok).toBe(true);
+    expect(host.giveTask({ itemId: "item-1" }).ok).toBe(true);
     const [card] = store.team.cards;
     expect(card).toMatchObject({ title: "Find a venue", detail: "Near the MRT.", status: "triage", createdBy: "admin" });
     expect(store.device.givenCards).toEqual({ [card.id]: "item-1" });
@@ -52,9 +52,28 @@ describe("giving a to-do to the team", () => {
     expect(store.device.givenCards).toEqual({});
   });
 
+  it("goes to a team, in a structure for this task alone", () => {
+    const { store, host } = open("hub");
+    const crew = { id: "t1", name: "Research", memberIds: [nova.id], mode: "hub" as const };
+    expect(host.edit({ type: "teams.save", team: crew }).ok).toBe(true);
+    expect(host.giveTask({ itemId: "item-1", teamId: "t1" })).toEqual({ ok: true, value: store.runs[0].id });
+    expect(store.runs[0]).toMatchObject({ memberId: nova.id, teamId: "t1", itemId: "item-1" });
+    expect(host.giveTask({ text: "Call them", teamId: "t1", mode: "kanban" })).toEqual({ ok: true, value: null });
+    expect(store.team.cards[0]).toMatchObject({ title: "Call them", teamId: "t1", status: "triage" });
+    expect(store.device.boardCards).toEqual([]);
+    // For everyone the card needs a mark on this device, because the company itself is not in Kanban.
+    expect(host.giveTask({ text: "Plan\nthe fair", mode: "kanban", memberId: atlas.id }).ok).toBe(true);
+    expect(store.team.cards[1]).toMatchObject({ title: "Plan", detail: "Plan\nthe fair", status: "todo", assigneeId: atlas.id });
+    expect(store.device.boardCards).toEqual([store.team.cards[1].id]);
+    expect(store.team.mode).toBe("hub");
+    host.edit({ type: "card.delete", id: store.team.cards[1].id });
+    expect(store.device.boardCards).toEqual([]);
+    expect(host.giveTask({ text: "Hi", teamId: "gone" })).toMatchObject({ ok: false, error: "That team no longer exists." });
+  });
+
   it("says why when there is no agent, or the to-do is gone", () => {
-    expect(open("hub", []).host.giveItem("item-1")).toMatchObject({ ok: false, error: expect.stringContaining("Add an agent") });
-    expect(open("hub").host.giveItem("nope")).toMatchObject({ ok: false, error: expect.stringContaining("no longer open") });
+    expect(open("hub", []).host.giveTask({ itemId: "item-1" })).toMatchObject({ ok: false, error: expect.stringContaining("Add an agent") });
+    expect(open("hub").host.giveTask({ itemId: "nope" })).toMatchObject({ ok: false, error: expect.stringContaining("no longer open") });
   });
 
   it("clearing the history keeps everything under a task that still runs", () => {

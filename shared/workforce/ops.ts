@@ -3,11 +3,12 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  addCard, addMemory, allowedUrl, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit,
+  addCard, addMemory, allowedUrl, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit,
 } from "./team";
+import { deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Team } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -31,6 +32,11 @@ export type TeamOp =
   | { type: "group.save"; group: Group }
   /** The group's members stay on the team. */
   | { type: "group.delete"; id: string }
+  /** Makes a person's own team, or changes it. */
+  | { type: "teams.save"; team: TeamRecord }
+  /** The structure or lead of any team, the whole company's (id "") included. */
+  | { type: "teams.set"; id: string; patch: { mode?: Mode; leadId?: string | null } }
+  | { type: "teams.delete"; id: string }
   /** Adds or changes one scheduled job. A job that another agent had moves to `memberId`. */
   | { type: "schedule.save"; memberId: string; schedule: Schedule }
   | { type: "schedule.delete"; id: string }
@@ -110,12 +116,13 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, groupId, ...rest } = m;
+      const { soul: _soul, memory: _memory, groupId, department, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       const saved: Member = {
         ...rest, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
         ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
+        ...(cleanName(department) ? { department: cleanName(department) } : {}),
       };
       const next = { ...team, members: upsert(team.members, saved) };
       // The manager goes through the same check as a drag on the org chart.
@@ -146,6 +153,12 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
     }
     case "group.delete":
       return done(deleteGroup(team, op.id));
+    case "teams.save":
+      return op.team && typeof op.team.id === "string" && Array.isArray(op.team.memberIds) ? saveTeam(team, op.team) : fail("That team could not be saved.");
+    case "teams.set":
+      return setTeam(team, op.id, op.patch ?? {});
+    case "teams.delete":
+      return done(deleteTeam(team, op.id));
     case "schedule.save": {
       const s = op.schedule;
       const agent = team.members.find((m) => m.id === op.memberId);
@@ -190,7 +203,7 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       if (!isStatus(c.status)) return fail("That status is not known.");
       if (c.assigneeId !== null && !team.members.some((m) => m.id === c.assigneeId)) return fail("That team member no longer exists.");
       const old = team.cards.find((x) => x.id === c.id);
-      if (!old) return done(addCard(team, newCard({ id: c.id, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, createdBy: "admin" })));
+      if (!old) return done(addCard(team, newCard({ id: c.id, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, createdBy: "admin", ...(c.teamId ? { teamId: c.teamId } : {}) })));
       // Only what the editor edits: comments, the result and the dates stay as the main process has them.
       const patch: Card = { ...old, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, runningOn: c.status === "running" ? old.runningOn : "", updatedAt: iso() };
       return done(withCards(team, team.cards.map((x) => (x.id === c.id ? patch : x))));

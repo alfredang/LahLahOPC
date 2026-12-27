@@ -87,6 +87,16 @@ export interface Group {
   kind: "agent" | "human";
 }
 
+/** A team in the file (spec section 18): one a person made, or their lead and structure for one of the org chart's. */
+export interface TeamRecord {
+  id: string;
+  name: string;
+  /** Empty for a team of the org chart: who is on it follows the chart. */
+  memberIds: string[];
+  leadId?: string;
+  mode: Mode;
+}
+
 export interface Member {
   id: string;
   kind: "agent" | "human";
@@ -110,6 +120,8 @@ export interface Member {
   memory?: MemoryNote[];
   /** The group this member is in. Left out of the file when there is none. */
   groupId?: string;
+  /** Left out of the file when empty: the member is then in its manager's. */
+  department?: string;
 }
 
 export interface Connector {
@@ -147,6 +159,8 @@ export interface Card {
   runningOn: string;
   createdAt: string;
   updatedAt: string;
+  /** Left out for the whole company. */
+  teamId?: string;
 }
 
 export interface Team {
@@ -159,6 +173,8 @@ export interface Team {
   members: Member[];
   /** In the order they are shown. Left out of the file when there are none. */
   groups?: Group[];
+  /** Left out of the file when there are none. */
+  teams?: TeamRecord[];
   connectors: Connector[];
   skills: Skill[];
   cards: Card[];
@@ -185,6 +201,8 @@ export interface Run {
   endedAt: string | null;
   /** The to-do this task was given from. Kept on this device with the run. */
   itemId?: string;
+  /** The team it is for. Left out for the whole company. */
+  teamId?: string;
 }
 
 /** Settings that stay on this PC (spec section 6). Secrets are not here: see electron/workforceStore.ts. */
@@ -205,6 +223,8 @@ export interface DeviceSettings {
   allowedTools: Record<string, string[]>;
   /** The to-do each board card was made from, by card id. */
   givenCards: Record<string, string>;
+  /** Cards of the whole company that go through the board although its structure is another one. */
+  boardCards: string[];
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
@@ -239,6 +259,7 @@ export const defaultDevice = (): DeviceSettings => ({
   programs: {},
   allowedTools: {},
   givenCards: {},
+  boardCards: [],
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

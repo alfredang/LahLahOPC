@@ -260,7 +260,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:answer-ask", (id, answer) => wf.answerAsk(id, answer));
     handle("wf:ask-again", (id) => wf.askAgain(id));
     handle("wf:run", (memberId, input) => wf.run(memberId, input));
-    handle("wf:give-item", (itemId) => wf.giveItem(itemId));
+    handle("wf:give-task", (task) => wf.giveTask(task));
     handle("wf:clear-runs", () => wf.clearRuns());
     handle("wf:export", async () => {
       const r = await dialog.showSaveDialog(win!, { defaultPath: "workforce.json", filters: [{ name: "Team file", extensions: ["json"] }] });

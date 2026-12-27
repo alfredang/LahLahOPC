@@ -8,9 +8,10 @@ import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { isProgram } from "./program";
 import { systemPrompt } from "./prompt";
+import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { addCard, addMemory, allowedUrl, commentCard, directReports, enabledAgent, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
-import { cut, id8, iso, type Ask, type Card, type Connector, type Member, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
+import { addCard, addMemory, allowedUrl, commentCard, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
+import { cut, id8, iso, type Ask, type Card, type Connector, type Member, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
 
@@ -52,6 +53,9 @@ export interface EngineHost {
   now(): Date;
   /** The to-do a board card was made from, if any. */
   itemOf?(cardId: string): string | undefined;
+  /** True for a card of the whole company that goes through the board although its structure is another one. */
+  onBoard?(cardId: string): boolean;
+  keepOnBoard?(cardId: string): void;
   deviceName: string;
   appVersion: string;
 }
@@ -63,10 +67,13 @@ interface ToolOutcome { text: string; isError: boolean; title?: string; detail?:
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpSource; tools: McpTool[] }
 /** What the runs under one top-level run share. */
-interface Tree { children: number; mcp: Map<string, Promise<McpEntry>> }
+interface Tree extends Work { children: number; mcp: Map<string, Promise<McpEntry>> }
+/** What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do. */
+export interface Work { teamId?: string; mode?: Mode; itemId?: string }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
+const names = (members: Member[]) => members.map((m) => m.name).join(", ") || "no one";
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const schema = (properties: Record<string, unknown>, required: string[]) => ({ type: "object", properties, required });
 const s = (description: string) => ({ type: "string", description });
@@ -97,17 +104,23 @@ export class Engine {
    * Starts a top-level run. The run record exists as soon as this returns; `done` settles when the
    * run and its outgoing webhooks have finished, and never rejects (a failure is on the record).
    */
-  start(memberId: string, input: string, origin: Origin, itemId?: string): { runId: string; done: Promise<Run> } {
-    const run = this.open(memberId, input, origin, null, itemId);
-    const tree: Tree = { children: 0, mcp: new Map() };
+  start(memberId: string, input: string, origin: Origin, work: Work = {}): { runId: string; done: Promise<Run> } {
+    const run = this.open(memberId, input, origin, null, work);
+    const tree: Tree = { ...work, children: 0, mcp: new Map() };
     const done = this.execute(run, 0, tree).then(() => this.announce(run)).then(() => run, () => run);
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, itemId?: string): Run {
-    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null, ...(itemId ? { itemId } : {}) };
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId }: Work): Run {
+    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null, ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}) };
     this.host.addRun(run);
     return run;
+  }
+
+  /** The team and structure of a task, as they are now. */
+  private work(tree: Tree): { crew: Crew; mode: Mode } {
+    const crew = crewById(this.host.team(), tree.teamId);
+    return { crew, mode: tree.mode ?? crew.mode };
   }
 
   private step(run: Run, kind: RunStep["kind"], title: string, detail: string) {
@@ -136,7 +149,7 @@ export class Engine {
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
         effort: info.id === "anthropic" ? member.model.effort : "",
-        system: systemPrompt(team, member, this.host.now()),
+        system: systemPrompt(team, member, this.host.now(), this.work(tree)),
         tools: [...tools.values()].map((t) => t.def),
         input: run.input,
       });
@@ -191,12 +204,15 @@ export class Engine {
     const tools = new Map<string, Tool>();
     const add = (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => tools.set(def.name, { def, kind, run: fn });
 
-    if (team.mode === "hub" && directReports(team, member.id).length > 0) add(TOOL_DEFS.delegate_task, "handoff", (i) => this.handOff(run, member, depth, tree, "delegate", i.to, i.task));
-    if (team.mode === "a2a") add(TOOL_DEFS.send_message, "handoff", (i) => this.handOff(run, member, depth, tree, "message", i.to, i.message));
-    if (team.mode === "kanban" || member.builtinTools.includes("board")) {
-      add(TOOL_DEFS.board_list, "tool", (i) => this.boardList(i));
-      add(TOOL_DEFS.board_add, "tool", (i) => this.boardAdd(member, i));
-      add(TOOL_DEFS.board_update, "tool", (i) => this.boardUpdate(member, i));
+    const { crew, mode } = this.work(tree), reach = reachable(member, crew, mode);
+    // In a task of one team, the tool says who is on it.
+    const named = (def: ToolDef, what: string): ToolDef => (crew.id === EVERYONE ? def : { ...def, description: `${what} You can reach: ${names(reach)}.` });
+    if (mode === "hub" && reach.length > 0) add(named(TOOL_DEFS.delegate_task, "Hand a task to a member of your team and get their answer back."), "handoff", (i) => this.handOff(run, member, depth, tree, "delegate", i.to, i.task));
+    if (mode === "a2a") add(named(TOOL_DEFS.send_message, "Send a message to a member of this task's team and get their reply."), "handoff", (i) => this.handOff(run, member, depth, tree, "message", i.to, i.message));
+    if (mode === "kanban" || member.builtinTools.includes("board")) {
+      add(TOOL_DEFS.board_list, "tool", (i) => this.boardList(tree, i));
+      add(TOOL_DEFS.board_add, "tool", (i) => this.boardAdd(member, tree, i));
+      add(TOOL_DEFS.board_update, "tool", (i) => this.boardUpdate(member, tree, i));
     }
     if (member.builtinTools.includes("planner")) {
       add(TOOL_DEFS.planner_list, "tool", (i) => ok(plannerList(this.host.planner(), i.days, this.host.now().getTime())));
@@ -277,54 +293,61 @@ export class Engine {
     const to = text(toRaw), task = text(taskRaw);
     if (!to || !task) return err(`Both "to" and "${kind === "delegate" ? "task" : "message"}" are needed.`);
     if (depth >= MAX_DEPTH) return ok(TOO_DEEP);
-    const team = this.host.team();
-    const pool = kind === "delegate" ? directReports(team, member.id) : team.members.filter((m) => m.enabled && m.id !== member.id);
+    const { crew } = this.work(tree);
+    const pool = reachable(member, crew, kind === "delegate" ? "hub" : "a2a");
     const target = findMember(pool, to);
     if (!target) {
       if (findMember([member], to)) return err("You cannot hand work to yourself.");
-      return err(`No member called "${to}". You can reach: ${pool.map((m) => m.name).join(", ") || "no one"}.`);
+      return err(`No member called "${to}". You can reach: ${names(pool)}.`);
     }
     const title = `${kind === "delegate" ? "Delegated to" : "Message to"} ${target.name}`;
     if (target.kind === "human") {
-      const card = newCard({ title: cut(task.split("\n")[0], 120), detail: task, status: "todo", assigneeId: target.id, createdBy: member.id });
+      const card = newCard({ title: cut(task.split("\n")[0], 120), detail: task, status: "todo", assigneeId: target.id, createdBy: member.id, ...teamField(crew) });
       this.host.setTeam(addCard(this.host.team(), card));
       return ok(`Asked ${target.name}. They will answer on the board (card ${id8(card.id)}).`, title);
     }
     if (tree.children >= MAX_CHILD_RUNS) return ok(TOO_MANY_RUNS);
     tree.children++;
-    const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id);
+    const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id, { teamId: run.teamId });
     await this.execute(child, depth + 1, tree);
     return child.status === "succeeded" ? ok(child.output || "(no answer)", title) : err(`${target.name} could not finish: ${child.error}`, title);
   }
 
-  private boardList(input: Record<string, unknown>): ToolOutcome {
+  /** The cards a task may see and change: its team's, or all of them when it is for the whole company. */
+  private cards(tree: Tree): Card[] {
+    const team = this.host.team(), { crew } = this.work(tree);
+    return crew.id === EVERYONE ? team.cards : team.cards.filter((c) => c.teamId === crew.id);
+  }
+
+  private boardList(tree: Tree, input: Record<string, unknown>): ToolOutcome {
     const team = this.host.team();
     const status = text(input.status);
     if (status && !isStatus(status)) return err(`"${status}" is not a status. Use triage, todo, running, blocked, review or done.`);
-    const cards = team.cards.filter((c) => !status || c.status === status).map((c) => ({
+    const cards = this.cards(tree).filter((c) => !status || c.status === status).map((c) => ({
       id: id8(c.id), title: c.title, status: c.status, assignee: memberName(team, c.assigneeId) || null, lastComment: c.comments.at(-1)?.text ?? null,
     }));
     return ok(JSON.stringify(cards));
   }
 
-  private boardAdd(member: Member, input: Record<string, unknown>): ToolOutcome {
+  private boardAdd(member: Member, tree: Tree, input: Record<string, unknown>): ToolOutcome {
     const title = text(input.title);
     if (!title) return err("A title is needed.");
-    const team = this.host.team();
+    const team = this.host.team(), { crew, mode } = this.work(tree);
     let assigneeId: string | null = null;
     if (text(input.assignee)) {
-      const who = findMember(team.members.filter((m) => m.enabled), text(input.assignee));
-      if (!who) return err(this.noMember(team, text(input.assignee)));
+      const who = findMember(crew.members.filter((m) => m.enabled), text(input.assignee));
+      if (!who) return err(this.noMember(crew, text(input.assignee)));
       assigneeId = who.id;
     }
-    const card = newCard({ title: cut(title, 200), detail: text(input.detail), status: assigneeId ? "todo" : "triage", assigneeId, createdBy: member.id });
+    const card = newCard({ title: cut(title, 200), detail: text(input.detail), status: assigneeId ? "todo" : "triage", assigneeId, createdBy: member.id, ...teamField(crew) });
+    if (crew.id === EVERYONE && mode === "kanban" && team.mode !== "kanban") this.host.keepOnBoard?.(card.id);
     this.host.setTeam(addCard(team, card));
     return ok(id8(card.id));
   }
 
-  private boardUpdate(member: Member, input: Record<string, unknown>): ToolOutcome {
+  private boardUpdate(member: Member, tree: Tree, input: Record<string, unknown>): ToolOutcome {
     let team = this.host.team();
-    const card = findCard(team, text(input.card));
+    const card = findCard(this.cards(tree), text(input.card));
     if (!card) return err(`No card "${text(input.card)}". Use board_list to see the cards.`);
     const patch: Partial<Card> = {};
     const status = text(input.status);
@@ -336,8 +359,9 @@ export class Engine {
       if (card.status === "running") patch.runningOn = "";
     }
     if (text(input.assignee)) {
-      const who = findMember(team.members.filter((m) => m.enabled), text(input.assignee));
-      if (!who) return err(this.noMember(team, text(input.assignee)));
+      const { crew } = this.work(tree);
+      const who = findMember(crew.members.filter((m) => m.enabled), text(input.assignee));
+      if (!who) return err(this.noMember(crew, text(input.assignee)));
       patch.assigneeId = who.id;
     }
     const comment = text(input.comment);
@@ -347,8 +371,8 @@ export class Engine {
     return ok(`Updated card ${id8(card.id)}.`);
   }
 
-  private noMember(team: Team, who: string) {
-    return `No member called "${who}". You can reach: ${team.members.filter((m) => m.enabled).map((m) => m.name).join(", ") || "no one"}.`;
+  private noMember(crew: Crew, who: string) {
+    return `No member called "${who}". You can reach: ${names(crew.members.filter((m) => m.enabled))}.`;
   }
 
   /** Outgoing webhooks for a finished top-level run. A failed delivery is noted on the run and changes nothing else. */

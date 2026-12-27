@@ -3,6 +3,7 @@ import { Bot, Users } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { givenState } from "../../shared/workforce/given";
+import { EVERYONE, allCrews, routeTask } from "../../shared/workforce/teams";
 import { attempt, useShell } from "./ui";
 
 export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; title: string; state: WorkforceState; onError(message: string): void }) {
@@ -10,12 +11,14 @@ export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; 
   const [busy, setBusy] = useState(false);
   const { team, runs, device } = state;
   const given = givenState(itemId, { team, runs, givenCards: device.givenCards });
-  const give = async () => {
+  const crews = allCrews(team);
+  const give = async (teamId: string) => {
     setBusy(true);
     try {
-      const board = team.mode === "kanban";
-      if (!board && team.members.length > 0 && !(await shell.consent())) return onError("Nothing was sent. Agents wait until you agree.");
-      if (await attempt(window.workforce.giveItem(itemId), (m) => m && onError(m)) && board && !device.consent) void shell.consent();
+      const { board, to } = routeTask(team, { teamId });
+      if (!board && to && !(await shell.consent())) return onError("Nothing was sent. Agents wait until you agree.");
+      const given = await attempt(window.workforce.giveTask({ itemId, teamId }), (m) => m && onError(m));
+      if (given !== undefined && board && to?.kind !== "human" && !device.consent) void shell.consent();
     } finally {
       setBusy(false);
     }
@@ -24,11 +27,18 @@ export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; 
     <>
       {given && (
         <button type="button" className={`given ${given.kind}`} data-given={given.kind} aria-label={`${given.text}: ${title}`}
-          title={given.runId ? "Show its log" : "Show the board"} onClick={() => given.runId || team.mode !== "kanban" ? shell.go("tasks", "log", given.runId) : shell.go("tasks", "board")}>
+          title={given.runId ? "Show its log" : "Show the board"} onClick={() => given.runId ? shell.go("tasks", "log", given.runId) : shell.go("tasks", "board")}>
           <Bot size={13} /><span className="clip">{given.text}</span>
         </button>
       )}
-      {(!given || given.kind === "failed") && <button type="button" className="btn give" disabled={busy} onClick={() => void give()}><Users size={13} />Give to the team</button>}
+      {(!given || given.kind === "failed") && (crews.length === 1
+        ? <button type="button" className="btn give" disabled={busy} onClick={() => void give(EVERYONE)}><Users size={13} />Give to the team</button>
+        : (
+          <select className="field pick give" aria-label={`Give to a team: ${title}`} disabled={busy} value="" onChange={(e) => void give(e.target.value.slice(1))}>
+            <option value="">Give to a team…</option>
+            {crews.map((c) => <option key={c.id} value={`:${c.id}`}>{c.name}</option>)}
+          </select>
+        ))}
     </>
   );
 }

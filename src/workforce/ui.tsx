@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
 import { coordinator } from "../../shared/workforce/team";
 import { SAMPLES } from "../../shared/workforce/templates";
-import type { Member, Team } from "../../shared/workforce/types";
+import type { Member, Mode, Team } from "../../shared/workforce/types";
 import { secureStorage, systemName, thisComputer } from "../platform";
 
 declare global {
@@ -13,6 +13,9 @@ declare global {
     workforce: WorkforceBridge;
   }
 }
+
+/** The three team structures, as every switch names them. */
+export const STRUCTURES: [Mode, string][] = [["hub", "Hub & Spoke"], ["kanban", "Kanban"], ["a2a", "A2A"]];
 
 /** The workforce as the main process holds it, kept current by its change events. */
 export function useWorkforce(): WorkforceState | null {

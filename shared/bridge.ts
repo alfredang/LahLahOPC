@@ -2,7 +2,7 @@
 // The window never receives a secret: it only learns which secrets are set.
 import type { PlannerData } from "./types";
 import type { TeamOp } from "./workforce/ops";
-import type { Ask, DeviceSettings, ProviderId, Run, Team } from "./workforce/types";
+import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
 export interface PlannerBridge {
   load(): Promise<{ data: PlannerData; warning: string | null }>;
@@ -39,6 +39,9 @@ export type ConnectorTest = { tools: string[] } | { signIn: string };
 export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
+/** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */
+export interface TaskInput { text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string }
+
 export interface WorkforceBridge {
   state(): Promise<WorkforceState>;
   onChange(listener: (patch: Partial<WorkforceState>) => void): () => void;
@@ -61,8 +64,8 @@ export interface WorkforceBridge {
   askAgain(connectorId: string): Promise<Result>;
   /** Starts a run and returns its id; progress arrives through onChange. */
   run(memberId: string, input: string): Promise<Result<string>>;
-  /** Gives an open to-do to the team, the way the mode says. */
-  giveItem(itemId: string): Promise<Result>;
+  /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */
+  giveTask(task: TaskInput): Promise<Result<string | null>>;
   clearRuns(): Promise<Result>;
   /** Save dialog → workforce.json. The value is the path, or null when cancelled. */
   exportTeam(): Promise<Result<string | null>>;

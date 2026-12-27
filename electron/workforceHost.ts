@@ -1,7 +1,7 @@
 // The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
-import type { ConnectorTest, DevicePatch, ImportPreview, Result, WorkforceState } from "../shared/bridge";
+import type { ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
 import { Engine, type EngineHost } from "../shared/workforce/engine";
@@ -13,9 +13,10 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, coordinator, newCard } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, newCard } from "../shared/workforce/team";
+import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
-import { cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
+import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
@@ -80,6 +81,8 @@ export class WorkforceHost {
       mayRun: (id, tool) => store.device.allowedTools[id]?.includes(tool) === true,
       ask: (ask) => this.ask(ask),
       itemOf: (cardId) => store.device.givenCards[cardId],
+      onBoard: (cardId) => store.device.boardCards.includes(cardId),
+      keepOnBoard: (cardId) => this.saveDevice({ boardCards: [...store.device.boardCards, cardId] }),
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
       consent: () => store.device.consent,
       fetch: deps.fetch,
@@ -522,23 +525,28 @@ export class WorkforceHost {
     return ok(this.engine.start(memberId, text, "task").runId);
   }
 
-  /** Gives a to-do to the team as the composer on Tasks does: a card in Kanban, else a task for the coordinator. */
-  giveItem(itemId: string): Result {
+  /** Gives a task to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */
+  giveTask({ itemId, text, teamId, mode, memberId }: TaskInput): Result<string | null> {
     const { store, planner } = this.deps;
-    const item = planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done);
-    if (!item) return fail("That to-do is no longer open.");
-    const task = [item.title, item.notes.trim()].filter(Boolean).join("\n\n");
-    if (store.team.mode === "kanban") {
-      const title = item.title.slice(0, 120);
-      const card = newCard({ title, detail: title === item.title ? item.notes.trim() : task });
-      // The link first: the board may start the card at once.
-      this.saveDevice({ givenCards: { ...store.device.givenCards, [card.id]: item.id } });
-      return this.edit({ type: "card.save", card });
-    }
-    const lead = coordinator(store.team);
-    if (!lead) return fail("Add an agent and switch it on before giving the team a task.");
-    this.engine.start(lead.id, task, "task", item.id);
-    return done;
+    const item = itemId ? planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done) : null;
+    if (itemId && !item) return fail("That to-do is no longer open.");
+    const task = item ? [item.title, item.notes.trim()].filter(Boolean).join("\n\n") : String(text ?? "").trim();
+    if (!task) return fail("Say what the team should do.");
+    if (teamId && crewById(store.team, teamId).id !== teamId) return fail("That team no longer exists.");
+    if (mode !== undefined && !MODES.includes(mode)) return fail("That structure is not known.");
+    const { crew, board, to, problem } = routeTask(store.team, { teamId, mode, memberId });
+    if (problem) return fail(problem);
+    if (!board) return ok(this.engine.start(to!.id, task, "task", { ...teamField(crew), mode, itemId: item?.id }).runId);
+    const title = (item?.title ?? task.split("\n")[0]).slice(0, 120);
+    const card = newCard({ title, detail: task === title ? "" : title === item?.title ? item.notes.trim() : task, status: to ? "todo" : "triage", assigneeId: to?.id ?? null, ...teamField(crew) });
+    // The links first: the board may start the card at once.
+    const { givenCards, boardCards } = store.device;
+    this.saveDevice({
+      ...(item ? { givenCards: { ...givenCards, [card.id]: item.id } } : {}),
+      ...(crew.id === EVERYONE && store.team.mode !== "kanban" ? { boardCards: [...boardCards, card.id] } : {}),
+    });
+    const saved = this.edit({ type: "card.save", card });
+    return saved.ok ? ok(null) : saved;
   }
 
   clearRuns(): Result {
