@@ -250,21 +250,21 @@ export class Engine {
       this.host.setTeam(saved.team);
       return { text: "Saved to memory.", isError: false, title: "Saved to memory", detail: saved.note.text };
     });
-    const { listed } = skillsOf(team, member);
+    const { whole, listed } = skillsOf(team, member), skills = [...whole, ...listed];
     if (listed.length) add(TOOL_DEFS.skill_read, "tool", (i) => {
-      const name = text(i.name).toLowerCase(), skill = listed.find((x) => x.name.trim().toLowerCase() === name);
-      return skill ? ok(skill.instructions) : err(`No skill with that name. You have: ${listed.map((x) => x.name).join(", ")}.`);
+      const name = text(i.name).toLowerCase(), skill = skills.find((x) => x.name.trim().toLowerCase() === name);
+      return skill ? ok(skill.instructions) : err(`No skill with that name. You have: ${skills.map((x) => x.name).join(", ")}.`);
     });
     const texts = member.knowledge ?? [];
     if (texts.length) {
       const titles = texts.map((k) => k.title).join(", ");
       add(TOOL_DEFS.knowledge_read, "tool", (i) => {
         const found = findKnowledge(texts, text(i.title) || text(i.id));
-        return found ? ok(`# ${found.title}\n\n${found.text}`) : err(`There is no text with that title. You have: ${titles}.`);
+        return found ? ok(found.text) : err(`No entry with that title. You have: ${titles}.`);
       });
       add(TOOL_DEFS.knowledge_search, "tool", (i) => {
         const hits = searchKnowledge(texts, text(i.query));
-        return ok(hits.length ? hits.map((h) => `# ${h.title}\n${h.text}`).join("\n\n") : `Nothing matches. You have: ${titles}.`);
+        return ok(hits.length ? hits.map((h) => `## ${h.title}\n${h.text}`).join("\n\n") : "Nothing in your knowledge base matches.");
       });
     }
     for (const id of member.connectorIds) {

@@ -55,15 +55,17 @@ describe("the knowledge base", () => {
   });
   it("is offered as two tools to an agent that has one; the prompt has only the titles", async () => {
     const { team, atlas, nova } = trio();
-    const calls = [toolCall("knowledge_read", { title: "price list" }), toolCall("knowledge_read", { title: "Nope" }), toolCall("knowledge_search", { query: "receipt" }), say("Done.")];
+    const calls = [toolCall("knowledge_read", { title: "price list" }), toolCall("knowledge_read", { title: "Nope" }), toolCall("knowledge_search", { query: "receipt" }), toolCall("knowledge_read", { title: "refund" }), toolCall("knowledge_search", { query: "zebra" }), say("Done.")];
     const stub = await serve((req) => ({ json: calls[toolMessages(req).length] }));
     stubs.push(stub);
     const host = fakeHost({ ...team, members: team.members.map((m) => (m.id === nova.id ? { ...m, knowledge: texts } : m)) }, stub.url);
     const run = await new Engine(host).start(nova.id, "Look", "task").done;
     expect(run.output).toBe("Done.");
     const answers = toolMessages(stub.seen.at(-1)!).map((m) => m.content);
-    expect(answers[0]).toBe("# Price list\n\nKite S$20\nString S$4");
-    expect(answers[1]).toContain("You have: Refund policy, Price list.");
+    expect(answers[0]).toBe("Kite S$20\nString S$4");
+    expect(answers[1]).toBe("No entry with that title. You have: Refund policy, Price list.");
+    expect(answers[2]).toMatch(/^## Refund policy\n/);
+    expect(answers.slice(3)).toEqual([texts[0].text, "Nothing in your knowledge base matches."]);
     expect(answers[2]).toContain("with a receipt");
     expect(systemOf(stub.seen[0])).toContain("- Refund policy\n- Price list");
     expect(systemOf(stub.seen[0])).not.toContain("S$20");

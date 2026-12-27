@@ -52,8 +52,8 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   const { whole, listed } = skillsOf(team, member);
   for (const skill of whole) parts.push(`## Skill: ${skill.name}\n${skill.instructions.trim()}`);
   if (listed.length) parts.push([`## Your skills\n${SKILLS_INTRO}`, ...listed.map((s) => `- ${s.name}${s.description.trim() ? `: ${s.description.trim()}` : ""}`)].join("\n"));
-  if (member.memory?.length) parts.push([`## Your memory\n${MEMORY_INTRO}`, ...member.memory.map((n) => `- ${n.at.slice(0, 10)}: ${n.text}`)].join("\n"));
   if (member.knowledge?.length) parts.push([`## Your knowledge base\n${KNOWLEDGE_INTRO}`, ...member.knowledge.map((k) => `- ${k.title}`)].join("\n"));
+  if (member.memory?.length) parts.push([`## Your memory\n${MEMORY_INTRO}`, ...member.memory.map((n) => `- ${n.at.slice(0, 10)}: ${n.text}`)].join("\n"));
   const manager = team.members.find((m) => m.id === member.managerId);
   const reports = directReports(team, member.id);
   const lines = ["## Your team", manager ? `You report to ${manager.name}${manager.role.trim() ? ` (${manager.role.trim()})` : ""}.` : "You are at the top of the org chart."];

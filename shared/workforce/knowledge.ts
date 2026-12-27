@@ -13,7 +13,8 @@ export function cleanKnowledge(all: Knowledge[]): Knowledge[] {
 
 export function findKnowledge(all: Knowledge[], who: string): Knowledge | undefined {
   const key = line(who).toLowerCase();
-  return all.find((k) => k.id.toLowerCase() === key) ?? all.find((k) => k.title.toLowerCase() === key);
+  if (!key) return undefined;
+  return all.find((k) => k.id.toLowerCase() === key) ?? all.find((k) => k.title.toLowerCase() === key) ?? all.find((k) => k.title.toLowerCase().includes(key));
 }
 
 /** The text in pieces of at most 600 characters, cut at a paragraph, else a line, else a space. */
