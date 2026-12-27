@@ -20,6 +20,9 @@ export APPLE_API_KEY="${APPLE_API_KEY:-${HOME}/.appstoreconnect/private_keys/Aut
 [ -f "$APPLE_API_KEY" ] || { echo "ERROR: no App Store Connect key at $APPLE_API_KEY, so the app cannot be notarized."; exit 1; }
 [ -f "$PASS_FILE" ] && security unlock-keychain -p "$(cat "$PASS_FILE")" "$CSC_KEYCHAIN"
 
+# codesign with retries when the timestamp server is slow.
+export PATH="$PWD/scripts/codesign-retry:$PATH"
+
 npm run build
 rm -rf release/mac-universal release/LahLah-OPC.dmg
 npx electron-builder --mac --universal --publish never -c.mac.notarize=true

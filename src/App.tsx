@@ -172,7 +172,7 @@ export function App() {
         ))}
         <div className="side-head">Workforce</div>
         {WORKFORCE_VIEWS.map(({ id, title, icon: Icon }) => {
-          const count = id === "runs" ? workforce.runs.filter((r) => r.status === "running" && !r.parentRunId).length : 0;
+          const count = id === "work" ? workforce.runs.filter((r) => r.status === "running" && !r.parentRunId).length : 0;
           return (
             <button key={id} className="nav" aria-current={area === id ? "page" : undefined} onClick={() => openArea(id)}>
               <Icon size={16} />{title}{count > 0 && <span className="count">{count}</span>}

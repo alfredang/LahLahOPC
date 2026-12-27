@@ -4,7 +4,7 @@ import type { Member, Run } from "./types";
 
 export type BotState = "idle" | "thinking" | "waiting" | "done" | "failed";
 export interface BotStatus { state: BotState; run: Run | null; /** While waiting: the member it waits for. */ waitingFor: string | null }
-export interface Activity { key: string; at: string; kind: "start" | "step" | "done" | "failed"; memberId: string; /** Who gave the work; null for the task itself. */ fromId: string | null; text: string; detail: string }
+export interface Activity { key: string; at: string; kind: "start" | "step" | "done" | "failed"; memberId: string; /** Who gave the work, and gets the answer; null for the task itself. */ fromId: string | null; text: string; detail: string }
 
 /** Started earlier first. Runs made in the same second keep the order they were made in (`runs` is newest first). */
 const childrenOf = (runs: Run[], id: string) => runs.filter((r) => r.parentRunId === id).reverse().sort((a, b) => a.startedAt.localeCompare(b.startedAt));
@@ -39,15 +39,41 @@ export function activity(runs: Run[], top: Run, nameOf: (id: string) => string):
     const waiting = childrenOf(runs, run.id);
     run.steps.forEach((s, i) => {
       const next = waiting[0] && nameOf(waiting[0].memberId);
-      if (s.kind === "handoff" && next && (s.title === `Delegated to ${next}` || s.title === `Message to ${next}`)) return walk(waiting.shift()!, run.memberId);
+      const names = (x: string, who: string) => x === `Delegated to ${who}` || x === `Message to ${who}`;
+      // A member renamed since then no longer matches the step's title: the run is its unless a later step names it.
+      if (s.kind === "handoff" && next && (names(s.title, next) || (waiting[0].endedAt !== null && waiting[0].endedAt <= s.at && !run.steps.slice(i + 1).some((x) => x.kind === "handoff" && names(x.title, next))))) return walk(waiting.shift()!, run.memberId);
       out.push({ key: `${run.id}:${i}`, at: s.at, kind: "step", memberId: run.memberId, fromId: null, text: s.title, detail: s.detail });
     });
     waiting.forEach((c) => walk(c, run.memberId));
-    if (run.status !== "running") out.push({ key: `${run.id}:end`, at: run.endedAt ?? run.startedAt, kind: run.status === "failed" ? "failed" : "done", memberId: run.memberId, fromId: null, text: "", detail: run.error });
+    if (run.status !== "running") out.push({ key: `${run.id}:end`, at: run.endedAt ?? run.startedAt, kind: run.status === "failed" ? "failed" : "done", memberId: run.memberId, fromId, text: "", detail: run.error });
   };
   walk(top, null);
   return out;
 }
+
+/**
+ * How a task moved through the team, one line per hand-over: the task comes in, each piece of work goes out
+ * ("ask") and its answer comes back to whoever asked ("back"), and the first agent gives the final answer.
+ * `from` and `to` are member ids; null is the person or the trigger outside the team.
+ */
+export interface FlowStep { key: string; kind: "task" | "ask" | "back" | "answer"; run: Run; from: string | null; to: string | null; state: "done" | "running" | "failed" }
+export function flow(runs: Run[], top: Run, boss: string | null): FlowStep[] {
+  const ended = (r: Run) => (r.status === "running" ? "running" : r.status === "failed" ? "failed" : "done") as FlowStep["state"];
+  const seen = new Set([top.id]);
+  const under = (r: Run): FlowStep[] => childrenOf(runs, r.id).filter((c) => !seen.has(c.id) && seen.add(c.id)).flatMap((c) => [
+    { key: `${c.id}:ask`, kind: "ask" as const, run: c, from: r.memberId, to: c.memberId, state: "done" as const },
+    ...under(c),
+    { key: `${c.id}:back`, kind: "back" as const, run: c, from: c.memberId, to: r.memberId, state: ended(c) },
+  ]);
+  return [
+    { key: `${top.id}:task`, kind: "task", run: top, from: boss, to: top.memberId, state: "done" },
+    ...under(top),
+    { key: `${top.id}:answer`, kind: "answer", run: top, from: top.memberId, to: boss, state: ended(top) },
+  ];
+}
+/** The human the first agent reports to, who gave the task and gets the answer. */
+export const bossOf = (members: Member[], top: Run): string | null =>
+  members.find((m) => m.kind === "human" && m.id === members.find((x) => x.id === top.memberId)?.managerId)?.id ?? null;
 
 export const seconds = (from: string, to: string | number) => Math.max(0, Math.round(((typeof to === "number" ? to : Date.parse(to)) - Date.parse(from)) / 1000));
 export const duration = (s: number) => (s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);

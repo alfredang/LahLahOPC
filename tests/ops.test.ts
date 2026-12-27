@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyOp } from "../shared/workforce/ops";
 import { emptyData } from "../shared/planner";
 import { agentsOffModel, emptyTeam, newCard, newConnector, newMember, newSchedule, newSkill, parseTeam, serializeTeam, setAgentsModel, starterTeam } from "../shared/workforce/team";
-import { samplePlanner } from "../shared/workforce/templates";
+import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import type { Team } from "../shared/workforce/types";
 
 const apply = (team: Team, op: Parameters<typeof applyOp>[1], deviceDefault: Parameters<typeof applyOp>[2] = null) => {
@@ -27,25 +27,36 @@ describe("team operations", () => {
     expect(ai.members.filter((m) => m.name !== "Atlas").every((m) => m.managerId === named(ai, "Atlas").id)).toBe(true);
   });
 
-  it("loads the sample company into an empty team only, and sample planner items into an empty planner only", () => {
-    const team = apply(emptyTeam(), { type: "team.sample" });
-    expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([6, 1, 1, 3, "Sunrise Bakes"]);
-    expect(team.company.about).toContain("home bakery in Singapore");
-    expect(team.company.vision).toContain("first bakery");
-    expect(named(team, "Atlas").schedules.map((s) => [s.name, s.enabled, s.kind, s.time])).toEqual([["Morning brief", false, "daily", "08:00"]]);
-    expect([named(team, "Nova").connectorIds, named(team, "Echo").skillIds]).toEqual([[team.connectors[0].id], [team.skills[0].id]]);
-    expect(named(team, "Echo").memory!.map((n) => n.text)).toEqual(["Customers ask most often about delivery times and halal ingredients."]);
-    expect(team.cards.map((c) => [c.status, c.createdBy, team.members.find((m) => m.id === c.assigneeId)!.name])).toEqual([["todo", "admin", "You"], ["review", "admin", "Forge"], ["done", "admin", "Echo"]]);
-    expect(parseTeam(serializeTeam(team)).members).toHaveLength(6);
-    expect(applyOp(team, { type: "team.sample" })).toMatchObject({ ok: false });
+  it("loads a sample company, and sample planner items into an empty planner only (spec section 14)", () => {
+    const team = apply(emptyTeam(), { type: "team.sample", sample: "kopi-kakis" });
+    expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([11, 1, 1, 3, "Kopi Kakis"]);
+    expect([team.company.about, team.company.vision, team.company.mission].every((t) => t && t.length > 40)).toBe(true);
+    const managers = (t: Team) => t.members.map((m) => `${m.name}>${t.members.find((x) => x.id === m.managerId)?.name ?? "-"}`).join(" ");
+    expect(managers(team)).toBe("You>- Denise>You Rachel>Denise Marcus>Denise Farid>Denise Chloe>Rachel Ethan>Rachel Daniel>Marcus Arjun>Marcus Siti>Farid Nadia>Farid");
+    expect(team.members.filter((m) => m.kind === "human").map((m) => m.name)).toEqual(["You", "Siti", "Nadia"]);
+    expect(team.coordinatorId).toBe(named(team, "Denise").id);
+    expect(named(team, "Denise").schedules.map((s) => [s.name, s.enabled, s.kind, s.time])).toEqual([["Morning brief", false, "daily", "08:00"]]);
+    expect([named(team, "Arjun").connectorIds, named(team, "Chloe").skillIds]).toEqual([[team.connectors[0].id], [team.skills[0].id]]);
+    expect(named(team, "Chloe").memory).toHaveLength(1);
+    expect(team.cards.map((c) => [c.status, c.createdBy, team.members.find((m) => m.id === c.assigneeId)!.name])).toEqual([["todo", "admin", "Siti"], ["review", "admin", "Rachel"], ["done", "admin", "Chloe"]]);
+    expect(parseTeam(serializeTeam(team)).members).toHaveLength(11);
+
+    // Another sample only takes the place of a team when that is asked for.
+    expect(applyOp(team, { type: "team.sample", sample: "drama-mama" })).toMatchObject({ ok: false });
+    expect(applyOp(emptyTeam(), { type: "team.sample", sample: "nope" })).toMatchObject({ ok: false });
+    const drama = apply(team, { type: "team.sample", sample: "drama-mama", replace: true });
+    expect([drama.members.length, drama.skills.length, drama.connectors.length, drama.cards.length, drama.company.name]).toEqual([17, 1, 1, 3, "Drama Mama"]);
+    expect(managers(drama)).toBe("You>- Ah Long>You Ah Huat>Ah Long Ah Fatt>Ah Long Ah Lian>Ah Long Ah Hua>Ah Long Ah Ming>Ah Huat Ah Ling>Ah Huat Ah Wei>Ah Huat Ah Chai>Ah Fatt Ah Kiat>Ah Fatt Ah Bao>Ah Fatt Ah Beng>Ah Lian Ah Mei>Ah Lian Ah Seng>Ah Lian Ah Zhen>Ah Hua Ah An>Ah Hua");
+    for (const t of [team, drama]) expect(t.members.every((m) => m.kind === "human" || (m.soul && m.systemPrompt && m.model.model === "claude-haiku-5-5"))).toBe(true);
 
     const now = new Date(2026, 11, 26, 15, 0).getTime();
     const filled = samplePlanner(emptyData(), now);
-    expect(filled.lists.map((l) => l.name)).toEqual(["Website launch", "Chinese New Year orders"]);
+    expect(filled.lists.map((l) => l.name)).toEqual(["Gula Melaka Coffee launch", "New outlet"]);
     expect(filled.items.map((i) => [i.title, i.kind, i.date === null ? null : new Date(i.date).toLocaleString("sv")])).toEqual([
-      ["Choose a payment provider", "task", "2026-12-29 23:59:00"], ["Write the product pages", "task", null],
-      ["Order gift boxes and ribbons", "task", "2027-01-02 23:59:00"], ["Meet the packaging supplier", "appointment", "2026-12-28 10:00:00"],
+      ["Approve the launch poster", "task", "2026-12-29 23:59:00"], ["Decide the launch offer", "task", null],
+      ["Confirm the opening checklist", "task", "2027-01-02 23:59:00"], ["Tasting with the coffee bean supplier", "appointment", "2026-12-28 10:00:00"],
     ]);
+    expect(samplePlanner(emptyData(), now, sampleInfo("drama-mama")).lists.map((l) => l.name)).toEqual(["Series 1", "Distribution"]);
     const inUse = { ...emptyData(), items: [{ ...filled.items[0], done: true }] };
     expect(samplePlanner(inUse, now)).toBe(inUse);
   });
@@ -180,12 +191,12 @@ describe("team operations", () => {
   it("starts new agents on the device's default model: company team, sample company and templates (spec section 12)", () => {
     const flash = { provider: "deepseek", model: "deepseek-flash" } as const;
     const builtin = { provider: "anthropic", model: "claude-haiku-5-5", effort: "" };
-    for (const op of [{ type: "team.start", people: true }, { type: "team.start", people: false }, { type: "team.sample" }] as const) {
+    for (const op of [{ type: "team.start", people: true }, { type: "team.start", people: false }, { type: "team.sample", sample: "kopi-kakis" }] as const) {
       const plain = apply(emptyTeam(), op);
       expect(plain.members.every((m) => JSON.stringify(m.model) === JSON.stringify(builtin))).toBe(true);
       const team = apply(emptyTeam(), op, flash);
       const agents = team.members.filter((m) => m.kind === "agent");
-      expect(agents).toHaveLength(5);
+      expect(agents).toHaveLength(op.type === "team.sample" ? 8 : 5);
       expect(agents.every((m) => JSON.stringify(m.model) === JSON.stringify({ ...flash, effort: "" }))).toBe(true);
       // A human created with the team keeps the built-in value, and the default never reaches the team file as a setting.
       expect(team.members.filter((m) => m.kind === "human").every((m) => m.model.model === "claude-haiku-5-5")).toBe(true);

@@ -4,15 +4,15 @@
 import {
   addCard, addMemory, allowedUrl, commentCard, coordinator, deleteMember, dropMemory, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, type Edit,
 } from "./team";
-import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany } from "./templates";
+import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
 import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Member, type MemoryNote, type Skill, type Team } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
   /** A new company's first team: with a human CEO at the top (`people`), or AI agents only. */
   | { type: "team.start"; people: boolean }
-  /** The sample company for learners. Only into an empty team. */
-  | { type: "team.sample" }
+  /** A sample company for learners (`sample` is its id). Over an existing team only with `replace`. */
+  | { type: "team.sample"; sample: string; replace?: boolean }
   /** Under `managerId` when given (null is the top of the chart), else under the coordinator. */
   | { type: "member.template"; template: string; managerId?: string | null }
   /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
@@ -63,8 +63,12 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
     }
     case "team.start":
       return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, op.people === true, model));
-    case "team.sample":
-      return team.members.length ? fail("The sample company is only offered when there are no members.") : done(sampleCompany(team, iso(), model));
+    case "team.sample": {
+      const sample = sampleInfo(op.sample);
+      if (!sample) return fail("That sample company is not known.");
+      if (op.replace !== true && team.members.length) return fail("Your team already has members. Load a sample company from Settings ▸ Team file to replace them.");
+      return done(sampleCompany(team, sample, iso(), model));
+    }
     case "member.template": {
       const template = roleTemplate(op.template);
       if (!template) return fail("That template is not known.");

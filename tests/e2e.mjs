@@ -384,26 +384,32 @@ delay = 1500;
 await page.getByRole("button", { name: "Send", exact: true }).click();
 await dialog.getByRole("button", { name: "Agree" }).click();
 check(await bots("Atlas", "thinking"), "Atlas is shown working as soon as the task is sent");
-check(await bots("Nova", "thinking") && await bots("Atlas", "waiting") && /Waiting for Nova/.test(await bot("Atlas").innerText()) && (await page.locator(".wires line.on").count()) === 1, "Nova works, Atlas waits for Nova, and the line between them is lit");
+check(await bots("Nova", "thinking") && await bots("Atlas", "waiting") && /Waiting for Nova/.test(await bot("Atlas").innerText()) && (await page.locator(".wires polyline.on").count()) === 1, "Nova works, Atlas waits for Nova, and the line between them is lit");
 check(await until(() => page.locator(".packet").count(), 1000) >= 1, "a note flies along the line with the task");
 await shot("6b-live-working.png");
 check(await bots("Atlas", "done") && await bots("Nova", "done") && /^Finished in/.test(await page.locator("[data-headline]").innerText()), "both are shown done at the end");
 delay = 0;
-check((await page.locator(".flow").count()) === 3 && (await page.locator('.flow[data-step="succeeded"]').count()) === 3 && /Summary from the team/.test(await page.locator("[data-answer] .output").innerText()), "the steps are all completed and the answer is shown");
+const flowLines = async (where = page.locator(".live")) => (await where.locator(".flow b").allInnerTexts()).join("|");
+check((await flowLines()) === "1. You give Atlas the task|2. Atlas asks Nova|3. Nova reports back to Atlas|4. Atlas gives you the answer" && (await page.locator('.flow[data-step="done"]').count()) === 4 && (await page.locator(".arrow.to-right").count()) === 2 && (await page.locator(".arrow.to-left").count()) === 2, `the flow shows the task going out and each answer coming back: ${await flowLines()}`);
+check((await page.locator(".wires polyline.back").count()) === 1, "the line to Nova now points back to Atlas");
+check(/Summary from the team/.test(await page.locator("[data-answer] .output").innerText()), "the steps are all completed and the answer is shown");
 await sleep(1300);
 await shot("6c-live-done.png");
 await bot("Nova").click();
 check(/^Sea otters hold hands/.test(await page.locator("[data-answer] .output").innerText()), "clicking Nova shows what Nova wrote");
-check((await page.locator(".log li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").replace(/^[\d:]+( [AP]M)? /i, "")).join("|") === "You gave the task to Atlas|Atlas asked Nova: Find one fact about sea otters.|Nova finished|Atlas finished", `the activity tells the story in order: ${(await page.locator(".log li").allInnerTexts()).join("|").replace(/\s+/g, " ")}`);
-await page.getByRole("radio", { name: "List" }).click();
+check((await page.locator(".log li").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").replace(/^[\d:]+( [AP]M)? /i, "")).join("|") === "You gave the task to Atlas|Atlas asked Nova: Find one fact about sea otters.|Nova reported back to Atlas|Atlas gave you the answer", `the activity tells the story in order: ${(await page.locator(".log li").allInnerTexts()).join("|").replace(/\s+/g, " ")}`);
+await page.getByRole("radio", { name: "History" }).click();
 const top = page.locator(".runs > .run").first();
 await top.locator("> .run-body > [data-output]").waitFor();
 const hubOutput = await top.locator("> .run-body > [data-output]").innerText();
 check(hubOutput === "Summary from the team: Sea otters hold hands while they sleep so they do not drift apart.", `the coordinator's answer uses its report's result: ${hubOutput}`);
-const child = top.locator("> .run-body > .children > .run");
+check(/3\. Nova reports back to Atlas/.test(await flowLines(top)), "History shows the same flow for a past task");
+await shot("6-history.png");
+await top.getByText("Every step in detail").click();
+const child = top.locator("> .run-body > .raw > .run-body > .children > .run");
 check((await child.count()) === 1 && /Nova/.test(await child.locator("summary").innerText()) && /Hand-off/.test(await child.locator("summary").innerText())
   && /Sea otters hold hands/.test(await child.locator("[data-output]").innerText()), "Nova's run is nested under Atlas's run as a hand-off");
-check(/Delegated to Nova/.test(await top.locator("> .run-body > .steps").innerText()), "the hand-off is listed as a step");
+check(/Delegated to Nova/.test(await top.locator("> .run-body > .raw > .run-body > .steps").innerText()), "the hand-off is listed as a step");
 const chat = seen.filter((r) => r.path === "/v1/chat/completions");
 check(chat.length === 3 && chat.every((r) => r.headers.authorization === `Bearer ${OPENAI_KEY}`) && chat[0].body.model === "stub-large" && chat[1].body.model === "stub-small"
   && chat[0].body.tools.some((t) => t.function.name === "delegate_task") && !chat[1].body.tools.some((t) => t.function.name === "delegate_task"),
@@ -449,6 +455,8 @@ await page.getByRole("radio", { name: "A2A" }).click();
 await page.getByLabel("Agent").selectOption({ label: "Echo, Customer Service Lead" });
 await page.getByLabel("What should the team do?").fill("Write a line about otters");
 await page.getByRole("button", { name: "Send", exact: true }).click();
+check(await page.locator(".live").waitFor().then(() => true), "sending a task goes to the live team");
+await page.getByRole("radio", { name: "History" }).click();
 const a2a = page.locator(".runs > .run", { hasText: "Write a line about otters" });
 await a2a.locator("> .run-body > [data-output]").waitFor();
 const claudeCall = seen.find((r) => r.method === "POST" && r.path.startsWith("/anthropic/v1/messages"));
@@ -457,11 +465,14 @@ check((await a2a.locator("> .run-body > [data-output]").innerText()) === "Whiske
   && [claudeCall.headers.authorization, claudeCall.headers["x-api-key"]].some((h) => h?.includes(CLAUDE_KEY)),
   "an A2A task to Echo reaches the Claude-format stub on Claude Haiku 5.5, without the fallback fields Haiku does not take, and with the message tool");
 
-// 9. Runs
-await nav("Runs");
+// 9. History of every task, and back to the live team on a past one
+check((await page.locator("nav").getByRole("button", { name: "Runs" }).count()) === 0, "Runs is part of Work, not a page of its own");
 await until(async () => (await page.locator(".runs > .run").count()) === 4, 5000);
 const listed = await page.locator(".runs > .run").count();
-check(listed === 4, `Runs lists the four top-level runs (hub, triage, card, A2A): ${listed}`);
+check(listed === 4, `History lists the four top-level runs (hub, triage, card, A2A): ${listed}`);
+await page.locator(".runs > .run").last().locator("> summary").click();
+await page.locator(".runs > .run").last().getByRole("button", { name: "Show on the live team" }).click();
+check(await until(async () => /Atlas asks Nova/.test(await flowLines()), 4000), "a past task can be shown on the live team");
 
 // 10. Connectors: Test against the public DeepWiki MCP server
 await nav("Connectors");
@@ -623,7 +634,9 @@ await app.close();
 ({ app, page } = await start());
 await nav("Team");
 check((await page.locator(".member").count()) === 6, "the team is still there after a restart");
-await nav("Runs");
+await nav("Work");
+await page.getByRole("radio", { name: "Hub & Spoke" }).click();
+await page.getByRole("radio", { name: "History" }).click();
 check((await page.locator(".runs > .run").count()) === 5, "run history is still there after a restart");
 await nav("Settings");
 check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
@@ -632,8 +645,21 @@ await page.getByRole("switch", { name: "Keep running in the background" }).click
 await until(() => readJson("device.json").keepInBackground === false, 4000);
 await page.getByRole("button", { name: "Withdraw" }).click();
 check(await until(() => readJson("device.json").consent === false, 4000), "consent can be withdrawn in Settings");
-await nav("Work");
-await page.getByRole("radio", { name: "Hub & Spoke" }).click();
+// A sample company takes the team's place from Settings, after a clear warning
+for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi Kakis", 11, "19-kopi.png"]]) {
+  const box2 = page.locator("dialog[open]"); // the window is a new one since the restart
+  await nav("Settings");
+  await page.getByRole("button", { name: "Load a sample company…" }).click();
+  await box2.getByRole("radio", { name }).click();
+  check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), `loading ${name} says what it replaces`);
+  await box2.getByRole("button", { name: "Replace team" }).click();
+  check(await until(() => team().company.name === name && team().members.length === members, 4000), `${name} is loaded with ${members} members`);
+  await nav("Work");
+  await page.getByRole("radio", { name: "Hub & Spoke" }).click();
+  await page.getByRole("radio", { name: "Live team" }).click();
+  await sleep(300);
+  await shot(file);
+}
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));
 await sleep(500);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".content").scrollWidth <= document.querySelector(".content").clientWidth), "the live team fits the smallest window");

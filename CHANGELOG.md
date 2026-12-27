@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.5.0] — 2026-12-27
+
+### Added
+- The flow of a task, as a picture. Each hand-over is one numbered line with an arrow: the task going out to an agent,
+  and the answer coming back to the agent that asked, until the first agent gives you the answer.
+- On the live team, the line to an agent turns green when it has finished and points back to whoever asked. While an
+  agent goes through its team's answers it says so.
+- Two sample companies to explore: Kopi Kakis, a coffee brand with people and AI agents, and Drama Mama, a micro
+  drama studio with 16 AI agents. They replace Sunrise Bakes. With a team already in place, load one from Settings ▸
+  Team file (it warns you first, because it replaces your team).
+
+### Changed
+- Runs is now part of Work. Choose Live team to watch a task, or History to look back at every task and show any of
+  them on the live team again. "Every step in detail" still has the full record.
+
+### Fixed
+- The activity list kept its order wrong when a member had been renamed since the task ran.
+
 ## [4.4.0] — 2026-12-27
 
 ### Added

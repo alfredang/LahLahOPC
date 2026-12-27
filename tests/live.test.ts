@@ -1,6 +1,6 @@
 // The Live team view: states, order of events and the layout, worked out from run records.
 import { describe, expect, it } from "vitest";
-import { activity, botStatus, floorPlan, runTree } from "../shared/workforce/live";
+import { activity, bossOf, botStatus, floorPlan, flow, runTree } from "../shared/workforce/live";
 import { newMember } from "../shared/workforce/team";
 import type { Run } from "../shared/workforce/types";
 
@@ -37,6 +37,18 @@ describe("live team", () => {
     expect(activity(runs, runs[2], (id) => id).map((a) => `${a.memberId} ${a.kind} ${a.text}`.trim())).toEqual([
       "atlas start", "atlas step Saved to memory", "muse start", "muse step planner_list", "muse done", "atlas step Delegated to You", "ledger start", "ledger done", "atlas done",
     ]);
+  });
+  it("keeps the order after a member is renamed", () => {
+    const runs = [run("r", "huat", "d", { ...done }), run("d", "long", null, { ...done, steps: [step("handoff", "Delegated to Old name")].map((s) => ({ ...s, at: "2026-12-27T07:00:05Z" })) })];
+    expect(activity(runs, runs[1], (id) => id).map((a) => `${a.memberId} ${a.kind} ${a.fromId}`)).toEqual(["long start null", "huat start long", "huat done long", "long done null"]);
+  });
+  it("sends every answer back to the agent that asked, layer by layer, and the last one to the person", () => {
+    const line = (runs: Run[], top: Run) => flow(runs, top, "you").map((s) => `${s.kind} ${s.from}>${s.to} ${s.state}`);
+    expect(line(live, live[2])).toEqual(["task you>atlas done", "ask atlas>muse done", "ask muse>quill done", "back quill>muse running", "back muse>atlas running", "answer atlas>you running"]);
+    const after = [run("e", "echo", "d", { status: "failed" }), run("c", "quill", "r", done), run("r", "muse", "d", done), run("d", "atlas", null, done)];
+    expect(line(after, after[3])).toEqual(["task you>atlas done", "ask atlas>muse done", "ask muse>quill done", "back quill>muse done", "back muse>atlas done", "ask atlas>echo done", "back echo>atlas failed", "answer atlas>you done"]);
+    const you = newMember("human", { name: "You" }), atlas = newMember("agent", { name: "Atlas", managerId: you.id }), nova = newMember("agent", { name: "Nova", managerId: atlas.id });
+    expect([bossOf([you, atlas, nova], run("x", atlas.id, null)), bossOf([you, atlas, nova], run("x", nova.id, null))]).toEqual([you.id, null]);
   });
   it("lays the chart out in layers, and a hidden manager's reports hang from the next one up", () => {
     const you = newMember("human", { name: "You" });

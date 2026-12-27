@@ -1,8 +1,9 @@
-// Role templates and the two company teams a new workforce can start from (spec section 11).
+// Role templates, the two company teams and the sample companies a new workforce can start from (spec sections 11 and 14).
 import { addDays, startOfDay } from "../planner";
 import type { Item, PlannerData } from "../types";
+import samples from "./samples.json";
 import { newCard, newConnector, newMember, newSchedule, newSkill } from "./team";
-import { iso, newAgentModel, type Member, type ModelChoice, type Team } from "./types";
+import { iso, newAgentModel, type CardStatus, type Member, type ModelChoice, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
 
@@ -88,59 +89,53 @@ export function companyTeam(base: Team, people: boolean, model?: ModelChoice): T
   return { ...team, coordinatorId: atlas.id };
 }
 
-export const SAMPLE = {
-  name: "Sunrise Bakes",
-  mission: "Fresh bakes for every celebration, ordered online and delivered the same day.",
-  vision: "To be the first bakery Singapore families think of for a celebration.",
-  about: "Sunrise Bakes is a home bakery in Singapore run by one owner. We sell celebration cakes, cookies and festive gift boxes through our website and Instagram, and deliver island-wide. Most orders come from families and small offices. Revenue is highest before Chinese New Year, Hari Raya, Deepavali and Christmas. This quarter we are working on a new website with online payment, corporate gift boxes, and faster replies to customer messages.",
-};
+/** One made-up company of shared/workforce/samples.json, which the iPhone, iPad and native Mac apps also read. */
+export interface Sample {
+  id: string; title: string; summary: string;
+  company: { name: string; mission: string; vision: string; about: string };
+  coordinator: string;
+  members: { name: string; role: string; kind: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
+  skills: { name: string; description: string; instructions: string }[];
+  connectors: { name: string; url: string }[];
+  cards: { title: string; status: string; assignee: string; result: string }[];
+  planner: { lists: string[]; items: { title: string; kind: string; list: number; days: number | null; hour?: number }[] };
+}
+export const SAMPLES: Sample[] = samples;
+export const sampleInfo = (id: unknown) => SAMPLES.find((s) => s.id === id);
 
 /**
- * The sample company a learner can load into an empty team (spec section 11): the people-and-agents
- * team with a business profile, a skill, a connector, a switched-off schedule, a memory note and
- * three board cards. Loading it calls no model and fires no schedule.
+ * A sample company to explore (spec section 14): the whole team with a business profile, a skill, a
+ * connector, a switched-off schedule, a memory note and three board cards. It takes the place of the
+ * members, skills, connectors and cards in `base`. Loading it calls no model and fires no schedule.
  */
-export function sampleCompany(base: Team, at: string = iso(), model?: ModelChoice): Team {
-  const team = companyTeam({ ...base, company: { ...base.company, ...SAMPLE } }, true, model);
-  const who = (name: string) => team.members.find((m) => m.name === name)!;
-  const skill = { ...newSkill(), name: "House style", description: "How Sunrise Bakes writes to customers.", instructions: "Write in plain, warm English. Keep replies under 120 words. Give prices in Singapore dollars. Never promise a delivery time the owner has not confirmed." };
-  const connector = { ...newConnector(), name: "DeepWiki", url: "https://mcp.deepwiki.com/mcp" };
-  const brief = { ...newSchedule(), name: "Morning brief", enabled: false, kind: "daily" as const, time: "08:00", prompt: "Look at the planner and the board, then give me today's three priorities and anything overdue." };
-  const patch: Record<string, Partial<Member>> = {
-    Atlas: { schedules: [brief] },
-    Nova: { connectorIds: [connector.id] },
-    Echo: { skillIds: [skill.id], memory: [{ at, text: "Customers ask most often about delivery times and halal ingredients." }] },
-  };
+export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: string = iso(), model: ModelChoice = newAgentModel(null)): Team {
+  const skills = sample.skills.map((s) => ({ ...newSkill(), ...s }));
+  const connectors = sample.connectors.map((c) => ({ ...newConnector(), ...c }));
+  const idOf = (list: { id: string; name: string }[], name: string) => list.find((x) => x.name === name)!.id;
+  const members = sample.members.map((m) => newMember(m.kind === "human" ? "human" : "agent", {
+    name: m.name, role: m.role,
+    ...(m.kind === "human" ? {} : {
+      soul: m.soul, systemPrompt: m.systemPrompt, model: { ...model },
+      schedules: (m.schedules ?? []).map((s) => ({ ...newSchedule(), ...s, enabled: false, kind: "daily" as const })),
+      skillIds: (m.skills ?? []).map((n) => idOf(skills, n)), connectorIds: (m.connectors ?? []).map((n) => idOf(connectors, n)),
+      ...(m.memory ? { memory: m.memory.map((text) => ({ at, text })) } : {}),
+    }),
+  }));
+  sample.members.forEach((m, i) => { members[i].managerId = m.reportsTo === null ? null : idOf(members, m.reportsTo); });
   return {
-    ...team,
-    members: team.members.map((m) => ({ ...m, ...patch[m.name] })),
-    skills: [...team.skills, skill],
-    connectors: [...team.connectors, connector],
-    cards: [
-      ...team.cards,
-      newCard({ title: "Shortlist three packaging suppliers", status: "todo", assigneeId: who("You").id }),
-      newCard({ title: "Draft the Chinese New Year gift box menu", status: "review", assigneeId: who("Forge").id, result: "Proposed menu: pineapple tarts, almond cookies, kueh bangkit and a small orange butter cake. Three box sizes: S$38, S$58 and S$88." }),
-      newCard({ title: "Reply template for late-delivery complaints", status: "done", assigneeId: who("Echo").id, result: "Template saved: apologise, give the new delivery time, offer a 10% voucher, and ask the owner before any refund." }),
-    ],
+    ...base, company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
+    cards: sample.cards.map((c) => newCard({ title: c.title, status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result })),
   };
 }
 
 /** The sample projects and items. A planner that already has any item is returned exactly as it was. */
-export function samplePlanner(data: PlannerData, now: number): PlannerData {
+export function samplePlanner(data: PlannerData, now: number, sample: Sample = SAMPLES[0]): PlannerData {
   if (data.items.length) return data;
-  const site = { id: crypto.randomUUID(), name: "Website launch" }, cny = { id: crypto.randomUUID(), name: "Chinese New Year orders" };
+  const lists = sample.planner.lists.map((name) => ({ id: crypto.randomUUID(), name }));
   const day = startOfDay(now);
-  const item = (title: string, kind: Item["kind"], listId: string, date: number | null): Item =>
-    ({ id: crypto.randomUUID(), title, notes: "", kind, date, done: false, pinned: false, priority: "none", listId, createdAt: now, doneAt: null });
-  const endOf = (days: number) => addDays(day, days + 1) - 60_000;
-  return {
-    ...data,
-    lists: [...data.lists, site, cny],
-    items: [
-      item("Choose a payment provider", "task", site.id, endOf(3)),
-      item("Write the product pages", "task", site.id, null),
-      item("Order gift boxes and ribbons", "task", cny.id, endOf(7)),
-      item("Meet the packaging supplier", "appointment", cny.id, addDays(day, 2) + 10 * 3_600_000),
-    ],
-  };
+  const when = (days: number | null, hour?: number) => (days === null ? null : hour === undefined ? addDays(day, days + 1) - 60_000 : addDays(day, days) + hour * 3_600_000);
+  const items = sample.planner.items.map((i): Item => ({
+    id: crypto.randomUUID(), title: i.title, notes: "", kind: i.kind as Item["kind"], date: when(i.days, i.hour), done: false, pinned: false, priority: "none", listId: lists[i.list].id, createdAt: now, doneAt: null,
+  }));
+  return { ...data, lists: [...data.lists, ...lists], items };
 }

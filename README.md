@@ -8,10 +8,10 @@ add to.
 **Key features**
 
 - **Company profile**: your mission, vision and business in one place, read by every agent before each task.
-- **Live team view**: watch your agents work, hand tasks to each other and finish, step by step.
+- **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, step by step.
 - **Org chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
 - **People and AI agents, or AI agents only.** Start from a ready-made company team either way, load
-  the sample company to explore, or start from scratch.
+  a sample company to explore (a coffee brand or a micro drama studio), or start from scratch.
 - **Projects and tasks**, which agents can read and add to.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Multi-agent orchestration**: Hub & Spoke, Kanban and agent to agent (A2A).
@@ -31,16 +31,18 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.4.0
+· Windows 10 or 11, 64-bit · version 4.5.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.4.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.5.0
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
 ![The org chart with the company team: You as CEO, Atlas the chief of staff, and Oracle, Nova, Forge and Echo](screenshot.png)
 
-![The live team at work: Nova is working while Atlas waits, and the steps of the task are listed below](docs/live-team.png)
+![The live team at work: Nova is working while Atlas waits, and the flow of the task is below](docs/live-team.png)
+
+![The flow of a task: you give Atlas the task, Atlas asks Nova, Nova reports back to Atlas, and Atlas gives you the answer](docs/task-flow.png)
 
 ## Installing on Windows
 
@@ -94,7 +96,8 @@ it? Your earlier data is still on the Mac: install
   - *Kanban*: the task becomes a card. The coordinator triages it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent can message any other.
-- **Runs.** Every run shows its steps and the runs it handed off to, nested. A failed run shows its error.
+- **History.** Every task on the Work screen shows how it moved through the team: who asked whom, and each answer
+  coming back. Open "Every step in detail" for the full record. A failed task shows its error.
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.

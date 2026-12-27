@@ -1,67 +1,98 @@
-// Run history: each run with its steps, and the runs it handed off to nested under it.
-import { ArrowRightLeft, Flag, StickyNote, Wrench } from "lucide-react";
+// Run history, a view of the Work screen: each task with the flow through the team, the answer, and every step under it.
+import { ArrowRightLeft, Flag, Play, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import type { Run, RunStep, Team } from "../../shared/workforce/types";
+import type { Run, RunStep } from "../../shared/workforce/types";
 import { thisComputer } from "../platform";
+import { Flow } from "./Flow";
 import { attempt, clock, nameOf, reportProblem } from "./ui";
 
 const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message" };
 const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
 const stepIcon = (s: RunStep) => (s.kind === "handoff" ? <ArrowRightLeft size={13} /> : s.kind === "tool" ? <Wrench size={13} /> : <StickyNote size={13} />);
 
-export function RunView({ run, runs, team, open = false }: { run: Run; runs: Run[]; team: Team; open?: boolean }) {
+/** The steps of a run as the app recorded them, with the runs it started nested inside. */
+function Detail({ run, runs, name }: { run: Run; runs: Run[]; name(id: string): string }) {
   const children = runs.filter((r) => r.parentRunId === run.id).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-  const who = nameOf(team, run.memberId) || "A removed member";
   return (
-    <details className={`run ${run.status}`} open={open || undefined} data-run={run.id}>
+    <>
+      <p className="run-task">{run.input}</p>
+      {run.steps.length > 0 && (
+        <ol className="steps" aria-label={`Steps of ${name(run.memberId)}`}>
+          {run.steps.map((s, i) => (
+            <li key={i} className={s.kind}>
+              {stepIcon(s)}
+              <span><b>{s.title}</b>{s.detail && <span className="step-detail">{s.detail}</span>}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {children.length > 0 && (
+        <div className="children" aria-label={`Runs started by ${name(run.memberId)}`}>
+          {children.map((c) => (
+            <details key={c.id} className={`run ${c.status}`} open data-run={c.id}>
+              <summary>
+                <span className={`badge ${c.status}`}>{STATUS[c.status]}</span>
+                <b>{name(c.memberId)}</b>
+                <span className="clip run-input">{c.input}</span>
+                <span className="run-meta">{ORIGIN[c.origin] ?? c.origin}</span>
+              </summary>
+              <div className="run-body">
+                <Detail run={c} runs={runs} name={name} />
+                {c.error && <p className="run-error">{c.error}</p>}
+                {c.output && <div className="output" data-output>{c.output}</div>}
+              </div>
+            </details>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState; open: boolean; onShow(id: string): void }) {
+  const [shown, setShown] = useState(open);
+  const name = (id: string) => nameOf(state.team, id) || "A removed member";
+  return (
+    <details className={`run ${run.status}`} open={shown} onToggle={(e) => { if (e.target === e.currentTarget) setShown(e.currentTarget.open); }} data-run={run.id}>
       <summary>
         <span className={`badge ${run.status}`}>{STATUS[run.status]}</span>
-        <b>{who}</b>
+        <b>{name(run.memberId)}</b>
         <span className="clip run-input">{run.input}</span>
         <span className="run-meta">{ORIGIN[run.origin] ?? run.origin} · {clock(run.startedAt)}</span>
       </summary>
-      <div className="run-body">
-        <p className="run-task">{run.input}</p>
-        {run.steps.length > 0 && (
-          <ol className="steps" aria-label={`Steps of ${who}`}>
-            {run.steps.map((s, i) => (
-              <li key={i} className={s.kind}>
-                {stepIcon(s)}
-                <span><b>{s.title}</b>{s.detail && <span className="step-detail">{s.detail}</span>}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {children.length > 0 && (
-          <div className="children" aria-label={`Runs started by ${who}`}>
-            {children.map((c) => <RunView key={c.id} run={c} runs={runs} team={team} open={open} />)}
+      {shown && (
+        <div className="run-body">
+          <Flow state={state} top={run} now={Date.now()} />
+          {run.error && <p className="run-error" role="alert">{run.error}</p>}
+          {run.output && <div className="output" data-output>{run.output}</div>}
+          <div className="buttons">
+            <button type="button" className="btn" onClick={() => onShow(run.id)}><Play size={13} />Show on the live team</button>
+            {run.output && <button type="button" className="link" onClick={() => reportProblem(run.id)}><Flag size={12} />Report a problem with this answer</button>}
           </div>
-        )}
-        {run.status === "running" && <p className="run-wait">Working…</p>}
-        {run.error && <p className="run-error" role="alert">{run.error}</p>}
-        {run.output && <div className="output" data-output>{run.output}</div>}
-        {run.output && (
-          <button type="button" className="link" onClick={() => reportProblem(run.id)}><Flag size={12} />Report a problem with this answer</button>
-        )}
-      </div>
+          <details className="raw">
+            <summary>Every step in detail</summary>
+            <div className="run-body"><Detail run={run} runs={state.runs} name={name} /></div>
+          </details>
+        </div>
+      )}
     </details>
   );
 }
 
 export const topRuns = (runs: Run[]) => runs.filter((r) => !r.parentRunId || !runs.some((p) => p.id === r.parentRunId));
 
-export function Runs({ state }: { state: WorkforceState }) {
+export function History({ state, onShow }: { state: WorkforceState; onShow(id: string): void }) {
   const [error, setError] = useState("");
   const top = topRuns(state.runs);
   return (
-    <div className="wf">
+    <>
       <div className="wf-bar">
-        <p>{top.length ? `The last ${top.length === 1 ? "run" : `${top.length} runs`} on ${thisComputer}. History stays on this device.` : "No runs yet. Give the team a task on the Work screen."}</p>
+        <p>{top.length ? `The last ${top.length === 1 ? "task" : `${top.length} tasks`} on ${thisComputer}. History stays on this device.` : "Nothing has run yet. Give the team a task above, and every hand-off and answer will show here."}</p>
         {top.length > 0 && <button className="btn" onClick={() => void attempt(window.workforce.clearRuns(), setError)}>Clear history</button>}
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
-      <div className="runs">{top.map((r, i) => <RunView key={r.id} run={r} runs={state.runs} team={state.team} open={i === 0} />)}</div>
-    </div>
+      <div className="runs" aria-label="History">{top.map((r, i) => <RunView key={r.id} run={r} state={state} open={i === 0} onShow={onShow} />)}</div>
+    </>
   );
 }

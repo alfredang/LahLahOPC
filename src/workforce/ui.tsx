@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
 import { coordinator } from "../../shared/workforce/team";
+import { SAMPLES } from "../../shared/workforce/templates";
 import type { Member, Team } from "../../shared/workforce/types";
 import { secureStorage, systemName, thisComputer } from "../platform";
 
@@ -102,14 +103,17 @@ export function SecretInput({ label, isSet, value, onChange, onRemove, onGenerat
   );
 }
 
-/** The two ways a new company starts (spec section 11). Shown only while the team has no members. */
+/** The two ways a new company starts, and the sample companies to explore (spec sections 11 and 14). Shown only while the team has no members. */
 export function StartTeam({ onError }: { onError(message: string): void }) {
   const start = (people: boolean) => void attempt(window.workforce.edit({ type: "team.start", people }), onError);
   return (
     <>
       <button type="button" className="btn primary" title="You as CEO at the top, with a chief of staff and four AI agents" onClick={() => start(true)}>Start with people and AI agents</button>
       <button type="button" className="btn" title="A chief of staff leading four AI agents, with no human on the chart" onClick={() => start(false)}>Start with AI agents only</button>
-      <button type="button" className="btn" title="Sunrise Bakes, a made-up bakery: a team, a business profile, a skill, a connector, board cards, projects and to-dos to explore" onClick={() => void attempt(window.workforce.edit({ type: "team.sample" }), onError)}>Load a sample company</button>
+      {SAMPLES.map((x) => (
+        <button key={x.id} type="button" className="btn" title={`${x.title}, ${x.summary}: a team, a business profile, a skill, a connector, board cards, projects and to-dos to explore`}
+          onClick={() => void attempt(window.workforce.edit({ type: "team.sample", sample: x.id }), onError)}>Sample company: {x.title}</button>
+      ))}
     </>
   );
 }

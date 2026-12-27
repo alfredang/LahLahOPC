@@ -11,7 +11,7 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl } from "../shared/workforce/team";
-import { samplePlanner } from "../shared/workforce/templates";
+import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import { iso, readDefaultModel, type ProviderId, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
@@ -204,10 +204,10 @@ export class WorkforceHost {
       const result = applyOp(this.deps.store.team, op, this.deps.store.device.defaultModel);
       if (!result.ok) return fail(result.error);
       this.saveTeam(result.team);
-      // The sample company also brings sample projects and to-dos, but only into an empty planner.
+      // A sample company also brings sample projects and to-dos, but only into an empty planner.
       if (op.type === "team.sample") {
         const before = this.deps.planner.get();
-        const next = samplePlanner(before, Date.now());
+        const next = samplePlanner(before, Date.now(), sampleInfo(op.sample));
         if (next !== before) this.deps.planner.set(next);
       }
       return done;

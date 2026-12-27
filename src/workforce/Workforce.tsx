@@ -1,5 +1,5 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Building2, Cable, GitFork, History, Kanban, Sparkles, Users } from "lucide-react";
+import { Building2, Cable, GitFork, Kanban, Sparkles, Users } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
@@ -7,7 +7,6 @@ import { Company } from "./Company";
 import { Connectors, Skills } from "./Library";
 import { MemberEditor } from "./MemberEditor";
 import { OrgChart } from "./OrgChart";
-import { Runs } from "./Runs";
 import { Team } from "./Team";
 import { Work } from "./Work";
 import { CONSENT_TEXT } from "./WorkforceSettings";
@@ -19,7 +18,6 @@ export const WORKFORCE_VIEWS = [
   { id: "work", title: "Work", icon: Kanban },
   { id: "team", title: "Team", icon: Users },
   { id: "org", title: "Org chart", icon: GitFork },
-  { id: "runs", title: "Runs", icon: History },
   { id: "connectors", title: "Connectors", icon: Cable },
   { id: "skills", title: "Skills", icon: Sparkles },
 ] as const;
@@ -32,7 +30,6 @@ export function WorkforceScreen({ view, state }: { view: WorkforceView; state: W
     case "work": return <Work state={state} />;
     case "team": return <Team state={state} />;
     case "org": return <OrgChart state={state} />;
-    case "runs": return <Runs state={state} />;
     case "connectors": return <Connectors state={state} />;
     case "skills": return <Skills state={state} />;
   }
