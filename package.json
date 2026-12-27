@@ -1,7 +1,7 @@
 {
   "name": "lahlah-opc",
   "productName": "LahLah OPC",
-  "version": "4.3.1",
+  "version": "4.4.0",
   "private": true,
   "type": "module",
   "description": "LahLah OPC (One Person Company) for Windows and Mac: a planner plus a workforce of AI agents and humans with an org chart, a Kanban board, schedules, webhooks and MCP connectors.",
@@ -43,8 +43,16 @@
     "productName": "LahLah OPC",
     "executableName": "LahLah OPC",
     "copyright": "Copyright © 2026 Tertiary Infotech Academy Pte Ltd",
-    "directories": { "output": "release", "buildResources": "resources" },
-    "files": ["dist/**", "app-dist/**", "package.json", "!node_modules/**"],
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "dist/**",
+      "app-dist/**",
+      "package.json",
+      "!node_modules/**"
+    ],
     "asar": true,
     "npmRebuild": false,
     "electronFuses": {
@@ -57,14 +65,28 @@
     },
     "win": {
       "icon": "resources/icon.ico",
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "LahLah-OPC-Setup.${ext}",
       "legalTrademarks": "LahLah OPC"
     },
     "mac": {
       "icon": "resources/icon.icns",
       "category": "public.app-category.business",
-      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
       "artifactName": "LahLah-OPC.${ext}",
       "minimumSystemVersion": "13.0",
       "hardenedRuntime": true,
@@ -72,9 +94,14 @@
       "sign": "scripts/sign-mac.mjs",
       "entitlements": "resources/entitlements.mac.plist",
       "entitlementsInherit": "resources/entitlements.mac.plist",
-      "extendInfo": { "NSHumanReadableCopyright": "Copyright © 2026 Tertiary Infotech Academy Pte Ltd" }
+      "extendInfo": {
+        "NSHumanReadableCopyright": "Copyright © 2026 Tertiary Infotech Academy Pte Ltd"
+      }
     },
-    "dmg": { "title": "LahLah OPC", "sign": false },
+    "dmg": {
+      "title": "LahLah OPC",
+      "sign": false
+    },
     "nsis": {
       "oneClick": true,
       "perMachine": false,

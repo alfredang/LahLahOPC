@@ -141,8 +141,8 @@ Per provider, per device: an API key (secure storage) and a base URL override (p
 also have China endpoints `https://open.bigmodel.cn/api/paas/v4` and `https://api.moonshot.cn/v1`, offer
 them as a one-tap choice). Never log a key, never put one in the team file or an export.
 
-**Model ids.** Claude's built-in choices are exactly `claude-opus-5-6` (default), `claude-sonnet-5-6`,
-`claude-haiku-5-5`, `claude-fable-5-2`. Do not append date suffixes and do not invent other ids. For
+**Model ids.** Claude's built-in choices are exactly `claude-haiku-5-5` (default since 4.4, section 13),
+`claude-opus-5-6`, `claude-sonnet-5-6`, `claude-fable-5-2`. Do not append date suffixes and do not invent other ids. For
 every other provider ship **no** hard-coded model list: a "Load models" button calls `GET <base>/models`
 with the key and lists `data[].id` sorted, and a text field always accepts a typed id. (Model ids change
 faster than app releases.) Claude also has "Load models" (`GET /v1/models`, same headers as below).
@@ -471,9 +471,9 @@ the typed id stay for every provider, and a typed id always wins.
 
 | Provider | id | Shown as |
 |---|---|---|
-| `anthropic` | `claude-opus-5-6` | Claude Opus 5.6 |
+| `anthropic` | `claude-haiku-5-5` | Claude Haiku 5.5 |
+| | `claude-opus-5-6` | Claude Opus 5.6 |
 | | `claude-sonnet-5-6` | Claude Sonnet 5.6 |
-| | `claude-haiku-5-5` | Claude Haiku 5.5 |
 | | `claude-fable-5-2` | Claude Fable 5.2 |
 | `openai` | `gpt-6.2-sol` | GPT-6.2 Sol |
 | | `gpt-6.3-astra` | GPT-6.3 Astra |
@@ -494,7 +494,7 @@ provider lists; for a provider without choices the field is emptied.
   `<agent name>-soul.md`).
 - **Memory** section (agents), after Skills: the notes newest first with their dates, each with a delete
   button; a field to add a note by hand; **Clear memory** with a confirmation.
-- Settings ▸ Company: name, mission and **About the business** (`company.about`).
+- Company: name, mission and **About the business** (`company.about`). Since 4.4 this is its own screen (section 13).
 
 ### Role templates
 "Add from a template" in Team (always available) adds one agent with its name, role, soul and
@@ -577,7 +577,7 @@ A device setting, **never in the team file and never exported**:
 or `null` / absent when the admin has not chosen one. There is no `effort` in it.
 - **Valid** when `provider` is one of the six provider ids and `model` is a string of 1 to 200 characters
   after trimming. Anything else (missing, wrong type, unknown provider, empty model) is read as not set.
-- **Not set** means the built-in default of 4.1: `anthropic` / `claude-opus-5-6`.
+- **Not set** means the built-in default: `anthropic` / `claude-haiku-5-5` (4.1 to 4.3: `claude-opus-5-6`).
 - **Picker.** A provider list with the three featured providers plus any other provider that has a key
   (and the stored one, if it is neither), then that provider's model choices (section 11) as one-tap
   buttons by label. Picking a provider stores it with its first choice; picking a button stores that
@@ -601,10 +601,44 @@ agent would change the confirmation says so and its confirm button is disabled.
 
 ### Test vectors
 - No default, or an invalid one (`{"provider":"gemini","model":"x"}`, `{"provider":"openai","model":" "}`,
-  a string): a new company team's agents are all `anthropic` / `claude-opus-5-6` / `""`.
+  a string): a new company team's agents are all `anthropic` / `claude-haiku-5-5` / `""`.
 - Default `deepseek` / `deepseek-flash`: both company teams and the sample company have five agents on
   `deepseek` / `deepseek-flash` / `""`; the human "You" is unchanged; the team file does not contain
   `defaultModel`.
 - Starter trio with Nova already on `openai` / `gpt-6.2-sol` and Quill on Claude with effort `high`: "use
   for all" with `openai` / `gpt-6.2-sol` reports two agents to change (Atlas, Quill), leaves Nova and the
   human untouched, and afterwards reports none.
+
+## 13. Version 4.4: the Company section, a vision, Claude Haiku 5.5 by default
+
+Additive. An older app keeps `company.vision` as an unknown field and ignores it. Desktop (Mac, Windows)
+implements this in 4.4; phones and tablets keep the field and may add the screen later.
+
+### Team file
+- `company.vision`: plain text, what the company wants to become. Cut to 2 000 characters on save and
+  **left out of the file when empty**, like `about`.
+
+### System prompt
+`Company vision: <vision>` is its own part, straight after `Company mission: <mission>` and before
+`## About the company` (between parts 2 and 3 of section 11). Left out when empty.
+
+### Screens
+- The sidebar has a **Company** section above **Workforce**, with one screen, **Company profile**: Company
+  name, Mission, Vision and About the business. Each field is saved when it loses the focus.
+- **Settings** no longer has a Company group. It opens on **AI models** (section 12), then **Appearance**
+  (theme, week start), then the rest: agents on this computer, incoming webhooks, team file, reminders,
+  planner data, about.
+
+### Built-in default model
+`anthropic` / `claude-haiku-5-5`, and it is the first of Claude's choices. This changes only what a **new**
+agent gets when the device has no default of its own. Existing agents and a default already chosen on the
+device stay as they are. Claude Haiku 5.5 takes the same request body as the other Claude models, without
+the server-side fallback fields of section 2.
+
+### Sample company
+Vision: `To be the first bakery Singapore families think of for a celebration.`
+
+### Test vectors
+- Mission `Ship good work`, vision `A kite in every school.` and an about give, in this order,
+  `Company mission: Ship good work`, `Company vision: A kite in every school.`, `## About the company…`.
+- A team with an empty or blank `vision` is written without the key; one of 2 500 characters is cut to 2 000.

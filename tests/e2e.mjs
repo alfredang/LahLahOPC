@@ -158,7 +158,7 @@ const first = team();
 const byName = Object.fromEntries(first.members.map((m) => [m.name, m]));
 check(first.schema === "lahlah.workforce/1" && first.members.length === 6 && byName.You.kind === "human" && byName.Atlas.managerId === byName.You.id
   && ["Oracle", "Nova", "Forge", "Echo"].every((n) => byName[n].managerId === byName.Atlas.id && byName[n].soul.startsWith(`# ${n}`)) && first.coordinatorId === byName.Atlas.id
-  && first.members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "anthropic" && m.model.model === "claude-opus-5-6"),
+  && first.members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "anthropic" && m.model.model === "claude-haiku-5-5"),
   "the company team is You (CEO), Atlas (coordinator) and Oracle, Nova, Forge and Echo on Claude, each with a soul");
 
 await nav("Org chart");
@@ -191,8 +191,8 @@ await untested.getByRole("button", { name: "Test key" }).click();
 check(await until(async () => (await untested.locator("[data-provider-note]").innerText()) === "Add a DeepSeek API key in Settings ▸ AI models.", 4000), "Test key without a key says to add one, in plain words");
 const pickDefault = ai.getByLabel("Default model provider");
 check((await pickDefault.locator("option").allInnerTexts()).join("|") === "Claude|OpenAI|DeepSeek" && (await pickDefault.inputValue()) === "anthropic"
-  && (await ai.locator('[aria-label="Default model choices"] button[aria-pressed="true"]').innerText()) === "Claude Opus 5.6" && !(fs.existsSync(path.join(dataDir, "device.json")) && readJson("device.json").defaultModel),
-  "with nothing chosen, the default model for new agents is Claude Opus 5.6 and only the three main providers are offered");
+  && (await ai.locator('[aria-label="Default model choices"] button[aria-pressed="true"]').innerText()) === "Claude Haiku 5.5" && !(fs.existsSync(path.join(dataDir, "device.json")) && readJson("device.json").defaultModel),
+  "with nothing chosen, the default model for new agents is Claude Haiku 5.5 and only the three main providers are offered");
 const loaded = await provider("openai", OPENAI_KEY, `${stubUrl}/v1`);
 check(/2 models/.test(loaded || ""), `OpenAI "Load models" reads the stub's list through the saved key: ${loaded}`);
 const loadedClaude = await provider("anthropic", CLAUDE_KEY, `${stubUrl}/anthropic`);
@@ -222,14 +222,21 @@ check(await until(() => JSON.stringify(readJson("device.json").defaultModel) ===
 await ai.locator('[aria-label="Default model choices"]').getByRole("button", { name: "GPT-6.3 Astra" }).click();
 check(await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-astra", 4000) && await until(async () => (await ai.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.3-astra", 4000)
   && /New AI agents start on OpenAI · GPT-6\.3 Astra\./.test(await ai.locator("[data-default-note]").innerText()), "a model button changes the default");
-check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("defaultModel") && team().members.filter((m) => m.kind === "agent").every((m) => m.model.model === "claude-opus-5-6"),
+check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("defaultModel") && team().members.filter((m) => m.kind === "agent").every((m) => m.model.model === "claude-haiku-5-5"),
   "the default is not in the team file, and choosing it changes no existing agent");
 await shot("2-settings.png");
 
 // 2b. Company: the business profile every agent reads
-await page.getByLabel("About the business").fill("We sell kites to schools in Singapore.");
+check((await page.locator(".settings h2").allInnerTexts()).slice(0, 2).join("|") === "AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
+check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|Workforce|Planner|Projects", "the sidebar has a Company section above Workforce");
+await nav("Company profile");
+for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
 await page.getByLabel("Company name").click();
-check(await until(() => team().company.about === "We sell kites to schools in Singapore.", 4000), "About the business is saved to the team file");
+check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", about: "We sell kites to schools in Singapore." }), 4000), "the company name, mission, vision and business are saved to the team file");
+await shot("2b-company.png");
+await nav("Team");
+await nav("Company profile");
+check((await page.getByLabel("Vision").inputValue()) === "A kite in every school.", "the company profile is still there after leaving the screen");
 
 // 3. Edit members: Atlas and Nova move to the stub's OpenAI-format models
 const edit = async (name, change) => {
@@ -445,10 +452,10 @@ await page.getByRole("button", { name: "Send", exact: true }).click();
 const a2a = page.locator(".runs > .run", { hasText: "Write a line about otters" });
 await a2a.locator("> .run-body > [data-output]").waitFor();
 const claudeCall = seen.find((r) => r.method === "POST" && r.path.startsWith("/anthropic/v1/messages"));
-check((await a2a.locator("> .run-body > [data-output]").innerText()) === "Whiskers on the tide." && claudeCall?.body.model === "claude-opus-5-6" && claudeCall.body.fallbacks === "default"
-  && String(claudeCall.headers["anthropic-beta"]).includes("server-side-fallback-2026-07-01") && claudeCall.body.tools.some((t) => t.name === "send_message")
+check((await a2a.locator("> .run-body > [data-output]").innerText()) === "Whiskers on the tide." && claudeCall?.body.model === "claude-haiku-5-5" && !("fallbacks" in claudeCall.body)
+  && claudeCall.body.tools.some((t) => t.name === "send_message")
   && [claudeCall.headers.authorization, claudeCall.headers["x-api-key"]].some((h) => h?.includes(CLAUDE_KEY)),
-  "an A2A task to Echo reaches the Claude-format stub with the fallback beta and the message tool");
+  "an A2A task to Echo reaches the Claude-format stub on Claude Haiku 5.5, without the fallback fields Haiku does not take, and with the message tool");
 
 // 9. Runs
 await nav("Runs");
@@ -560,7 +567,7 @@ const beforeAll = modelsNow();
 const youBefore = JSON.stringify(member("You"));
 await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
 const applyText = await dialog.locator("[data-apply-all-preview]").innerText();
-check(applyText === "This changes 5 AI agents to OpenAI · GPT-6.2 Sol. Now: 1 on OpenAI · stub-large, 3 on Claude · Claude Opus 5.6, 1 on OpenAI · stub-small. Each changed agent's effort goes back to the default. Humans are not changed."
+check(applyText === "This changes 5 AI agents to OpenAI · GPT-6.2 Sol. Now: 1 on OpenAI · stub-large, 3 on Claude · Claude Haiku 5.5, 1 on OpenAI · stub-small. Each changed agent's effort goes back to the default. Humans are not changed."
   && modelsNow() === beforeAll, `the confirmation says how many agents change, from what and to what: ${applyText}`);
 await dialog.getByRole("button", { name: "Cancel" }).click();
 await dialog.waitFor({ state: "detached" });

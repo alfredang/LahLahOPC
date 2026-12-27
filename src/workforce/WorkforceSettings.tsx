@@ -141,7 +141,7 @@ function DefaultModelPicker({ state }: { state: WorkforceState }) {
         </label>
       )}
       <p role="status" data-default-note>
-        {note || `${pending ? `Type a model id to switch to ${providerInfo(pending)?.label}. Until then new` : "New"} AI agents start on ${modelLabel(current)}.${device.defaultModel ? "" : " This is the built-in choice until you pick one."}${hasKey(current.provider) ? "" : ` Add a ${providerInfo(current.provider)?.label ?? current.provider} API key above so they can run.`} Kept on this PC, not in the team file.`}
+        {note || `${pending ? `Type a model id to switch to ${providerInfo(pending)?.label}. Until then new` : "New"} AI agents start on ${modelLabel(current)}.${device.defaultModel ? "" : " This is the built-in choice until you pick one."}${hasKey(current.provider) ? "" : ` Add a ${providerInfo(current.provider)?.label ?? current.provider} API key above so they can run.`} Kept on ${thisComputer}, not in the team file.`}
       </p>
       <div className="buttons">
         <button type="button" className="btn" data-use-for-all disabled={agents.length === 0} title={agents.length ? `Put every AI agent on ${modelLabel(current)}` : "There are no AI agents yet"} onClick={() => setAsking(true)}>Use this model for all AI agents</button>
@@ -171,29 +171,11 @@ function DefaultModelPicker({ state }: { state: WorkforceState }) {
   );
 }
 
-export function WorkforceSettings({ state }: { state: WorkforceState }) {
-  const { team, device, listener } = state;
-  const [message, setMessage] = useState("");
-  const [company, setCompany] = useState(team.company);
-  const [port, setPort] = useState(String(device.incoming.port));
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
+/** Settings ▸ AI models: the keys and the default model. Settings opens on this. */
+export function AiModels({ state }: { state: WorkforceState }) {
   const moreKeys = MORE_PROVIDERS.filter((p) => state.secrets.includes(`provider:${p.id}`)).length;
-  const device_ = (patch: Parameters<typeof window.workforce.setDevice>[0]) => void attempt(window.workforce.setDevice(patch), setMessage);
-  const saveCompany = () => {
-    if (company.name !== team.company.name || company.mission !== team.company.mission || (company.about ?? "") !== (team.company.about ?? "")) void attempt(window.workforce.edit({ type: "settings", patch: { company } }), setMessage);
-  };
-
   return (
     <>
-      <h2>Company</h2>
-      <div className="card">
-        <label className="stack">Company name<input className="field" maxLength={200} value={company.name} onChange={(e) => setCompany({ ...company, name: e.target.value })} onBlur={saveCompany} /></label>
-        <label className="stack">Mission<textarea className="field" rows={2} maxLength={2000} placeholder="Agents are told this at the start of every task." value={company.mission} onChange={(e) => setCompany({ ...company, mission: e.target.value })} onBlur={saveCompany} /></label>
-        <label className="stack">About the business<textarea className="field" rows={5} maxLength={8000} aria-label="About the business"
-          placeholder="What you sell and to whom, how the business earns, what you are working on now. Every agent reads this, so it can propose strategy, research, products and customer replies that fit your business."
-          value={company.about ?? ""} onChange={(e) => setCompany({ ...company, about: e.target.value })} onBlur={saveCompany} /></label>
-      </div>
-
       <h2>AI models</h2>
       <div className="card" data-ai-models>
         <p>Paste an API key for one provider, press Test key, then choose the default model. Agents use your own API keys. A key is encrypted with {secureStorage} on {thisComputer} and is never shown again, exported or put in the team file.</p>
@@ -204,7 +186,20 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
         </details>
         <DefaultModelPicker state={state} />
       </div>
+    </>
+  );
+}
 
+/** Settings ▸ what runs on this computer, consent, incoming webhooks and the team file. */
+export function WorkforceSettings({ state }: { state: WorkforceState }) {
+  const { team, device, listener } = state;
+  const [message, setMessage] = useState("");
+  const [port, setPort] = useState(String(device.incoming.port));
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const device_ = (patch: Parameters<typeof window.workforce.setDevice>[0]) => void attempt(window.workforce.setDevice(patch), setMessage);
+
+  return (
+    <>
       <h2>Agents on {thisComputer}</h2>
       <div className="card">
         <Toggle label={`Run agents on ${thisComputer}`} hint={`Schedules and Kanban cards run here while LahLah OPC is open or in the ${tray}.`} checked={device.runOnThisDevice} onChange={(runOnThisDevice) => device_({ runOnThisDevice })} />

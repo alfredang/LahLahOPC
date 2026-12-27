@@ -5,13 +5,13 @@
 // in the app rebuilds these objects from scratch.
 
 export const SCHEMA = "lahlah.workforce/1";
-export const CLAUDE_MODELS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"] as const;
+export const CLAUDE_MODELS = ["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"] as const;
 /** The one-click model choices of spec section 11, default first. A typed id always wins. */
 export const MODEL_CHOICES: Partial<Record<string, { id: string; label: string }[]>> = {
   anthropic: [
+    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
     { id: "claude-opus-5-6", label: "Claude Opus 5.6" },
     { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6" },
-    { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
     { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
   ],
   openai: [
@@ -31,6 +31,7 @@ export const defaultModel = (provider: string) => modelChoices(provider)[0]?.id 
 export const modelName = (provider: string, id: string) => modelChoices(provider).find((c) => c.id === id)?.label ?? id;
 export const SOUL_MAX = 8000;
 export const ABOUT_MAX = 8000;
+export const VISION_MAX = 2000;
 export const MEMORY_MAX_NOTES = 100;
 export const MEMORY_NOTE_MAX = 500;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
@@ -141,8 +142,8 @@ export interface Card {
 
 export interface Team {
   schema: typeof SCHEMA;
-  /** `about` is the business profile; left out of the file when empty. */
-  company: { name: string; mission: string; about?: string };
+  /** `vision` and `about` (the business profile) are left out of the file when empty. */
+  company: { name: string; mission: string; vision?: string; about?: string };
   mode: Mode;
   coordinatorId: string | null;
   reviewBeforeDone: boolean;
@@ -192,7 +193,7 @@ export interface DefaultModel {
   model: string;
 }
 /** The model new agents get when no default is set on this device. */
-export const BUILTIN_MODEL: DefaultModel = { provider: "anthropic", model: "claude-opus-5-6" };
+export const BUILTIN_MODEL: DefaultModel = { provider: "anthropic", model: "claude-haiku-5-5" };
 /** A stored or received default, checked: a known provider and a model id of 1 to 200 characters. Anything else is null. */
 export function readDefaultModel(raw: unknown): DefaultModel | null {
   if (typeof raw !== "object" || raw === null) return null;

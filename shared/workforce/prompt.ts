@@ -30,6 +30,7 @@ export function systemPrompt(team: Team, member: Member, now: Date): string {
   const company = team.company.name.trim(), role = member.role.trim();
   parts.push(`You are ${member.name}${role ? `, ${role}` : ""}${company ? ` at ${company}` : ""}.`);
   if (team.company.mission.trim()) parts.push(`Company mission: ${team.company.mission.trim()}`);
+  if (team.company.vision?.trim()) parts.push(`Company vision: ${team.company.vision.trim()}`);
   if (team.company.about?.trim()) parts.push(`## About the company\n${team.company.about.trim()}`);
   if (member.soul?.trim()) parts.push(`## Your soul\n${member.soul.trim()}`);
   if (member.systemPrompt.trim()) parts.push(member.systemPrompt.trim());

@@ -91,6 +91,7 @@ export function companyTeam(base: Team, people: boolean, model?: ModelChoice): T
 export const SAMPLE = {
   name: "Sunrise Bakes",
   mission: "Fresh bakes for every celebration, ordered online and delivered the same day.",
+  vision: "To be the first bakery Singapore families think of for a celebration.",
   about: "Sunrise Bakes is a home bakery in Singapore run by one owner. We sell celebration cakes, cookies and festive gift boxes through our website and Instagram, and deliver island-wide. Most orders come from families and small offices. Revenue is highest before Chinese New Year, Hari Raya, Deepavali and Christmas. This quarter we are working on a new website with online payment, corporate gift boxes, and faster replies to customer messages.",
 };
 

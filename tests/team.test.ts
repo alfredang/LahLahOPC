@@ -122,7 +122,7 @@ describe("spec section 10: import and export", () => {
   it("the file written matches the spec's shape", () => {
     const out = JSON.parse(serializeTeam(starterTeam()));
     expect(Object.keys(out)).toEqual(["schema", "company", "mode", "coordinatorId", "reviewBeforeDone", "members", "connectors", "skills", "cards"]);
-    expect(out.members[1]).toMatchObject({ kind: "agent", name: "Atlas", role: "Coordinator", enabled: true, runner: "api", model: { provider: "anthropic", model: "claude-opus-5-6", effort: "" }, builtinTools: ["planner", "board"] });
+    expect(out.members[1]).toMatchObject({ kind: "agent", name: "Atlas", role: "Coordinator", enabled: true, runner: "api", model: { provider: "anthropic", model: "claude-haiku-5-5", effort: "" }, builtinTools: ["planner", "board"] });
     expect(out.members[1].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     expect(out.members[1].updatedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   });
@@ -131,19 +131,22 @@ describe("spec section 10: import and export", () => {
 describe("spec section 11: business profile, soul, memory, model choices, templates", () => {
   it("writes a team that uses none of them exactly as 4.0 did, and keeps them when they are set", () => {
     const plain = JSON.parse(serializeTeam(parseTeam(serializeTeam(starterTeam()))));
-    expect("about" in plain.company).toBe(false);
+    expect(["about" in plain.company, "vision" in plain.company]).toEqual([false, false]);
     expect(plain.members.some((m: any) => "soul" in m || "memory" in m)).toBe(false);
     // Empty values in a file are dropped too, and unknown fields beside them survive.
     const raw = JSON.parse(serializeTeam(starterTeam()));
-    raw.company.about = "";
+    Object.assign(raw.company, { about: "", vision: "  " });
     Object.assign(raw.members[1], { soul: "  ", memory: [], futureField: 7 });
     const tidy = JSON.parse(serializeTeam(parseTeam(JSON.stringify(raw))));
+    expect("vision" in tidy.company).toBe(false);
     expect(["about" in tidy.company, "soul" in tidy.members[1], "memory" in tidy.members[1], tidy.members[1].futureField]).toEqual([false, false, false, 7]);
 
-    raw.company.about = "We sell kites.";
+    Object.assign(raw.company, { about: "We sell kites.", vision: "A kite in every school." });
     Object.assign(raw.members[1], { soul: "# Atlas\nCalm.", memory: [{ at: "2026-12-20T03:00:00Z", text: "Short reports", later: true }] });
     const back = JSON.parse(serializeTeam(parseTeam(JSON.stringify(raw))));
-    expect(back.company.about).toBe("We sell kites.");
+    expect([back.company.about, back.company.vision]).toEqual(["We sell kites.", "A kite in every school."]);
+    raw.company.vision = "x".repeat(2500);
+    expect(parseTeam(JSON.stringify(raw)).company.vision).toHaveLength(2000);
     expect([back.members[1].soul, back.members[1].memory]).toEqual(["# Atlas\nCalm.", [{ at: "2026-12-20T03:00:00Z", text: "Short reports", later: true }]]);
   });
 
@@ -158,7 +161,7 @@ describe("spec section 11: business profile, soul, memory, model choices, templa
   });
 
   it("offers the model choices of the spec, default first", () => {
-    expect(MODEL_CHOICES.anthropic!.map((c) => c.id)).toEqual(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"]);
+    expect(MODEL_CHOICES.anthropic!.map((c) => c.id)).toEqual(["claude-haiku-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"]);
     expect(MODEL_CHOICES.openai!.map((c) => c.id)).toEqual(["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"]);
     expect(MODEL_CHOICES.deepseek!.map((c) => c.id)).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
     expect([defaultModel("openai"), defaultModel("deepseek"), defaultModel("kimi")]).toEqual(["gpt-6.2-sol", "deepseek-flash", ""]);
@@ -292,7 +295,7 @@ describe("device-local store", () => {
     fs.rmSync(dir, { recursive: true });
   });
   it("keeps the default model for new agents on this device, checked, and never in the team file (spec section 12)", async () => {
-    expect(newAgentModel(null)).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "" });
+    expect(newAgentModel(null)).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", effort: "" });
     expect(newAgentModel({ provider: "deepseek", model: "deepseek-v4-pro" })).toEqual({ provider: "deepseek", model: "deepseek-v4-pro", effort: "" });
     expect(readDefaultModel({ provider: "glm", model: " glm-5 ", effort: "high", extra: 1 })).toEqual({ provider: "glm", model: "glm-5" });
     for (const bad of [undefined, null, "openai", [], {}, { provider: "openai" }, { provider: "openai", model: 5 }, { provider: "openai", model: " " }, { provider: "gemini", model: "x" }, { provider: "openai", model: "x".repeat(201) }]) {
@@ -350,7 +353,7 @@ describe("device-local store", () => {
     ({ store, host } = open());
     expect([store.device.defaultModel, store.device.keepInBackground]).toEqual([null, false]);
     expect(host.edit({ type: "member.template", template: "sales" }).ok).toBe(true);
-    expect(store.team.members.at(-1)!.model).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "" });
+    expect(store.team.members.at(-1)!.model).toEqual({ provider: "anthropic", model: "claude-haiku-5-5", effort: "" });
     await host.stop();
     fs.rmSync(dir, { recursive: true });
   });

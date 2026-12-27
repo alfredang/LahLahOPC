@@ -31,6 +31,7 @@ describe("team operations", () => {
     const team = apply(emptyTeam(), { type: "team.sample" });
     expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([6, 1, 1, 3, "Sunrise Bakes"]);
     expect(team.company.about).toContain("home bakery in Singapore");
+    expect(team.company.vision).toContain("first bakery");
     expect(named(team, "Atlas").schedules.map((s) => [s.name, s.enabled, s.kind, s.time])).toEqual([["Morning brief", false, "daily", "08:00"]]);
     expect([named(team, "Nova").connectorIds, named(team, "Echo").skillIds]).toEqual([[team.connectors[0].id], [team.skills[0].id]]);
     expect(named(team, "Echo").memory!.map((n) => n.text)).toEqual(["Customers ask most often about delivery times and halal ingredients."]);
@@ -55,7 +56,7 @@ describe("team operations", () => {
     team = apply(team, { type: "member.template", template: "finance" });
     const [nova2, ledger] = team.members.slice(-2);
     expect([nova2.name, nova2.role, nova2.managerId]).toEqual(["Nova 2", "Market Researcher", named(team, "Atlas").id]);
-    expect([ledger.name, ledger.model.model, ledger.builtinTools]).toEqual(["Ledger", "claude-opus-5-6", ["planner", "board"]]);
+    expect([ledger.name, ledger.model.model, ledger.builtinTools]).toEqual(["Ledger", "claude-haiku-5-5", ["planner", "board"]]);
     expect(applyOp(team, { type: "member.template", template: "nope" })).toMatchObject({ ok: false });
     // Dropped on a box of the org chart it goes under that member, or to the top.
     expect(named(apply(team, { type: "member.template", template: "marketing", managerId: nova2.id }), "Muse").managerId).toBe(nova2.id);
@@ -73,6 +74,13 @@ describe("team operations", () => {
     expect(team.company).toEqual({ name: "Acme", mission: "", about: "We sell kites to schools." });
     team = apply(team, { type: "settings", patch: { company: { name: "Acme", mission: "", about: "  " } } });
     expect("about" in team.company).toBe(false);
+    // The vision is saved, cut and dropped when empty in the same way, and fields a newer app wrote are kept.
+    team = apply({ ...team, company: { ...team.company, later: 1 } as never }, { type: "settings", patch: { company: { name: "Acme", mission: "", vision: "A kite in every school." } } });
+    expect(team.company).toEqual({ name: "Acme", mission: "", vision: "A kite in every school.", later: 1 });
+    team = apply(team, { type: "settings", patch: { company: { name: "Acme", mission: "", vision: "x".repeat(2500) } } });
+    expect(team.company.vision).toHaveLength(2000);
+    team = apply(team, { type: "settings", patch: { company: { name: "Acme", mission: "", vision: " " } } });
+    expect("vision" in team.company).toBe(false);
 
     const nova = named(team, "Nova");
     team = apply(team, { type: "memory.add", id: nova.id, text: "  The owner \n prefers short reports  " });
@@ -171,7 +179,7 @@ describe("team operations", () => {
 
   it("starts new agents on the device's default model: company team, sample company and templates (spec section 12)", () => {
     const flash = { provider: "deepseek", model: "deepseek-flash" } as const;
-    const builtin = { provider: "anthropic", model: "claude-opus-5-6", effort: "" };
+    const builtin = { provider: "anthropic", model: "claude-haiku-5-5", effort: "" };
     for (const op of [{ type: "team.start", people: true }, { type: "team.start", people: false }, { type: "team.sample" }] as const) {
       const plain = apply(emptyTeam(), op);
       expect(plain.members.every((m) => JSON.stringify(m.model) === JSON.stringify(builtin))).toBe(true);
@@ -180,7 +188,7 @@ describe("team operations", () => {
       expect(agents).toHaveLength(5);
       expect(agents.every((m) => JSON.stringify(m.model) === JSON.stringify({ ...flash, effort: "" }))).toBe(true);
       // A human created with the team keeps the built-in value, and the default never reaches the team file as a setting.
-      expect(team.members.filter((m) => m.kind === "human").every((m) => m.model.model === "claude-opus-5-6")).toBe(true);
+      expect(team.members.filter((m) => m.kind === "human").every((m) => m.model.model === "claude-haiku-5-5")).toBe(true);
       expect(serializeTeam(team)).not.toContain("defaultModel");
       // Each agent has its own model object.
       expect(agents[0].model).not.toBe(agents[1].model);

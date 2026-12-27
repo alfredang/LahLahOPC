@@ -1,6 +1,6 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
-  ABOUT_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, cut, id8, iso, newAgentModel,
+  ABOUT_MAX, BUILTIN_MODEL, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
   type Card, type DefaultModel, type CardStatus, type Connector, type Member, type MemoryNote, type Schedule, type Skill, type Team, type Webhook,
 } from "./types";
 import { scheduleProblem } from "./schedule";
@@ -72,8 +72,11 @@ function tidyMember(m: Member): Member {
   return out;
 }
 function tidyCompany(c: Team["company"]): Team["company"] {
-  const { about, ...rest } = c;
-  return typeof about === "string" && about.trim() ? { ...rest, about: cut(about, ABOUT_MAX) } : rest;
+  const { vision, about, ...rest } = c;
+  const out: Team["company"] = rest;
+  if (typeof vision === "string" && vision.trim()) out.vision = cut(vision, VISION_MAX);
+  if (typeof about === "string" && about.trim()) out.about = cut(about, ABOUT_MAX);
+  return out;
 }
 
 function readMember(raw: Obj): Member {
@@ -83,7 +86,7 @@ function readMember(raw: Obj): Member {
     soul: str(raw.soul), memory: readMemory(raw.memory),
     id: raw.id, kind: raw.kind === "human" ? "human" : "agent", name: str(raw.name), role: str(raw.role),
     managerId: typeof raw.managerId === "string" ? raw.managerId : null, enabled: bool(raw.enabled, true), systemPrompt: str(raw.systemPrompt),
-    model: { ...model, provider: str(model.provider, "anthropic") as Member["model"]["provider"], model: str(model.model, "claude-opus-5-6"), effort: str(model.effort) },
+    model: { ...model, provider: str(model.provider, "anthropic") as Member["model"]["provider"], model: str(model.model, BUILTIN_MODEL.model), effort: str(model.effort) },
     runner: str(raw.runner, "api"), connectorIds: strings(raw.connectorIds),
     builtinTools: strings(raw.builtinTools).filter((t) => t === "planner" || t === "board") as Member["builtinTools"],
     skillIds: strings(raw.skillIds), schedules: objects(raw.schedules).map(readSchedule), webhooks: objects(raw.webhooks).map(readWebhook),
@@ -129,7 +132,7 @@ export function readTeam(raw: unknown): Team {
   const team: Team = {
     ...raw,
     schema: SCHEMA,
-    company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), about: str(company.about) }),
+    company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
     mode: MODES.includes(raw.mode) ? raw.mode : "hub",
     coordinatorId: typeof raw.coordinatorId === "string" ? raw.coordinatorId : null,
     reviewBeforeDone: bool(raw.reviewBeforeDone, true),

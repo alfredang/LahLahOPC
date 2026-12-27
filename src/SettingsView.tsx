@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { WorkforceState } from "../shared/bridge";
 import type { PlannerData, Settings } from "../shared/types";
 import { thisComputer, tray, versionLabel } from "./platform";
-import { WorkforceSettings } from "./workforce/WorkforceSettings";
+import { AiModels, WorkforceSettings } from "./workforce/WorkforceSettings";
 
 const site = "https://www.tertiaryinfotech.com";
 
@@ -22,11 +22,13 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
 
   return (
     <div className="settings">
+      <AiModels state={workforce} />
       <h2>Appearance</h2>
       <div className="card">
         {seg("Theme", s.theme, [["system", "System"], ["light", "Light"], ["dark", "Dark"]], (theme) => set({ theme }))}
         {seg("Week starts on", s.weekStart, [[1, "Monday"], [0, "Sunday"]], (weekStart) => set({ weekStart }))}
       </div>
+      <WorkforceSettings state={workforce} />
       <h2>Reminders</h2>
       <div className="card">
         {seg("Notifications", s.reminders ? "on" : "off", [["on", "On"], ["off", "Off"]], (v) => set({ reminders: v === "on" }))}
@@ -37,7 +39,6 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
         </label>
         <p>Reminders appear while LahLah OPC is open, minimised or in the {tray}. A to-do reminds you when it is due.</p>
       </div>
-      <WorkforceSettings state={workforce} />
       <h2>Planner data</h2>
       <div className="card">
         <p>Your planner is kept on {thisComputer}. Agents with the Planner tool can read it and add to it; what they read goes to their model provider as part of the task. This app does not sync with LahLah OPC on other devices: move your team with the team file above.</p>

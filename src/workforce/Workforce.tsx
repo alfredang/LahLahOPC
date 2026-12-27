@@ -1,8 +1,9 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Cable, GitFork, History, Kanban, Sparkles, Users } from "lucide-react";
+import { Building2, Cable, GitFork, History, Kanban, Sparkles, Users } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
+import { Company } from "./Company";
 import { Connectors, Skills } from "./Library";
 import { MemberEditor } from "./MemberEditor";
 import { OrgChart } from "./OrgChart";
@@ -12,6 +13,8 @@ import { Work } from "./Work";
 import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
+/** The Company section, above Workforce in the sidebar. */
+export const COMPANY_VIEWS = [{ id: "company", title: "Company profile", icon: Building2 }] as const;
 export const WORKFORCE_VIEWS = [
   { id: "work", title: "Work", icon: Kanban },
   { id: "team", title: "Team", icon: Users },
@@ -20,10 +23,12 @@ export const WORKFORCE_VIEWS = [
   { id: "connectors", title: "Connectors", icon: Cable },
   { id: "skills", title: "Skills", icon: Sparkles },
 ] as const;
-export type WorkforceView = (typeof WORKFORCE_VIEWS)[number]["id"];
+export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORKFORCE_VIEWS] as const;
+export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];
 
 export function WorkforceScreen({ view, state }: { view: WorkforceView; state: WorkforceState }) {
   switch (view) {
+    case "company": return <Company state={state} />;
     case "work": return <Work state={state} />;
     case "team": return <Team state={state} />;
     case "org": return <OrgChart state={state} />;

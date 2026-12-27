@@ -8,7 +8,7 @@ import { Editor } from "./Editor";
 import { ItemRow } from "./ItemRow";
 import { SettingsView } from "./SettingsView";
 import { when } from "./format";
-import { WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
+import { AREA_VIEWS, COMPANY_VIEWS, WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { versionLabel } from "./platform";
 import { useWorkforce } from "./workforce/ui";
 
@@ -33,7 +33,7 @@ const empty: Record<string, string> = {
 export function App() {
   const [data, setData] = useState<PlannerData | null>(null);
   const [view, setView] = useState<View>({ type: "today" });
-  // The Workforce screen in front, or null while a planner view is.
+  // The Company or Workforce screen in front, or null while a planner view is.
   const [area, setArea] = useState<WorkforceView | null>("work");
   const workforce = useWorkforce();
   const [query, setQuery] = useState("");
@@ -148,7 +148,7 @@ export function App() {
   };
 
   const currentList = view.type === "list" ? data.lists.find((l) => l.id === view.id) : undefined;
-  const title = area ? WORKFORCE_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
+  const title = area ? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
   const shown = query ? searchItems(data.items, data.lists, query) : itemsFor(view, data.items, now);
   const rows = (items: Item[]) => (
     <ul className="rows">
@@ -166,7 +166,11 @@ export function App() {
         <div className="wordmark">
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
         </div>
-        <div className="side-head first">Workforce</div>
+        <div className="side-head first">Company</div>
+        {COMPANY_VIEWS.map(({ id, title, icon: Icon }) => (
+          <button key={id} className="nav" aria-current={area === id ? "page" : undefined} onClick={() => openArea(id)}><Icon size={16} />{title}</button>
+        ))}
+        <div className="side-head">Workforce</div>
         {WORKFORCE_VIEWS.map(({ id, title, icon: Icon }) => {
           const count = id === "runs" ? workforce.runs.filter((r) => r.status === "running" && !r.parentRunId).length : 0;
           return (

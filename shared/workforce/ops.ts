@@ -5,7 +5,7 @@ import {
   addCard, addMemory, allowedUrl, commentCard, coordinator, deleteMember, dropMemory, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, type Edit,
 } from "./team";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Member, type MemoryNote, type Skill, type Team } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Member, type MemoryNote, type Skill, type Team } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -45,9 +45,10 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       const next = { ...team };
       const p = op.patch ?? {};
       if (p.company) {
-        const { about: _old, ...kept } = team.company;
+        const { vision: _vision, about: _about, ...kept } = team.company;
+        const vision = cut(String(p.company.vision ?? ""), VISION_MAX);
         const about = cut(String(p.company.about ?? ""), ABOUT_MAX);
-        next.company = { ...kept, name: cut(String(p.company.name ?? ""), 200), mission: cut(String(p.company.mission ?? ""), 2000), ...(about.trim() ? { about } : {}) };
+        next.company = { ...kept, name: cut(String(p.company.name ?? ""), 200), mission: cut(String(p.company.mission ?? ""), 2000), ...(vision.trim() ? { vision } : {}), ...(about.trim() ? { about } : {}) };
       }
       if (p.mode !== undefined) {
         if (!MODES.includes(p.mode)) return fail("That collaboration mode is not known.");

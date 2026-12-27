@@ -79,10 +79,11 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       "Today is Thursday 24 December 2026.",
     ].join("\n\n"));
     // Spec section 11: the business profile, the soul and the memory, each in its place.
-    const full: Team = { ...t, company: { ...t.company, about: "We sell kites to schools." }, members: t.members.map((m, i) => (i === 1 ? { ...m, soul: "# Atlas\nCalm and brief.", memory: [{ at: "2026-12-20T03:00:00Z", text: "The owner prefers short reports" }, { at: "2026-12-23T09:30:00Z", text: "Kites sell best in March." }] } : m)) };
+    const full: Team = { ...t, company: { ...t.company, vision: "A kite in every school.", about: "We sell kites to schools." }, members: t.members.map((m, i) => (i === 1 ? { ...m, soul: "# Atlas\nCalm and brief.", memory: [{ at: "2026-12-20T03:00:00Z", text: "The owner prefers short reports" }, { at: "2026-12-23T09:30:00Z", text: "Kites sell best in March." }] } : m)) };
     expect(systemPrompt(full, full.members[1], now)).toBe([
       "You are Atlas, Coordinator at Acme.",
       "Company mission: Ship good work",
+      "Company vision: A kite in every school.",
       "## About the company\nWe sell kites to schools.",
       "## Your soul\n# Atlas\nCalm and brief.",
       "Run the team.",

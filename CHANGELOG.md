@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.4.0] — 2026-12-27
+
+### Added
+- A Company section at the top of the sidebar, above Workforce. Company profile holds the company name, mission,
+  vision and "About the business". Vision is new. Every agent reads all of it before each task.
+
+### Changed
+- Claude Haiku 5.5 is the default model for new agents, and the first of the Claude choices. Agents you already
+  have keep their model. To move them, use Settings ▸ AI models ▸ "Use this model for all AI agents".
+- Settings opens on AI models (API keys and the default model), then the theme. The company details moved to
+  Company profile.
+
 ## [4.3.1] — 2026-12-27
 
 ### Added

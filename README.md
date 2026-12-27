@@ -7,6 +7,7 @@ add to.
 
 **Key features**
 
+- **Company profile**: your mission, vision and business in one place, read by every agent before each task.
 - **Live team view**: watch your agents work, hand tasks to each other and finish, step by step.
 - **Org chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
 - **People and AI agents, or AI agents only.** Start from a ready-made company team either way, load
@@ -14,7 +15,7 @@ add to.
 - **Projects and tasks**, which agents can read and add to.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Multi-agent orchestration**: Hub & Spoke, Kanban and agent to agent (A2A).
-- **Your choice of model per agent**: Claude (Opus, Sonnet, Haiku, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
+- **Your choice of model per agent**: Claude (Haiku 5.5 by default, Opus, Sonnet, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
 - **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
   model for new agents, and put every AI agent on it with one button.
@@ -30,16 +31,16 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.3.1
+· Windows 10 or 11, 64-bit · version 4.4.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.3.1
+· macOS 13 or newer, Apple silicon and Intel · version 4.4.0
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
 ![The org chart with the company team: You as CEO, Atlas the chief of staff, and Oracle, Nova, Forge and Echo](screenshot.png)
 
-![The live team at work: Quill is writing while Muse and Atlas wait, and Ledger and Penny are done](docs/live-team.png)
+![The live team at work: Nova is working while Atlas waits, and the steps of the task are listed below](docs/live-team.png)
 
 ## Installing on Windows
 
@@ -84,7 +85,9 @@ it? Your earlier data is still on the Mac: install
 - **Soul and memory.** An agent's soul.md says who it is: its character, values and voice. Import or
   export it as a file. Its memory is the notes it keeps between tasks with its `remember` tool, which you
   can read and edit.
-- **About the business.** Describe your company once in Settings. Every agent reads it before each task. Drag a member onto another in the org chart to change who it
+- **Company profile.** Write the company name, mission, vision and what the business does once, in the Company section
+  at the top of the sidebar. Every agent reads it before each task.
+- **Reporting lines.** Drag a member onto another in the org chart to change who it
   reports to, or set "Reports to" in the editor. A loop is refused with the reason.
 - **Three ways to work.**
   - *Hub & Spoke*: the coordinator takes the task and hands parts of it to its direct reports.

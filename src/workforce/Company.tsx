@@ -1,0 +1,34 @@
+// The Company screen: who the company is. Every agent reads this at the start of every task.
+import { useState } from "react";
+import type { WorkforceState } from "../../shared/bridge";
+import { ABOUT_MAX, VISION_MAX } from "../../shared/workforce/types";
+import { attempt } from "./ui";
+
+const same = (a: WorkforceState["team"]["company"], b: WorkforceState["team"]["company"]) =>
+  a.name === b.name && a.mission === b.mission && (a.vision ?? "") === (b.vision ?? "") && (a.about ?? "") === (b.about ?? "");
+
+export function Company({ state }: { state: WorkforceState }) {
+  const saved = state.team.company;
+  const [company, setCompany] = useState(saved);
+  const [message, setMessage] = useState("");
+  const save = async () => {
+    if (same(company, saved)) return;
+    if (await attempt(window.workforce.edit({ type: "settings", patch: { company } }), setMessage)) setMessage("Saved. Agents use this from their next task.");
+  };
+  return (
+    <div className="settings" data-company>
+      <div className="card">
+        <p>Every AI agent reads this before each task, so its plans, research, products and replies fit your business. It is saved as you go, in the team file.</p>
+        <label className="stack">Company name<input className="field" maxLength={200} value={company.name} onChange={(e) => setCompany({ ...company, name: e.target.value })} onBlur={() => void save()} /></label>
+        <label className="stack">Mission<textarea className="field" rows={3} maxLength={2000} placeholder="What the company does, and for whom."
+          value={company.mission} onChange={(e) => setCompany({ ...company, mission: e.target.value })} onBlur={() => void save()} /></label>
+        <label className="stack">Vision<textarea className="field" rows={3} maxLength={VISION_MAX} placeholder="Where the company is going: what you want it to become."
+          value={company.vision ?? ""} onChange={(e) => setCompany({ ...company, vision: e.target.value })} onBlur={() => void save()} /></label>
+        <label className="stack">About the business<textarea className="field" rows={8} maxLength={ABOUT_MAX}
+          placeholder="What you sell and to whom, how the business earns, what you are working on now."
+          value={company.about ?? ""} onChange={(e) => setCompany({ ...company, about: e.target.value })} onBlur={() => void save()} /></label>
+        <p role="status" data-company-message>{message}</p>
+      </div>
+    </div>
+  );
+}
