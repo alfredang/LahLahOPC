@@ -101,9 +101,9 @@ function readMember(raw: Obj): Member {
 }
 function readCard(raw: Obj): Card {
   const now = iso();
-  const { teamId, ...rest } = raw;
+  const { teamId, itemId, ...rest } = raw;
   return {
-    ...rest, ...(str(teamId) ? { teamId } : {}),
+    ...rest, ...(str(teamId) ? { teamId } : {}), ...(str(itemId) ? { itemId } : {}),
     id: raw.id, title: str(raw.title), detail: str(raw.detail), status: STATUSES.includes(raw.status) ? raw.status : "triage",
     assigneeId: typeof raw.assigneeId === "string" ? raw.assigneeId : null, createdBy: str(raw.createdBy, "admin"),
     parentId: typeof raw.parentId === "string" ? raw.parentId : null,

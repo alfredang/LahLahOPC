@@ -8,7 +8,7 @@ import { emptyData } from "../shared/planner";
 import type { Item } from "../shared/types";
 import { givenState } from "../shared/workforce/given";
 import { executionLog, logSize } from "../shared/workforce/log";
-import { emptyTeam, newCard, newMember } from "../shared/workforce/team";
+import { emptyTeam, newCard, newMember, parseTeam, readTeam } from "../shared/workforce/team";
 import type { CardStatus, Run } from "../shared/workforce/types";
 
 const cleanUp: (() => void)[] = [];
@@ -41,15 +41,32 @@ describe("giving a to-do to the team", () => {
     expect(logSize(store.runs)).toBe(2);
   });
 
-  it("makes a card in Kanban; the link is kept on this device and goes with the card", () => {
+  it("makes a card in Kanban, which carries the link through an edit and the file", () => {
     const { dir, store, host } = open("kanban");
     expect(host.giveTask({ itemId: "item-1" }).ok).toBe(true);
     const [card] = store.team.cards;
     expect(card).toMatchObject({ title: "Find a venue", detail: "Near the MRT.", status: "triage", createdBy: "admin" });
-    expect(store.device.givenCards).toEqual({ [card.id]: "item-1" });
-    expect(file(dir)).not.toContain("item-1");
-    expect(host.edit({ type: "card.delete", id: card.id }).ok).toBe(true);
-    expect(store.device.givenCards).toEqual({});
+    expect(card.itemId).toBe("item-1");
+    const { itemId: _, ...edited } = card;
+    expect(host.edit({ type: "card.save", card: { ...edited, title: "Find a hall" } }).ok).toBe(true);
+    expect(parseTeam(file(dir)).cards[0]).toMatchObject({ title: "Find a hall", itemId: "item-1" });
+    // A card with no to-do has no key at all, and a bad one is left out.
+    expect(host.giveTask({ text: "Call them" }).ok).toBe(true);
+    expect("itemId" in JSON.parse(file(dir)).cards[1]).toBe(false);
+    expect("itemId" in readTeam({ ...store.team, cards: [{ ...card, itemId: 7 }] }).cards[0]).toBe(false);
+  });
+
+  it("moves the links an earlier build kept in device.json to the cards", () => {
+    const { dir, store, host } = open("kanban");
+    host.giveTask({ text: "Call them" });
+    host.giveTask({ text: "Book it" });
+    const [card, other] = store.team.cards;
+    fs.writeFileSync(path.join(dir, "device.json"), JSON.stringify({ ...store.device, consentAt: "x", givenCards: { [card.id]: "item-1", gone: "item-2" } }));
+    const next = new WorkforceStore(dir, cipher);
+    expect(next.load()).toBeNull();
+    expect(next.team.cards).toEqual([{ ...card, itemId: "item-1" }, other]);
+    expect(parseTeam(file(dir)).cards[0].itemId).toBe("item-1");
+    expect(next.device.consentAt).toBe("x");
   });
 
   it("goes to a team, in a structure for this task alone", () => {
@@ -88,8 +105,8 @@ describe("giving a to-do to the team", () => {
 describe("what a given to-do's row says", () => {
   const run = (patch: Partial<Run>): Run => ({ id: "r", parentRunId: null, memberId: atlas.id, origin: "task", input: "", output: "", status: "succeeded", error: "", steps: [], startedAt: "2026-12-28T01:00:00Z", endedAt: null, itemId: "i", ...patch });
   const state = (runs: Run[], status?: CardStatus, assigneeId: string | null = nova.id) => {
-    const cards = status ? [newCard({ id: "c", status, assigneeId, createdAt: "2026-12-28T00:00:00Z" })] : [];
-    return givenState("i", { team: { ...emptyTeam(), members: [atlas, nova], cards }, runs, givenCards: { c: "i" } });
+    const cards = status ? [newCard({ id: "c", itemId: "i", status, assigneeId, createdAt: "2026-12-28T00:00:00Z" })] : [];
+    return givenState("i", { team: { ...emptyTeam(), members: [atlas, nova], cards }, runs });
   };
   it("follows its latest task", () => {
     expect(state([])).toBeNull();

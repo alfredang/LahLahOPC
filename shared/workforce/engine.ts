@@ -53,8 +53,6 @@ export interface EngineHost {
   consent(): boolean;
   fetch: typeof fetch;
   now(): Date;
-  /** The to-do a board card was made from, if any. */
-  itemOf?(cardId: string): string | undefined;
   /** True for a card of the whole company that goes through the board although its structure is another one. */
   onBoard?(cardId: string): boolean;
   keepOnBoard?(cardId: string): void;

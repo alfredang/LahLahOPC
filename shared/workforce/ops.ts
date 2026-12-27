@@ -203,7 +203,7 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       if (!isStatus(c.status)) return fail("That status is not known.");
       if (c.assigneeId !== null && !team.members.some((m) => m.id === c.assigneeId)) return fail("That team member no longer exists.");
       const old = team.cards.find((x) => x.id === c.id);
-      if (!old) return done(addCard(team, newCard({ id: c.id, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, createdBy: "admin", ...(c.teamId ? { teamId: c.teamId } : {}) })));
+      if (!old) return done(addCard(team, newCard({ id: c.id, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, createdBy: "admin", ...(c.teamId ? { teamId: c.teamId } : {}), ...(c.itemId ? { itemId: c.itemId } : {}) })));
       // Only what the editor edits: comments, the result and the dates stay as the main process has them.
       const patch: Card = { ...old, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, runningOn: c.status === "running" ? old.runningOn : "", updatedAt: iso() };
       return done(withCards(team, team.cards.map((x) => (x.id === c.id ? patch : x))));

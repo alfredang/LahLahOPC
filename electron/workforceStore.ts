@@ -115,9 +115,9 @@ export class WorkforceStore {
         defaultModel: readDefaultModel(d.defaultModel),
         programs: Object.fromEntries(Object.entries(d.programs ?? {}).filter(([, v]) => typeof v === "string" && v)),
         allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
-        givenCards: Object.fromEntries(Object.entries(d.givenCards ?? {}).filter(([, v]) => typeof v === "string")),
         boardCards: Array.isArray(d.boardCards) ? d.boardCards.filter((id) => typeof id === "string") : [],
       };
+      this.moveLinks((d as { givenCards?: unknown }).givenCards, warning === null);
     }
 
     const s = readJson(this.secretsFile).value as { items?: Record<string, string> } | undefined;
@@ -145,6 +145,20 @@ export class WorkforceStore {
     return warning;
   }
 
+  /** Early builds of 4.7 kept the to-do of a card in device.json. It belongs on the card. */
+  private moveLinks(old: unknown, save: boolean) {
+    if (!old || typeof old !== "object") return;
+    const links = new Map(Object.entries(old).filter(([, v]) => typeof v === "string" && v));
+    if (!this.team.cards.some((c) => !c.itemId && links.has(c.id))) return;
+    this.team = { ...this.team, cards: this.team.cards.map((c) => (!c.itemId && links.has(c.id) ? { ...c, itemId: links.get(c.id) } : c)) };
+    try {
+      // Not over a team file that could not be read: the next change saves it.
+      if (save) this.setTeam(this.team);
+    } catch {
+      // The links are in memory, and the next change saves them.
+    }
+  }
+
   /** Saves a team. It is checked again here, so nothing invalid reaches the disk. */
   setTeam(team: Team) {
     const clean = readTeam(JSON.parse(JSON.stringify(team)));
@@ -159,9 +173,8 @@ export class WorkforceStore {
       const only = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => kept.has(id)));
       this.setDevice({ programs: only(programs), allowedTools: only(allowedTools) });
     }
-    const { givenCards, boardCards } = this.device;
+    const { boardCards } = this.device;
     const cards = new Set(clean.cards.map((c) => c.id));
-    if (Object.keys(givenCards).some((id) => !cards.has(id))) this.setDevice({ givenCards: Object.fromEntries(Object.entries(givenCards).filter(([id]) => cards.has(id))) });
     if (boardCards.some((id) => !cards.has(id))) this.setDevice({ boardCards: boardCards.filter((id) => cards.has(id)) });
   }
 

@@ -69,7 +69,7 @@ export class Dispatcher {
 
   /** A card is worked on by its team, as a board, whatever the structure of the team. */
   private workOf(card: Card): Work {
-    return { ...teamField(crewById(this.host.team(), card.teamId)), mode: "kanban", itemId: this.host.itemOf?.(card.id) };
+    return { ...teamField(crewById(this.host.team(), card.teamId)), mode: "kanban", itemId: card.itemId };
   }
 
   private async triage(cardId: string): Promise<void> {

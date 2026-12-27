@@ -161,6 +161,8 @@ export interface Card {
   updatedAt: string;
   /** Left out for the whole company. */
   teamId?: string;
+  /** The to-do it was made from. Its runs carry the same id. Left out when there is none. */
+  itemId?: string;
 }
 
 export interface Team {
@@ -199,7 +201,7 @@ export interface Run {
   steps: RunStep[];
   startedAt: string;
   endedAt: string | null;
-  /** The to-do this task was given from. Kept on this device with the run. */
+  /** The to-do this task was given from, itself or by its card. Only on a top-level run. */
   itemId?: string;
   /** The team it is for. Left out for the whole company. */
   teamId?: string;
@@ -223,8 +225,6 @@ export interface DeviceSettings {
   programs: Record<string, string>;
   /** Tools the person let agents run without asking, by connector id. */
   allowedTools: Record<string, string[]>;
-  /** The to-do each board card was made from, by card id. */
-  givenCards: Record<string, string>;
   /** Cards of the whole company that go through the board although its structure is another one. */
   boardCards: string[];
 }
@@ -260,7 +260,6 @@ export const defaultDevice = (): DeviceSettings => ({
   defaultModel: null,
   programs: {},
   allowedTools: {},
-  givenCards: {},
   boardCards: [],
 });
 

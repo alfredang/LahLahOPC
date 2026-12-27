@@ -81,7 +81,6 @@ export class WorkforceHost {
       program: (c) => this.program(c),
       mayRun: (id, tool) => store.device.allowedTools[id]?.includes(tool) === true,
       ask: (ask) => this.ask(ask),
-      itemOf: (cardId) => store.device.givenCards[cardId],
       onBoard: (cardId) => store.device.boardCards.includes(cardId),
       keepOnBoard: (cardId) => this.saveDevice({ boardCards: [...store.device.boardCards, cardId] }),
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
@@ -539,13 +538,9 @@ export class WorkforceHost {
     if (problem) return fail(problem);
     if (!board) return ok(this.engine.start(to!.id, task, "task", { ...teamField(crew), mode, itemId: item?.id }).runId);
     const title = (item?.title ?? task.split("\n")[0]).slice(0, 120);
-    const card = newCard({ title, detail: task === title ? "" : title === item?.title ? item.notes.trim() : task, status: to ? "todo" : "triage", assigneeId: to?.id ?? null, ...teamField(crew) });
-    // The links first: the board may start the card at once.
-    const { givenCards, boardCards } = store.device;
-    this.saveDevice({
-      ...(item ? { givenCards: { ...givenCards, [card.id]: item.id } } : {}),
-      ...(crew.id === EVERYONE && store.team.mode !== "kanban" ? { boardCards: [...boardCards, card.id] } : {}),
-    });
+    const card = newCard({ title, detail: task === title ? "" : title === item?.title ? item.notes.trim() : task, status: to ? "todo" : "triage", assigneeId: to?.id ?? null, ...teamField(crew), ...(item ? { itemId: item.id } : {}) });
+    // The mark first: the board may start the card at once.
+    if (crew.id === EVERYONE && store.team.mode !== "kanban") this.saveDevice({ boardCards: [...store.device.boardCards, card.id] });
     const saved = this.edit({ type: "card.save", card });
     return saved.ok ? ok(null) : saved;
   }

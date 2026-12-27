@@ -10,7 +10,7 @@ export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; 
   const shell = useShell();
   const [busy, setBusy] = useState(false);
   const { team, runs, device } = state;
-  const given = givenState(itemId, { team, runs, givenCards: device.givenCards });
+  const given = givenState(itemId, { team, runs });
   const crews = allCrews(team);
   const give = async (teamId: string) => {
     setBusy(true);
