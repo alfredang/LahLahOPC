@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright-core";
+import { signInServer } from "./signInStub.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "lahlah-opc-e2e-"));
@@ -203,7 +204,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 13), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 16), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -542,9 +543,10 @@ check(await until(async () => /Atlas asks Nova/.test(await flowLines()), 4000), 
 
 // 10. Connectors: Test against the public DeepWiki MCP server
 await nav("Connectors");
-await page.getByRole("button", { name: "Add connector" }).click();
-await dialog.getByLabel("Name").fill("DeepWiki");
-await dialog.getByLabel("Server URL").fill("https://mcp.deepwiki.com/mcp");
+check((await page.getByRole("button", { name: "Add connector" }).count()) === 2 && (await page.locator("[data-no-connectors]").getByRole("button", { name: "Add connector" }).isVisible()), "an empty Connectors page offers Add connector in the bar and in the middle");
+await shot("10-connectors-empty.png");
+await page.getByRole("button", { name: "Add DeepWiki" }).click();
+check((await dialog.getByLabel("Name").inputValue()) === "DeepWiki" && (await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.deepwiki.com/mcp", "Add DeepWiki fills in its name and address");
 await dialog.getByRole("button", { name: "Test", exact: true }).click();
 const tested = await until(async () => {
   const text = await dialog.locator("[data-test-result]").innerText();
@@ -556,6 +558,50 @@ await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 check(team().connectors.length === 1 && team().connectors[0].url === "https://mcp.deepwiki.com/mcp", "the connector is saved in the team file");
 await shot("10-connectors.png");
+
+// 10a. A connector that needs a sign-in, against a local service. The browser is this script, following the recorded link.
+const service = await signInServer();
+const lastLink = () => app.evaluate(() => globalThis.__links.at(-1) ?? "");
+const testResult = (text) => until(async () => (await dialog.locator("[data-test-result]").innerText()).includes(text), 8000);
+await page.getByRole("button", { name: "Add connector" }).click();
+await dialog.getByLabel("Name").fill("Team notes");
+await dialog.getByLabel("Server URL").fill(`${service.url}/mcp`);
+await dialog.getByRole("button", { name: "Test", exact: true }).click();
+check(await testResult("This service needs you to sign in.") && await dialog.getByRole("button", { name: "Sign in", exact: true }).isVisible(), "Test says in plain words that the service needs a sign-in, and offers it");
+await shot("10c-needs-sign-in.png");
+await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+check(await testResult("Waiting for your browser…") && await until(async () => (await lastLink()).startsWith(`${service.url}/authorize?`), 8000), "Sign in opens the service's page in the browser and waits");
+await shot("10d-waiting.png");
+await dialog.getByRole("button", { name: "Cancel sign-in" }).click();
+check(await testResult("The sign-in was cancelled."), "the wait can be cancelled");
+await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
+await dialog.waitFor({ state: "detached" });
+const notesRow = page.locator('[data-connector="Team notes"]');
+const oldLink = await lastLink();
+await notesRow.getByRole("button", { name: "Sign in", exact: true }).click();
+await until(async () => (await lastLink()) !== oldLink, 8000);
+const back = await fetch(await lastLink());
+check(back.ok && /You can close this tab/.test(await back.text()), "the browser comes back to a short page that says the tab can be closed");
+check(await until(async () => /Connected\. 1 tool: search/.test(await notesRow.innerText()) && /Signed in/.test(await notesRow.locator(".title").innerText()), 8000), "the row says Signed in, and the tools are read with the sign-in");
+await shot("10e-signed-in.png");
+service.expire();
+await notesRow.getByRole("button", { name: "Test", exact: true }).click();
+check(await until(() => service.seen.filter((x) => x.form.grant_type === "refresh_token").length === 1, 8000) && await until(async () => /Connected/.test(await notesRow.innerText()), 8000), "a sign-in that ran out is renewed without asking");
+const grantText = service.seen.map((x) => x.authorization.replace("Bearer ", "")).filter(Boolean).concat(service.seen.map((x) => x.form.refresh_token).filter(Boolean));
+const seenByWindow = JSON.stringify(await page.evaluate(() => window.workforce.state())) + (await page.content());
+const dataFiles = fs.readdirSync(dataDir).filter((f) => f.endsWith(".json")).map((f) => fs.readFileSync(path.join(dataDir, f), "utf8")).join("\n");
+check(grantText.length > 3 && !grantText.some((t) => seenByWindow.includes(t) || dataFiles.includes(t) || output.includes(t)), "no part of the sign-in reaches the window, a data file in plain text, or the log");
+await notesRow.getByRole("button", { name: "Edit Team notes" }).click();
+check(await dialog.locator(".tag", { hasText: "Signed in" }).isVisible(), "the editor shows the sign-in too");
+await shot("10f-editor-signed-in.png");
+await dialog.getByRole("button", { name: "Sign out" }).click();
+check(await until(async () => !(await page.evaluate(() => window.workforce.state())).secrets.some((n) => n.startsWith("signin:")), 4000), "Sign out forgets the sign-in");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await notesRow.getByRole("button", { name: "Delete" }).click();
+await notesRow.getByRole("button").last().click();
+check(await until(() => team().connectors.length === 1, 4000), "the connector is deleted again");
+await service.close();
 await nav("Org chart");
 await drag(chip("DeepWiki"), box("You"));
 check(/Drop it on an agent/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || "") && member("You").connectorIds.length === 0, "a connector dropped on a human is refused with the reason");

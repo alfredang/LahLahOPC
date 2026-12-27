@@ -103,7 +103,8 @@ it? Your earlier data is still on the Mac: install
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
-- **Connectors** (under Plugins). Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button.
+- **Connectors** (under Plugins). Add remote MCP servers (Streamable HTTP) as tools for an agent, with a Test button. A service
+  that needs it lets you sign in in your browser; the app renews the sign-in by itself.
 - **Skills** (under Plugins). Reusable instructions you write once and switch on per agent.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.

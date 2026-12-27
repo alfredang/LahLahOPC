@@ -1,12 +1,13 @@
 // Where the workforce lives on this PC (all under the app's own data folder):
 //   workforce.json  the team file, exactly what Export writes (workforce.bak.json is the previous save)
 //   device.json     settings that never leave this PC: base URLs, consent, listener port, default model…
-//   secrets.json    API keys, connector tokens and webhook secrets, each encrypted by the OS
+//   secrets.json    API keys, connector tokens and sign-ins, and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
 //   runs.json       run history, newest first.
 // This file has no Electron import, so it can be tested with a stand-in cipher.
 import fs from "node:fs";
 import path from "node:path";
+import { readGrant } from "../shared/workforce/mcpAuth";
 import { emptyTeam, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
 import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
@@ -21,6 +22,8 @@ export const MAX_RUNS = 200;
 export const secretName = {
   provider: (id: ProviderId | string) => `provider:${id}`,
   connector: (id: string) => `connector:${id}`,
+  /** A browser sign-in (a Grant as JSON), good for one connector at one address. */
+  signIn: (id: string) => `signin:${id}`,
   webhook: (id: string) => `webhook:${id}`,
 };
 
@@ -166,10 +169,11 @@ export class WorkforceStore {
     writeAtomic(this.secretsFile, JSON.stringify({ v: 1, items }, null, 1));
   }
 
-  /** Forgets tokens and secrets whose connector or webhook is gone. */
+  /** Forgets tokens and secrets whose connector or webhook is gone, and a sign-in whose connector has a new address. */
   private pruneSecrets() {
     const alive = new Set<string>([
       ...this.team.connectors.map((c) => secretName.connector(c.id)),
+      ...this.team.connectors.map((c) => secretName.signIn(c.id)).filter((name, i) => readGrant(this.getSecret(name))?.url === this.team.connectors[i].url),
       ...this.team.members.flatMap((m) => m.webhooks.map((w) => secretName.webhook(w.id))),
     ]);
     let changed = false;

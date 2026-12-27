@@ -312,7 +312,7 @@ describe("device-local store", () => {
       const store = new WorkforceStore(dir, cipher);
       store.load();
       let planner = emptyData();
-      const host = new WorkforceHost({ store, planner: { get: () => planner, set: (d) => void (planner = d) }, fetch, appVersion: "0", deviceName: "test", send: () => {}, warning: null });
+      const host = new WorkforceHost({ store, planner: { get: () => planner, set: (d) => void (planner = d) }, fetch, openBrowser: async () => {}, appVersion: "0", deviceName: "test", send: () => {}, warning: null });
       return { store, host };
     };
     const device = () => JSON.parse(fs.readFileSync(path.join(dir, "device.json"), "utf8"));

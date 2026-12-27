@@ -1,20 +1,22 @@
 // The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
-import type { DevicePatch, ImportPreview, Result, WorkforceState } from "../shared/bridge";
+import type { ConnectorTest, DevicePatch, ImportPreview, Result, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
 import { Engine, type EngineHost } from "../shared/workforce/engine";
-import { McpClient, McpError } from "../shared/workforce/mcp";
+import { McpClient, McpError, McpSignInError, type McpToken } from "../shared/workforce/mcp";
+import { NEEDS_TOKEN, SignInEnded, discover, readGrant, renew, type Grant } from "../shared/workforce/mcpAuth";
 import { listModels } from "../shared/workforce/models";
 import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl } from "../shared/workforce/team";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
-import { iso, readDefaultModel, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
+import { iso, readDefaultModel, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { startHookServer, type HookServer } from "./hookServer";
+import { signIn } from "./signIn";
 import { secretName, type WorkforceStore } from "./workforceStore";
 
 const SCHEDULE_CHECK_MS = 20_000;
@@ -27,6 +29,8 @@ export interface HostDeps {
   store: WorkforceStore;
   planner: { get(): PlannerData; set(data: PlannerData): void };
   fetch: typeof fetch;
+  /** Opens an allowed web address in the default browser. */
+  openBrowser(url: string): Promise<void>;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -44,6 +48,8 @@ export class WorkforceHost {
   private kickTimer: NodeJS.Timeout | null = null;
   private pendingImport: { token: string; team: Team } | null = null;
   private stopped = false;
+  private signingIn: AbortController | null = null;
+  private renewing = new Map<string, Promise<string | null>>();
 
   constructor(private deps: HostDeps) {
     const { store } = deps;
@@ -61,7 +67,7 @@ export class WorkforceHost {
         this.sendRunsSoon();
       },
       provider: (id) => this.access(id),
-      connectorToken: (id) => store.getSecret(secretName.connector(id)),
+      connectorToken: (c) => this.connectorToken(c),
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
       consent: () => store.device.consent,
       fetch: deps.fetch,
@@ -90,6 +96,7 @@ export class WorkforceHost {
 
   async stop() {
     this.stopped = true;
+    this.cancelSignIn();
     for (const t of this.timers) clearInterval(t);
     if (this.kickTimer) clearTimeout(this.kickTimer);
     if (this.runsTimer) clearTimeout(this.runsTimer);
@@ -273,6 +280,8 @@ export class WorkforceHost {
     if (typeof name !== "string" || !SECRET_NAME.test(name) || typeof value !== "string" || value.length > 4096) return fail("That secret could not be saved.");
     try {
       this.deps.store.setSecret(name, value.trim());
+      // A pasted token takes the place of a sign-in, as a sign-in does of a token.
+      if (value.trim() && name.startsWith("connector:")) this.deps.store.setSecret(secretName.signIn(name.slice("connector:".length)), "");
     } catch (e) {
       return fail((e as Error).message);
     }
@@ -293,16 +302,100 @@ export class WorkforceHost {
     }
   }
 
-  async testConnector(input: { id: string; url: string; token?: string }): Promise<Result<string[]>> {
+  /** What a connector sends as its token: the pasted one, or the sign-in made for exactly this address. */
+  private connectorToken({ id, url }: Pick<Connector, "id" | "url">): McpToken {
+    return this.deps.store.getSecret(secretName.connector(id)) ?? ((refused) => this.signInToken(id, url, refused));
+  }
+
+  private async signInToken(id: string, url: string, refused?: string): Promise<string | null> {
+    const grant = readGrant(this.deps.store.getSecret(secretName.signIn(id)));
+    if (!grant || grant.url !== url) return null;
+    const stale = refused ? grant.accessToken === refused : grant.expiresAt !== null && grant.expiresAt < Date.now() + 30_000 && grant.refreshToken !== null;
+    if (!stale) return grant.accessToken;
+    // Agents work side by side, and a refresh token is often good for one use: renew once for all of them.
+    let job = this.renewing.get(grant.accessToken);
+    if (!job) {
+      job = this.renewSignIn(id, grant).finally(() => this.renewing.delete(grant.accessToken));
+      this.renewing.set(grant.accessToken, job);
+    }
+    return job;
+  }
+
+  private async renewSignIn(id: string, grant: Grant): Promise<string | null> {
+    let next: Grant | null = null;
+    try {
+      if (grant.refreshToken) next = await renew(grant, this.deps.fetch);
+    } catch (e) {
+      if (!(e instanceof SignInEnded)) throw e;
+    }
+    // Signed out, or signed in again, while this was under way: leave that alone.
+    if (readGrant(this.deps.store.getSecret(secretName.signIn(id)))?.accessToken !== grant.accessToken) return null;
+    try {
+      this.deps.store.setSecret(secretName.signIn(id), next ? JSON.stringify(next) : "");
+    } catch {
+      // It still counts until the app closes.
+    }
+    this.sendSecrets();
+    return next?.accessToken ?? null;
+  }
+
+  private sendSecrets() {
+    this.deps.send({ secrets: this.deps.store.secretNames() });
+  }
+
+  async testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>> {
     const url = String(input?.url ?? "").trim();
     if (!allowedUrl(url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
-    const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : this.deps.store.getSecret(secretName.connector(String(input.id)));
+    const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : this.connectorToken({ id: String(input.id), url });
     try {
       const tools = await new McpClient(url, token, this.deps.fetch, this.deps.appVersion).listTools();
-      return ok(tools.map((t) => t.name));
+      return ok({ tools: tools.map((t) => t.name) });
     } catch (e) {
-      return fail(e instanceof McpError ? e.message : "The server could not be reached.");
+      if (!(e instanceof McpSignInError)) return fail(e instanceof McpError ? e.message : "The server could not be reached.");
+      try {
+        await discover(url, e.challenge, this.deps.fetch);
+        return ok({ signIn: e.refused ? "This service did not accept the token. Paste a new one, or sign in." : "This service needs you to sign in." });
+      } catch (why) {
+        const message = why instanceof McpError ? why.message : NEEDS_TOKEN;
+        return fail(e.refused && message === NEEDS_TOKEN ? "This service did not accept the token. Check it, or paste a new one." : message);
+      }
     }
+  }
+
+  async signIn(id: string): Promise<Result> {
+    const { store } = this.deps;
+    const url = store.team.connectors.find((c) => c.id === id)?.url;
+    if (!url || !allowedUrl(url)) return fail("Save the connector first.");
+    // One at a time: a new sign-in takes the place of one still waiting.
+    this.cancelSignIn();
+    const stop = (this.signingIn = new AbortController());
+    try {
+      const grant = await signIn({ url, fetch: this.deps.fetch, appVersion: this.deps.appVersion, open: this.deps.openBrowser, signal: stop.signal });
+      if (stop.signal.aborted) return fail("The sign-in was cancelled.");
+      if (store.team.connectors.find((c) => c.id === id)?.url !== url) return fail("The connector was changed during the sign-in. Sign in again.");
+      store.setSecret(secretName.signIn(id), JSON.stringify(grant));
+      store.setSecret(secretName.connector(id), "");
+      this.sendSecrets();
+      return done;
+    } catch (e) {
+      return fail(stop.signal.aborted ? "The sign-in was cancelled." : (e as Error)?.message || "The sign-in did not work. Try again.");
+    } finally {
+      if (this.signingIn === stop) this.signingIn = null;
+    }
+  }
+
+  cancelSignIn() {
+    this.signingIn?.abort();
+  }
+
+  signOut(id: string): Result {
+    try {
+      this.deps.store.setSecret(secretName.signIn(String(id)), "");
+    } catch {
+      return fail("The sign-out could not be saved. Check that the disk is not full.");
+    }
+    this.sendSecrets();
+    return done;
   }
 
   run(memberId: string, input: string): Result<string> {

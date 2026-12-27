@@ -2,7 +2,7 @@
 // its limits, the run record, and the outgoing webhooks when a top-level run ends.
 //
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
-import { McpClient, McpError, mcpToolName, type McpTool } from "./mcp";
+import { McpClient, McpError, McpSignInError, mcpToolName, type McpTool, type McpToken } from "./mcp";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { systemPrompt } from "./prompt";
@@ -32,7 +32,7 @@ export interface EngineHost {
   updateRun(run: Run): void;
   /** The key is used for the request and nothing else; it is never stored on a run or logged. */
   provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
-  connectorToken(connectorId: string): string | null;
+  connectorToken(connector: Connector): McpToken;
   webhookSecret(webhookId: string): string | null;
   consent(): boolean;
   fetch: typeof fetch;
@@ -209,7 +209,7 @@ export class Engine {
           });
         }
       } catch (e) {
-        this.step(run, "note", `Connector "${connector.name}" is unavailable`, e instanceof McpError ? e.message : "It could not be reached.");
+        this.step(run, "note", `Connector "${connector.name}" ${e instanceof McpSignInError ? "needs a sign-in" : "is unavailable"}`, e instanceof McpError ? e.message : "It could not be reached.");
       }
     }
     return tools;
@@ -217,7 +217,7 @@ export class Engine {
 
   private async connect(connector: Connector): Promise<McpEntry> {
     if (!allowedUrl(connector.url)) throw new McpError("Its URL must start with https://.");
-    const client = new McpClient(connector.url, this.host.connectorToken(connector.id), this.host.fetch, this.host.appVersion);
+    const client = new McpClient(connector.url, this.host.connectorToken(connector), this.host.fetch, this.host.appVersion);
     return { client, tools: await client.listTools() };
   }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.6.1] — 2026-12-28
+
+### Added
+- Sign in to a connector in your browser. Services such as Notion and Tavily need it: press Test, then Sign in. The app
+  renews the sign-in by itself, and Sign out forgets it. It is encrypted on this computer, never in the team file, and only
+  ever sent to the address it was made for.
+- Add connector also stands in the middle of an empty Connectors page, next to Add DeepWiki, which fills in the details.
+
+### Changed
+- When a connector does not work, the message says what to do about it: a wrong address, a server of the old kind, a
+  refused token, no answer in time. A task that meets a connector without its sign-in says so and carries on.
+
 ## [4.6.0] — 2026-12-27
 
 ### Added

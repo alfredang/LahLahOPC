@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
 import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
+import { allowedUrl } from "../shared/workforce/team";
 import { PlannerStore } from "./store";
 import { WorkforceHost } from "./workforceHost";
 import { WorkforceStore } from "./workforceStore";
@@ -202,6 +203,10 @@ if (!app.requestSingleInstanceLock()) {
         },
       },
       fetch: agentFetch,
+      openBrowser: async (url) => {
+        if (!allowedUrl(url)) throw new Error("Not a web address.");
+        await shell.openExternal(url);
+      },
       appVersion: app.getVersion(),
       deviceName: os.hostname(),
       send: (patch) => {
@@ -237,6 +242,9 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:secret", (name, value) => wf.setSecret(name, value));
     handle("wf:models", (provider) => wf.loadModels(provider));
     handle("wf:test-connector", (input) => wf.testConnector(input));
+    handle("wf:sign-in", (id) => wf.signIn(id));
+    handle("wf:sign-in-cancel", () => wf.cancelSignIn());
+    handle("wf:sign-out", (id) => wf.signOut(id));
     handle("wf:run", (memberId, input) => wf.run(memberId, input));
     handle("wf:clear-runs", () => wf.clearRuns());
     handle("wf:export", async () => {

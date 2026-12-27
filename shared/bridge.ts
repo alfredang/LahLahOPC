@@ -23,13 +23,16 @@ export type Result<T = undefined> = { ok: true; value: T } | { ok: false; error:
 export interface WorkforceState {
   team: Team;
   device: DeviceSettings;
-  /** Names of the secrets that are set, e.g. "provider:openai", "connector:<id>", "webhook:<id>". Never their values. */
+  /** Names of the secrets that are set, e.g. "provider:openai", "connector:<id>", "signin:<id>", "webhook:<id>". Never their values. */
   secrets: string[];
   runs: Run[];
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
 }
+
+/** The tools a connector offers, or the reason it needs a sign-in in the browser. */
+export type ConnectorTest = { tools: string[] } | { signIn: string };
 
 export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
@@ -43,7 +46,11 @@ export interface WorkforceBridge {
   setSecret(name: string, value: string): Promise<Result>;
   loadModels(provider: ProviderId): Promise<Result<string[]>>;
   /** Connects to an MCP server and lists its tools. `token` is one just typed and not yet saved. */
-  testConnector(input: { id: string; url: string; token?: string }): Promise<Result<string[]>>;
+  testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>>;
+  /** Signs in to a saved connector in the browser. Settles when that is done, cancelled or 5 minutes old. */
+  signIn(connectorId: string): Promise<Result>;
+  cancelSignIn(): Promise<void>;
+  signOut(connectorId: string): Promise<Result>;
   /** Starts a run and returns its id; progress arrives through onChange. */
   run(memberId: string, input: string): Promise<Result<string>>;
   clearRuns(): Promise<Result>;

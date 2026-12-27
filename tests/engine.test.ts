@@ -556,7 +556,7 @@ describe("model lists, connectors and outgoing webhooks in a run", () => {
       if (isAgent(req, "Nova")) return { json: n ? say("Nova found pages.") : toolCall("my_notion__search", { q: "ember" }) };
       return { json: n === 0 ? toolCall("my_notion__search", { q: "paper" }) : n === 1 ? toolCall("delegate_task", { to: "Nova", task: "Search too" }) : say("All found.") };
     });
-    const host = fakeHost(t, stub.url, { connectorToken: (id) => (id === good.id ? "tok-9" : null) });
+    const host = fakeHost(t, stub.url, { connectorToken: (c) => (c.id === good.id ? "tok-9" : null) });
     const run = await new Engine(host).start(atlas.id, "Search", "task").done;
     expect(run).toMatchObject({ status: "succeeded", output: "All found." });
     const names = chats(stub)[0].body.tools.map((x: any) => x.function.name);

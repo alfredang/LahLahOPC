@@ -87,7 +87,7 @@ describe("MCP client over Streamable HTTP", () => {
     const stub = await mcpServer({ token: "tok-123" });
     await new McpClient(stub.url, "tok-123", fetch, "4").listTools();
     expect(stub.seen.every((r) => r.headers.authorization === "Bearer tok-123")).toBe(true);
-    await expect(new McpClient(stub.url, "wrong", fetch, "4").listTools()).rejects.toThrow(/401.*token/);
+    await expect(new McpClient(stub.url, "wrong", fetch, "4").listTools()).rejects.toThrow(/did not accept the saved token/);
     await stub.close();
   });
 
