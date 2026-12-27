@@ -50,6 +50,8 @@ export interface EngineHost {
   consent(): boolean;
   fetch: typeof fetch;
   now(): Date;
+  /** The to-do a board card was made from, if any. */
+  itemOf?(cardId: string): string | undefined;
   deviceName: string;
   appVersion: string;
 }
@@ -95,15 +97,15 @@ export class Engine {
    * Starts a top-level run. The run record exists as soon as this returns; `done` settles when the
    * run and its outgoing webhooks have finished, and never rejects (a failure is on the record).
    */
-  start(memberId: string, input: string, origin: Origin): { runId: string; done: Promise<Run> } {
-    const run = this.open(memberId, input, origin, null);
+  start(memberId: string, input: string, origin: Origin, itemId?: string): { runId: string; done: Promise<Run> } {
+    const run = this.open(memberId, input, origin, null, itemId);
     const tree: Tree = { children: 0, mcp: new Map() };
     const done = this.execute(run, 0, tree).then(() => this.announce(run)).then(() => run, () => run);
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null): Run {
-    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null };
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, itemId?: string): Run {
+    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null, ...(itemId ? { itemId } : {}) };
     this.host.addRun(run);
     return run;
   }

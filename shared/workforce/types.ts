@@ -183,6 +183,8 @@ export interface Run {
   steps: RunStep[];
   startedAt: string;
   endedAt: string | null;
+  /** The to-do this task was given from. Kept on this device with the run. */
+  itemId?: string;
 }
 
 /** Settings that stay on this PC (spec section 6). Secrets are not here: see electron/workforceStore.ts. */
@@ -201,6 +203,8 @@ export interface DeviceSettings {
   programs: Record<string, string>;
   /** Tools the person let agents run without asking, by connector id. */
   allowedTools: Record<string, string[]>;
+  /** The to-do each board card was made from, by card id. */
+  givenCards: Record<string, string>;
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
@@ -234,6 +238,7 @@ export const defaultDevice = (): DeviceSettings => ({
   defaultModel: null,
   programs: {},
   allowedTools: {},
+  givenCards: {},
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

@@ -61,6 +61,8 @@ export interface WorkforceBridge {
   askAgain(connectorId: string): Promise<Result>;
   /** Starts a run and returns its id; progress arrives through onChange. */
   run(memberId: string, input: string): Promise<Result<string>>;
+  /** Gives an open to-do to the team, the way the mode says. */
+  giveItem(itemId: string): Promise<Result>;
   clearRuns(): Promise<Result>;
   /** Save dialog → workforce.json. The value is the path, or null when cancelled. */
   exportTeam(): Promise<Result<string | null>>;

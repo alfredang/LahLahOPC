@@ -33,7 +33,8 @@ export interface Shell {
   /** Shows the consent question when it has not been answered; resolves true once agents may call a model. */
   consent(): Promise<boolean>;
   editMember(member: Member, isNew?: boolean): void;
-  go(view: string): void;
+  /** Opens a page; `sub` is a view of Tasks, and `runId` the task to show there. */
+  go(view: string, sub?: string, runId?: string | null): void;
 }
 export const ShellContext = createContext<Shell>({ consent: async () => false, editMember: () => {}, go: () => {} });
 export const useShell = () => useContext(ShellContext);

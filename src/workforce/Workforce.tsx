@@ -1,5 +1,5 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Bot, Building2, Cable, CalendarClock, GitFork, Kanban, Sparkles, UserRound } from "lucide-react";
+import { Bot, Building2, Cable, CalendarClock, GitFork, ListChecks, Sparkles, UserRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
@@ -10,7 +10,7 @@ import { Connectors, Skills } from "./Library";
 import { MemberEditor } from "./MemberEditor";
 import { Members } from "./Members";
 import { OrgChart } from "./OrgChart";
-import { Work } from "./Work";
+import { Tasks, type TasksView } from "./Tasks";
 import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
@@ -20,7 +20,7 @@ export const WORKFORCE_VIEWS = [
   { id: "human", title: "Human", icon: UserRound },
   { id: "agent", title: "Agent", icon: Bot },
   { id: "org", title: "Org chart", icon: GitFork },
-  { id: "work", title: "Work", icon: Kanban },
+  { id: "tasks", title: "Tasks", icon: ListChecks },
 ] as const;
 export const PLUGIN_VIEWS = [
   { id: "connectors", title: "Connectors", icon: Cable },
@@ -31,10 +31,10 @@ export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled jobs", icon: Cale
 export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORKFORCE_VIEWS, ...PLUGIN_VIEWS, ...SCHEDULE_VIEWS] as const;
 export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];
 
-export function WorkforceScreen({ view, group, state }: { view: WorkforceView; group: string | null; state: WorkforceState }) {
+export function WorkforceScreen({ view, group, state, tasks }: { view: WorkforceView; group: string | null; state: WorkforceState; tasks: { view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void } }) {
   switch (view) {
     case "company": return <Company state={state} />;
-    case "work": return <Work state={state} />;
+    case "tasks": return <Tasks state={state} {...tasks} />;
     case "human":
     case "agent": return <Members key={view} state={state} kind={view} group={group} />;
     case "jobs": return <Jobs state={state} />;
@@ -45,7 +45,7 @@ export function WorkforceScreen({ view, group, state }: { view: WorkforceView; g
 }
 
 /** Provides the member editor, the questions of waiting tools and the consent question to everything inside it. */
-export function WorkforceShell({ state, go, children }: { state: WorkforceState; go(view: string): void; children: ReactNode }) {
+export function WorkforceShell({ state, go, children }: { state: WorkforceState; go: Shell["go"]; children: ReactNode }) {
   const [editing, setEditing] = useState<{ member: Member; isNew: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");

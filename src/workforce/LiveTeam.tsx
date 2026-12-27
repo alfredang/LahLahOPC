@@ -1,4 +1,4 @@
-// The Live team view of the Work screen: the team on a floor, laid out like the org chart, with work
+// The Live team view of the Tasks page: the team on a floor, laid out like the org chart, with work
 // travelling along the lines as it is handed over and back; then the flow of the task, the answer of the step
 // you pick, and what happened in order. All of it is read from the run records (shared/workforce/live.ts).
 import { Check, Flag } from "lucide-react";

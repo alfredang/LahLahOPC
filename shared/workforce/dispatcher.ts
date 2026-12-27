@@ -69,7 +69,7 @@ export class Dispatcher {
     const boss = coordinator(team);
     let failure = boss ? "" : "There is no enabled agent to triage cards.";
     if (boss) {
-      const run = await this.engine.start(boss.id, `${TRIAGE_PROMPT}\n\n${cardText(team, card)}`, "card").done;
+      const run = await this.engine.start(boss.id, `${TRIAGE_PROMPT}\n\n${cardText(team, card)}`, "card", host.itemOf?.(cardId)).done;
       if (run.status === "failed") failure = run.error;
     }
     const after = host.team().cards.find((c) => c.id === cardId);
@@ -87,7 +87,7 @@ export class Dispatcher {
     const team = host.team();
     const card = team.cards.find((c) => c.id === cardId);
     if (!card) return;
-    const run = await this.engine.start(assigneeId, cardText(team, card), "card").done;
+    const run = await this.engine.start(assigneeId, cardText(team, card), "card", host.itemOf?.(cardId)).done;
     const now = host.team();
     if (now.cards.find((c) => c.id === cardId)?.status !== "running") return;
     if (run.status === "succeeded") host.setTeam(patchCard(now, cardId, { status: now.reviewBeforeDone ? "review" : "done", result: cardResult(run.output), runningOn: "" }));

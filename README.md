@@ -98,9 +98,11 @@ it? Your earlier data is still on the Mac: install
   - *Kanban*: the task becomes a card. The coordinator triages it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent can message any other.
-- **Execution.** One live log of all work on this computer: who started what, each tool, hand-off and note, and how it
-  ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
-- **History.** Every task on the Work screen shows how it moved through the team: who asked whom, and each answer
+- **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or press "Give to the team": its row
+  says who is working on it and who did it.
+- **Execution** (a view of Tasks). One live log of every task on this computer: who started what, each tool, hand-off and
+  note, and how it ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
+- **History** (a view of Tasks). Every task shows how it moved through the team: who asked whom, and each answer
   coming back. Open "Every step in detail" for the full record. A failed task shows its error.
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
@@ -114,7 +116,7 @@ it? Your earlier data is still on the Mac: install
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Appointments and to-dos** (under Schedules). Appointments, to-dos, projects, a calendar and reminders. Agents with the Planner tool can
+- **Appointments** (under Schedules). Appointments, projects, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.

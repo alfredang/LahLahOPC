@@ -1,4 +1,4 @@
-// Run history, a view of the Work screen: each task with the flow through the team, the answer, and every step under it.
+// Run history, a view of the Tasks page: each task with the flow through the team, the answer, and every step under it.
 import { ArrowRightLeft, Flag, Play, ScrollText, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";

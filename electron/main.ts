@@ -32,6 +32,8 @@ if (process.platform === "win32") app.setAppUserModelId("com.tertiaryinfotech.la
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 let win: BrowserWindow | null = null;
+/** On disk, so the window remembers what is folded and the view last picked. It holds nothing else. */
+const WINDOW_SESSION = "persist:lahlah-window";
 let tray: Tray | null = null;
 let quitting = false;
 let toldAboutTray = false;
@@ -51,7 +53,7 @@ const isHttps = (u: unknown): u is string => {
 };
 
 function createWindow() {
-  const windowSession = session.fromPartition("lahlah-window");
+  const windowSession = session.fromPartition(WINDOW_SESSION);
   win = new BrowserWindow({
     width: 1240,
     height: 820,
@@ -154,6 +156,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => {
     quitting = true;
     void workforce?.stop();
+    session.fromPartition(WINDOW_SESSION).flushStorageData();
   });
   // No page this app shows may open another window, attach a webview, or load anything but the app itself.
   app.on("web-contents-created", (_e, contents) => {
@@ -172,7 +175,7 @@ if (!app.requestSingleInstanceLock()) {
     };
 
     // The window's own session: it serves the app's files and refuses every other request and permission.
-    const windowSession = session.fromPartition("lahlah-window");
+    const windowSession = session.fromPartition(WINDOW_SESSION);
     windowSession.protocol.handle("app", (request) => {
       const file = path.normalize(path.join(distDir, decodeURIComponent(new URL(request.url).pathname)));
       if (!file.startsWith(distDir + path.sep) || !fs.existsSync(file)) return new Response("Not found", { status: 404 });
@@ -257,6 +260,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:answer-ask", (id, answer) => wf.answerAsk(id, answer));
     handle("wf:ask-again", (id) => wf.askAgain(id));
     handle("wf:run", (memberId, input) => wf.run(memberId, input));
+    handle("wf:give-item", (itemId) => wf.giveItem(itemId));
     handle("wf:clear-runs", () => wf.clearRuns());
     handle("wf:export", async () => {
       const r = await dialog.showSaveDialog(win!, { defaultPath: "workforce.json", filters: [{ name: "Team file", extensions: ["json"] }] });

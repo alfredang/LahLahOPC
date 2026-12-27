@@ -43,19 +43,19 @@ describe("the execution log", () => {
     expect(brief([cut])).toEqual(["atlas Failed", "atlas Tool Look", "atlas Started"]);
   });
 
-  it("filters by task, by agent, and by works that run or failed", () => {
-    expect(new Set(executionLog(runs, { work: "hub" }).map((l) => l.workId))).toEqual(new Set(["hub"]));
-    expect(brief(runs, { work: "hub", member: "nova" })).toEqual(["nova Finished 58 s", "nova Tool Search", "nova Started"]);
+  it("filters by task, by agent, and by tasks that run or failed", () => {
+    expect(new Set(executionLog(runs, { task: "hub" }).map((l) => l.taskId))).toEqual(new Set(["hub"]));
+    expect(brief(runs, { task: "hub", member: "nova" })).toEqual(["nova Finished 58 s", "nova Tool Search", "nova Started"]);
     expect(brief(runs, { show: "running" })).toEqual(["atlas Tool Look", "atlas Started"]);
     expect(brief(runs, { show: "failed" })).toEqual(["echo Failed", "echo Started"]);
-    // A work counts as failed when a run inside it failed, and then all its events show.
+    // A task counts as failed when a run inside it failed, and then all its events show.
     expect(brief([{ ...child, status: "failed", error: "x" }, hub], { show: "failed" })).toHaveLength(7);
-    expect(executionLog(runs, { work: "hub", show: "failed" })).toEqual([]);
+    expect(executionLog(runs, { task: "hub", show: "failed" })).toEqual([]);
     expect(executionLog([])).toEqual([]);
   });
 
-  it("treats a run whose parent is no longer stored as a work of its own", () => {
-    expect(executionLog([child]).every((l) => l.workId === "child")).toBe(true);
+  it("treats a run whose parent is no longer stored as a task of its own", () => {
+    expect(executionLog([child]).every((l) => l.taskId === "child")).toBe(true);
   });
 
   it("writes times, days and plain text", () => {

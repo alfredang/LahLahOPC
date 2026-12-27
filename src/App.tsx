@@ -1,4 +1,4 @@
-import { Archive, CalendarDays, CalendarHeart, ChevronRight, CircleCheckBig, List as ListIcon, Network, Pin, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
+import { Archive, CalendarDays, CalendarHeart, ChevronRight, List as ListIcon, Network, Plus, Search, Settings as Gear, Sun, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { parseEntry } from "../shared/parser";
 import { addDays, isOverdue, itemsFor, searchItems, startOfDay, type View } from "../shared/planner";
@@ -11,14 +11,14 @@ import { when } from "./format";
 import { AREA_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { groupsOf } from "../shared/workforce/team";
 import { versionLabel } from "./platform";
+import { GiveToTeam } from "./workforce/GiveToTeam";
+import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
 
 const views = [
   { type: "appointments", title: "Appointments", icon: CalendarHeart },
   { type: "today", title: "Today", icon: Sun },
-  { type: "tasks", title: "To-Do", icon: CircleCheckBig },
   { type: "calendar", title: "Calendar", icon: CalendarDays },
-  { type: "pinned", title: "Pinned", icon: Pin },
   { type: "archive", title: "Archive", icon: Archive },
 ] as const;
 
@@ -26,7 +26,7 @@ const empty: Record<string, string> = {
   today: "Nothing due today. Type below to add something.",
   appointments: "No appointments yet. Try “Lunch with Sam tomorrow at 1pm”.",
   tasks: "No to-dos. Try “Buy printer paper”.",
-  pinned: "Pin an item to keep it here.",
+  pinned: "No pinned to-dos. Pin one to keep it here.",
   archive: "Items you tick off are kept here.",
   list: "This project has no open items. Type below to add to it.",
 };
@@ -35,7 +35,11 @@ export function App() {
   const [data, setData] = useState<PlannerData | null>(null);
   const [view, setView] = useState<View>({ type: "today" });
   // The Company or Workforce screen in front, or null while a planner view is.
-  const [area, setArea] = useState<WorkforceView | null>("work");
+  const [area, setArea] = useState<WorkforceView | null>("tasks");
+  // Tasks: the view last picked (kept on this computer), a task to open it on, and which to-dos to list.
+  const [pickedView, setPickedView] = useState(() => TASKS_VIEWS.find(([v]) => v === localStorage.getItem("tasks.view"))?.[0] ?? "todo");
+  const [tasksRun, setTasksRun] = useState<string | null>(null);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   // On the Human and Agent pages: the one group to show, or null for all of them.
   const [group, setGroup] = useState<string | null>(null);
   // What is folded in the sidebar: headings ("head:…"), Human and Agent. Kept on this computer.
@@ -105,12 +109,20 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const openArea = useCallback((name: string, inGroup: string | null = null) => {
-    setGroup(inGroup);
+  const setTasksView = useCallback((v: TasksView, run: string | null = null) => {
+    localStorage.setItem("tasks.view", v);
+    setPickedView(v);
+    setTasksRun(run);
+    setQuery("");
+  }, []);
+  /** `sub` is a group on Human and Agent, and a view on Tasks. */
+  const openArea = useCallback((name: string, sub: string | null = null, run: string | null = null) => {
+    if (name === "tasks" && sub) setTasksView(sub as TasksView, run);
+    setGroup(name === "tasks" ? null : sub);
     if (name === "settings") setView({ type: "settings" });
     setArea(name === "settings" ? null : (name as WorkforceView));
     setQuery("");
-  }, []);
+  }, [setTasksView]);
 
   const fold = (id: string) => {
     const next = folded.includes(id) ? folded.filter((f) => f !== id) : [...folded, id];
@@ -127,7 +139,7 @@ export function App() {
   const remove = (item: Item) => commit({ ...data, items: data.items.filter((i) => i.id !== item.id) }, "Deleted");
   const blank = (patch: Partial<Item>): Item => ({
     id: crypto.randomUUID(), title: "", notes: "", kind: "task", date: null, done: false, pinned: false, priority: "none",
-    listId: view.type === "list" ? view.id : null, createdAt: Date.now(), doneAt: null, ...patch,
+    listId: !area && view.type === "list" ? view.id : null, createdAt: Date.now(), doneAt: null, ...patch,
   });
 
   const parsed = parseEntry(draft, new Date(now));
@@ -156,26 +168,38 @@ export function App() {
       { ...data, lists: data.lists.filter((l) => l.id !== list.id), items: data.items.map((i) => (i.listId === list.id ? { ...i, listId: null } : i)) },
       `Deleted the project ${list.name}. Its items were kept`,
     );
-    go({ type: "tasks" });
+    openArea("tasks", "todo");
   };
 
   const currentList = view.type === "list" ? data.lists.find((l) => l.id === view.id) : undefined;
   const openGroup = area === "human" || area === "agent" ? groupsOf(workforce.team, area).find((g) => g.id === group) : undefined;
   const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
-  const shown = query ? searchItems(data.items, data.lists, query) : itemsFor(view, data.items, now);
+  const kanban = workforce.team.mode === "kanban";
+  const tasksView = pickedView === "board" && !kanban ? "live" : pickedView;
+  const todo = area === "tasks" && tasksView === "todo";
+  const todos = itemsFor({ type: "tasks" }, data.items, now);
+  const pinned = todos.filter((i) => i.pinned);
+  const shown = query ? searchItems(data.items, data.lists, query) : todo ? (pinnedOnly ? pinned : todos) : itemsFor(view, data.items, now);
   const rows = (items: Item[]) => (
     <ul className="rows">
       {items.map((i) => (
         <ItemRow key={i.id} item={i} now={now} list={data.lists.find((l) => l.id === i.listId)?.name}
+          team={i.kind === "task" && !i.done && <GiveToTeam itemId={i.id} title={i.title} state={workforce} onError={(text) => setToast({ text })} />}
           onToggle={() => toggle(i)} onPin={() => change(i, { pinned: !i.pinned })} onOpen={() => setEditing({ item: i, isNew: false })} />
       ))}
     </ul>
   );
 
-  const running = workforce.runs.filter((r) => r.status === "running" && !r.parentRunId).length;
+  const search = (
+    <label className="search">
+      <Search size={15} />
+      <input ref={searchRef} aria-label="Search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {query && <button className="icon" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
+    </label>
+  );
   const areaRow = ({ id, title, icon: Icon }: (typeof AREA_VIEWS)[number]) => (
     <button key={id} className="nav" aria-current={area === id && !openGroup ? "page" : undefined} onClick={() => openArea(id)}>
-      <Icon size={16} />{title}{id === "work" && running > 0 && <span className="count">{running}</span>}
+      <Icon size={16} />{title}{id === "tasks" && todos.length > 0 && <span className="count">{todos.length}</span>}
     </button>
   );
   const unfolded = (name: string) => !folded.includes(`head:${name}`);
@@ -253,19 +277,25 @@ export function App() {
           <h1>{title}</h1>
           {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete project</button>}
           {!area && !query && view.type === "appointments" && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
-          {!area && view.type !== "settings" && (
-            <label className="search">
-              <Search size={15} />
-              <input ref={searchRef} aria-label="Search" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-              {query && <button className="icon" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
-            </label>
-          )}
+          {!area && view.type !== "settings" && search}
+          {area === "tasks" && <ViewSwitch view={tasksView} kanban={kanban} onView={setTasksView} />}
         </header>
         {workforce.warning && area && <div className="notice" role="alert">{workforce.warning}</div>}
         {error && <div className="notice" role="alert">{error}<button className="icon" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} /></button></div>}
 
         <section className="content">
-          {area ? <WorkforceScreen view={area} group={openGroup?.id ?? null} state={workforce} /> : query || !["calendar", "settings", "appointments", "today"].includes(view.type) ? (
+          {todo ? (
+            <div className="wf">
+              {workforce.team.members.length === 0 && <BuildTeam />}
+              <div className="wf-bar">
+                {([[false, "All tasks", todos.length], [true, "Pinned tasks", pinned.length]] as const).map(([only, name, count]) => (
+                  <button key={name} type="button" className="pill" aria-pressed={pinnedOnly === only && !query} onClick={() => { setPinnedOnly(only); setQuery(""); }}>{name}<span className="count">{count}</span></button>
+                ))}
+                {search}
+              </div>
+              {shown.length ? rows(shown) : <p className="empty">{query ? "No matches." : empty[pinnedOnly ? "pinned" : "tasks"]}</p>}
+            </div>
+          ) : area ? <WorkforceScreen view={area} group={openGroup?.id ?? null} state={workforce} tasks={{ view: tasksView, run: tasksRun, onView: setTasksView }} /> : query || !["calendar", "settings", "appointments", "today"].includes(view.type) ? (
             shown.length ? rows(shown) : <p className="empty">{query ? "No matches." : empty[view.type]}</p>
           ) : view.type === "calendar" ? (
             <Calendar items={data.items} now={now} weekStart={data.settings.weekStart} rows={rows}
@@ -281,7 +311,7 @@ export function App() {
           )}
         </section>
 
-        {view.type !== "settings" && !area && (
+        {(todo || (view.type !== "settings" && !area)) && (
           <form className="capture" onSubmit={(e) => { e.preventDefault(); capture(); }}>
             <div className="preview" aria-live="polite">
               {parsed && <><b>{parsed.kind === "task" ? "To-do" : "Appointment"}</b> {parsed.title}{parsed.date !== null && <span> · {when(parsed.date, now)}</span>}</>}

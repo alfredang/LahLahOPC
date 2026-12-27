@@ -427,6 +427,16 @@ button.flow:hover { background: var(--select); }
 .log li > span { min-width: 0; }
 .log time { flex: none; font-size: 11.5px; line-height: 19px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .log .failed { color: var(--danger); }
+.pill { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 13px; font-weight: 500; }
+.pill[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.pill[aria-pressed="true"] .count { color: inherit; }
+.wf-bar .search { margin-left: auto; }
+.give { min-height: 26px; padding: 0 9px; font-size: 12px; }
+.given { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 200px; padding: 2px 9px; border-radius: 999px; background: var(--select); font-size: 12px; font-weight: 600; }
+.given:hover { text-decoration: underline; }
+.given.working { background: var(--ember-soft); color: var(--ember-ink); }
+.given.done { color: var(--good); }
+.given.failed { color: var(--danger); }
 .ex-bar .field { width: auto; max-width: 260px; min-height: 32px; padding: 3px 8px; font-size: 13px; text-overflow: ellipsis; }
 .wf .ex-day h2 { margin: 2px 0 6px; }
 .ex-log { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13px; }

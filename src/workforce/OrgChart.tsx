@@ -99,7 +99,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
   };
 
   if (!team.members.length) {
-    return <div className="wf"><p className="empty">No members yet. Start a team on the Work screen, or add members on the Human and Agent pages.</p></div>;
+    return <div className="wf"><p className="empty">No members yet. Start a team on the Tasks page, or add members on the Human and Agent pages.</p></div>;
   }
   return (
     <div className="wf org" onDragOver={follow}>

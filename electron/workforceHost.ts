@@ -13,7 +13,7 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, coordinator, newCard } from "../shared/workforce/team";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import { cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
@@ -79,6 +79,7 @@ export class WorkforceHost {
       program: (c) => this.program(c),
       mayRun: (id, tool) => store.device.allowedTools[id]?.includes(tool) === true,
       ask: (ask) => this.ask(ask),
+      itemOf: (cardId) => store.device.givenCards[cardId],
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
       consent: () => store.device.consent,
       fetch: deps.fetch,
@@ -519,6 +520,25 @@ export class WorkforceHost {
     if (!text) return fail("Say what the team should do.");
     if (!this.deps.store.team.members.some((m) => m.id === memberId)) return fail("That team member no longer exists.");
     return ok(this.engine.start(memberId, text, "task").runId);
+  }
+
+  /** Gives a to-do to the team as the composer on Tasks does: a card in Kanban, else a task for the coordinator. */
+  giveItem(itemId: string): Result {
+    const { store, planner } = this.deps;
+    const item = planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done);
+    if (!item) return fail("That to-do is no longer open.");
+    const task = [item.title, item.notes.trim()].filter(Boolean).join("\n\n");
+    if (store.team.mode === "kanban") {
+      const title = item.title.slice(0, 120);
+      const card = newCard({ title, detail: title === item.title ? item.notes.trim() : task });
+      // The link first: the board may start the card at once.
+      this.saveDevice({ givenCards: { ...store.device.givenCards, [card.id]: item.id } });
+      return this.edit({ type: "card.save", card });
+    }
+    const lead = coordinator(store.team);
+    if (!lead) return fail("Add an agent and switch it on before giving the team a task.");
+    this.engine.start(lead.id, task, "task", item.id);
+    return done;
   }
 
   clearRuns(): Result {

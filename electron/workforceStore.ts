@@ -30,15 +30,20 @@ export const secretName = {
   webhook: (id: string) => `webhook:${id}`,
 };
 
-/** Keeps whole runs (a top-level run with everything under it), newest first, within the limit. */
-export function trimRuns(runs: Run[], max = MAX_RUNS): Run[] {
-  if (runs.length <= max) return runs;
+/** Finds the top-level run a run belongs to. */
+function rootsOf(runs: Run[]): (r: Run) => string {
   const byId = new Map(runs.map((r) => [r.id, r]));
-  const rootOf = (r: Run): string => {
+  return (r) => {
     let at = r;
     for (let i = 0; i < 10 && at.parentRunId && byId.has(at.parentRunId); i++) at = byId.get(at.parentRunId)!;
     return at.id;
   };
+}
+
+/** Keeps whole runs (a top-level run with everything under it), newest first, within the limit. */
+export function trimRuns(runs: Run[], max = MAX_RUNS): Run[] {
+  if (runs.length <= max) return runs;
+  const rootOf = rootsOf(runs);
   const keep = new Set<string>();
   let count = 0;
   for (const root of runs.filter((r) => rootOf(r) === r.id)) {
@@ -106,6 +111,7 @@ export class WorkforceStore {
         defaultModel: readDefaultModel(d.defaultModel),
         programs: Object.fromEntries(Object.entries(d.programs ?? {}).filter(([, v]) => typeof v === "string" && v)),
         allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
+        givenCards: Object.fromEntries(Object.entries(d.givenCards ?? {}).filter(([, v]) => typeof v === "string")),
       };
     }
 
@@ -145,6 +151,9 @@ export class WorkforceStore {
       const only = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => kept.has(id)));
       this.setDevice({ programs: only(programs), allowedTools: only(allowedTools) });
     }
+    const { givenCards } = this.device;
+    const cards = new Set(clean.cards.map((c) => c.id));
+    if (Object.keys(givenCards).some((id) => !cards.has(id))) this.setDevice({ givenCards: Object.fromEntries(Object.entries(givenCards).filter(([id]) => cards.has(id))) });
   }
 
   /** Parses and checks a file to import. Throws TeamFileError with the reason; changes nothing. */
@@ -213,7 +222,10 @@ export class WorkforceStore {
   }
 
   clearRuns() {
-    this.runs = this.runs.filter((r) => r.status === "running");
+    // A task that still runs keeps everything under it.
+    const rootOf = rootsOf(this.runs);
+    const live = new Set(this.runs.filter((r) => r.status === "running").map(rootOf));
+    this.runs = this.runs.filter((r) => live.has(rootOf(r)));
     this.saveRunsSoon();
   }
 

@@ -10,16 +10,26 @@
   on this computer, never in the team file, and only ever sent to the address it was made for.
 - Connectors can be programs on your computer. The app starts one when an agent uses it, and stops it after 10 idle
   minutes and when you quit. Its command is one you chose or typed here; a team file you import cannot start anything.
-- Execution, a new view on Work: one live log of all work, a line for each start, tool, hand-off, note and result. Filter
-  it by task, agent, running or failed, open a line for its full text, and copy the log. History has "Show its log".
+- Execution, a new view on Tasks: one live log of every task, whoever or whatever started it, with a line for each start,
+  tool, hand-off, note and result. Filter it by task, agent, running or failed, open a line for its full text, and copy
+  the log. History has "Show its log".
+- Give a to-do to the team. "Give to the team" on its row starts it as a task, or as a card in Kanban. The row then says
+  who is working on it, who did it, or that it failed, and opens its log. You tick the to-do off yourself.
 - Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
   what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.
 
 ### Changed
+- Work is now called Tasks, as on the iPhone, and it starts with your to-dos: To-do, Live team, Board (in Kanban),
+  Execution and History. To-Do and Pinned moved there from Schedules, as "All tasks" and "Pinned tasks". The app opens on
+  the view you used last, and the sidebar shows how many to-dos are open.
 - When a connector does not work, the message says what to do about it: a wrong address, a server of the old kind, a
   refused token, no answer in time. A task that meets a connector without its sign-in says so and carries on.
 - The headings in the sidebar are larger and bolder, and each one folds. The app remembers which.
 - A connector with more than 60 tools is offered to agents as a search and a call, so it no longer fills every request.
+
+### Fixed
+- What you folded in the sidebar is still folded after you quit and open the app again.
+- Clear history keeps the finished parts of a task that is still running.
 
 ## [4.6.0] — 2026-12-27
 

@@ -1,4 +1,5 @@
 import { Check, Pin, Video } from "lucide-react";
+import type { ReactNode } from "react";
 import { isOverdue } from "../shared/planner";
 import type { Item } from "../shared/types";
 import { firstLink, isMeeting, when } from "./format";
@@ -7,12 +8,14 @@ interface Props {
   item: Item;
   now: number;
   list?: string;
+  /** What the team does with it. */
+  team?: ReactNode;
   onToggle(): void;
   onPin(): void;
   onOpen(): void;
 }
 
-export function ItemRow({ item, now, list, onToggle, onPin, onOpen }: Props) {
+export function ItemRow({ item, now, list, team, onToggle, onPin, onOpen }: Props) {
   const link = firstLink(item.notes);
   return (
     <li className={item.done ? "row done" : "row"}>
@@ -27,6 +30,7 @@ export function ItemRow({ item, now, list, onToggle, onPin, onOpen }: Props) {
           {item.notes && <span className="clip">{item.notes}</span>}
         </span>
       </button>
+      {team}
       {link && isMeeting(link) && !item.done && <button className="btn" onClick={() => void window.planner.openLink(link)}><Video size={14} />Join</button>}
       <button className={item.pinned ? "icon on" : "icon"} aria-pressed={item.pinned} aria-label={item.pinned ? "Unpin" : "Pin"} title={item.pinned ? "Unpin" : "Pin"} onClick={onPin}><Pin size={15} /></button>
     </li>

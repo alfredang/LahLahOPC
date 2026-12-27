@@ -1,4 +1,5 @@
-// Work: choose how the team collaborates, give it something to do, watch it work, and look back at every task.
+// Tasks: the to-dos (shown by App), and the team at work: choose how it collaborates, give it something to do,
+// watch it, and look back at every task.
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { coordinator, enabledAgent, newCard } from "../../shared/workforce/team";
@@ -16,11 +17,32 @@ const ABOUT: Record<Mode, string> = {
   a2a: "You pick the agent. Every agent can message any other.",
 };
 
-type View = "live" | "board" | "log" | "history";
-/** The view last picked, kept while the app is open. Kanban opens on its board, the other modes on the live team. */
-let lastViews: { team: View; kanban: View } = { team: "live", kanban: "board" };
+export const TASKS_VIEWS = [["todo", "To-do"], ["live", "Live team"], ["board", "Board"], ["log", "Execution"], ["history", "History"]] as const;
+export type TasksView = (typeof TASKS_VIEWS)[number][0];
+/** The switch at the top right of the page, on every view. The board is there in Kanban only. */
+export function ViewSwitch({ view, kanban, onView }: { view: TasksView; kanban: boolean; onView(v: TasksView): void }) {
+  return <Seg label="View" value={view} options={TASKS_VIEWS.filter(([v]) => kanban || v !== "board") as unknown as [TasksView, string][]} onPick={onView} />;
+}
 
-export function Work({ state }: { state: WorkforceState }) {
+/** Shown on Tasks until there is a team. */
+export function BuildTeam() {
+  const shell = useShell();
+  const [error, setError] = useState("");
+  return (
+    <div className="card starter">
+      <h2>Build your team</h2>
+      <p>A team is people and AI agents in an org chart, or AI agents alone. Start with a ready-made company team (a chief of staff leading strategy, market research, product development and customer service), load a sample company to explore (Kopi Kakis, a coffee brand, or Drama Mama, a micro drama studio), or add your own members and start from scratch.</p>
+      <div className="buttons">
+        <StartTeam onError={setError} />
+        <button className="btn" onClick={() => shell.go("agent")}>Add members myself</button>
+      </div>
+      {error && <p className="run-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** Every view but To-do, which App shows with the planner's list. `run` is a task to open on. */
+export function Tasks({ state, view, run, onView }: { state: WorkforceState; view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void }) {
   const { team, device } = state;
   const shell = useShell();
   const [text, setText] = useState("");
@@ -28,34 +50,17 @@ export function Work({ state }: { state: WorkforceState }) {
   const [assignee, setAssignee] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [views, setViews] = useState(lastViews);
-  const which = team.mode === "kanban" ? "kanban" : "team";
-  const view = views[which];
-  const [show, setShow] = useState<string | null>(null);
-  const pickView = (v: View) => {
-    setShow(null);
-    lastViews = { ...views, [which]: v };
-    setViews(lastViews);
+  /** Kanban opens on its board; the board closes with it. */
+  const pickMode = async (mode: Mode) => {
+    if (!(await attempt(window.workforce.edit({ type: "settings", patch: { mode } }), setError))) return;
+    if (mode === "kanban") onView("board");
+    else if (view === "board") onView("live");
   };
   const lead = coordinator(team);
   const agents = team.members.filter(enabledAgent);
   const target = team.mode === "a2a" ? agents.find((m) => m.id === agent) ?? lead : lead;
 
-  if (team.members.length === 0) {
-    return (
-      <div className="wf">
-        <div className="card starter">
-          <h2>Build your team</h2>
-          <p>A team is people and AI agents in an org chart, or AI agents alone. Start with a ready-made company team (a chief of staff leading strategy, market research, product development and customer service), load a sample company to explore (Kopi Kakis, a coffee brand, or Drama Mama, a micro drama studio), or add your own members and start from scratch.</p>
-          <div className="buttons">
-            <StartTeam onError={setError} />
-            <button className="btn" onClick={() => shell.go("agent")}>Add members myself</button>
-          </div>
-          {error && <p className="run-error" role="alert">{error}</p>}
-        </div>
-      </div>
-    );
-  }
+  if (team.members.length === 0) return <div className="wf"><BuildTeam /></div>;
 
   const submit = async () => {
     const task = text.trim();
@@ -75,7 +80,7 @@ export function Work({ state }: { state: WorkforceState }) {
       if (!(await shell.consent())) return setError("Nothing was sent. Agents wait until you agree.");
       if (await attempt(window.workforce.run(target.id, task), setError)) {
         setText("");
-        pickView("live");
+        onView("live");
       }
     } finally {
       setBusy(false);
@@ -83,12 +88,10 @@ export function Work({ state }: { state: WorkforceState }) {
   };
 
   return (
-    <div className="wf work">
+    <div className="wf">
       <div className="wf-bar">
-        <Seg label="Collaboration mode" value={team.mode} options={[["hub", "Hub & Spoke"], ["kanban", "Kanban"], ["a2a", "A2A"]]}
-          onPick={(mode) => void attempt(window.workforce.edit({ type: "settings", patch: { mode } }), setError)} />
+        <Seg label="Collaboration mode" value={team.mode} options={[["hub", "Hub & Spoke"], ["kanban", "Kanban"], ["a2a", "A2A"]]} onPick={(mode) => void pickMode(mode)} />
         <p>{ABOUT[team.mode]}</p>
-        <Seg label="View" value={view} options={[["live", "Live team"], ...(team.mode === "kanban" ? [["board", "Board"] as [View, string]] : []), ["log", "Execution"], ["history", "History"]]} onPick={pickView} />
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <textarea className="field" rows={2} aria-label="What should the team do?" placeholder="What should the team do?" maxLength={20000} value={text}
@@ -120,9 +123,9 @@ export function Work({ state }: { state: WorkforceState }) {
       {team.mode === "kanban" && device.runOnThisDevice && !device.consent && (
         <p className="hint">Cards wait until you agree to send tasks to your model provider. <button type="button" className="link" onClick={() => void shell.consent()}>Review and agree</button></p>
       )}
-      {view === "live" ? <LiveTeam key={show ?? ""} state={state} show={show} /> : view === "board" ? <Board state={state} />
-        : view === "log" ? <Execution key={show ?? ""} state={state} pick={show} />
-        : <History state={state} onShow={(id, on) => { pickView(on); setShow(id); }} />}
+      {view === "live" ? <LiveTeam key={run ?? ""} state={state} show={run} /> : view === "board" ? <Board state={state} />
+        : view === "log" ? <Execution key={run ?? ""} state={state} pick={run} />
+        : <History state={state} onShow={(id, on) => onView(on, id)} />}
     </div>
   );
 }

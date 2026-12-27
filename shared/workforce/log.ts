@@ -1,11 +1,11 @@
-// The execution log (Work ▸ Execution): every run as single events, newest first. Read from the run records; nothing is stored.
+// The execution log (Tasks ▸ Execution): every run as single events, newest first. Read from the run records; nothing is stored.
 import { duration, seconds } from "./live";
 import type { Run, RunStep } from "./types";
 
 export type LogEvent = "Started" | "Tool" | "Hand-off" | "Note" | "Finished" | "Failed";
 export type LogShow = "all" | "running" | "failed";
-/** `workId` is the top-level task the event belongs to. */
-export interface LogLine { id: string; workId: string; memberId: string; at: string; event: LogEvent; title: string; detail: string }
+/** `taskId` is the top-level task the event belongs to. */
+export interface LogLine { id: string; taskId: string; memberId: string; at: string; event: LogEvent; title: string; detail: string }
 
 const STEP: Record<RunStep["kind"], LogEvent> = { tool: "Tool", handoff: "Hand-off", note: "Note" };
 const later = (a: string, b: string | null) => (b && b > a ? b : a);
@@ -13,24 +13,24 @@ const later = (a: string, b: string | null) => (b && b > a ? b : a);
 const afterEnd = (s: RunStep) => s.kind === "note" && s.title.startsWith('Webhook "');
 
 /** The events of the runs that pass the filters, newest first. `runs` is as stored: newest first. */
-export function executionLog(runs: Run[], { work = "", member = "", show = "all" as LogShow } = {}): LogLine[] {
+export function executionLog(runs: Run[], { task = "", member = "", show = "all" as LogShow } = {}): LogLine[] {
   const ids = new Set(runs.map((r) => r.id));
-  const works: Run[] = [];
+  const tasks: Run[] = [];
   const children = new Map<string, Run[]>();
   for (const r of [...runs].reverse()) {
-    if (!r.parentRunId || !ids.has(r.parentRunId)) works.push(r);
+    if (!r.parentRunId || !ids.has(r.parentRunId)) tasks.push(r);
     else children.set(r.parentRunId, [...(children.get(r.parentRunId) ?? []), r]);
   }
   const all: LogLine[] = [];
-  for (const top of works) {
-    if (work && top.id !== work) continue;
+  for (const top of tasks) {
+    if (task && top.id !== task) continue;
     const lines: LogLine[] = [];
     const states = new Set<Run["status"]>();
     /** Adds a run in the order things happened, since times are whole seconds; returns the time of its last event. */
     const add = (run: Run): string => {
       states.add(run.status);
       const line = (key: string | number, at: string, event: LogEvent, title: string, detail: string) =>
-        lines.push({ id: `${run.id}:${key}`, workId: top.id, memberId: run.memberId, at, event, title, detail });
+        lines.push({ id: `${run.id}:${key}`, taskId: top.id, memberId: run.memberId, at, event, title, detail });
       const step = (s: RunStep) => line(run.steps.indexOf(s), s.at, STEP[s.kind] ?? "Note", s.title, s.detail);
       const waiting = [...(children.get(run.id) ?? [])];
       let last = run.startedAt;
@@ -56,6 +56,9 @@ export function executionLog(runs: Run[], { work = "", member = "", show = "all"
   }
   return all.filter((l) => !member || l.memberId === member).sort((a, b) => a.at.localeCompare(b.at)).reverse();
 }
+
+/** How many events the runs have, before any filter. */
+export const logSize = (runs: Run[]) => runs.reduce((n, r) => n + 1 + r.steps.length + (r.status === "running" ? 0 : 1), 0);
 
 const two = (n: number) => String(n).padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
