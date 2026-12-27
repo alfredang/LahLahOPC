@@ -88,6 +88,8 @@ it? Your earlier data is still on the Mac: install
 - **Soul and memory.** An agent's soul.md says who it is: its character, values and voice. Import or
   export it as a file. Its memory is the notes it keeps between tasks with its `remember` tool, which you
   can read and edit.
+- **Responsibilities and knowledge base.** Say what each person and agent answers for. Give an agent texts to look things
+  up in, such as a price list or a policy: it sees the titles and opens or searches a text when it needs it.
 - **Company profile.** Write the company name, mission, vision and what the business does once, in the Company section
   at the top of the sidebar. Every agent reads it before each task.
 - **Human and Agent.** Two pages under Workforce: add people on Human and AI agents on Agent. On each, make your own

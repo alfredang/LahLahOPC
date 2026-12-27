@@ -1,8 +1,9 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
-  ABOUT_MAX, BUILTIN_MODEL, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
-  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
+  ABOUT_MAX, BUILTIN_MODEL, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
+  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Knowledge, type Member, type MemoryNote, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
+import { cleanKnowledge } from "./knowledge";
 import { scheduleProblem } from "./schedule";
 
 type Obj = Record<string, any>;
@@ -33,6 +34,7 @@ export const newMember = (kind: "agent" | "human", patch: Partial<Member> = {}):
 });
 export const newConnector = (): Connector => ({ id: newId(), name: "", url: "", enabled: true, updatedAt: iso() });
 export const newGroup = (kind: Group["kind"], name = ""): Group => ({ id: newId(), name, kind });
+export const newKnowledge = (title = "", text = ""): Knowledge => ({ id: newId(), title, text, updatedAt: iso() });
 export const newSkill = (): Skill => ({ id: newId(), name: "", description: "", instructions: "", updatedAt: iso() });
 export const newCard = (patch: Partial<Card> = {}): Card => {
   const now = iso();
@@ -68,9 +70,12 @@ const readMemory = (raw: unknown): MemoryNote[] =>
 export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").trim(), 80);
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
-function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, department, ...rest } = m;
+export function tidyMember(m: Member): Member {
+  const { soul, memory, groupId, department, responsibilities, knowledge, ...rest } = m;
   const out: Member = rest;
+  if (typeof responsibilities === "string" && responsibilities.trim()) out.responsibilities = cut(responsibilities, RESPONSIBILITIES_MAX);
+  const texts = cleanKnowledge(knowledge ?? []);
+  if (texts.length) out.knowledge = texts;
   if (groupId) out.groupId = groupId;
   if (cleanName(department)) out.department = cleanName(department);
   if (typeof soul === "string" && soul.trim()) out.soul = cut(soul, SOUL_MAX);
@@ -89,7 +94,8 @@ function readMember(raw: Obj): Member {
   const model = isObj(raw.model) ? raw.model : {};
   return tidyMember({
     ...raw,
-    soul: str(raw.soul), memory: readMemory(raw.memory), groupId: str(raw.groupId), department: str(raw.department),
+    soul: str(raw.soul), memory: readMemory(raw.memory), groupId: str(raw.groupId), department: str(raw.department), responsibilities: str(raw.responsibilities),
+    knowledge: objects(raw.knowledge).map((k) => ({ ...k, id: str(k.id) || newId(), title: str(k.title), text: str(k.text), updatedAt: str(k.updatedAt) || iso() })),
     id: raw.id, kind: raw.kind === "human" ? "human" : "agent", name: str(raw.name), role: str(raw.role),
     managerId: typeof raw.managerId === "string" ? raw.managerId : null, enabled: bool(raw.enabled, true), systemPrompt: str(raw.systemPrompt),
     model: { ...model, provider: str(model.provider, "anthropic") as Member["model"]["provider"], model: str(model.model, BUILTIN_MODEL.model), effort: str(model.effort) },

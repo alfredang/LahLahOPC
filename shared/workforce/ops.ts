@@ -3,7 +3,7 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  addCard, addMemory, allowedUrl, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit,
+  addCard, addMemory, allowedUrl, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit, tidyMember,
 } from "./team";
 import { deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
@@ -116,14 +116,14 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, groupId, department, ...rest } = m;
+      const { soul: _soul, memory: _memory, knowledge, groupId, department, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
-      const saved: Member = {
+      const saved: Member = tidyMember({
         ...rest, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
-        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}),
+        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
-      };
+      });
       const next = { ...team, members: upsert(team.members, saved) };
       // The manager goes through the same check as a drag on the org chart.
       return m.managerId === saved.managerId ? done(next) : setManager(next, m.id, m.managerId);

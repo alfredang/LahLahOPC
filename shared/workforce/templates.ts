@@ -94,7 +94,7 @@ export interface Sample {
   id: string; title: string; summary: string;
   company: { name: string; mission: string; vision: string; about: string };
   coordinator: string;
-  members: { name: string; role: string; kind: string; department?: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
+  members: { name: string; role: string; kind: string; department?: string; responsibilities?: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
   groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
@@ -114,7 +114,7 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
   const connectors = sample.connectors.map((c) => ({ ...newConnector(), ...c }));
   const idOf = (list: { id: string; name: string }[], name: string) => list.find((x) => x.name === name)!.id;
   const members = sample.members.map((m) => newMember(m.kind === "human" ? "human" : "agent", {
-    name: m.name, role: m.role, ...(m.department ? { department: m.department } : {}),
+    name: m.name, role: m.role, ...(m.department ? { department: m.department } : {}), ...(m.responsibilities ? { responsibilities: m.responsibilities } : {}),
     ...(m.kind === "human" ? {} : {
       soul: m.soul, systemPrompt: m.systemPrompt, model: { ...model },
       schedules: (m.schedules ?? []).map((s) => ({ ...newSchedule(), ...s, enabled: false, kind: "daily" as const })),

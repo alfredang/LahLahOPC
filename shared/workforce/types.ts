@@ -30,6 +30,7 @@ export const defaultModel = (provider: string) => modelChoices(provider)[0]?.id 
 /** "GPT-6.2 Sol" for a built-in choice, else the id as typed. */
 export const modelName = (provider: string, id: string) => modelChoices(provider).find((c) => c.id === id)?.label ?? id;
 export const SOUL_MAX = 8000;
+export const RESPONSIBILITIES_MAX = 4000;
 export const ABOUT_MAX = 8000;
 export const VISION_MAX = 2000;
 export const MEMORY_MAX_NOTES = 100;
@@ -97,6 +98,9 @@ export interface TeamRecord {
   mode: Mode;
 }
 
+/** One text of an agent's knowledge base. */
+export interface Knowledge { id: string; title: string; text: string; updatedAt: string }
+
 export interface Member {
   id: string;
   kind: "agent" | "human";
@@ -118,6 +122,10 @@ export interface Member {
   soul?: string;
   /** Notes the agent keeps between tasks, oldest first. Left out of the file when empty. */
   memory?: MemoryNote[];
+  /** What the member answers for, a person or an agent. Left out of the file when empty. */
+  responsibilities?: string;
+  /** Texts a person gave the agent to look things up in. Left out of the file when empty. */
+  knowledge?: Knowledge[];
   /** The group this member is in. Left out of the file when there is none. */
   groupId?: string;
   /** Left out of the file when empty: the member is then in its manager's. */

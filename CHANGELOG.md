@@ -28,6 +28,10 @@
   for them until the card is done.
 - Every task shows who it was assigned to, when it started and ended, and how long it took, in Execution, History and the
   log files. The parts of a task show their times too.
+- Responsibilities, a new field for people and agents. An agent's are part of its instructions. The sample companies have
+  them filled in.
+- A knowledge base for each agent: up to 30 texts you write or add from .txt and .md files. The agent sees their titles
+  and opens or searches them when a task needs it. Its memory stays what it noted itself.
 - Department, a new field for people and agents. Left empty, it is the manager's. The sample companies come with theirs.
 - Agents ask before they act. A connector's tool that may send, change or delete something waits for your yes, and shows
   what it would send: allow it once, always allow that tool, or no. No answer in 10 minutes is a no.

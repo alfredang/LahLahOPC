@@ -8,6 +8,7 @@ import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { isProgram } from "./program";
 import { systemPrompt } from "./prompt";
+import { findKnowledge, searchKnowledge } from "./knowledge";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { addCard, addMemory, allowedUrl, commentCard, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
@@ -97,6 +98,8 @@ export const TOOL_DEFS = {
   board_update: { name: "board_update", description: "Update a card: add a comment, change its status (todo, blocked or review) or assign it.", schema: schema({ card: s("The card's id (the first 8 characters are enough)."), status: s("todo, blocked or review."), assignee: s("The name or id of a team member."), comment: s("A progress note.") }, ["card"]) },
   planner_list: { name: "planner_list", description: "Read the planner: open to-dos and the coming appointments. An item that belongs to a project has its name in `project`.", schema: schema({ days: { type: "integer", description: "How many days of appointments to include (default 7, at most 60)." } }, []) },
   planner_add: { name: "planner_add", description: "Add a to-do or an appointment to the planner. `project` is optional: the name of the project the item belongs to; a name no project has yet creates the project.", schema: schema({ title: s("What it is."), kind: { type: "string", enum: ["task", "appointment"] }, date: s("Local time as yyyy-MM-dd or yyyy-MM-dd HH:mm. An appointment needs one."), project: s("The project's name.") }, ["title", "kind"]) },
+  knowledge_read: { name: "knowledge_read", description: "Open one text of your knowledge base.", schema: schema({ title: s("The text's title or id.") }, ["title"]) },
+  knowledge_search: { name: "knowledge_search", description: "Search your knowledge base by words. Returns the passages that match best, each with the title of its text.", schema: schema({ query: s("The words to look for.") }, ["query"]) },
   remember: { name: "remember", description: "Save one short note to your own long-term memory. You will see your notes at the start of every later task.", schema: schema({ note: s("The fact to keep, in one or two sentences.") }, ["note"]) },
 } satisfies Record<string, ToolDef>;
 
@@ -236,6 +239,18 @@ export class Engine {
       this.host.setTeam(saved.team);
       return { text: "Saved to memory.", isError: false, title: "Saved to memory", detail: saved.note.text };
     });
+    const texts = member.knowledge ?? [];
+    if (texts.length) {
+      const titles = texts.map((k) => k.title).join(", ");
+      add(TOOL_DEFS.knowledge_read, "tool", (i) => {
+        const found = findKnowledge(texts, text(i.title) || text(i.id));
+        return found ? ok(`# ${found.title}\n\n${found.text}`) : err(`There is no text with that title. You have: ${titles}.`);
+      });
+      add(TOOL_DEFS.knowledge_search, "tool", (i) => {
+        const hits = searchKnowledge(texts, text(i.query));
+        return ok(hits.length ? hits.map((h) => `# ${h.title}\n${h.text}`).join("\n\n") : `Nothing matches. You have: ${titles}.`);
+      });
+    }
     for (const id of member.connectorIds) {
       const connector = team.connectors.find((c) => c.id === id && c.enabled);
       if (!connector) continue;

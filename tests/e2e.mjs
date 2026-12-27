@@ -927,6 +927,7 @@ await todoRow("Look into").getByLabel("Assign to a team, an agent or a person").
 check(await until(async () => (await given("Look into")) === "Done by Nova", 45000) && team().cards.some((c) => c.title === "Look into the otter market" && c.status === "review"), "in Kanban it becomes a card, and the row follows the card");
 const boardItem = planner().items.find((i) => i.title === "Look into the otter market").id;
 check(team().cards.filter((c) => c.itemId === boardItem).length === 1 && readJson("runs.json").filter((r) => r.itemId === boardItem && !r.parentRunId && r.origin === "card").length === 2, "the card and the runs made from it carry the id of the to-do");
+await sleep(300); // the runs reach the window a moment after the card
 await todoRow("Look into").locator("[data-given]").click();
 check(/Look into the otter market/.test(await page.getByLabel("Task").locator("option:checked").innerText()) && (await logLines()).length > 0, "and a click on the row opens the card's latest run");
 await tasks("To-do");
@@ -1017,6 +1018,21 @@ await page.getByRole("radio", { name: "History" }).click();
 check(await until(async () => /^Assigned to You · Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s$/.test(await facts(page.locator(".runs > .run", { hasText: "Sign the otter permit" }).locator("> summary"))), 4000) && !seen.slice(personCalls).some((r) => r.body?.messages), "once done, it has its end and duration, and no model was asked");
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
 
+// 15c. Responsibilities and the knowledge base
+await edit("Nova", async () => {
+  await dialog.getByLabel("Responsibilities").fill("- Every number has a source");
+  const base = dialog.locator("[data-knowledge]");
+  await base.locator('input[type="file"]').setInputFiles([{ name: "Otter facts.md", mimeType: "text/markdown", buffer: Buffer.from("Otters sleep in rafts.") }, { name: "photo.txt", mimeType: "text/plain", buffer: Buffer.from([0, 1, 2]) }]);
+  await base.getByText("Added Otter facts. Save to keep it. photo.txt is not a text file").waitFor();
+  await base.getByRole("button", { name: "Add note" }).click();
+  await base.getByLabel("Title").last().fill("Prices");
+  await base.getByLabel("Text", { exact: true }).last().fill("Kite S$20");
+  await base.scrollIntoViewIfNeeded();
+  await shot("15c-knowledge.png");
+});
+check(member("Nova").responsibilities === "- Every number has a source" && member("Nova").knowledge?.map((k) => `${k.title}=${k.text}`).join("|") === "Otter facts=Otters sleep in rafts.|Prices=Kite S$20" && !("knowledge" in member("Atlas")), "an agent gets responsibilities and a knowledge base, from a file and a note");
+await tasks("Live team");
+
 // 15d. The log files: every finished task as text, and the button that shows them
 await tasks("Execution");
 await page.getByRole("button", { name: "Open log folder" }).click();
@@ -1063,7 +1079,7 @@ await page.getByRole("radio", { name: "History" }).click();
 check((await page.locator(".runs > .run").count()) === 15, "run history is still there after a restart");
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
-const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0);
+const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person
 check((await page.locator("[data-log-count]").innerText()) === `${allLines} lines` && (await page.getByRole("button", { name: "Show more" }).innerText()) === `Show more (${allLines - 200} not shown)`, `the log counts every line it has, and says how many are not shown: ${allLines}`);
 await page.getByRole("button", { name: "Show more" }).click();
 check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLines && (await page.getByRole("button", { name: "Show more" }).count()) === 0, "the log shows 200 lines, and Show more shows the rest");

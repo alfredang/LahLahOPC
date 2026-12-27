@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Dispatcher, NEEDS_HUMAN, TIMED_OUT, TRIAGE_PROMPT } from "../shared/workforce/dispatcher";
 import { CONSENT_NEEDED, Engine, HUMAN_APPROVES, TOO_DEEP } from "../shared/workforce/engine";
 import { listModels } from "../shared/workforce/models";
-import { COLLABORATION, MEMORY_INTRO, REMEMBER_HINT, systemPrompt } from "../shared/workforce/prompt";
+import { COLLABORATION, KNOWLEDGE_INTRO, MEMORY_INTRO, REMEMBER_HINT, systemPrompt } from "../shared/workforce/prompt";
 import { providerInfo } from "../shared/workforce/providers";
-import { addCard, newCard, newConnector, newMember, newSkill, newWebhook } from "../shared/workforce/team";
+import { addCard, newCard, newConnector, newKnowledge, newMember, newSkill, newWebhook } from "../shared/workforce/team";
 import { id8, type Team } from "../shared/workforce/types";
 import { claude, fakeHost, say, serve, systemOf, toolCall, toolMessages, trio, type Seen, type Stub } from "./stub";
 
@@ -79,9 +79,10 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       "Today is Thursday 24 December 2026.",
     ].join("\n\n"));
     // Spec section 11: the business profile, the soul and the memory, each in its place.
-    const full: Team = { ...t, company: { ...t.company, vision: "A kite in every school.", about: "We sell kites to schools." }, members: t.members.map((m, i) => (i === 1 ? { ...m, soul: "# Atlas\nCalm and brief.", memory: [{ at: "2026-12-20T03:00:00Z", text: "The owner prefers short reports" }, { at: "2026-12-23T09:30:00Z", text: "Kites sell best in March." }] } : m)) };
+    const full: Team = { ...t, company: { ...t.company, vision: "A kite in every school.", about: "We sell kites to schools." }, members: t.members.map((m, i) => (i === 1 ? { ...m, soul: "# Atlas\nCalm and brief.", responsibilities: "- Every request is answered\n", knowledge: [newKnowledge("Price list", "Kite: S$20"), newKnowledge("Refunds", "Within 14 days.")], memory: [{ at: "2026-12-20T03:00:00Z", text: "The owner prefers short reports" }, { at: "2026-12-23T09:30:00Z", text: "Kites sell best in March." }] } : m)) };
     expect(systemPrompt(full, full.members[1], now)).toBe([
       "You are Atlas, Coordinator at Acme.",
+      "## Your responsibilities\n- Every request is answered",
       "Company mission: Ship good work",
       "Company vision: A kite in every school.",
       "## About the company\nWe sell kites to schools.",
@@ -89,6 +90,7 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       "Run the team.",
       "## Skill: House style\nWrite plainly.",
       `## Your memory\n${MEMORY_INTRO}\n- 2026-12-20: The owner prefers short reports\n- 2026-12-23: Kites sell best in March.`,
+      `## Your knowledge base\n${KNOWLEDGE_INTRO}\n- Price list\n- Refunds`,
       "## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]",
       COLLABORATION.hubWithReports,
       REMEMBER_HINT,

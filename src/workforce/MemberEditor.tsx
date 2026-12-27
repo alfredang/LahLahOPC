@@ -1,12 +1,13 @@
-// The member editor: identity, soul, instructions, model, tools, skills, memory, schedules, webhooks and contact.
+// The member editor: identity, soul, instructions, model, tools, skills, knowledge base, memory, schedules, webhooks and contact.
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
 import { isProgram } from "../../shared/workforce/program";
-import { groupOf, groupsOf, memberProblem, newSchedule, newWebhook } from "../../shared/workforce/team";
+import { groupOf, groupsOf, memberProblem, newKnowledge, newSchedule, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
-import { EFFORTS, defaultModel, modelChoices, type BuiltinTool, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
+import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../shared/workforce/knowledge";
+import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type BuiltinTool, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
@@ -25,6 +26,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [soulNote, setSoulNote] = useState("");
+  const [textNote, setTextNote] = useState("");
   const [note, setNote] = useState("");
   const [memoryError, setMemoryError] = useState("");
   // Memory is read live from the team: an agent may save a note while this editor is open.
@@ -43,6 +45,23 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const exportSoul = async () => {
     const file = await attempt(window.workforce.exportSoul(draft.name, draft.soul ?? ""), setSoulNote);
     if (typeof file === "string") setSoulNote(`Saved ${file}`);
+  };
+  const knowledge = draft.knowledge ?? [];
+  const setText = (id: string, patch: Partial<Knowledge>) => set({ knowledge: knowledge.map((k) => (k.id === id ? { ...k, ...patch, updatedAt: iso() } : k)) });
+  const addFiles = async (files: File[]) => {
+    const added: Knowledge[] = [], notes: string[] = [];
+    for (const file of files.slice(0, KNOWLEDGE_MAX - knowledge.length)) {
+      const text = file.size > 2_000_000 ? null : await file.text().catch(() => null);
+      if (text === null || text.includes("\0")) notes.push(`${file.name} is not a text file, or is too large.`);
+      else if (!text.trim()) notes.push(`${file.name} is empty.`);
+      else {
+        added.push(newKnowledge(file.name.replace(/\.(txt|md|markdown)$/i, ""), text.slice(0, KNOWLEDGE_TEXT_MAX)));
+        if (text.length > KNOWLEDGE_TEXT_MAX) notes.push(`${file.name} is long: only its first ${KNOWLEDGE_TEXT_MAX.toLocaleString()} characters were added.`);
+      }
+    }
+    if (files.length > KNOWLEDGE_MAX - knowledge.length) notes.push(`An agent can have ${KNOWLEDGE_MAX} texts.`);
+    setDraft((d) => ({ ...d, knowledge: [...(d.knowledge ?? []), ...added] }));
+    setTextNote([...(added.length ? [`Added ${added.map((k) => k.title).join(", ")}. Save to keep it.`] : []), ...notes].join(" "));
   };
   const addNote = async () => {
     if (await attempt(window.workforce.edit({ type: "memory.add", id: member.id, text: note }), setMemoryError)) setNote("");
@@ -98,6 +117,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
             <label>Name<input className="field" autoFocus maxLength={80} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
             <label>Role<input className="field" maxLength={120} placeholder="e.g. Researcher" value={draft.role} onChange={(e) => set({ role: e.target.value })} /></label>
           </div>
+          <label>Responsibilities<textarea className="field" rows={3} maxLength={RESPONSIBILITIES_MAX} placeholder={agent ? "What this agent answers for, one per line." : "What this person answers for, one per line."} value={draft.responsibilities ?? ""} onChange={(e) => set({ responsibilities: e.target.value })} /></label>
           <div className="pair">
             <label>Kind<Seg label="Kind" value={draft.kind} options={[["agent", "AI agent"], ["human", "Human"]]} onPick={(kind) => set({ kind, groupId: undefined })} /></label>
             <label>Reports to
@@ -205,6 +225,26 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 <Toggle key={s.id} label={s.name} hint={s.description} checked={draft.skillIds.includes(s.id)} onChange={(on) => set({ skillIds: toggled(draft.skillIds, s.id, on) })} />
               ))}
               {team.skills.length === 0 && <p>Skills are reusable instructions. Add them under Plugins ▸ Skills.</p>}
+            </fieldset>
+
+            <fieldset data-knowledge>
+              <legend>Knowledge base</legend>
+              <p>Texts you give this agent to look things up in, such as a price list or a policy. It sees the titles and opens or searches a text when it needs it. Memory, below, is what the agent noted itself.</p>
+              {knowledge.map((k) => (
+                <details key={k.id} className="sub" open={!k.text} data-text={k.title}>
+                  <summary><b className="clip">{k.title || "New note"}</b><small>{k.text.length.toLocaleString()} characters</small></summary>
+                  <label>Title<input className="field" maxLength={KNOWLEDGE_TITLE_MAX} value={k.title} onChange={(e) => setText(k.id, { title: e.target.value })} /></label>
+                  <label>Text<textarea className="field" rows={6} maxLength={KNOWLEDGE_TEXT_MAX} value={k.text} onChange={(e) => setText(k.id, { text: e.target.value })} /></label>
+                  <div className="buttons"><button type="button" className="btn" onClick={() => set({ knowledge: knowledge.filter((x) => x.id !== k.id) })}>Remove</button></div>
+                </details>
+              ))}
+              {knowledge.length < KNOWLEDGE_MAX && (
+                <div className="buttons">
+                  <button type="button" className="btn" onClick={() => set({ knowledge: [...knowledge, newKnowledge()] })}>Add note</button>
+                  <label className="btn">Add a text file…<input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" multiple hidden onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} /></label>
+                </div>
+              )}
+              {textNote && <p role="status">{textNote}</p>}
             </fieldset>
 
             <fieldset data-memory>
