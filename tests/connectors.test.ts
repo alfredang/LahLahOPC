@@ -230,7 +230,7 @@ describe("Google, with the person's own client", () => {
       const form = isForm ? Object.fromEntries(new URLSearchParams(String(init.body))) : {};
       const body = init.body && !isForm ? JSON.parse(String(init.body)) : undefined;
       seen.push({ host: url.host, path: url.pathname, authorization: headers.get("authorization") ?? "", body, form });
-      if (url.href === "https://gmailmcp.googleapis.com/.well-known/oauth-protected-resource/mcp/v1") return Response.json({ resource: "https://gmailmcp.googleapis.com/mcp/v1", authorization_servers: ["https://accounts.google.com/"], scopes_supported: ["https://mail.google.com/"] });
+      if (url.href === "https://gmailmcp.googleapis.com/.well-known/oauth-protected-resource/mcp/v1self") return Response.json({ resource: "https://gmailmcp.googleapis.com/mcp/v1self", authorization_servers: ["https://accounts.google.com/"], scopes_supported: ["https://mail.google.com/"] });
       if (url.href === "https://accounts.google.com/.well-known/oauth-authorization-server") {
         return Response.json({ issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth", token_endpoint: "https://oauth2.googleapis.com/token", code_challenge_methods_supported: ["plain", "S256"], authorization_response_iss_parameter_supported: true });
       }
@@ -263,7 +263,7 @@ describe("Google, with the person's own client", () => {
   it("does not say Connected before the sign-in, then signs in, checks it with a harmless call, and renews it", async () => {
     const g = await google();
     const s = setUp({ fetch: g.web, openBrowser: g.openBrowser });
-    const gmail = s.add({ name: "Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1" });
+    const gmail = s.add({ name: "Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1self" });
     expect(await s.host.testConnector(gmail)).toEqual({ ok: true, value: { signIn: "This service needs you to sign in." } });
     expect(await s.host.signIn(gmail.id)).toEqual({ ok: false, error: "Add your Google client ID and secret first." });
     expect(s.host.setSecret("client:google", JSON.stringify({ id: "nonsense", secret: "x" }))).toMatchObject({ ok: false, error: expect.stringContaining("client ID ends in") });
@@ -290,7 +290,7 @@ describe("Google, with the person's own client", () => {
     const { team, atlas } = trio();
     const model = await serve(() => ({ json: say("Not possible yet.") }));
     cleanUp.push(() => model.close());
-    const c = { ...newConnector(), name: "Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1" };
+    const c = { ...newConnector(), name: "Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1self" };
     const host = fakeHost({ ...team, connectors: [c], members: [{ ...atlas, connectorIds: [c.id] }] }, model.url, { fetch: (u, i) => (String(u).includes("googleapis") ? g.web(u, i) : fetch(u, i)) });
     const run = await new Engine(host).start(atlas.id, "Read my mail", "task").done;
     expect(run.steps[0].title).toBe('Connector "Gmail" needs a sign-in');

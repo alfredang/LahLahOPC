@@ -122,7 +122,7 @@ function GoogleSteps() {
         <li>Open <Link url="https://console.cloud.google.com/projectcreate">Google Cloud console</Link> and create a project.</li>
         <li>Under APIs &amp; Services ▸ Library, enable the Gmail, Google Calendar and Google Drive APIs, and the Gmail MCP, Calendar MCP and Drive MCP APIs.</li>
         <li>Open <Link url="https://console.cloud.google.com/auth/overview">Google Auth Platform</Link>, press Get started and give the app a name. Choose Internal if you can. With External, add your own email under Audience ▸ Test users; Google then asks you to sign in again every 7 days.</li>
-        <li>Under Clients, create a client of the type <b>Desktop app</b>. Copy its client ID and client secret into the fields here.</li>
+        <li>Under Clients, create a client of the type <b>Desktop app</b> and tick <b>Use this client for an AI-powered agent</b>. Google refuses the sign-in without it. Copy its client ID and client secret into the fields here.</li>
       </ol>
     </details>
   );

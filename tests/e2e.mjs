@@ -634,7 +634,7 @@ await service.close();
 
 // 10b. The gallery's other kinds. Nothing here reaches Google, GitHub or a real program.
 await page.getByRole("button", { name: "Connect Gmail" }).click();
-check(/Desktop app/.test(await dialog.innerText()) && await dialog.getByLabel("Client ID").isVisible() && (await dialog.getByLabel("Bearer token").count()) === 0, "Gmail explains the Google client and asks for its ID and secret");
+check(/Desktop app[^]*AI-powered agent/.test(await dialog.innerText()) && await dialog.getByLabel("Client ID").isVisible() && (await dialog.getByLabel("Bearer token").count()) === 0, "Gmail explains the Google client and asks for its ID and secret");
 await dialog.getByRole("button", { name: "Test", exact: true }).click();
 check(await testResult("This service needs you to sign in."), "Gmail does not say Connected before a sign-in");
 await shot("10g-google.png");

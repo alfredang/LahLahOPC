@@ -16,11 +16,12 @@ export interface GalleryItem {
   help?: { label: string; url: string };
 }
 
+// Google's "v1self" address leaves out what needs Google's own approval form (sending email, deleting events, sharing files). This app asks the person itself.
 const google = (id: string, name: string, about: string, host: string, scopes: string[], probe: GalleryItem["probe"]): GalleryItem =>
-  ({ id, name, about, url: `https://${host}.googleapis.com/mcp/v1`, connect: "google", scope: scopes.map((s) => `https://www.googleapis.com/auth/${s}`).join(" "), probe });
+  ({ id, name, about, url: `https://${host}.googleapis.com/mcp/v1self`, connect: "google", scope: scopes.map((s) => `https://www.googleapis.com/auth/${s}`).join(" "), probe });
 
 export const GALLERY: GalleryItem[] = [
-  google("gmail", "Gmail", "Searches and reads your email, and drafts or sends once you say yes.", "gmailmcp", ["gmail.readonly", "gmail.compose"], { tool: "list_labels", input: {} }),
+  google("gmail", "Gmail", "Searches and reads your email, and writes drafts once you say yes. You send them yourself.", "gmailmcp", ["gmail.readonly", "gmail.compose"], { tool: "list_labels", input: {} }),
   google("calendar", "Google Calendar", "Reads your calendars, finds free times, and changes events once you say yes.", "calendarmcp", ["calendar.calendarlist.readonly", "calendar.events.freebusy", "calendar.events"], { tool: "list_calendars", input: { pageSize: 1 } }),
   google("drive", "Google Drive", "Finds and reads your files, and creates new ones once you say yes.", "drivemcp", ["drive.readonly", "drive.file"], { tool: "list_recent_files", input: { pageSize: 1 } }),
   { id: "github", name: "GitHub", about: "Works with your repositories, issues and pull requests.", url: "https://api.githubcopilot.com/mcp/", connect: "token", help: { label: "Create a token on GitHub", url: "https://github.com/settings/personal-access-tokens/new" } },

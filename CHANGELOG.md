@@ -5,7 +5,7 @@
 ### Added
 - Ready-made connectors: Gmail, Google Calendar, Google Drive, GitHub, Tavily, DeepWiki, REA and Blender. Press Connect,
   and the app asks for just what that one needs. Google needs a client of your own, made once for all three; the steps are
-  in the app. "Add your own" takes any other MCP server.
+  in the app. Agents write email drafts; you send them. "Add your own" takes any other MCP server.
 - Sign in to a connector in your browser. The app renews the sign-in by itself, and Sign out forgets it. It is encrypted
   on this computer, never in the team file, and only ever sent to the address it was made for.
 - Connectors can be programs on your computer. The app starts one when an agent uses it, and stops it after 10 idle
