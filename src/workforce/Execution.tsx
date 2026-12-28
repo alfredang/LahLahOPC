@@ -109,7 +109,7 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
                     <td data-duration>{duration(seconds(r.startedAt, end ?? time))}</td>
                     <td className="ex-progress">
                       <span className="ex-marks" aria-hidden="true">{steps.map((s) => <i key={s.key} className={s.state} />)}</span>
-                      <small data-step-line>{stepLine(steps, status)}</small>
+                      <small data-step-line>{stepLine(steps)}</small>
                     </td>
                   </tr>
                   {open && (

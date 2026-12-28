@@ -633,7 +633,7 @@ const exRow = page.locator(".ex-task.open");
 const boxes = page.locator(".ex-detail .ex-box");
 check((await page.locator(".ex-table thead th").allInnerTexts()).join("|") === "Status|Task|Started|Ended|Duration|Steps" && (await exRow.locator("[data-pill]").innerText()) === "Completed" && (await exRow.locator("[data-step-line]").innerText()) === "All steps done"
   && (await exRow.locator(".ex-marks i").count()) === 4 && (await exRow.locator(".ex-marks i.done").count()) === 4 && (await faceIn(exRow)) === autoRobot("Atlas"), "Executions is a table: the status as a pill, who took the task with its avatar, and its steps as marks with one line under them");
-check((await boxes.evaluateAll((all) => all.map((b) => `${b.querySelector(".ex-n").textContent} ${b.dataset.step} ${b.dataset.state}`).join("|"))) === "1 Task came in done|2 Asked Nova done|3 Nova answered done|4 Final answer done"
+check((await boxes.evaluateAll((all) => all.map((b) => `${b.querySelector(".ex-n").textContent} ${b.dataset.step} ${b.dataset.state}`).join("|"))) === "1 Task comes in done|2 Asked Nova done|3 Nova answered done|4 Final answer done"
   && (await page.locator(".ex-detail .ex-arrow").count()) === 3 && /Completed · \d\d:\d\d/.test(await boxes.nth(2).innerText()) && /No tools/.test(await boxes.nth(2).innerText())
   && (await faceIn(boxes.nth(2))) === autoRobot("Nova"), `the open row shows its steps as numbered boxes joined by arrows, each with who did it, its state, its time and its tools: ${(await boxes.nth(3).innerText()).replace(/\s+/g, " ")}`);
 await boxes.nth(2).click();

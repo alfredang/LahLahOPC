@@ -19,7 +19,7 @@ Includes everything listed for 4.7.1, which was not released.
 - Avatars. 12 robots for agents and 8 drawn people for people, chosen in the member's editor or left on Automatic. A
   person can use a photo, saved small in the team file.
 - Execution shows each task as a row with its status, start, end, duration and steps. Open a row for the numbered
-  steps, from "Task came in" to the final answer, with the tools used and where it stopped.
+  steps, from "Task comes in" to the final answer, with the tools used and where it stopped.
 - The live view draws a team the way it works: the lead in the middle for Hub & Spoke, a circle for A2A, and columns
   with sliding cards for Kanban.
 - Agents can open a level of memory in full with `memory_read`, and save to the project or the team with `remember`

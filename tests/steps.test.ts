@@ -26,37 +26,46 @@ describe("spec section 22: executions as steps", () => {
     const b = run({ parentRunId: top.id, memberId: quill.id, origin: "delegate", input: "Write the copy", output: "Copy.", ...done, startedAt: "2026-12-28T01:00:50.000Z", endedAt: "2026-12-28T01:01:30.000Z" });
     const steps = execSteps([b, a, top], top, sam.id, name);
     expect(steps.map((s) => [s.n, s.title, name(s.memberId ?? ""), s.state])).toEqual([
-      [1, "Task came in", "Sam", "done"], [2, "Asked Nova", "Atlas", "done"], [3, "Nova answered", "Nova", "done"], [4, "Asked Quill", "Atlas", "done"], [5, "Quill answered", "Quill", "done"], [6, "Final answer", "Atlas", "done"],
+      [1, "Task comes in", "Sam", "done"], [2, "Asked Nova", "Atlas", "done"], [3, "Nova answered", "Nova", "done"], [4, "Asked Quill", "Atlas", "done"], [5, "Quill answered", "Quill", "done"], [6, "Final answer", "Atlas", "done"],
     ]);
     expect(steps[2]).toMatchObject({ detail: "2 tools: web_search, board_add", bad: false, at: "2026-12-28T01:00:40.000Z", asked: "Research otters", answered: "Otters hold hands.", runId: a.id });
     expect(steps[4].detail).toBe("No tools");
     expect(steps[5]).toMatchObject({ detail: "1 tool: planner_list", asked: "Plan the launch", answered: "The plan.", at: "2026-12-28T01:02:00.000Z" });
-    expect(stepLine(steps, "completed")).toBe("All steps done");
+    expect(stepLine(steps)).toBe("All steps done");
     expect(toolsLine(top)).toBe("1 tool: planner_list");
   });
 
-  it("a running task is at its running step, and its final answer is not reached", () => {
+  it("a running task is at its running step, and its final answer is not reached while a hand-over is running", () => {
     const top = run();
-    expect(execSteps([top], top, null, name).map((s) => [s.title, s.state, s.at])).toEqual([["Task came in", "done", top.startedAt], ["Final answer", "unreached", null]]);
-    expect(stepLine(execSteps([top], top, null, name), "running")).toBe("Now at: Final answer");
+    expect(execSteps([top], top, null, name).map((s) => [s.title, s.state, s.at])).toEqual([["Task comes in", "done", top.startedAt], ["Final answer", "running", null]]);
+    expect(stepLine(execSteps([top], top, null, name))).toBe("Now at: Final answer");
     const child = run({ parentRunId: top.id, memberId: nova.id, origin: "delegate" });
     const steps = execSteps([child, top], top, null, name);
     expect(steps.map((s) => s.state)).toEqual(["done", "done", "running", "unreached"]);
     expect(steps[0].memberId).toBeNull();
-    expect(stepLine(steps, "running")).toBe("Now at: Nova answered");
+    expect(stepLine(steps)).toBe("Now at: Nova answered");
+    // The hand-over is back: the first agent is writing its answer.
+    const back = execSteps([{ ...child, ...done }, top], top, null, name);
+    expect(back.map((s) => s.state)).toEqual(["done", "done", "done", "running"]);
+    expect(stepLine(back)).toBe("Now at: Final answer");
   });
 
   it("a failed task has its issue at the step that failed, with the error", () => {
     const top = run({ status: "failed", error: "Nova could not finish.", endedAt: "2026-12-28T01:01:00.000Z" });
     const child = run({ parentRunId: top.id, memberId: nova.id, origin: "delegate", status: "failed", error: "OpenAI 500: upstream is down", endedAt: "2026-12-28T01:00:30.000Z" });
     const steps = execSteps([child, top], top, null, name);
-    expect(steps.map((s) => [s.title, s.state, s.bad])).toEqual([["Task came in", "done", false], ["Asked Nova", "done", false], ["Nova answered", "failed", true], ["Final answer", "unreached", true]]);
+    expect(steps.map((s) => [s.title, s.state, s.bad])).toEqual([["Task comes in", "done", false], ["Asked Nova", "done", false], ["Nova answered", "failed", true], ["Final answer", "failed", true]]);
     expect(steps[2].detail).toBe("OpenAI 500: upstream is down");
-    expect(stepLine(steps, "failed")).toBe("Issue at: Nova answered");
+    expect(stepLine(steps)).toBe("Issue at: Nova answered");
+    // A hand-over failed and the first agent still answered: the issue is still shown.
+    const ok: Run = { ...top, status: "succeeded", error: "", output: "Done without Nova." };
+    const saved = execSteps([child, ok], ok, null, name);
+    expect(saved.map((s) => s.state)).toEqual(["done", "done", "failed", "done"]);
+    expect(stepLine(saved)).toBe("Issue at: Nova answered");
     // Failed on its own: the issue is at the answer it never gave.
     const alone = run({ status: "failed", error: "No key" });
-    expect(stepLine(execSteps([alone], alone, null, name), "failed")).toBe("Issue at: Final answer");
-    expect(execSteps([alone], alone, null, name)[1]).toMatchObject({ state: "unreached", detail: "No key", bad: true, answered: "No key" });
+    expect(stepLine(execSteps([alone], alone, null, name))).toBe("Issue at: Final answer");
+    expect(execSteps([alone], alone, null, name)[1]).toMatchObject({ state: "failed", detail: "No key", bad: true, answered: "No key" });
   });
 
   it("filters the tasks by state and by every word of the search", () => {

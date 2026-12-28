@@ -38,26 +38,29 @@ export function toolsLine(run: Run): string {
 
 /**
  * The steps of a task, in the order of section 14: the task comes in, each hand-over ("Asked <name>"), each answer
- * coming back ("<name> answered"), and the final answer. The final answer of a task that is running or failed was not reached.
+ * coming back ("<name> answered"), and the final answer. The final answer is not reached while a hand-over is still
+ * running; otherwise it is as the first agent's own run is.
  */
 export function execSteps(runs: Run[], top: Run, boss: string | null, nameOf: (memberId: string) => string): ExecStep[] {
   const said = (r: Run) => (r.status === "failed" ? r.error : r.output);
-  return flow(runs, top, boss).map((s, i) => {
+  const all = flow(runs, top, boss);
+  const handing = all.some((s) => s.kind === "back" && s.state === "running");
+  const last: StepState = handing ? "unreached" : top.status === "running" ? "running" : top.status === "succeeded" ? "done" : "failed";
+  return all.map((s, i) => {
     const r = s.run, failed = r.status === "failed";
     const base = { n: i + 1, key: s.key, runId: r.id, asked: asked(r.input), answered: said(r), bad: false };
-    if (s.kind === "task") return { ...base, title: "Task came in", memberId: s.from, state: "done" as const, at: r.startedAt, detail: `For ${nameOf(r.memberId)}` };
+    if (s.kind === "task") return { ...base, title: "Task comes in", memberId: s.from, state: "done" as const, at: r.startedAt, detail: `For ${nameOf(r.memberId)}` };
     if (s.kind === "ask") return { ...base, title: `Asked ${nameOf(r.memberId)}`, memberId: s.from, state: "done" as const, at: r.startedAt, detail: `${nameOf(s.from!)} handed a part over` };
     if (s.kind === "back") return { ...base, title: `${nameOf(r.memberId)} answered`, memberId: r.memberId, state: s.state, at: r.endedAt, detail: failed ? r.error : toolsLine(r), bad: failed };
-    return { ...base, title: "Final answer", memberId: r.memberId, state: r.status === "succeeded" ? "done" as const : "unreached" as const, at: r.status === "succeeded" ? r.endedAt : null, detail: failed ? r.error : toolsLine(r), bad: failed };
+    return { ...base, title: "Final answer", memberId: r.memberId, state: last, at: last === "done" || last === "failed" ? r.endedAt : null, detail: failed ? r.error : toolsLine(r), bad: failed };
   });
 }
 
-/** The one line under a task's marks: where it is, where it went wrong, or that it is done. */
-export function stepLine(steps: ExecStep[], status: ExecStatus): string {
-  if (status === "completed") return "All steps done";
+/** The one line under a task's marks: the first step that failed, else the first that is running, else that all are done. */
+export function stepLine(steps: ExecStep[]): string {
   const at = (state: StepState) => steps.find((s) => s.state === state);
-  if (status === "running") return `Now at: ${(at("running") ?? at("unreached") ?? steps.at(-1))?.title ?? "the start"}`;
-  return `Issue at: ${(at("failed") ?? at("unreached") ?? steps.at(-1))?.title ?? "the start"}`;
+  const failed = at("failed"), running = at("running");
+  return failed ? `Issue at: ${failed.title}` : running ? `Now at: ${running.title}` : "All steps done";
 }
 
 export type ExecShow = "all" | ExecStatus;

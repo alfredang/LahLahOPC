@@ -153,7 +153,7 @@ it? Your earlier data is still on the Mac: install
   for Kanban. With "Reduce motion" on, nothing moves and the states still show.
 - **Execution** (a view of Tasks). A table of every task on this computer: status, who it was assigned to, start, end,
   duration and a mark per step. Show all, running, completed or failed, and search. Open a row to see the task as
-  numbered steps, from "Task came in" through each hand-off and answer to the final answer, with the tools each step
+  numbered steps, from "Task comes in" through each hand-off and answer to the final answer, with the tools each step
   used and where it stopped. The live log is below: pick a task or an agent and copy the log as text.
   Every finished task is also written to a text file per day, without your keys: press "Open log folder". The app never
   deletes these files; you can.

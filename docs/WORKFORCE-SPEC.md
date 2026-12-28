@@ -991,7 +991,8 @@ Every member has a face, drawn wherever the member shows: lists, the org chart, 
 ### Executions
 The Executions view of Tasks lists every task, the newest first, as a table: **Status** (a pill: Running, Completed, Failed,
 Stopped), the task with the team and the avatar of who took it, **Started**, **Ended**, **Duration**, and its **steps** as a row
-of small marks with one line under it: `Now at: <step>`, `Issue at: <step>` or `All steps done`. Above the table: All, Running,
+of small marks with one line under it: `Issue at: <the first failed step>`, else `Now at: <the first running step>`, else `All steps done`. The step names are
+`Task comes in`, `Asked <name>`, `<name> answered` and `Final answer`. Above the table: All, Running,
 Completed and Failed with their counts, and a search box.
 
 A row opens to its steps, as boxes joined by arrows, numbered from 1:
@@ -999,7 +1000,8 @@ A row opens to its steps, as boxes joined by arrows, numbered from 1:
   (`<name> answered`), and the final answer to the CEO. A scheduled job run by a program has two: `Started` and `Finished`.
 - Each box has the avatar and name of who did it, its state, its time, and a detail line: the number of tools used and their
   names, or the error. States: **Completed** (green, a tick), **Failed** (red, a cross, the error in red), **Running** (blue,
-  three dots, a slow pulse), **Not reached** (a dashed outline): the final answer of a task that is running or failed.
+  three dots, a slow pulse), **Not reached** (a dashed outline). The final answer is Not reached while a hand-over is still
+  running; otherwise it is Running, Completed or Failed as the first agent's own run is.
 - Clicking a box shows what that agent was asked and what it answered. The log lines of section 19 stay below, for the task picked.
 
 ### A team in motion
