@@ -7,12 +7,16 @@ add to.
 
 **Key features**
 
-- **Company profile**: your mission, vision and business in one place, read by every agent before each task.
-- **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, step by step.
-- **Org chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
+- **Company**: your mission, vision, goals and business in one place, read by every agent before each task.
+- **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
+- **Memory in four levels**: the company, a project, a team and each agent keep their own instructions and notes.
+- **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, drawn the way the
+  team works: a hub, a circle or a board.
+- **Org Chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
 - **People and AI agents, with you as the CEO.** Start from a ready-made company team, load
   a sample company to explore (a coffee brand or a micro drama studio), or start from scratch.
-- **Projects and tasks**, which agents can read and add to.
+- **Goals, projects and tasks**: a project serves a company goal, and a task can belong to a project.
+- **CEO Notes**: your own notebook, which no agent reads. Turn a note into a task when it is ready.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
   agent (A2A).
@@ -103,11 +107,34 @@ it? Your earlier data is still on the Mac: install
   task, and it is not counted as a task.
 - **Responsibilities and knowledge base.** Say what each person and agent answers for. Give an agent texts to look things
   up in, such as a price list or a policy: it sees the titles and opens or searches a text when it needs it.
-- **Company profile.** Write the company name, mission, vision and what the business does once, in the Company section
-  at the top of the sidebar. Every agent reads it before each task.
+- **Company.** Write the company name, mission, vision and what the business does once, on the Company page at the top
+  of the sidebar. Every agent reads it before each task.
+- **The sidebar follows two ladders.** Company holds what is above both: Company, CEO Update, Memory and CEO Notes.
+  Work is what is done: Projects, then Tasks. Workforce is who does it: Org Chart, Teams, Human and Agent. Plugins and
+  Schedules follow. Your to-do lists are under Lists.
+- **Goals.** On the Company page, under mission and vision: add the goals the company wants to reach, rename them, tick
+  one as achieved or remove it. A project names the goal it serves, and its agents are told which.
+- **Projects** (under Work). A project has a name, the goal it serves, what it is about and a memory of its own. The
+  page lists each project's tasks, newest first, with their state, and "New task" starts one with the project chosen.
+  Pick a project for a task, a card or a scheduled job from the Project menu. An archived project keeps its memory and
+  is off the menus.
+- **Memory** (under Company). One page with the four levels: the company's handbook, each project, each team and each
+  agent. An agent reads them in that order before a task, and what you say in the task still wins. In a task you gave
+  yourself, an agent can save to the project or the team with `remember`; text from a webhook, a card or a scheduled
+  job can only become a note of the agent's own. `memory_read` lets an agent open a level in full.
+- **CEO Update** (under Company). Every finished task and every report from a scheduled job, grouped by day with today
+  open. Show all, reports, tasks or problems, search by words, and open an entry for the whole answer and a link to
+  its task. The sidebar counts today's entries you have not opened; that is kept on this computer only. A report that
+  starts with `[SILENT]` is not listed.
+- **CEO Notes** (under Company). Your own notes: add, search, edit, pin and delete, and "Make it a task" opens the
+  new-task box with the note as its text. Notes are saved in the team file, are never put in a prompt, and no agent has
+  a tool that reads them.
+- **Avatars.** Every member has a face: one of 12 robots for an agent and one of 8 drawn people for a person, chosen in
+  the member's editor or left on Automatic. A person can use a photo instead, which is cut to a small square and saved
+  in the team file. All drawings are the app's own.
 - **Human and Agent.** Two pages under Workforce: add people on Human and AI agents on Agent. On each, make your own
   groups, such as Staff and Trainers, and put members in them. Your groups show in the sidebar.
-- **Reporting lines.** Drag a member onto another in the org chart to change who it
+- **Reporting lines.** Drag a member onto another in the Org Chart to change who it
   reports to, or set "Reports to" in the editor. A loop is refused with the reason.
 - **Teams.** Give a task to Everyone or to one team. Each department on the org chart is a team at once (set Department in
   the member editor; left empty, it is the manager's), and you can create your own. A team has a lead, who gets its tasks,
@@ -121,9 +148,13 @@ it? Your earlier data is still on the Mac: install
 - **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or choose "Assign to" on its row,
   which then says who is working on it and who did it. A task goes to a team, to one agent alone, or
   to a person, who gets it as a card on the board.
-- **Execution** (a view of Tasks). One live log of every task on this computer: who started what, each tool, hand-off and
-  note, and how it ended. Pick a task or an agent, show only what is running or failed, and copy the log as text.
-  Each task has who it was assigned to, its start, its end and how long it took.
+- **Live team** (a view of Tasks). The floor is drawn the way the task ran: the org chart for Everyone, the lead in the
+  middle with a spoke to each member for Hub & Spoke, a circle for A2A, and the board's columns with cards that slide
+  for Kanban. With "Reduce motion" on, nothing moves and the states still show.
+- **Execution** (a view of Tasks). A table of every task on this computer: status, who it was assigned to, start, end,
+  duration and a mark per step. Show all, running, completed or failed, and search. Open a row to see the task as
+  numbered steps, from "Task came in" through each hand-off and answer to the final answer, with the tools each step
+  used and where it stopped. The live log is below: pick a task or an agent and copy the log as text.
   Every finished task is also written to a text file per day, without your keys: press "Open log folder". The app never
   deletes these files; you can.
 - **History** (a view of Tasks). Every task shows how it moved through the team: who asked whom, and each answer
@@ -144,7 +175,7 @@ it? Your earlier data is still on the Mac: install
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Appointments** (under Schedules). Appointments, projects, a calendar and reminders. Agents with the Planner tool can
+- **Appointments** (under Schedules). Appointments, lists, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.

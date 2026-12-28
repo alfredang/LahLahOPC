@@ -1,8 +1,29 @@
 # Changelog
 
-## [4.7.1] — 2026-12-28
+## [4.8.0] — 2026-12-28
+
+Includes everything listed for 4.7.1, which was not released.
 
 ### Added
+- Memory in four levels. The company, a project, a team and each agent keep their own instructions and notes, and an
+  agent reads them in that order before a task. The new Memory page, under Company, shows all four.
+- Projects. Add a project with a name, what it is about and a memory of its own, and pick it for a task, a card or a
+  scheduled job from the Project menu. The Projects page, under Work, lists each project's tasks, newest first, and
+  "New task" starts one with the project chosen. An archived project keeps its memory and is off the menus.
+- Goals, on the Company page under mission and vision: add, rename, tick as achieved or remove. A project names the
+  goal it serves, and its agents are told which.
+- CEO Update, under Company: every finished task and every report from a scheduled job, grouped by day, with filters
+  for reports, tasks and problems, a search, and a count in the sidebar of today's entries you have not opened.
+- CEO Notes, under Company: your own notebook. Add, search, edit, pin and delete notes, and turn one into a task. No
+  agent reads them.
+- Avatars. 12 robots for agents and 8 drawn people for people, chosen in the member's editor or left on Automatic. A
+  person can use a photo, saved small in the team file.
+- Execution shows each task as a row with its status, start, end, duration and steps. Open a row for the numbered
+  steps, from "Task came in" to the final answer, with the tools used and where it stopped.
+- The live view draws a team the way it works: the lead in the middle for Hub & Spoke, a circle for A2A, and columns
+  with sliding cards for Kanban.
+- Agents can open a level of memory in full with `memory_read`, and save to the project or the team with `remember`
+  in a task you gave yourself.
 - The CEO is always a person. A new team starts with you as the CEO at the top, and a team file that has AI agents
   alone gains a member "You" with the agents below. An agent always reports to someone.
 - Standing instructions. What you tell an agent to do from now on is kept apart from its notes and is never dropped to
@@ -21,6 +42,11 @@
   Firecrawl and Hugging Face you can add your own key or token to get more.
 
 ### Changed
+- The sidebar follows two ladders: Company (Company, CEO Update, Memory, CEO Notes), Work (Projects, Tasks) and
+  Workforce (Org Chart, Teams, Human, Agent), then Plugins and Schedules. "Company profile" is now "Company".
+- Your to-do lists, which were called Projects, are now Lists. Nothing in them changed.
+- A scheduled job run with "Run now" carries the job's name and project.
+- A failed member in the live view is marked with a cross.
 - Only your own words, in a task or a chat, can become a standing instruction, a handbook entry or a skill. In a run
   started by a webhook, a card or a scheduled job, an agent can save a plain note for itself only.
 - An agent dropped at the top of the org chart now reports to the CEO. Only a person can be at the top.
