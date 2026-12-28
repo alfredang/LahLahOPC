@@ -705,7 +705,7 @@ await new Promise((r) => notes.listen(0, "127.0.0.1", r));
 const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|REA|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|REA|Notion with a token|own"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
 await page.getByRole("button", { name: "Add your own" }).click();
@@ -799,7 +799,7 @@ check(await until(async () => (await lastLink()) === "https://www.firecrawl.dev/
   && await dialog.getByLabel("Bearer token (optional)").last().isVisible() && (await dialog.getByRole("button", { name: "Sign in", exact: true }).count()) === 0, "Firecrawl needs no key: a token is optional, with a link to the page that makes one");
 await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
-await page.getByRole("button", { name: "Connect Notion" }).click();
+await page.getByRole("button", { name: "Connect Notion", exact: true }).click();
 check((await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.notion.com/mcp" && await dialog.getByRole("button", { name: "Sign in", exact: true }).isVisible() && team().connectors.length === 1, "Notion offers the sign-in in the browser, and nothing is saved before it");
 await shot("10h-sign-in.png");
 await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -807,6 +807,11 @@ await dialog.waitFor({ state: "detached" });
 await page.getByRole("button", { name: "Connect REA" }).click();
 check((await dialog.getByLabel("Command").inputValue()) === "REA_GHIDRA_STARTUP_TIMEOUT_MS=900000 npx -y rea-agents@6.7.0 mcp" && team().connectors.length === 1, "a program shows its command before anything is saved or started");
 await shot("10h-program.png");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await page.getByRole("button", { name: "Connect Notion with a token" }).click();
+check((await dialog.getByLabel("Command").inputValue()) === "npx -y @notionhq/notion-mcp-server" && (await dialog.getByLabel(/^Keys and settings/).inputValue()) === "NOTION_TOKEN="
+  && /Make an internal integration in Notion/.test(await dialog.locator("[data-connector-note]").innerText()) && team().connectors.length === 1, "Notion with a token shows its command, the key to fill in and how to make the token, and saves nothing yet");
 await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 

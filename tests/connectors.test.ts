@@ -52,7 +52,13 @@ function setUp(patch: { fetch?: typeof fetch; openBrowser?: (url: string) => Pro
 describe("the gallery", () => {
   it("offers the ready-made connectors in order, each with an address the app accepts, and no one's keys", () => {
     expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser",
-      "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none", "REA:program"]);
+      "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none", "REA:program", "Notion with a token:program"]);
+    // Notion as a program: the command, the key to fill in without a value, and a line on making the token.
+    const notion = galleryItem("mac://notion")!;
+    expect(parseCommand(notion.command!)).toEqual({ env: {}, argv: ["npx", "-y", "@notionhq/notion-mcp-server"] });
+    expect(notion.env).toBe("NOTION_TOKEN=");
+    expect(notion.note).toMatch(/NOTION_TOKEN=.*integration/);
+    expect(notion.help!.url).toBe("https://www.notion.so/profile/integrations");
     for (const g of GALLERY) expect(isProgram(g.url) ? !!g.command : allowedUrl(g.url)).toBe(true);
     expect(new Set(GALLERY.map((g) => g.id)).size).toBe(GALLERY.length);
     expect(JSON.stringify(GALLERY)).not.toMatch(/apps\.googleusercontent|GOCSPX|ghp_|github_pat|tvly-|fc-[0-9a-f]{8}|hf_[A-Za-z0-9]{8}|sk_live|sk_test/);

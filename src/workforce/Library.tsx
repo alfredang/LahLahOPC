@@ -136,7 +136,8 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
   const [token, setToken] = useState("");
   const [removed, setRemoved] = useState(false);
   const [command, setCommand] = useState(state.device.programs[connector.id] ?? galleryItem(connector.url)?.command ?? "");
-  const [env, setEnv] = useState("");
+  // A ready-made program names the keys it needs; the person types the values.
+  const [env, setEnv] = useState(() => (state.secrets.includes(`env:${connector.id}`) ? "" : galleryItem(connector.url)?.env ?? ""));
   const [client, setClient] = useState({ id: "", secret: "" });
   const [kept, setKept] = useState(false);
   const [error, setError] = useState("");
@@ -152,7 +153,7 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
   const store = async () => {
     if (!(await call(window.workforce.edit({ type: "connector.save", connector: draft })))) return false;
     if (program && !(await call(window.workforce.setProgram(draft.id, command)))) return false;
-    if (program && env.trim() && !(await call(window.workforce.setSecret(`env:${draft.id}`, env)))) return false;
+    if (program && env.trim() && env.trim() !== (item?.env ?? "").trim() && !(await call(window.workforce.setSecret(`env:${draft.id}`, env)))) return false;
     if (google && (client.id || client.secret) && !(await call(window.workforce.setSecret("client:google", JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))))) return false;
     setEnv("");
     setClient({ id: "", secret: "" });
@@ -214,6 +215,7 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
         )}
         {google && hasClient && <p>Your Google client is saved in {secureStorage}. <button type="button" className="link" onClick={() => void call(window.workforce.setSecret("client:google", ""))}>Use another one</button></p>}
         {!program && !google && <SecretInput label={item?.connect === "token" ? "Token" : "Bearer token (optional)"} isSet={hasToken && !removed} value={token} onChange={setToken} onRemove={() => setRemoved(true)} />}
+        {item?.note && <p className="hint" data-connector-note>{item.note}</p>}
         {item?.help && <p><Link url={item.help.url}>{item.help.label}</Link></p>}
         <Toggle label="Enabled" checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
         {allowed.length > 0 && <p data-allowed>Runs without asking you: {allowed.join(", ")}. <button type="button" className="link" onClick={() => void call(window.workforce.askAgain(draft.id))}>Ask me again</button></p>}

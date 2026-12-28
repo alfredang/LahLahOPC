@@ -13,6 +13,10 @@ export interface GalleryItem {
   /** Google lists its tools to anyone, so only a call shows that the sign-in works. This one changes nothing. */
   probe?: { tool: string; input: Record<string, unknown> };
   command?: string;
+  /** A program's keys and settings to fill in, as NAME= lines without a value. The person types the value; it is kept in secure storage. */
+  env?: string;
+  /** One line on what to do before it works. */
+  note?: string;
   help?: { label: string; url: string };
 }
 
@@ -35,6 +39,10 @@ export const GALLERY: GalleryItem[] = [
   { id: "huggingface", name: "Hugging Face", about: "Searches models, datasets, Spaces and papers. Works without a token; your own token is optional.", url: "https://huggingface.co/mcp", connect: "none", help: { label: "Get a Hugging Face token", url: "https://huggingface.co/settings/tokens" } },
   { id: "context7", name: "Context7", about: "Looks up the current documentation of code libraries.", url: "https://mcp.context7.com/mcp", connect: "none" },
   { id: "rea", name: "REA", about: "Takes programs apart to see how they work, with Ghidra. Needs Node.js.", url: "mac://rea", connect: "program", command: "REA_GHIDRA_STARTUP_TIMEOUT_MS=900000 npx -y rea-agents@6.7.0 mcp", help: { label: "Get Node.js", url: "https://nodejs.org" } },
+  { id: "notion-token", name: "Notion with a token", about: "Reads and writes the pages and databases of your Notion workspace, with an integration token. Needs Node.js.", url: "mac://notion", connect: "program",
+    command: "npx -y @notionhq/notion-mcp-server", env: "NOTION_TOKEN=",
+    note: "Put your token after NOTION_TOKEN=. Make an internal integration in Notion, copy its token, then share the pages it may read with it in Notion.",
+    help: { label: "Make a Notion integration token", url: "https://www.notion.so/profile/integrations" } },
 ];
 export const galleryItem = (url: string) => GALLERY.find((g) => g.url === url);
 
