@@ -3,11 +3,31 @@
 ## [4.7.1] — 2026-12-28
 
 ### Added
+- The CEO is always a person. A new team starts with you as the CEO at the top, and a team file that has AI agents
+  alone gains a member "You" with the agents below. An agent always reports to someone.
+- Standing instructions. What you tell an agent to do from now on is kept apart from its notes and is never dropped to
+  make room. Say "from now on…" or "remember that…" in a task or a chat and it is saved, even when the agent forgets to.
+  Each entry shows who saved it and why.
+- The handbook, in the CEO's editor: instructions and notes that every agent reads before each task.
+- Agents learn from their work. After a task in which you corrected an agent, or one that took real work, it looks back
+  once and may save an instruction or a skill of its own. History and Execution show this under the task as "Looking
+  back". At most 10 a day per agent. Switch it off for one agent in its editor, or for all in Settings.
+- "Its own memory and skills" in the agent's editor: add, change and delete entries, and open, change, lock or delete
+  the skills it learned. The Skills page tags a learned skill with its agent and can lock it.
+- Agents can now `forget` an entry, search their memory and past tasks with `recall`, and save a skill with
+  `skill_save`. Each agent keeps a diary of its tasks on this computer, never in the team file.
 - Ready-made connectors for Firecrawl, Notion, Canva, Stripe, Linear, Airtable, Hugging Face and Context7. Notion, Canva,
   Stripe, Linear and Airtable sign in in your browser. Firecrawl, Hugging Face and Context7 work without a key; for
   Firecrawl and Hugging Face you can add your own key or token to get more.
 
+### Changed
+- Only your own words, in a task or a chat, can become a standing instruction, a handbook entry or a skill. In a run
+  started by a webhook, a card or a scheduled job, an agent can save a plain note for itself only.
+- An agent dropped at the top of the org chart now reports to the CEO. Only a person can be at the top.
+- An agent's memory keeps up to 100 entries, of which up to 40 can be standing instructions.
+
 ### Removed
+- "Start with AI agents only" is no longer offered. Older team files still open, with a CEO added at the top.
 - DeepWiki is no longer one of the ready-made connectors, and the sample companies come without it. A DeepWiki
   connector you already added stays until you delete it on Connectors.
 - Blender is no longer one of the ready-made connectors. A Blender connector you already added stays in your team.

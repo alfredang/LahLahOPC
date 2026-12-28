@@ -10,7 +10,7 @@ add to.
 - **Company profile**: your mission, vision and business in one place, read by every agent before each task.
 - **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, step by step.
 - **Org chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
-- **People and AI agents, or AI agents only.** Start from a ready-made company team either way, load
+- **People and AI agents, with you as the CEO.** Start from a ready-made company team, load
   a sample company to explore (a coffee brand or a micro drama studio), or start from scratch.
 - **Projects and tasks**, which agents can read and add to.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
@@ -21,6 +21,8 @@ add to.
 - **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
   model for new agents, and put every AI agent on it with one button.
 - **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
+- **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
+  instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
 <p>
   <a href="https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe">
@@ -81,13 +83,24 @@ it? Your earlier data is still on the Mac: install
 
 ## What it does
 
-- **Team and org chart.** Members are AI agents or humans, or AI agents only. Each agent has a role, a
+- **Team and org chart.** Members are AI agents or humans. The CEO at the top is always a person, and only a person
+  changes the chart: an agent reports to someone and has no tool to add, remove or move a member. Each agent has a role, a
   soul, instructions, a model, tools, skills, a memory, schedules and webhooks. "Add from a template" adds
   a ready-made role: Chief of Staff, Strategy, Market Research, Product Development, Customer Service,
   Marketing, Sales or Finance.
 - **Soul and memory.** An agent's soul.md says who it is: its character, values and voice. Import or
-  export it as a file. Its memory is the notes it keeps between tasks with its `remember` tool, which you
-  can read and edit.
+  export it as a file. Its memory has two parts: standing instructions, which are what you told it to do from now on,
+  and notes it keeps as background. Each entry shows who saved it and why, and you can add, change and delete them in
+  the agent's editor. Say "from now on…" or "remember that…" in a task or a chat and it is kept as an instruction.
+  Text from a webhook, a card or a scheduled job can only become a plain note.
+- **Handbook.** The CEO's editor has the handbook: instructions and notes that hold for every agent. Each agent reads
+  it before its own instructions, and what you say in a task still wins.
+- **Agents that learn.** After a task in which you corrected an agent, or one that took real work, the agent looks back
+  at it once and may save an instruction or a skill of its own (up to 15 per agent). Learned skills are listed in the
+  agent's editor and tagged on the Skills page, and you can open, change, lock or delete each one. A locked skill, or
+  one you wrote, cannot be changed by an agent. Each agent also keeps a diary of its tasks on this computer. Switch
+  learning off for one agent in its editor, or for all in Settings. History and Execution show a look back under its
+  task, and it is not counted as a task.
 - **Responsibilities and knowledge base.** Say what each person and agent answers for. Give an agent texts to look things
   up in, such as a price list or a policy: it sees the titles and opens or searches a text when it needs it.
 - **Company profile.** Write the company name, mission, vision and what the business does once, in the Company section
