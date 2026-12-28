@@ -75,15 +75,15 @@ export function memberFromTemplate(team: Team, t: RoleTemplate, managerId: strin
 const COMPANY_ROLES = ["strategy", "market-research", "product-development", "customer-service"];
 
 /**
- * The team a new company starts with: Atlas (Chief of Staff, coordinator) leading Oracle, Nova, Forge
- * and Echo. With `people`, a human "You" (CEO) is at the top; without, the team is AI agents only.
+ * The team a new company starts with: a human "You" (CEO) at the top, then Atlas (Chief of Staff, coordinator)
+ * leading Oracle, Nova, Forge and Echo. The CEO is always a person (spec section 16).
  */
-export function companyTeam(base: Team, people: boolean, model?: ModelChoice): Team {
+export function companyTeam(base: Team, model?: ModelChoice): Team {
   let team = base;
   const add = (m: Member) => void (team = { ...team, members: [...team.members, m] });
-  const you = people ? newMember("human", { name: "You", role: "CEO" }) : null;
-  if (you) add(you);
-  const atlas = memberFromTemplate(team, roleTemplate("chief-of-staff")!, you?.id ?? null, model);
+  const you = newMember("human", { name: "You", role: "CEO" });
+  add(you);
+  const atlas = memberFromTemplate(team, roleTemplate("chief-of-staff")!, you.id, model);
   add(atlas);
   for (const id of COMPANY_ROLES) add(memberFromTemplate(team, roleTemplate(id)!, atlas.id, model));
   return { ...team, coordinatorId: atlas.id };

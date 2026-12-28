@@ -3,7 +3,7 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  addCard, addMemory, allowedUrl, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, groupsOf, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit, tidyMember,
 } from "./team";
 import { deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
@@ -12,20 +12,25 @@ import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDe
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
-  /** A new company's first team: with a human CEO at the top (`people`), or AI agents only. */
-  | { type: "team.start"; people: boolean }
+  /** A new company's first team: you as the CEO at the top, then a chief of staff and four agents. */
+  | { type: "team.start" }
   /** A sample company for learners (`sample` is its id). Over an existing team only with `replace`. */
   | { type: "team.sample"; sample: string; replace?: boolean }
   /** Under `managerId` when given (null is the top of the chart), else under the coordinator. */
   | { type: "member.template"; template: string; managerId?: string | null }
   /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
   | { type: "members.model"; model: DefaultModel }
-  | { type: "memory.add"; id: string; text: string }
+  /** For an agent, or the CEO, whose memory is the handbook. `kind: "instruction"` makes it a standing instruction. */
+  | { type: "memory.add"; id: string; text: string; kind?: "instruction"; why?: string }
+  /** Changes one entry where it is. */
+  | { type: "memory.edit"; id: string; note: MemoryNote; text: string; kind?: "instruction"; why?: string }
   /** `note: null` clears the member's whole memory. */
   | { type: "memory.drop"; id: string; note: MemoryNote | null }
   | { type: "member.save"; member: Member }
   | { type: "member.delete"; id: string }
   | { type: "member.manager"; id: string; managerId: string | null }
+  /** Dropped on the top strip of the chart: a person goes to the top, an agent reports to the CEO. */
+  | { type: "member.top"; id: string }
   /** `groupId: null` takes the member out of its group. */
   | { type: "member.group"; id: string; groupId: string | null }
   /** Makes a group, or renames the one with this id. A group's kind never changes. */
@@ -56,6 +61,15 @@ const validId = (id: unknown): id is string => typeof id === "string" && id.leng
 
 /** `deviceDefault` is this device's default model (spec section 12): the agents an operation creates start on it. */
 export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | null = null): Edit {
+  const result = change(team, op, deviceDefault);
+  // After every change a team with agents has a person at the top (spec section 16).
+  return result.ok ? done(keepPersonOnTop(result.team)) : result;
+}
+
+/** Whose memory the owner may write: an agent's own, and the CEO's, which is the handbook. */
+const keepsMemory = (team: Team, id: string) => team.members.some((m) => m.id === id && (m.kind === "agent" || m.id === ceoOf(team)?.id));
+
+function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edit {
   const model = newAgentModel(deviceDefault);
   switch (op.type) {
     case "settings": {
@@ -79,7 +93,7 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       return done(next);
     }
     case "team.start":
-      return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, op.people === true, model));
+      return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, model));
     case "team.sample": {
       const sample = sampleInfo(op.sample);
       if (!sample) return fail("That sample company is not known.");
@@ -89,7 +103,8 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
     case "member.template": {
       const template = roleTemplate(op.template);
       if (!template) return fail("That template is not known.");
-      const managerId = op.managerId === undefined ? coordinator(team)?.id ?? null : op.managerId;
+      // An agent is never at the top: with no manager named it reports to the coordinator, else to the CEO.
+      const managerId = op.managerId ?? (op.managerId === undefined ? coordinator(team)?.id : undefined) ?? ceoOf(team)?.id ?? null;
       if (managerId !== null && !team.members.some((m) => m.id === managerId)) return fail("That manager no longer exists.");
       return done({ ...team, members: [...team.members, memberFromTemplate(team, template, managerId, model)] });
     }
@@ -98,9 +113,16 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       return to ? done(setAgentsModel(team, to)) : fail("Choose a provider and a model first.");
     }
     case "memory.add": {
-      if (!team.members.some((m) => m.id === op.id && m.kind === "agent")) return fail("That agent no longer exists.");
-      const saved = addMemory(team, op.id, op.text, iso());
+      if (!keepsMemory(team, op.id)) return fail("That agent no longer exists.");
+      const saved = addMemory(team, op.id, op.text, iso(), { kind: op.kind === "instruction" ? "instruction" : undefined, why: typeof op.why === "string" ? op.why : "" });
+      if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
       return saved ? done(saved.team) : fail("Write a note first.");
+    }
+    case "memory.edit": {
+      if (!keepsMemory(team, op.id) || !op.note) return fail("That agent no longer exists.");
+      const saved = editMemory(team, op.id, op.note, op);
+      if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
+      return saved ? done(saved) : fail(String(op.text ?? "").trim() ? "That entry is no longer there." : "Write a note first.");
     }
     case "memory.drop":
       return done(dropMemory(team, op.id, op.note ?? null));
@@ -116,11 +138,11 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, knowledge, groupId, department, ...rest } = m;
+      const { soul: _soul, memory: _memory, knowledge, groupId, department, learns, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       const saved: Member = tidyMember({
         ...rest, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
-        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}),
+        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), ...(m.kind === "agent" && learns === false ? { learns } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
       });
@@ -132,6 +154,8 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       return done(deleteMember(team, op.id));
     case "member.manager":
       return setManager(team, op.id, op.managerId);
+    case "member.top":
+      return dropOnTop(team, op.id);
     case "member.group": {
       const m = team.members.find((x) => x.id === op.id);
       if (!m) return fail("That member no longer exists.");
@@ -192,7 +216,10 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
       const s = op.skill;
       if (!s || !validId(s.id)) return fail("That skill could not be saved.");
       if (!s.name.trim()) return fail("Give the skill a name.");
-      return done({ ...team, skills: upsert(team.skills, { ...s, name: s.name.trim(), updatedAt: iso() }) });
+      // Who learned it is the main process's to keep; the lock is the owner's.
+      const { learnedBy: _learnedBy, locked, ...rest } = s;
+      const learnedBy = team.skills.find((x) => x.id === s.id)?.learnedBy;
+      return done({ ...team, skills: upsert(team.skills, { ...rest, name: s.name.trim(), updatedAt: iso(), ...(learnedBy ? { learnedBy } : {}), ...(locked === true ? { locked } : {}) }) });
     }
     case "skill.delete":
       return done({ ...team, skills: team.skills.filter((s) => s.id !== op.id), members: team.members.map((m) => (m.skillIds.includes(op.id) ? { ...m, skillIds: m.skillIds.filter((x) => x !== op.id) } : m)) });

@@ -1,6 +1,6 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
-  ABOUT_MAX, BUILTIN_MODEL, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
+  ABOUT_MAX, BUILTIN_MODEL, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
   type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Knowledge, type Member, type MemoryNote, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
 import { cleanKnowledge } from "./knowledge";
@@ -63,16 +63,26 @@ function readWebhook(raw: Obj): Webhook {
 }
 /** One line, single spaces, at most 500 characters. */
 export const cleanNote = (text: unknown) => cut(String(typeof text === "string" ? text : "").replace(/\s+/g, " ").trim(), MEMORY_NOTE_MAX);
+/** At most 100 entries: the oldest notes go first, and an instruction is never dropped. */
+function trimMemory(memory: MemoryNote[]): MemoryNote[] {
+  let over = memory.length - MEMORY_MAX_NOTES;
+  return over <= 0 ? memory : memory.filter((n) => n.kind === "instruction" || over-- <= 0);
+}
+/** `kind`, `why` and `by` are left out when empty, so an entry without them is written exactly as before. */
 const readMemory = (raw: unknown): MemoryNote[] =>
-  objects(raw).map((n) => ({ ...n, at: str(n.at) || iso(), text: cleanNote(n.text) })).filter((n) => n.text).slice(-MEMORY_MAX_NOTES);
+  trimMemory(objects(raw).map(({ kind, why, by, ...n }) => {
+    const reason = cleanNote(why), who = cleanName(by);
+    return { ...n, at: str(n.at) || iso(), text: cleanNote(n.text), ...(kind === "instruction" ? { kind } : {}), ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}) } as MemoryNote;
+  }).filter((n) => n.text));
 
 /** A name on one line, at most 80 characters. */
 export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").trim(), 80);
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, department, responsibilities, knowledge, ...rest } = m;
+  const { soul, memory, groupId, department, responsibilities, knowledge, learns, ...rest } = m;
   const out: Member = rest;
+  if (learns === false && m.kind === "agent") out.learns = false;
   if (typeof responsibilities === "string" && responsibilities.trim()) out.responsibilities = cut(responsibilities, RESPONSIBILITIES_MAX);
   const texts = cleanKnowledge(knowledge ?? []);
   if (texts.length) out.knowledge = texts;
@@ -115,6 +125,14 @@ function readCard(raw: Obj): Card {
     parentId: typeof raw.parentId === "string" ? raw.parentId : null,
     comments: objects(raw.comments).map((c) => ({ ...c, by: str(c.by, "admin"), at: str(c.at) || now, text: str(c.text) })),
     result: str(raw.result), runningOn: str(raw.runningOn), createdAt: str(raw.createdAt) || now, updatedAt: str(raw.updatedAt) || now,
+  };
+}
+
+/** `source`, `learnedBy` and `locked` are left out when they say nothing. */
+function readSkill({ source, learnedBy, locked, ...s }: Obj): Skill {
+  return {
+    ...s, id: s.id, name: str(s.name), description: str(s.description), instructions: str(s.instructions), updatedAt: str(s.updatedAt) || iso(),
+    ...(source === "library" || source === "imported" ? { source } : {}), ...(str(learnedBy) ? { learnedBy } : {}), ...(locked === true ? { locked } : {}),
   };
 }
 
@@ -191,7 +209,7 @@ export function readTeam(raw: unknown): Team {
     reviewBeforeDone: bool(raw.reviewBeforeDone, true),
     members: rawMembers.map(readMember),
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
-    skills: rawSkills.map(({ source, ...s }) => ({ ...s, id: s.id, name: str(s.name), description: str(s.description), instructions: str(s.instructions), updatedAt: str(s.updatedAt) || iso(), ...(source === "library" || source === "imported" ? { source } : {}) })),
+    skills: rawSkills.map(readSkill),
     cards: rawCards.map(readCard),
   }, readGroups(raw.groups)), readTeams(raw.teams));
   const problem = chartProblem(team.members);
@@ -213,22 +231,89 @@ export const parseTeam = (json: string): Team => {
 export const serializeTeam = (team: Team) =>
   JSON.stringify({ ...withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
-/** Adds a note to a member's memory: oldest first, at most 100, the oldest dropped. Null when the note is empty. */
-export function addMemory(team: Team, memberId: string, text: unknown, at: string): { team: Team; note: MemoryNote } | null {
-  const note = { at, text: cleanNote(text) };
-  if (!note.text || !team.members.some((m) => m.id === memberId)) return null;
-  return { note, team: { ...team, members: team.members.map((m) => (m.id === memberId ? { ...m, memory: [...(m.memory ?? []), note].slice(-MEMORY_MAX_NOTES) } : m)) } };
+export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by">;
+/** The message when the 41st standing instruction is refused. */
+export const INSTRUCTIONS_FULL = `There is room for ${INSTRUCTION_MAX} standing instructions, and it is full.`;
+
+const entry = (at: string, text: string, { kind, why, by }: MemoryMore): MemoryNote => {
+  const reason = cleanNote(why), who = cleanName(by);
+  return { at, text, ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}), ...(kind === "instruction" ? { kind } : {}) };
+};
+const withMemory = (team: Team, memberId: string, memory: MemoryNote[], at?: string): Team =>
+  ({ ...team, members: team.members.map((m) => (m.id === memberId ? tidyMember({ ...m, memory, ...(at ? { updatedAt: at } : {}) }) : m)) });
+
+/**
+ * Adds an entry to a member's memory (spec sections 11 and 17): oldest first, at most 100, the oldest note dropped and
+ * never an instruction. Null when the text is empty or the member is gone; "full" when it is the 41st instruction.
+ * The same text is not kept twice: a note takes the place of the same note, and an instruction stays as it is.
+ */
+export function addMemory(team: Team, memberId: string, text: unknown, at: string, more: MemoryMore = {}): { team: Team; note: MemoryNote } | "full" | null {
+  const member = team.members.find((m) => m.id === memberId);
+  const note = entry(at, cleanNote(text), more);
+  if (!note.text || !member) return null;
+  const memory = member.memory ?? [];
+  const same = memory.find((n) => n.text.toLowerCase() === note.text.toLowerCase());
+  if (same?.kind === "instruction") return { team, note: same };
+  if (note.kind === "instruction" && memory.filter((n) => n.kind === "instruction").length >= INSTRUCTION_MAX) return "full";
+  return { note, team: withMemory(team, memberId, trimMemory([...memory.filter((n) => n !== same), note])) };
 }
-/** Removes one note (matched by time and text, so an index that moved cannot delete another), or all when `note` is null. */
+const sameNote = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
+/** Removes one entry (matched by time and text, so an index that moved cannot delete another), or all when `note` is null. */
 export function dropMemory(team: Team, memberId: string, note: MemoryNote | null): Team {
-  return {
-    ...team,
-    members: team.members.map((m) => {
-      if (m.id !== memberId) return m;
-      const i = note ? (m.memory ?? []).findIndex((n) => n.at === note.at && n.text === note.text) : -1;
-      return tidyMember({ ...m, memory: note ? (m.memory ?? []).filter((_, k) => k !== i) : [] });
-    }),
-  };
+  const memory = team.members.find((m) => m.id === memberId)?.memory ?? [];
+  const i = note ? memory.findIndex((n) => sameNote(n, note)) : -1;
+  return withMemory(team, memberId, note ? memory.filter((_, k) => k !== i) : []);
+}
+/** Changes one entry where it is: its text, whether it is an instruction, and the reason. Null when it is gone or the text is empty; "full" when there is no room for another instruction. */
+export function editMemory(team: Team, memberId: string, old: MemoryNote, to: { text: unknown; kind?: unknown; why?: unknown }): Team | "full" | null {
+  const memory = team.members.find((m) => m.id === memberId)?.memory ?? [];
+  const i = memory.findIndex((n) => sameNote(n, old));
+  const text = cleanNote(to.text);
+  if (i < 0 || !text) return null;
+  const { kind: _kind, why: _why, by, ...kept } = memory[i];
+  const next: MemoryNote = { ...kept, ...entry(kept.at, text, { kind: to.kind === "instruction" ? "instruction" : undefined, why: typeof to.why === "string" ? to.why : "", by }) };
+  if (next.kind === "instruction" && memory[i].kind !== "instruction" && memory.filter((n) => n.kind === "instruction").length >= INSTRUCTION_MAX) return "full";
+  return withMemory(team, memberId, memory.map((n, k) => (k === i ? next : n)));
+}
+/** The one entry that contains the text, or why there is not exactly one. */
+export function findMemory(memory: MemoryNote[], text: unknown): { note: MemoryNote } | { problem: string } {
+  const needle = cleanNote(text).toLowerCase();
+  const exact = memory.find((n) => n.text.toLowerCase() === needle);
+  if (exact) return { note: exact };
+  const found = needle ? memory.filter((n) => n.text.toLowerCase().includes(needle)) : [];
+  if (found.length === 1) return { note: found[0] };
+  return { problem: found.length ? `${found.length} entries contain that text. Give more of the one you mean.` : "Nothing in your memory contains that text." };
+}
+export const instructionsOf = (m: Member | null | undefined) => (m?.memory ?? []).filter((n) => n.kind === "instruction");
+export const notesOf = (m: Member | null | undefined) => (m?.memory ?? []).filter((n) => n.kind !== "instruction");
+
+/** The CEO (spec section 16): the first person with no manager. Never an AI agent. */
+export const ceoOf = (team: Team): Member | null => team.members.find((m) => m.kind === "human" && m.managerId === null) ?? null;
+/** What to call the CEO in a prompt. */
+export function ceoName(team: Team): string {
+  const name = ceoOf(team)?.name.trim() ?? "";
+  return name && name.toLowerCase() !== "you" ? name : "the CEO";
+}
+/** The skills a member has that an agent wrote from its own work: its own, or another agent's the owner gave it. */
+export const learnedSkills = (team: Team, member: Member): Skill[] => member.skillIds.flatMap((id) => team.skills.find((s) => s.id === id && s.learnedBy) ?? []);
+
+/**
+ * The repair of spec section 16, after every load, import and change: a team that has agents has a person at the top.
+ * With nobody at the top the first human moves there; with no human at all a member `You` (role `CEO`) is added;
+ * agents without a known manager report to the CEO. A team that is already right is returned as it is.
+ */
+export function keepPersonOnTop(team: Team, at: string = iso()): Team {
+  if (!team.members.some((m) => m.kind === "agent")) return team;
+  let members = team.members;
+  if (!ceoOf(team)) {
+    const first = members.find((m) => m.kind === "human");
+    members = first ? members.map((m) => (m === first ? { ...m, managerId: null, updatedAt: at } : m)) : [newMember("human", { name: "You", role: "CEO", builtinTools: [], updatedAt: at }), ...members];
+  }
+  const ceo = members.find((m) => m.kind === "human" && m.managerId === null)!;
+  const ids = new Set(members.map((m) => m.id));
+  const loose = (m: Member) => m.kind === "agent" && (m.managerId === null || !ids.has(m.managerId));
+  if (members === team.members && !members.some(loose)) return team;
+  return { ...team, members: members.map((m) => (loose(m) ? { ...m, managerId: ceo.id, updatedAt: at } : m)) };
 }
 
 const label = (m: Member) => m.name || "This member";
@@ -259,7 +344,7 @@ export function managersAbove(members: Member[], memberId: string): Set<string> 
   return above;
 }
 
-/** Changes who a member reports to. Refused, with the reason, when it would make a loop. */
+/** Changes who a member reports to. Refused, with the reason, when it would make a loop, put an agent at the top, or leave agents with no person there (spec section 16). */
 export function setManager(team: Team, memberId: string, managerId: string | null): Edit {
   const byId = new Map(team.members.map((m) => [m.id, m]));
   const member = byId.get(memberId);
@@ -268,11 +353,24 @@ export function setManager(team: Team, memberId: string, managerId: string | nul
     const manager = byId.get(managerId);
     if (!manager) return { ok: false, error: "That manager no longer exists." };
     if (managerId === memberId) return { ok: false, error: `${label(member)} cannot report to themselves.` };
+    const others = team.members.some((m) => m.kind === "human" && m.managerId === null && m.id !== memberId);
+    if (member.kind === "human" && member.managerId === null && !others && team.members.some((m) => m.kind === "agent")) {
+      return { ok: false, error: `${label(member)} is the CEO. Put another person at the top first.` };
+    }
     for (let up = manager.managerId; up !== null; up = byId.get(up)?.managerId ?? null) {
       if (up === memberId) return { ok: false, error: `${label(member)} cannot report to ${label(manager)}, because ${label(manager)} already reports to ${label(member)} (directly or through other managers).` };
     }
   }
+  if (member.kind === "agent" && managerId === null) return { ok: false, error: `The CEO is always a person. ${label(member)} is an AI agent, so it has to report to someone.` };
   return { ok: true, team: { ...team, members: team.members.map((m) => (m.id === memberId ? { ...m, managerId, updatedAt: iso() } : m)) } };
+}
+
+/** A member dropped on the top strip of the chart builder: a person goes to the top, and an agent reports to the CEO. */
+export function dropOnTop(team: Team, memberId: string): Edit {
+  const member = team.members.find((m) => m.id === memberId);
+  if (member?.kind !== "agent") return setManager(team, memberId, null);
+  const ceo = ceoOf(team);
+  return ceo ? setManager(team, memberId, ceo.id) : { ok: true, team: keepPersonOnTop({ ...team, members: team.members.map((m) => (m.id === memberId ? { ...m, managerId: null } : m)) }) };
 }
 
 /** Removes a member: its direct reports move to its manager, its cards lose their assignee, and it leaves its teams. */

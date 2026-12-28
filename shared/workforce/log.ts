@@ -3,13 +3,15 @@ import { EARLIER } from "./channels";
 import { duration, seconds } from "./live";
 import { memberName } from "./team";
 import { EVERYONE, crewById } from "./teams";
-import type { Card, Run, RunStep, Team } from "./types";
+import { isReview, type Card, type Run, type RunStep, type Team } from "./types";
 
 export type LogEvent = "Started" | "Tool" | "Hand-off" | "Note" | "Finished" | "Failed";
 export type LogShow = "all" | "running" | "failed";
 /** `taskId` is the top-level task the event belongs to. */
 export interface LogLine { id: string; taskId: string; memberId: string; at: string; event: LogEvent; title: string; detail: string }
 
+/** How a review run is named wherever runs are shown. */
+export const LOOKING_BACK = "Looking back at this task";
 const STEP: Record<RunStep["kind"], LogEvent> = { tool: "Tool", handoff: "Hand-off", note: "Note" };
 const later = (a: string, b: string | null) => (b && b > a ? b : a);
 /** Webhooks are sent when a run has ended, so their notes come after its last line. */
@@ -43,7 +45,8 @@ export function assignedTo(team: Team, run: Run): string {
 /** When a run ended: null while it runs. One cut off by closing the app has no real end, so it is its last event. */
 export function endOf(run: Run, runs: Run[]): string | null {
   if (run.status === "running") return null;
-  const times = [...run.steps.filter((s) => !afterEnd(s)).map((s) => s.at), ...runs.filter((r) => r.parentRunId === run.id).map((r) => endOf(r, runs) ?? r.startedAt)];
+  // An agent looking back comes after the task, and is not part of it.
+  const times = [...run.steps.filter((s) => !afterEnd(s)).map((s) => s.at), ...runs.filter((r) => r.parentRunId === run.id && !isReview(r)).map((r) => endOf(r, runs) ?? r.startedAt)];
   return times.reduce(later, later(run.startedAt, run.endedAt));
 }
 
@@ -59,9 +62,10 @@ export function runTimes(run: Run, end: string | null, near: string | number, op
 export function executionLog(runs: Run[], { task = "", member = "", show = "all" as LogShow, to }: { task?: string; member?: string; show?: LogShow; to?(top: Run): string } = {}): LogLine[] {
   const ids = new Set(runs.map((r) => r.id));
   const tasks: Run[] = [];
-  const children = new Map<string, Run[]>();
+  const children = new Map<string, Run[]>(), reviews = new Map<string, Run[]>();
   for (const r of [...runs].reverse()) {
     if (!r.parentRunId || !ids.has(r.parentRunId)) tasks.push(r);
+    else if (isReview(r)) reviews.set(r.parentRunId, [...(reviews.get(r.parentRunId) ?? []), r]);
     else children.set(r.parentRunId, [...(children.get(r.parentRunId) ?? []), r]);
   }
   const all: LogLine[] = [];
@@ -71,13 +75,13 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
     const states = new Set<Run["status"]>();
     /** Adds a run in the order things happened, since times are whole seconds; returns the time of its last event. */
     const add = (run: Run): string => {
-      states.add(run.status);
+      if (!isReview(run)) states.add(run.status);
       const line = (key: string | number, at: string, event: LogEvent, title: string, detail: string) =>
         lines.push({ id: `${run.id}:${key}`, taskId: top.id, memberId: run.memberId, at, event, title, detail });
       const step = (s: RunStep) => line(run.steps.indexOf(s), s.at, STEP[s.kind] ?? "Note", s.title, s.detail);
       const waiting = [...(children.get(run.id) ?? [])];
       let last = run.startedAt;
-      line("start", run.startedAt, "Started", run === top && to ? `Assigned to ${to(run)}` : "", run.input.split(EARLIER)[0]);
+      line("start", run.startedAt, "Started", isReview(run) ? LOOKING_BACK : run === top && to ? `Assigned to ${to(run)}` : "", isReview(run) ? "" : run.input.split(EARLIER)[0]);
       for (const s of run.steps.filter((x) => !afterEnd(x))) {
         // A hand-off is written down when its answer is back, so the run it started comes first.
         if (s.kind === "handoff" && waiting[0] && waiting[0].startedAt <= s.at) last = later(last, add(waiting.shift()!));
@@ -92,6 +96,8 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
         line("end", last, failed ? "Failed" : "Finished", runTimes(run, last, last), failed ? run.error : run.output);
       }
       run.steps.filter(afterEnd).forEach(step);
+      // The agent looking back at this run: after its last line, and no part of how long the task took.
+      for (const r of reviews.get(run.id) ?? []) add(r);
       return last;
     };
     add(top);

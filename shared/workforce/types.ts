@@ -36,10 +36,22 @@ export const ABOUT_MAX = 8000;
 export const VISION_MAX = 2000;
 export const MEMORY_MAX_NOTES = 100;
 export const MEMORY_NOTE_MAX = 500;
+/** Of the 100 entries, at most this many are standing instructions (spec section 17). They are never dropped to make room. */
+export const INSTRUCTION_MAX = 40;
+/** Skills one agent may have learned, and the length of each. */
+export const LEARNED_MAX = 15;
+export const LEARNED_TEXT_MAX = 4000;
+/** Finished tasks kept in an agent's diary on this device. */
+export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message", "telegram", "discord", "slack"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review"] as const;
+/** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
+export const OWNER_ORIGINS: readonly string[] = ["task", "chat", "telegram", "discord", "slack"];
+/** An agent looking back at a task it finished. It is kept under that task and is not a task itself. */
+export const REVIEW = "review";
+export const isReview = (run: { origin: string }) => run.origin === REVIEW;
 
 export type Mode = (typeof MODES)[number];
 export type CardStatus = (typeof STATUSES)[number];
@@ -80,7 +92,16 @@ export interface Webhook {
 export interface MemoryNote {
   at: string;
   text: string;
+  /** A standing instruction of the owner. Left out for a note. */
+  kind?: "instruction";
+  /** The reason behind it. Left out when empty. */
+  why?: string;
+  /** The name of the agent that saved it. Left out when the owner wrote it. */
+  by?: string;
 }
+
+/** One finished task in an agent's diary. It stays on the device that did it, and is never in the team file. */
+export interface DiaryEntry { at: string; origin: string; asked: string; answer: string }
 
 /** A group the owner puts members in, such as Staff or Trainers (spec section 15). It holds only members of its own kind. */
 export interface Group {
@@ -121,8 +142,10 @@ export interface Member {
   updatedAt: string;
   /** The agent's soul.md (spec section 11). Left out of the file when empty. */
   soul?: string;
-  /** Notes the agent keeps between tasks, oldest first. Left out of the file when empty. */
+  /** What the agent keeps between tasks, oldest first: standing instructions and notes. The CEO's is the handbook, which holds for every agent. Left out of the file when empty. */
   memory?: MemoryNote[];
+  /** `false` switches off looking back at finished work for this agent. Left out when on. */
+  learns?: false;
   /** What the member answers for, a person or an agent. Left out of the file when empty. */
   responsibilities?: string;
   /** Texts a person gave the agent to look things up in. Left out of the file when empty. */
@@ -149,6 +172,10 @@ export interface Skill {
   updatedAt: string;
   /** Where it came from. Left out when it was written in the app. */
   source?: "library" | "imported";
+  /** The id of the agent that wrote it from its own work. Left out for one the owner wrote. */
+  learnedBy?: string;
+  /** Agents may read it and not change it. Left out when not locked. */
+  locked?: true;
 }
 
 export interface CardComment {
@@ -242,6 +269,8 @@ export interface DeviceSettings {
   boardCards: string[];
   /** The agents' bots in chat apps, by "<kind>:<member id>". Their tokens are in the secret store. */
   channels: Record<string, ChannelLink>;
+  /** Agents look back at finished work and improve their memory and skills (spec section 17). On unless switched off here. */
+  agentsLearn: boolean;
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
@@ -277,6 +306,7 @@ export const defaultDevice = (): DeviceSettings => ({
   allowedTools: {},
   boardCards: [],
   channels: {},
+  agentsLearn: true,
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

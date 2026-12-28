@@ -4,6 +4,8 @@
 //   secrets.json    API keys, connector tokens and sign-ins, and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
 //   channels/       the last messages of each chat with an agent in Telegram, Discord or Slack.
+//   diary/          what each agent did, a file per agent (<member id>.json): the newest 2 000 finished tasks.
+//                   Never in the team file or an export.
 //   runs.json       run history, newest first.
 //   execution-log/  every finished task as text, a file per day (yyyy-MM-dd.txt). The app never shortens it.
 // This file has no Electron import, so it can be tested with a stand-in cipher.
@@ -13,8 +15,8 @@ import { readChannelKey, readChannels } from "../shared/workforce/channels";
 import { readGrant } from "../shared/workforce/mcpAuth";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
-import { emptyTeam, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
-import { defaultDevice, readDefaultModel, type DeviceSettings, type ProviderId, type Run, type Team } from "../shared/workforce/types";
+import { emptyTeam, keepPersonOnTop, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
+import { DIARY_MAX, defaultDevice, readDefaultModel, type DeviceSettings, type DiaryEntry, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
 
 export interface Cipher {
@@ -69,6 +71,8 @@ export class WorkforceStore {
   private runsFile: string;
   readonly logDir: string;
   readonly channelDir: string;
+  private diaryDir: string;
+  private diaries = new Map<string, DiaryEntry[]>();
   private secrets = new Map<string, string>();
   private runsTimer: NodeJS.Timeout | null = null;
   team: Team = emptyTeam();
@@ -83,6 +87,7 @@ export class WorkforceStore {
     this.runsFile = path.join(dir, "runs.json");
     this.logDir = path.join(dir, "execution-log");
     this.channelDir = path.join(dir, "channels");
+    this.diaryDir = path.join(dir, "diary");
   }
 
   /** Reads everything. Returns a warning for the admin when the team file had to be recovered. */
@@ -123,8 +128,20 @@ export class WorkforceStore {
         allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
         boardCards: Array.isArray(d.boardCards) ? d.boardCards.filter((id) => typeof id === "string") : [],
         channels: readChannels(d.channels),
+        agentsLearn: d.agentsLearn !== false,
       };
       this.moveLinks((d as { givenCards?: unknown }).givenCards, warning === null);
+    }
+    // A team from an older version may have an agent at the top: a person goes there (spec section 16).
+    const repaired = keepPersonOnTop(this.team);
+    if (repaired !== this.team) {
+      this.team = repaired;
+      try {
+        // Not over a team file that could not be read: the next change saves it.
+        if (warning === null) this.setTeam(repaired);
+      } catch {
+        // The repair is in memory, and the next change saves it.
+      }
     }
 
     const s = readJson(this.secretsFile).value as { items?: Record<string, string> } | undefined;
@@ -168,7 +185,7 @@ export class WorkforceStore {
 
   /** Saves a team. It is checked again here, so nothing invalid reaches the disk. */
   setTeam(team: Team) {
-    const clean = readTeam(JSON.parse(JSON.stringify(team)));
+    const clean = keepPersonOnTop(readTeam(JSON.parse(JSON.stringify(team))));
     writeAtomic(this.teamFile, serializeTeam(clean), this.teamBackup);
     const before = this.team.connectors;
     // What a person has just finished goes in the log files too.
@@ -192,11 +209,44 @@ export class WorkforceStore {
     const { boardCards } = this.device;
     const cards = new Set(clean.cards.map((c) => c.id));
     if (boardCards.some((id) => !cards.has(id))) this.setDevice({ boardCards: boardCards.filter((id) => cards.has(id)) });
+    this.pruneDiaries();
+  }
+
+  // ---- the diary: what each agent did, on this device ----
+  private diaryFile = (memberId: string) => path.join(this.diaryDir, `${memberId.replace(/[^0-9A-Za-z-]/g, "")}.json`);
+
+  /** Oldest first. */
+  diary(memberId: string): DiaryEntry[] {
+    let entries = this.diaries.get(memberId);
+    if (!entries) {
+      const saved = readJson(this.diaryFile(memberId)).value;
+      entries = Array.isArray(saved) ? (saved as DiaryEntry[]).filter((e) => e && typeof e.at === "string" && typeof e.asked === "string" && typeof e.answer === "string").slice(-DIARY_MAX) : [];
+      this.diaries.set(memberId, entries);
+    }
+    return entries;
+  }
+
+  addDiary(memberId: string, entry: DiaryEntry) {
+    const entries = [...this.diary(memberId), entry].slice(-DIARY_MAX);
+    this.diaries.set(memberId, entries);
+    fs.mkdirSync(this.diaryDir, { recursive: true, mode: 0o700 });
+    writeAtomic(this.diaryFile(memberId), JSON.stringify(entries));
+  }
+
+  /** A diary goes with its agent. */
+  private pruneDiaries() {
+    const alive = new Set(this.team.members.map((m) => `${m.id.replace(/[^0-9A-Za-z-]/g, "")}.json`));
+    try {
+      for (const file of fs.readdirSync(this.diaryDir)) if (!alive.has(file)) fs.rmSync(path.join(this.diaryDir, file), { force: true });
+    } catch {
+      // No diary yet.
+    }
+    for (const id of [...this.diaries.keys()]) if (!this.team.members.some((m) => m.id === id)) this.diaries.delete(id);
   }
 
   /** Parses and checks a file to import. Throws TeamFileError with the reason; changes nothing. */
   checkImport(json: string): Team {
-    return parseTeam(json);
+    return keepPersonOnTop(parseTeam(json));
   }
 
   exportText(): string {

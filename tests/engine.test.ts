@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Dispatcher, NEEDS_HUMAN, TIMED_OUT, TRIAGE_PROMPT } from "../shared/workforce/dispatcher";
 import { CONSENT_NEEDED, Engine, HUMAN_APPROVES, TOO_DEEP } from "../shared/workforce/engine";
 import { listModels } from "../shared/workforce/models";
-import { COLLABORATION, KNOWLEDGE_INTRO, MEMORY_INTRO, REMEMBER_HINT, systemPrompt } from "../shared/workforce/prompt";
+import { COLLABORATION, KNOWLEDGE_INTRO, MEMORY_INTRO, REMEMBER_HINT, ceoText, systemPrompt } from "../shared/workforce/prompt";
 import { providerInfo } from "../shared/workforce/providers";
 import { addCard, newCard, newConnector, newKnowledge, newMember, newSkill, newWebhook } from "../shared/workforce/team";
 import { id8, type Team } from "../shared/workforce/types";
@@ -51,7 +51,8 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
     expect(first.body.messages.map((m: any) => m.role)).toEqual(["system", "user"]);
     expect(first.body.messages[1].content).toBe("Tell me about embers.");
     const names = first.body.tools.map((t: any) => t.function.name);
-    expect(names).toEqual(["delegate_task", "board_list", "board_add", "board_update", "planner_list", "planner_add", "remember"]);
+    // Spec section 17: every agent has its memory and skill tools, after the other built-in tools.
+    expect(names).toEqual(["delegate_task", "board_list", "board_add", "board_update", "planner_list", "planner_add", "remember", "forget", "recall", "skill_read", "skill_save"]);
     expect(first.body.tools[0]).toEqual({ type: "function", function: { name: "delegate_task", description: expect.any(String), parameters: { type: "object", properties: { to: expect.any(Object), task: expect.any(Object) }, required: ["to", "task"] } } });
     // Nova has no reports: no delegate_task, and the "alone" collaboration text.
     expect(novaCall.body.tools.map((t: any) => t.function.name)).not.toContain("delegate_task");
@@ -68,12 +69,16 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
     const human = newMember("human", { name: "Sam", role: "Owner" });
     const t: Team = { ...team, skills: [skill], members: [human, { ...atlas, managerId: human.id, systemPrompt: "Run the team.", skillIds: [skill.id] }, nova, { ...team.members[2], kind: "human", role: "" }] };
     const now = new Date(2026, 11, 24, 9, 0);
+    // Spec section 17: who everyone works for comes before the team, and the chart is the CEO's to change (section 16).
+    const CHART = "The CEO is a person, Sam. Only they decide who is on the team and who reports to whom. You may suggest a change to the org chart; never present one as made.";
+    expect(ceoText(t)).toMatch(/^## Working for Sam\nSam runs this company/);
     expect(systemPrompt(t, t.members[1], now)).toBe([
       "You are Atlas, Coordinator at Acme.",
       "Company mission: Ship good work",
       "Run the team.",
       "## Skill: House style\nWrite plainly.",
-      "## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]",
+      ceoText(t),
+      `## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]\n${CHART}`,
       COLLABORATION.hubWithReports,
       REMEMBER_HINT,
       "Today is Thursday 24 December 2026.",
@@ -90,14 +95,15 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       "Run the team.",
       "## Skill: House style\nWrite plainly.",
       `## Your knowledge base\n${KNOWLEDGE_INTRO}\n- Price list\n- Refunds`,
+      ceoText(full),
       `## Your memory\n${MEMORY_INTRO}\n- 2026-12-20: The owner prefers short reports\n- 2026-12-23: Kites sell best in March.`,
-      "## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]",
+      `## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]\n${CHART}`,
       COLLABORATION.hubWithReports,
       REMEMBER_HINT,
       "Today is Thursday 24 December 2026.",
     ].join("\n\n"));
     const bare: Team = { ...t, company: { name: "", mission: "" }, mode: "a2a" };
-    expect(systemPrompt(bare, { ...human, kind: "agent", role: "" }, now)).toBe(["You are Sam.", "## Your team\nYou are at the top of the org chart.\nYour direct reports: Atlas (Coordinator)", COLLABORATION.a2a, REMEMBER_HINT, "Today is Thursday 24 December 2026."].join("\n\n"));
+    expect(systemPrompt(bare, { ...human, kind: "agent", role: "" }, now)).toBe(["You are Sam.", ceoText(bare), `## Your team\nYou are at the top of the org chart.\nYour direct reports: Atlas (Coordinator)\n${CHART}`, COLLABORATION.a2a, REMEMBER_HINT, "Today is Thursday 24 December 2026."].join("\n\n"));
     expect(systemPrompt({ ...t, mode: "kanban" }, nova, now)).toContain(COLLABORATION.kanban);
   });
 
@@ -182,7 +188,8 @@ describe("spec section 10 (c): the 12-call limit", () => {
     });
     const host2 = fakeHost(hub.team, many.url);
     await new Engine(host2).start(hub.atlas.id, "Fan out", "task").done;
-    expect(host2.runs.filter((r) => r.parentRunId)).toHaveLength(20);
+    // After so many tool calls the agent also looks back once (spec section 17): that run is not one of the 20.
+    expect(host2.runs.filter((r) => r.parentRunId && r.origin !== "review")).toHaveLength(20);
   });
 });
 
@@ -626,7 +633,8 @@ describe("model lists, connectors and outgoing webhooks in a run", () => {
     const results = toolMessages(chats(stub).at(-1)!).map((m) => m.content);
     expect(results).toEqual(["Saved to memory.", "Nothing to save: the note is empty."]);
     const saved = host.current.members.find((m) => m.id === atlas.id)!;
-    expect(saved.memory).toEqual([{ at: "2026-12-24T02:00:00Z", text: "The owner prefers short reports" }]);
+    // Spec section 17: an entry an agent saved carries its name in `by`.
+    expect(saved.memory).toEqual([{ at: "2026-12-24T02:00:00Z", text: "The owner prefers short reports", by: "Atlas" }]);
     expect(host.current.members.filter((m) => m.memory?.length)).toHaveLength(1);
     expect(run.steps[0]).toMatchObject({ kind: "note", title: "Saved to memory", detail: "The owner prefers short reports" });
     await new Engine(host).start(atlas.id, "Again", "task").done;

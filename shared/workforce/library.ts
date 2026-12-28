@@ -9,7 +9,8 @@ export const SKILL_TEXT_MAX = 40_000;
 /** An agent with more than this many skills gets those it was not written for here as a list, and opens one with skill_read. */
 export const WHOLE_SKILLS = 5;
 export function skillsOf(team: Team, member: Member): { whole: Skill[]; listed: Skill[] } {
-  const all = member.skillIds.flatMap((id) => team.skills.find((s) => s.id === id) ?? []);
+  // A skill an agent learned is not given: it is listed under its own heading (spec section 17).
+  const all = member.skillIds.flatMap((id) => team.skills.find((s) => s.id === id && !s.learnedBy) ?? []);
   const listed = all.length > WHOLE_SKILLS ? all.filter((s) => s.source) : [];
   return { whole: all.filter((s) => !listed.includes(s)), listed };
 }

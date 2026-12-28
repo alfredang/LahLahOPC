@@ -94,6 +94,10 @@ export class WorkforceHost {
       keepOnBoard: (cardId) => this.saveDevice({ boardCards: [...store.device.boardCards, cardId] }),
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
       consent: () => store.device.consent,
+      diary: (id) => store.diary(id),
+      addDiary: (id, entry) => store.addDiary(id, entry),
+      learning: () => store.device.agentsLearn,
+      allRuns: () => store.runs,
       fetch: deps.fetch,
       now: () => new Date(),
       deviceName: deps.deviceName,
@@ -323,6 +327,7 @@ export class WorkforceHost {
     }
     if (patch.runOnThisDevice !== undefined) next.runOnThisDevice = patch.runOnThisDevice === true;
     if (patch.keepInBackground !== undefined) next.keepInBackground = patch.keepInBackground === true;
+    if (patch.agentsLearn !== undefined) next.agentsLearn = patch.agentsLearn === true;
     if (patch.incoming !== undefined) {
       const port = Number(patch.incoming?.port);
       if (!Number.isInteger(port) || port < 1024 || port > 65535) return fail("The port must be a number from 1024 to 65535.");

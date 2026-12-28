@@ -14,17 +14,16 @@ const apply = (team: Team, op: Parameters<typeof applyOp>[1], deviceDefault: Par
 const named = (team: Team, name: string) => team.members.find((m) => m.name === name)!;
 
 describe("team operations", () => {
-  it("offers a company team only when there are no members: with people, or AI agents only", () => {
-    const team = apply(emptyTeam(), { type: "team.start", people: true });
+  it("offers a company team only when there are no members, always with a person at the top (spec section 16)", () => {
+    const team = apply(emptyTeam(), { type: "team.start" });
     expect(team.members.map((m) => [m.name, m.kind, m.role])).toEqual([["You", "human", "CEO"], ["Atlas", "agent", "Chief of Staff"], ["Oracle", "agent", "Strategy Advisor"], ["Nova", "agent", "Market Researcher"], ["Forge", "agent", "Product Developer"], ["Echo", "agent", "Customer Service Lead"]]);
     expect(named(team, "Atlas").managerId).toBe(named(team, "You").id);
-    expect(applyOp(team, { type: "team.start", people: false })).toMatchObject({ ok: false });
-
-    const ai = apply(emptyTeam(), { type: "team.start", people: false });
-    expect(ai.members).toHaveLength(5);
-    expect(ai.members.every((m) => m.kind === "agent" && m.soul && m.systemPrompt)).toBe(true);
-    expect([named(ai, "Atlas").managerId, ai.coordinatorId]).toEqual([null, named(ai, "Atlas").id]);
-    expect(ai.members.filter((m) => m.name !== "Atlas").every((m) => m.managerId === named(ai, "Atlas").id)).toBe(true);
+    expect(applyOp(team, { type: "team.start" })).toMatchObject({ ok: false });
+    // "AI agents only" is no longer offered: an old request for it still gives the team with a CEO.
+    const old = apply(emptyTeam(), { type: "team.start", people: false } as never);
+    expect([old.members.length, old.members[0].kind, named(old, "Atlas").managerId, old.coordinatorId]).toEqual([6, "human", old.members[0].id, named(old, "Atlas").id]);
+    expect(old.members.slice(1).every((m) => m.kind === "agent" && m.soul && m.systemPrompt)).toBe(true);
+    expect(old.members.slice(2).every((m) => m.managerId === named(old, "Atlas").id)).toBe(true);
   });
 
   it("loads a sample company, and sample planner items into an empty planner only (spec section 14)", () => {
@@ -62,22 +61,23 @@ describe("team operations", () => {
   });
 
   it("adds an agent from a role template under the coordinator, with a free name", () => {
-    let team = apply(emptyTeam(), { type: "team.start", people: false });
+    let team = apply(emptyTeam(), { type: "team.start" });
     team = apply(team, { type: "member.template", template: "market-research" });
     team = apply(team, { type: "member.template", template: "finance" });
     const [nova2, ledger] = team.members.slice(-2);
     expect([nova2.name, nova2.role, nova2.managerId]).toEqual(["Nova 2", "Market Researcher", named(team, "Atlas").id]);
     expect([ledger.name, ledger.model.model, ledger.builtinTools]).toEqual(["Ledger", "claude-haiku-5-5", ["planner", "board"]]);
     expect(applyOp(team, { type: "member.template", template: "nope" })).toMatchObject({ ok: false });
-    // Dropped on a box of the org chart it goes under that member, or to the top.
+    // Dropped on a box of the org chart it goes under that member; on the top strip an agent reports to the CEO.
     expect(named(apply(team, { type: "member.template", template: "marketing", managerId: nova2.id }), "Muse").managerId).toBe(nova2.id);
-    expect(named(apply(team, { type: "member.template", template: "marketing", managerId: null }), "Muse").managerId).toBeNull();
+    expect(named(apply(team, { type: "member.template", template: "marketing", managerId: null }), "Muse").managerId).toBe(named(team, "You").id);
     expect(applyOp(team, { type: "member.template", template: "marketing", managerId: "gone" })).toMatchObject({ ok: false });
     // With a default model on this device, the new agent starts on it.
     const astra = apply(team, { type: "member.template", template: "sales" }, { provider: "openai", model: "gpt-6.3-astra" }).members.at(-1)!;
     expect([astra.name, astra.model]).toEqual(["Mercury", { provider: "openai", model: "gpt-6.3-astra", effort: "" }]);
-    // With no members at all the new agent is the top of the chart.
-    expect(apply(emptyTeam(), { type: "member.template", template: "sales" }).members[0].managerId).toBeNull();
+    // With no members at all the team gains You as its CEO, and the new agent reports to them.
+    const alone = apply(emptyTeam(), { type: "member.template", template: "sales" });
+    expect(alone.members.map((m) => [m.name, m.role, m.kind, m.managerId])).toEqual([["You", "CEO", "human", null], ["Mercury", "Sales Lead", "agent", alone.members[0].id]]);
   });
 
   it("keeps the business profile, the soul and the memory through the editor", () => {
@@ -98,7 +98,10 @@ describe("team operations", () => {
     team = apply(team, { type: "memory.add", id: nova.id, text: "Kites sell best in March." });
     expect(named(team, "Nova").memory!.map((n) => n.text)).toEqual(["The owner prefers short reports", "Kites sell best in March."]);
     expect(applyOp(team, { type: "memory.add", id: nova.id, text: " \n " })).toMatchObject({ ok: false });
-    expect(applyOp(team, { type: "memory.add", id: named(team, "You").id, text: "x" })).toMatchObject({ ok: false });
+    // A person has no memory of their own. Only the CEO's is kept: it is the handbook (spec section 17).
+    const sam = newMember("human", { name: "Sam", managerId: named(team, "You").id });
+    expect(applyOp({ ...team, members: [...team.members, sam] }, { type: "memory.add", id: sam.id, text: "x" })).toMatchObject({ ok: false });
+    expect(applyOp(team, { type: "memory.add", id: named(team, "You").id, text: "x" })).toMatchObject({ ok: true });
     // The editor saves a draft opened before the notes existed: the notes stay, the soul is saved.
     team = apply(team, { type: "member.save", member: { ...nova, soul: "# Nova\nCurious." } });
     expect([named(team, "Nova").soul, named(team, "Nova").memory!.length]).toEqual(["# Nova\nCurious.", 2]);
@@ -191,7 +194,7 @@ describe("team operations", () => {
   it("starts new agents on the device's default model: company team, sample company and templates (spec section 12)", () => {
     const flash = { provider: "deepseek", model: "deepseek-flash" } as const;
     const builtin = { provider: "anthropic", model: "claude-haiku-5-5", effort: "" };
-    for (const op of [{ type: "team.start", people: true }, { type: "team.start", people: false }, { type: "team.sample", sample: "kopi-kakis" }] as const) {
+    for (const op of [{ type: "team.start" }, { type: "team.sample", sample: "kopi-kakis" }] as const) {
       const plain = apply(emptyTeam(), op);
       expect(plain.members.every((m) => JSON.stringify(m.model) === JSON.stringify(builtin))).toBe(true);
       const team = apply(emptyTeam(), op, flash);
@@ -206,7 +209,7 @@ describe("team operations", () => {
     }
     // A default that cannot be used falls back to the built-in model.
     for (const bad of [{ provider: "nope", model: "x" }, { provider: "openai", model: "  " }, { provider: "openai" }, "openai", { provider: "openai", model: "x".repeat(201) }]) {
-      expect(apply(emptyTeam(), { type: "team.start", people: false }, bad as never).members[0].model).toEqual(builtin);
+      expect(apply(emptyTeam(), { type: "team.start" }, bad as never).members[1].model).toEqual(builtin);
     }
   });
 

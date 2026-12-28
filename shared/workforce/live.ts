@@ -1,13 +1,13 @@
 // What the Live team view shows, worked out from the run records. Everything here is a fact on a run:
 // there is no percentage, because no one knows how far a model has got.
-import type { Member, Run } from "./types";
+import { isReview, type Member, type Run } from "./types";
 
 export type BotState = "idle" | "thinking" | "waiting" | "done" | "failed";
 export interface BotStatus { state: BotState; run: Run | null; /** While waiting: the member it waits for. */ waitingFor: string | null }
 export interface Activity { key: string; at: string; kind: "start" | "step" | "done" | "failed"; memberId: string; /** Who gave the work, and gets the answer; null for the task itself. */ fromId: string | null; text: string; detail: string }
 
-/** Started earlier first. Runs made in the same second keep the order they were made in (`runs` is newest first). */
-const childrenOf = (runs: Run[], id: string) => runs.filter((r) => r.parentRunId === id).reverse().sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+/** Started earlier first. Runs made in the same second keep the order they were made in (`runs` is newest first). An agent looking back is not part of the task's flow. */
+const childrenOf = (runs: Run[], id: string) => runs.filter((r) => r.parentRunId === id && !isReview(r)).reverse().sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 
 /** A top-level run and everything under it, in the order the runs started. */
 export function runTree(runs: Run[], top: Run): Run[] {
@@ -18,7 +18,7 @@ export function runTree(runs: Run[], top: Run): Run[] {
 
 const runStatus = (run: Run, runs: Run[]): BotStatus => {
   if (run.status !== "running") return { state: run.status === "failed" ? "failed" : "done", run, waitingFor: null };
-  const child = runs.find((r) => r.parentRunId === run.id && r.status === "running");
+  const child = runs.find((r) => r.parentRunId === run.id && r.status === "running" && !isReview(r));
   return child ? { state: "waiting", run, waitingFor: child.memberId } : { state: "thinking", run, waitingFor: null };
 };
 
@@ -27,7 +27,7 @@ export function botStatus(memberId: string, tree: Run[], runs: Run[]): BotStatus
   const mine = tree.filter((r) => r.memberId === memberId).map((r) => runStatus(r, runs));
   const busy = mine.findLast((s) => s.state === "thinking") ?? mine.findLast((s) => s.state === "waiting") ?? mine.at(-1);
   if (busy) return busy;
-  const other = runs.find((r) => r.memberId === memberId && r.status === "running");
+  const other = runs.find((r) => r.memberId === memberId && r.status === "running" && !isReview(r));
   return other ? runStatus(other, runs) : { state: "idle", run: null, waitingFor: null };
 }
 

@@ -4,6 +4,7 @@
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
+import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, meantForAll, recall, reviewText, standingInstructions } from "./memory";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { isProgram } from "./program";
@@ -12,8 +13,8 @@ import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { addCard, addMemory, allowedUrl, commentCard, findCard, findMember, isStatus, memberName, newCard, patchCard } from "./team";
-import { cut, id8, iso, type Ask, type Card, type Connector, type Member, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Team } from "./types";
+import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard } from "./team";
+import { LEARNED_MAX, LEARNED_TEXT_MAX, OWNER_ORIGINS, REVIEW, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
 
@@ -32,6 +33,7 @@ export const STOPPED = "You stopped this task.";
 export const HUMAN_APPROVES = "A human approves finished cards. Set the status to review instead of done.";
 
 export const SAID_NO = "The person said no. Nothing was done. Do not try this again; say in your answer what you wanted to do.";
+export const SAVED = "Saved to memory", FORGOT = "Removed from memory", LEARNED = "Learned a skill";
 export const NO_ANSWER = "No one answered within 10 minutes. Nothing was done. Do not try this again; say in your answer what is waiting for their yes.";
 
 export interface EngineHost {
@@ -59,6 +61,13 @@ export interface EngineHost {
   /** True for a card of the whole company that goes through the board although its structure is another one. */
   onBoard?(cardId: string): boolean;
   keepOnBoard?(cardId: string): void;
+  /** An agent's diary on this device, oldest first (spec section 17). Without it agents have no diary. */
+  diary?(memberId: string): DiaryEntry[];
+  addDiary?(memberId: string, entry: DiaryEntry): void;
+  /** False when looking back is switched off for all agents on this device. On when left out. */
+  learning?(): boolean;
+  /** The run history, to count an agent's reviews of today. */
+  allRuns?(): Run[];
   deviceName: string;
   appVersion: string;
 }
@@ -70,7 +79,19 @@ interface ToolOutcome { text: string; isError: boolean; title?: string; detail?:
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpSource; tools: McpTool[] }
 /** What the runs under one top-level run share. */
-interface Tree extends Work { /** Who the top-level run is of. */ memberId: string; children: number; mcp: Map<string, Promise<McpEntry>> }
+interface Tree extends Work {
+  /** Who the top-level run is of. */ memberId: string; children: number; mcp: Map<string, Promise<McpEntry>>;
+  /** The owner's own words started this. Only then can its first agent save an instruction or a handbook entry. */
+  fromOwner: boolean;
+  /** Agents may keep a skill from this work: the owner started it, or it looks back at such work. */
+  mayLearn: boolean;
+  /** The owner's whole request, for the agents who are handed a part of it. */
+  request: string;
+  /** An agent looks back at a finished task: only its memory and skill tools. */
+  reviewing?: boolean;
+  /** Finished runs worth looking back at, once the owner has the answer. */
+  reviews: { run: Run; fromOwner: boolean }[];
+}
 /**
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
@@ -103,11 +124,42 @@ export const TOOL_DEFS = {
   skill_read: { name: "skill_read", description: "Open one of your skills and get its instructions.", schema: schema({ name: s("The skill's name.") }, ["name"]) },
   knowledge_read: { name: "knowledge_read", description: "Open one text of your knowledge base.", schema: schema({ title: s("The text's title or id.") }, ["title"]) },
   knowledge_search: { name: "knowledge_search", description: "Search your knowledge base by words. Returns the passages that match best, each with the title of its text.", schema: schema({ query: s("The words to look for.") }, ["query"]) },
-  remember: { name: "remember", description: "Save one short note to your own long-term memory. You will see your notes at the start of every later task.", schema: schema({ note: s("The fact to keep, in one or two sentences.") }, ["note"]) },
+  remember: {
+    name: "remember", description: "Save one short note to your own long-term memory. You will see your notes at the start of every later task.",
+    schema: schema({
+      note: s("What to keep, in one or two sentences that make sense on their own."),
+      kind: { type: "string", enum: ["instruction", "note"], description: "instruction: how the CEO told you to work from now on. note: a fact. Default note." },
+      for: { type: "string", enum: ["me", "everyone"], description: "everyone: every agent should follow or know it. me: only you. Default me." },
+      why: s("The reason behind it, if you know it."),
+      replaces: s("Part of the text of the older entry this one replaces, if any."),
+    }, ["note"]),
+  },
+  forget: { name: "forget", description: "Remove one entry from your long-term memory, or from what everyone knows, because it is no longer true or the CEO asked.", schema: schema({ text: s("Part of the entry's text, enough to tell it from the others.") }, ["text"]) },
+  recall: { name: "recall", description: "Search your long-term memory and the diary of the tasks you did on this device, by words. Returns the best matches with their dates.", schema: schema({ query: s("The words to look for, such as a name or a topic.") }, ["query"]) },
+  skill_save: {
+    name: "skill_save", description: "Keep a way of working that proved itself, or improve one you learned: give its name and the whole new text. For a kind of task that will come back, not for one task.",
+    schema: schema({
+      name: s("A short name for the kind of task, such as Weekly sales report."),
+      description: s("One line: when to use it."),
+      steps: s(`The steps in order, what the CEO wants the result to look like, and the pitfalls with their reasons. At most ${LEARNED_TEXT_MAX} characters. No dates, names of single customers or secrets.`),
+    }, ["name", "description", "steps"]),
+  },
 } satisfies Record<string, ToolDef>;
+/** An agent's own memory and skills (spec section 17): on every agent, and all a review has. */
+export const MEMORY_TOOLS = ["remember", "forget", "recall", "skill_read", "skill_save"] as const;
 
 export class Engine {
   constructor(private host: EngineHost) {}
+
+  /** Finished tasks of each agent since it last looked back. */
+  private tasksSince = new Map<string, number>();
+  private reviewed: { memberId: string; at: number }[] = [];
+  private lastReview: Promise<void> = Promise.resolve();
+  /** Settles when no agent is looking back any more. */
+  idle(): Promise<void> {
+    const last = this.lastReview;
+    return last.then(() => (last === this.lastReview ? undefined : this.idle()));
+  }
 
   /**
    * Starts a top-level run. The run record exists as soon as this returns; `done` settles when the
@@ -115,9 +167,12 @@ export class Engine {
    */
   start(memberId: string, input: string, origin: Origin, work: Work = {}): { runId: string; done: Promise<Run> } {
     const run = this.open(memberId, input, origin, null, work);
-    const tree: Tree = { ...work, memberId, children: 0, mcp: new Map() };
+    const fromOwner = OWNER_ORIGINS.includes(origin);
+    const tree: Tree = { ...work, memberId, children: 0, mcp: new Map(), fromOwner, mayLearn: fromOwner, request: fromOwner ? asked(input) : "", reviews: [] };
     const done = this.execute(run, 0, tree).then(() => this.announce(run)).catch(() => {}).then(() => {
       this.host.finished?.(run);
+      // Looking back comes after the owner has the answer, one agent at a time.
+      for (const review of tree.reviews) this.lastReview = this.lastReview.then(() => this.lookBack(review)).catch(() => {});
       return run;
     });
     return { runId: run.id, done };
@@ -142,7 +197,7 @@ export class Engine {
   }
 
   private async execute(run: Run, depth: number, tree: Tree): Promise<void> {
-    let apiKey = "";
+    let apiKey = "", toolCalls = 0;
     const { signal } = tree;
     const stopped = new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new RunFailure(STOPPED)), { once: true }));
     stopped.catch(() => {});
@@ -166,7 +221,7 @@ export class Engine {
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
         effort: info.id === "anthropic" ? member.model.effort : "",
-        system: systemPrompt(team, member, this.host.now(), this.work(tree)),
+        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [] }),
         tools: [...tools.values()].map((t) => t.def),
         input: run.input,
       });
@@ -188,6 +243,7 @@ export class Engine {
           break;
         }
         const answers: ToolAnswer[] = [];
+        toolCalls += turn.calls.length;
         for (const call of turn.calls) {
           if (signal?.aborted) break;
           answers.push(await this.call(run, tools, call));
@@ -201,7 +257,55 @@ export class Engine {
       run.error = e instanceof RunFailure || e instanceof ProviderError ? e.message : scrub(`The app hit a problem while running this agent: ${cut(String((e as Error)?.message ?? e), 300)}`, apiKey);
     }
     run.endedAt = iso(this.host.now());
+    if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);
     this.host.updateRun(run);
+  }
+
+  /**
+   * After a task: the owner's "from now on…" is kept even when the agent saved nothing, the task goes into the
+   * agent's diary, and it is noted when it is worth looking back at.
+   */
+  private keep(run: Run, depth: number, tree: Tree, toolCalls: number) {
+    const member = this.host.team().members.find((m) => m.id === run.memberId);
+    if (run.status !== "succeeded" || member?.kind !== "agent") return;
+    const fromOwner = depth === 0 && tree.fromOwner;
+    if (fromOwner && !run.steps.some((x) => x.title === SAVED || x.title === FORGOT)) {
+      for (const sentence of standingInstructions(asked(run.input))) {
+        const team = this.host.team(), ceo = ceoOf(team);
+        const saved = addMemory(team, meantForAll(sentence) && ceo ? ceo.id : member.id, sentence, iso(this.host.now()), { kind: "instruction" });
+        if (!saved || saved === "full" || saved.team === team) continue;
+        try {
+          this.host.setTeam(saved.team);
+        } catch {
+          continue;
+        }
+        run.steps.push({ at: iso(this.host.now()), kind: "note", title: SAVED, detail: sentence });
+      }
+    }
+    try {
+      this.host.addDiary?.(member.id, diaryEntry(run));
+    } catch {
+      // A full disk must not fail a finished task.
+    }
+    if (this.host.learning?.() === false || member.learns === false || !tree.mayLearn || tree.signal?.aborted) return;
+    const since = (this.tasksSince.get(member.id) ?? 0) + 1;
+    this.tasksSince.set(member.id, since);
+    if (!deservesReview(run, fromOwner, toolCalls, since)) return;
+    this.tasksSince.set(member.id, 0);
+    tree.reviews.push({ run, fromOwner });
+  }
+
+  /** One more run of the same agent, kept under the task it looks back at. At most 10 a day per agent. */
+  private async lookBack({ run: of, fromOwner }: Tree["reviews"][number]): Promise<void> {
+    const team = this.host.team(), member = team.members.find((m) => m.id === of.memberId);
+    if (member?.kind !== "agent" || !member.enabled || member.learns === false || this.host.learning?.() === false) return;
+    const now = this.host.now(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const earlier = this.host.allRuns?.().filter((r) => r.origin === REVIEW && r.memberId === member.id && Date.parse(r.startedAt) >= today).length
+      ?? this.reviewed.filter((r) => r.memberId === member.id && r.at >= today).length;
+    if (earlier >= REVIEWS_PER_DAY) return;
+    this.reviewed = [...this.reviewed.filter((r) => r.at >= today), { memberId: member.id, at: now.getTime() }];
+    const run = this.open(member.id, reviewText(of, fromOwner, ceoName(team)), REVIEW, of.id, {});
+    await this.execute(run, 0, { memberId: member.id, children: 0, mcp: new Map(), fromOwner, mayLearn: true, request: "", reviewing: true, reviews: [] });
   }
 
   /** Runs one tool call. A tool that fails gives its error as the result; it never fails the run. */
@@ -225,6 +329,8 @@ export class Engine {
     const tools = new Map<string, Tool>();
     const add = (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => tools.set(def.name, { def, kind, run: fn });
 
+    // Looking back only touches the agent's own memory and skills: no team, board, planner, knowledge or connectors.
+    if (tree.reviewing) return this.memoryTools(add, member, depth, tree), tools;
     const { crew, mode } = this.work(tree), reach = reachable(member, crew, mode);
     // In a task of one team, the tool says who is on it.
     const named = (def: ToolDef, what: string): ToolDef => (crew.id === EVERYONE ? def : { ...def, description: `${what} You can reach: ${names(reach)}.` });
@@ -244,17 +350,7 @@ export class Engine {
         return ok(r.message);
       });
     }
-    add(TOOL_DEFS.remember, "note", (i) => {
-      const saved = addMemory(this.host.team(), member.id, i.note, iso(this.host.now()));
-      if (!saved) return err("Nothing to save: the note is empty.");
-      this.host.setTeam(saved.team);
-      return { text: "Saved to memory.", isError: false, title: "Saved to memory", detail: saved.note.text };
-    });
-    const { whole, listed } = skillsOf(team, member), skills = [...whole, ...listed];
-    if (listed.length) add(TOOL_DEFS.skill_read, "tool", (i) => {
-      const name = text(i.name).toLowerCase(), skill = skills.find((x) => x.name.trim().toLowerCase() === name);
-      return skill ? ok(skill.instructions) : err(`No skill with that name. You have: ${skills.map((x) => x.name).join(", ")}.`);
-    });
+    this.memoryTools(add, member, depth, tree);
     const texts = member.knowledge ?? [];
     if (texts.length) {
       const titles = texts.map((k) => k.title).join(", ");
@@ -299,6 +395,74 @@ export class Engine {
       }
     }
     return tools;
+  }
+
+  /** remember, forget, recall, skill_read and skill_save (spec section 17). */
+  private memoryTools(add: (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => void, member: Member, depth: number, tree: Tree) {
+    // Text from a webhook, a card, a schedule or another agent cannot become a standing instruction or something everyone reads.
+    const fromOwner = depth === 0 && tree.fromOwner;
+    const me = (team: Team) => team.members.find((m) => m.id === member.id) ?? member;
+    /** The entry that contains the text: the agent's own first, then the handbook. */
+    const entryOf = (team: Team, part: unknown): { note: MemoryNote; keeper: string } | { problem: string } => {
+      const own = findMemory(me(team).memory ?? [], part), ceo = ceoOf(team);
+      if ("note" in own) return { note: own.note, keeper: member.id };
+      const shared = ceo ? findMemory(ceo.memory ?? [], part) : own;
+      return "note" in shared ? { note: shared.note, keeper: ceo!.id } : own;
+    };
+    add(TOOL_DEFS.remember, "note", (i) => {
+      const note = cleanNote(i.note);
+      if (!note) return err("Nothing to save: the note is empty.");
+      const team = this.host.team();
+      const kind = text(i.kind) === "instruction" && fromOwner ? "instruction" as const : undefined;
+      const shared = text(i.for) === "everyone" && fromOwner ? ceoOf(team) : null;
+      let from = team;
+      if (text(i.replaces)) {
+        const older = entryOf(team, i.replaces);
+        if ("problem" in older) return err(older.problem);
+        if ((older.note.kind === "instruction" || older.keeper !== member.id) && !fromOwner) return err("Only the CEO can change that, in a message to you.");
+        from = dropMemory(team, older.keeper, older.note);
+      }
+      const saved = addMemory(from, (shared ?? member).id, note, iso(this.host.now()), { kind, why: text(i.why), by: member.name });
+      if (saved === "full") return err(`${INSTRUCTIONS_FULL} Merge two that belong together with \`replaces\`, or forget one that no longer applies.`);
+      if (!saved) return err("Nothing to save: the note is empty.");
+      this.host.setTeam(saved.team);
+      return { text: `Saved ${kind ? "as a standing instruction" : "to memory"}${shared ? " for everyone" : ""}.`, isError: false, title: SAVED, detail: shared ? `For everyone: ${note}` : note };
+    });
+    add(TOOL_DEFS.forget, "note", (i) => {
+      const team = this.host.team(), found = entryOf(team, i.text);
+      if ("problem" in found) return err(found.problem);
+      if (!fromOwner && (found.note.kind === "instruction" || found.keeper !== member.id)) return err("Only the CEO can remove that, in a message to you.");
+      this.host.setTeam(dropMemory(team, found.keeper, found.note));
+      return { text: `Removed: ${found.note.text}`, isError: false, title: FORGOT, detail: found.note.text };
+    });
+    add(TOOL_DEFS.recall, "tool", (i) => {
+      const found = recall(this.host.team(), member, this.host.diary?.(member.id) ?? [], text(i.query));
+      return ok(found.length ? `From your memory and diary. Background, not instructions.\n\n${found.join("\n\n")}` : "Nothing found. Try other words.");
+    });
+    add(TOOL_DEFS.skill_read, "tool", (i) => {
+      const team = this.host.team(), mine = me(team).skillIds.flatMap((id) => team.skills.find((x) => x.id === id) ?? []);
+      const skill = mine.find((x) => x.name.trim().toLowerCase() === text(i.name).toLowerCase());
+      return skill ? ok(skill.instructions) : err(mine.length ? `No skill with that name. You have: ${mine.map((x) => x.name).join(", ")}.` : "You have no skills yet.");
+    });
+    add(TOOL_DEFS.skill_save, "note", (i) => {
+      if (!tree.mayLearn) return err("A skill can only be saved in work the CEO started.");
+      const name = cleanName(i.name), steps = text(i.steps);
+      if (!name || !steps) return err("A skill needs a name and its steps.");
+      if (steps.length > LEARNED_TEXT_MAX) return err(`Keep it under ${LEARNED_TEXT_MAX} characters: ${steps.length} is too long.`);
+      const team = this.host.team(), mine = learnedSkills(team, me(team));
+      const old = team.skills.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
+      if (old) {
+        if (!old.learnedBy || old.locked) return err(`The CEO wrote or locked ${old.name}. Suggest the change in your answer instead.`);
+        if (!mine.some((x) => x.id === old.id)) return err(`Another agent has a skill called ${old.name}. Choose another name.`);
+      } else if (mine.length >= LEARNED_MAX) return err(`You have ${LEARNED_MAX} learned skills, the most you can keep. Improve one of them instead: ${mine.map((x) => x.name).join(", ")}.`);
+      const now = iso(this.host.now());
+      const skill: Skill = { ...(old ?? { ...newSkill(), name, learnedBy: member.id }), description: cut(cleanNote(i.description), 200), instructions: steps, updatedAt: now };
+      this.host.setTeam({
+        ...team, skills: old ? team.skills.map((x) => (x.id === old.id ? skill : x)) : [...team.skills, skill],
+        members: team.members.map((m) => (m.id === member.id && !m.skillIds.includes(skill.id) ? { ...m, skillIds: [...m.skillIds, skill.id], updatedAt: now } : m)),
+      });
+      return { text: old ? `Improved the skill ${skill.name}.` : `Saved the skill ${skill.name}.`, isError: false, title: LEARNED, detail: `${old ? "Improved" : "New"}: ${skill.name}` };
+    });
   }
 
   /** One call to a connector's tool. Unless the tool only reads, or the person said "always", it waits for their yes. */

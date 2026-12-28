@@ -153,7 +153,7 @@ describe("spec section 11: business profile, soul, memory, model choices, templa
   it("keeps at most 100 memory notes, dropping the oldest, each cut to 500 characters", () => {
     let t = starterTeam();
     const id = t.members[1].id;
-    for (let i = 1; i <= 101; i++) t = addMemory(t, id, i === 101 ? "x".repeat(600) : `note ${i}`, "2026-12-24T02:00:00Z")!.team;
+    for (let i = 1; i <= 101; i++) t = (addMemory(t, id, i === 101 ? "x".repeat(600) : `note ${i}`, "2026-12-24T02:00:00Z") as { team: Team }).team;
     const notes = t.members[1].memory!;
     expect([notes.length, notes[0].text, notes[99].text.length]).toEqual([100, "note 2", 500]);
     expect(addMemory(t, id, " \n ", "2026-12-24T02:00:00Z")).toBeNull();
@@ -168,12 +168,12 @@ describe("spec section 11: business profile, soul, memory, model choices, templa
     expect([modelName("deepseek", "deepseek-flash"), modelName("openai", "my-own-id")]).toEqual(["DeepSeek V4.1 Flash (1214)", "my-own-id"]);
   });
 
-  it("has the eight role templates in order, and an AI-only company team passes the chart check", () => {
+  it("has the eight role templates in order, and the company team has you as CEO at the top (spec section 16)", () => {
     expect(ROLE_TEMPLATES.map((t) => t.name)).toEqual(["Atlas", "Oracle", "Nova", "Forge", "Echo", "Muse", "Mercury", "Ledger"]);
     expect(ROLE_TEMPLATES.every((t) => t.soul.startsWith(`# ${t.name}`) && t.systemPrompt.length > 80)).toBe(true);
-    const ai = companyTeam(emptyTeam(), false);
-    expect([ai.members.length, ai.members.filter((m) => m.kind === "human").length, coordinator(ai)?.name, chartProblem(ai.members)]).toEqual([5, 0, "Atlas", null]);
-    expect(parseTeam(serializeTeam(companyTeam(emptyTeam(), true))).members[0]).toMatchObject({ kind: "human", name: "You", role: "CEO", managerId: null });
+    const ai = companyTeam(emptyTeam());
+    expect([ai.members.length, ai.members.filter((m) => m.kind === "human").length, coordinator(ai)?.name, chartProblem(ai.members)]).toEqual([6, 1, "Atlas", null]);
+    expect(parseTeam(serializeTeam(companyTeam(emptyTeam()))).members[0]).toMatchObject({ kind: "human", name: "You", role: "CEO", managerId: null });
   });
 });
 
