@@ -2,9 +2,15 @@
 
 ## [4.7.1] — 2026-12-28
 
+### Added
+- Ready-made connectors for Firecrawl, Notion, Canva, Stripe, Linear, Airtable, Hugging Face and Context7. Notion, Canva,
+  Stripe, Linear and Airtable sign in in your browser. Firecrawl, Hugging Face and Context7 work without a key; for
+  Firecrawl and Hugging Face you can add your own key or token to get more.
+
 ### Removed
 - DeepWiki is no longer one of the ready-made connectors, and the sample companies come without it. A DeepWiki
   connector you already added stays until you delete it on Connectors.
+- Blender is no longer one of the ready-made connectors. A Blender connector you already added stays in your team.
 
 ## [4.7.0] — 2026-12-28
 

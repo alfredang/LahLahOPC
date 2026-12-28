@@ -118,10 +118,11 @@ it? Your earlier data is still on the Mac: install
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
-- **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, REA and Blender are ready to
-  connect, and you can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your
-  browser where a service needs it; Google needs a client of your own, with the steps in the app. A tool that may send,
-  change or delete something waits for your yes.
+- **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, Firecrawl, Notion, Canva, Stripe,
+  Linear, Airtable, Hugging Face, Context7 and REA are ready to connect, and you can add any remote MCP server
+  (Streamable HTTP) or a program on your computer. Sign in in your browser where a service needs it; Firecrawl, Hugging
+  Face and Context7 work without a key. Google needs a client of your own, with the steps in the app. A tool that may
+  send, change or delete something waits for your yes.
 - **Skills** (under Plugins). Reusable instructions you switch on per agent. Write your own, add one of the 20 from the
   library, or import a folder with a `SKILL.md`.
 - **Channels** (under Plugins). Chat with an agent from your phone through a bot of its own in Telegram, Discord or Slack.

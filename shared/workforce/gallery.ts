@@ -6,7 +6,7 @@ export interface GalleryItem {
   name: string;
   about: string;
   url: string;
-  /** What it takes: nothing, a sign-in in the browser, a token, a sign-in through the person's own Google client, or a program on this computer. */
+  /** What it takes: nothing (a token is optional then), a sign-in in the browser, a token, a sign-in through the person's own Google client, or a program on this computer. */
   connect: "none" | "browser" | "token" | "google" | "program";
   /** Google: what the sign-in asks for. Reading, plus the changes that wait for a yes; never full access. */
   scope?: string;
@@ -26,12 +26,15 @@ export const GALLERY: GalleryItem[] = [
   google("drive", "Google Drive", "Finds and reads your files, and creates new ones once you say yes.", "drivemcp", ["drive.readonly", "drive.file"], { tool: "list_recent_files", input: { pageSize: 1 } }),
   { id: "github", name: "GitHub", about: "Works with your repositories, issues and pull requests.", url: "https://api.githubcopilot.com/mcp/", connect: "token", help: { label: "Create a token on GitHub", url: "https://github.com/settings/personal-access-tokens/new" } },
   { id: "tavily", name: "Tavily", about: "Searches the web and reads pages. Sign in, or paste an API key.", url: "https://mcp.tavily.com/mcp/", connect: "browser", help: { label: "Get a Tavily API key", url: "https://app.tavily.com" } },
+  { id: "firecrawl", name: "Firecrawl", about: "Searches the web and turns pages into clean text. Works without a key; an API key gives you more.", url: "https://mcp.firecrawl.dev/v2/mcp", connect: "none", help: { label: "Get a Firecrawl API key", url: "https://www.firecrawl.dev/app/api-keys" } },
+  { id: "notion", name: "Notion", about: "Finds, reads and writes your Notion pages and databases.", url: "https://mcp.notion.com/mcp", connect: "browser" },
+  { id: "canva", name: "Canva", about: "Finds, creates and exports your Canva designs.", url: "https://mcp.canva.com/mcp", connect: "browser" },
+  { id: "stripe", name: "Stripe", about: "Looks up customers, payments and invoices in your Stripe account.", url: "https://mcp.stripe.com", connect: "browser" },
+  { id: "linear", name: "Linear", about: "Works with your Linear issues, projects and comments.", url: "https://mcp.linear.app/mcp", connect: "browser" },
+  { id: "airtable", name: "Airtable", about: "Reads and changes the records in your Airtable bases.", url: "https://mcp.airtable.com/mcp", connect: "browser" },
+  { id: "huggingface", name: "Hugging Face", about: "Searches models, datasets, Spaces and papers. Works without a token; your own token is optional.", url: "https://huggingface.co/mcp", connect: "none", help: { label: "Get a Hugging Face token", url: "https://huggingface.co/settings/tokens" } },
+  { id: "context7", name: "Context7", about: "Looks up the current documentation of code libraries.", url: "https://mcp.context7.com/mcp", connect: "none" },
   { id: "rea", name: "REA", about: "Takes programs apart to see how they work, with Ghidra. Needs Node.js.", url: "mac://rea", connect: "program", command: "REA_GHIDRA_STARTUP_TIMEOUT_MS=900000 npx -y rea-agents@6.7.0 mcp", help: { label: "Get Node.js", url: "https://nodejs.org" } },
-  {
-    id: "blender", name: "Blender", about: "Builds and changes 3D scenes. Needs uv, and Blender open with its MCP add-on.", url: "mac://blender", connect: "program",
-    command: "BLENDER_MCP_HOST=127.0.0.1 BLENDER_MCP_PORT=9876 uv tool run --from git+https://projects.blender.org/lab/blender_mcp.git@2cea8d566dde07fbac28a61d698909d69724e853#subdirectory=mcp blender-mcp --transport stdio",
-    help: { label: "Get uv", url: "https://docs.astral.sh/uv/" },
-  },
 ];
 export const galleryItem = (url: string) => GALLERY.find((g) => g.url === url);
 

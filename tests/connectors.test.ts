@@ -50,17 +50,26 @@ function setUp(patch: { fetch?: typeof fetch; openBrowser?: (url: string) => Pro
 }
 
 describe("the gallery", () => {
-  it("offers the eight connectors, each with an address the app accepts, and no one's keys", () => {
-    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser", "REA:program", "Blender:program"]);
+  it("offers the ready-made connectors in order, each with an address the app accepts, and no one's keys", () => {
+    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser",
+      "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none", "REA:program"]);
     for (const g of GALLERY) expect(isProgram(g.url) ? !!g.command : allowedUrl(g.url)).toBe(true);
-    expect(JSON.stringify(GALLERY)).not.toMatch(/apps\.googleusercontent|GOCSPX|ghp_|github_pat|tvly-/);
+    expect(new Set(GALLERY.map((g) => g.id)).size).toBe(GALLERY.length);
+    expect(JSON.stringify(GALLERY)).not.toMatch(/apps\.googleusercontent|GOCSPX|ghp_|github_pat|tvly-|fc-[0-9a-f]{8}|hf_[A-Za-z0-9]{8}|sk_live|sk_test/);
     // Reading, drafting and sending: not full mail or Drive access.
     for (const g of GALLERY.filter((x) => x.scope)) expect(g.scope).not.toMatch(/mail\.google\.com|auth\/(drive|calendar|gmail\.modify)( |$)/);
     expect(parseCommand(galleryItem("mac://rea")!.command!)).toEqual({ env: { REA_GHIDRA_STARTUP_TIMEOUT_MS: "900000" }, argv: ["npx", "-y", "rea-agents@6.7.0", "mcp"] });
-    expect(parseCommand(galleryItem("mac://blender")!.command!)).toEqual({
-      env: { BLENDER_MCP_HOST: "127.0.0.1", BLENDER_MCP_PORT: "9876" },
-      argv: ["uv", "tool", "run", "--from", "git+https://projects.blender.org/lab/blender_mcp.git@2cea8d566dde07fbac28a61d698909d69724e853#subdirectory=mcp", "blender-mcp", "--transport", "stdio"],
+    // The services added in 4.7.1, by their addresses. Blender is no longer offered.
+    expect(Object.fromEntries(GALLERY.slice(5, 13).map((g) => [g.id, g.url]))).toEqual({
+      firecrawl: "https://mcp.firecrawl.dev/v2/mcp", notion: "https://mcp.notion.com/mcp", canva: "https://mcp.canva.com/mcp", stripe: "https://mcp.stripe.com",
+      linear: "https://mcp.linear.app/mcp", airtable: "https://mcp.airtable.com/mcp", huggingface: "https://huggingface.co/mcp", context7: "https://mcp.context7.com/mcp",
     });
+    expect(GALLERY.some((g) => /blender/i.test(JSON.stringify(g)))).toBe(false);
+    // Firecrawl and Hugging Face work without a key, and say where an optional one comes from.
+    expect(galleryItem("https://mcp.firecrawl.dev/v2/mcp")!.help).toEqual({ label: "Get a Firecrawl API key", url: "https://www.firecrawl.dev/app/api-keys" });
+    expect(galleryItem("https://huggingface.co/mcp")!.help!.url).toBe("https://huggingface.co/settings/tokens");
+    expect(galleryItem("https://mcp.context7.com/mcp")!.help).toBeUndefined();
+    for (const g of GALLERY) expect(g.about, g.name).toMatch(/^[A-Z][^—]+\.$/);
   });
   it("reads command lines and settings the way they are typed", () => {
     expect(parseCommand(`"C:\\Program Files\\x.exe" --name 'My notes' "" a=b; rm -rf $HOME`)).toEqual({ env: {}, argv: ["C:\\Program Files\\x.exe", "--name", "My notes", "", "a=b;", "rm", "-rf", "$HOME"] });

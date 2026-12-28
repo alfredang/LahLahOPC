@@ -660,7 +660,7 @@ await new Promise((r) => notes.listen(0, "127.0.0.1", r));
 const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|REA|Blender|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|REA|own"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
 await page.getByRole("button", { name: "Add your own" }).click();
@@ -745,6 +745,18 @@ await deleteRow("Gmail");
 await page.getByRole("button", { name: "Connect GitHub" }).click();
 await dialog.getByRole("button", { name: "Create a token on GitHub" }).click();
 check(await until(async () => (await lastLink()) === "https://github.com/settings/personal-access-tokens/new", 4000) && await dialog.getByLabel("Token", { exact: true }).last().isVisible(), "GitHub asks for a token and links to the page that makes one");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+// A service that works without a key takes an optional one, and one that needs a sign-in offers it. Neither is called here.
+await page.getByRole("button", { name: "Connect Firecrawl" }).click();
+await dialog.getByRole("button", { name: "Get a Firecrawl API key" }).click();
+check(await until(async () => (await lastLink()) === "https://www.firecrawl.dev/app/api-keys", 4000) && (await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.firecrawl.dev/v2/mcp"
+  && await dialog.getByLabel("Bearer token (optional)").last().isVisible() && (await dialog.getByRole("button", { name: "Sign in", exact: true }).count()) === 0, "Firecrawl needs no key: a token is optional, with a link to the page that makes one");
+await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+await page.getByRole("button", { name: "Connect Notion" }).click();
+check((await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.notion.com/mcp" && await dialog.getByRole("button", { name: "Sign in", exact: true }).isVisible() && team().connectors.length === 1, "Notion offers the sign-in in the browser, and nothing is saved before it");
+await shot("10h-sign-in.png");
 await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await page.getByRole("button", { name: "Connect REA" }).click();
