@@ -53,6 +53,13 @@ function answer(req) {
     const system = messages[0].content;
     const user = messages.find((m) => m.role === "user").content;
     const results = messages.filter((m) => m.role === "tool");
+    // Looking back at a finished task (spec section 17): one task teaches something, every other one nothing.
+    if (user.startsWith("This is a review")) {
+      if (!user.includes("I prefer three lines")) return say("Nothing to save.");
+      if (!results.length) return call("remember", { note: "Keep summaries to three lines.", kind: "instruction", why: "The CEO said a summary was too long" });
+      if (results.length === 1) return call("skill_save", { name: "Short summary", description: "How to write a summary the CEO likes", steps: "1. Lead with the answer.\n2. Three lines at most." });
+      return say("Saved one instruction and one skill.");
+    }
     if (user.startsWith("Paint the room")) return results.length ? say(`The room said: ${results.at(-1).content}`) : call("my_room__change", { colour: "warm white", note: "Two coats, please." });
     if (system.startsWith("You are Atlas")) {
       if (user.startsWith("Triage this card")) {
@@ -166,6 +173,7 @@ check(await page.locator(".side .version").isVisible() && (await page.locator(".
 check((await page.locator("h1").innerText()) === "Tasks" && (await page.getByRole("radio", { name: "To-do" }).getAttribute("aria-checked")) === "true" && await page.getByLabel("Add an item").isVisible()
   && (await page.locator(".pill").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join("|") === "All tasks 0|Pinned tasks 0", "the app opens on Tasks, on the to-dos");
 await shot("1-start.png");
+check((await page.getByRole("button", { name: /AI agents only/ }).count()) === 0, "a team of AI agents only is no longer offered");
 await page.getByRole("button", { name: "Start with people and AI agents" }).click();
 await page.getByRole("button", { name: "Start with people and AI agents" }).waitFor({ state: "detached" });
 await tasks("Live team");
@@ -449,7 +457,7 @@ await shot("4d-add-under.png");
 await dialog.getByLabel("Someone already on the team").selectOption(member("Quill").id);
 check(await reportsTo("Quill", "Oracle"), "choosing someone in the + list moves them, without dragging");
 await drag(box("Quill"), page.locator(".top-drop"));
-check(await reportsTo("Quill", null) && (await page.locator(".tree > ul > li").count()) === 2, "dropping a box on the strip puts it at the top of the chart");
+check(await reportsTo("Quill", "You") && (await page.locator(".tree > ul > li").count()) === 1, "an agent dropped on the strip reports to the CEO, who stays alone at the top");
 await nav("Agent");
 for (const name of ["Muse", "Quill"]) {
   await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Delete" }).click();
@@ -1048,6 +1056,138 @@ await page.getByLabel("Add an item").press("Enter");
 await todoRow("Count the").getByLabel("Assign to a team, an agent or a person").selectOption({ label: "Nova, Market Researcher" });
 check(await until(async () => (await given("Count the")) === "Done by Nova", 8000), "a to-do can go to one agent alone too");
 
+// 15d. The CEO's handbook, and what an agent keeps and learns from its work (spec section 17)
+const ceo = () => team().members.find((m) => m.kind === "human" && m.managerId === null);
+const editAt = async (section, name, change) => {
+  await nav(section);
+  await page.locator(`[data-member="${name}"] .body`).click();
+  await dialog.waitFor();
+  await change();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+};
+await editAt("Human", ceo().name, async () => {
+  const book = dialog.locator("fieldset[data-handbook]");
+  check((await book.locator("legend").innerText()).trim() === "Handbook" && (await dialog.locator("fieldset[data-own]").count()) === 0, "the CEO has a handbook, and no memory or skills of an agent");
+  await book.getByLabel("New memory note").fill("We answer within a day");
+  await book.getByLabel("Why (optional)").fill("Customers were kept waiting");
+  await book.getByRole("button", { name: "Add instruction" }).click();
+  await book.locator("[data-instructions] li", { hasText: "We answer within a day" }).waitFor();
+  await shot("21-handbook.png");
+});
+check(ceo().memory?.length === 1 && ceo().memory[0].text === "We answer within a day" && ceo().memory[0].kind === "instruction" && ceo().memory[0].why === "Customers were kept waiting" && !("by" in ceo().memory[0]),
+  "an instruction written in the handbook is saved on the CEO, with its reason");
+const TOO_LONG = "This summary is too long. I prefer three lines.";
+const learnFrom = async (text) => {
+  await tasks("Board");
+  await page.getByLabel("Assign to").selectOption({ label: "Nova, Market Researcher" });
+  await page.getByLabel("What should Nova do?").fill(text);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  return until(() => { const r = readJson("runs.json").find((x) => x.input === text && !x.parentRunId); return r && r.status === "succeeded" && r; }, 8000);
+};
+const reviewsOf = (id) => readJson("runs.json").filter((r) => r.origin === "review" && r.parentRunId === id);
+const lookBacks = () => seen.filter((r) => r.body?.messages?.[1]?.content?.startsWith("This is a review"));
+const lookedBefore = lookBacks().length;
+const taught = await learnFrom(TOO_LONG);
+const review = await until(() => taught && reviewsOf(taught.id).find((r) => r.status === "succeeded"), 8000);
+const taughtCall = seen.findLast((r) => r.body?.messages?.[1]?.content === TOO_LONG);
+check(new RegExp(`## Working for ${ceo().name === "You" ? "the CEO" : ceo().name}\n[^]+### What [^\n]+ wants from everyone\n[^]*We answer within a day \\(Why: Customers were kept waiting\\)`).test(taughtCall?.body.messages[0].content ?? ""),
+  "every agent reads who it works for and the handbook, with the reason");
+check(review?.output === "Saved one instruction and one skill." && review.memberId === member("Nova").id && Date.parse(review.startedAt) >= Date.parse(taught.endedAt), "after a task in which the CEO said how they like things, the agent looks back at it, once the answer is there");
+check(lookBacks().slice(lookedBefore)[0]?.body.tools.map((t) => t.function.name).join("|") === "remember|forget|recall|skill_read|skill_save", "looking back, it has only its memory and skill tools");
+const lesson = member("Nova").memory.find((n) => n.text === "Keep summaries to three lines.");
+const learnt = () => team().skills.find((x) => x.name === "Short summary");
+check(lesson?.kind === "instruction" && lesson.why === "The CEO said a summary was too long" && lesson.by === "Nova", "what it learned is a standing instruction, with the reason and who saved it");
+check(learnt()?.learnedBy === member("Nova").id && member("Nova").skillIds.includes(learnt().id) && !learnt().locked, "and a skill of its own");
+const diaryFile = path.join(dataDir, "diary", `${member("Nova").id}.json`);
+check(fs.existsSync(diaryFile) && JSON.parse(fs.readFileSync(diaryFile, "utf8")).at(-1).asked === TOO_LONG && !/"diary"|"asked"/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")),
+  "the task is in the agent's diary on this device, and not in the team file");
+await page.getByRole("radio", { name: "History" }).click();
+const taughtRun = page.locator(".runs > .run", { hasText: TOO_LONG }).first();
+const lookBack = taughtRun.locator('.run[data-origin="review"]');
+check(await until(async () => (await lookBack.count()) === 1, 4000) && /Looking back at this task/.test(await lookBack.locator("> summary").innerText()) && !(await lookBack.evaluate((e) => e.open))
+  && (await page.locator(".runs > .run > summary", { hasText: "Looking back at this task" }).count()) === 0, "History shows the look back under its task, folded, and not as a task of its own");
+await lookBack.locator("> summary").click();
+check(/Saved to memory/.test(await lookBack.innerText()) && /Learned a skill/.test(await lookBack.innerText()) && /This is not a task of yours\./.test(await lookBack.innerText()), "and what the agent saved in it");
+await shot("21-looking-back.png");
+await page.getByRole("radio", { name: "Execution" }).click();
+await page.getByRole("radio", { name: "All", exact: true }).click();
+await page.getByLabel("Task").selectOption(taught.id);
+const backLines = await until(async () => { const l = await logLines(); return l.some((x) => /Nova Started Looking back at this task/.test(x)) && l; }, 4000) || [];
+check(backLines.length > 0 && backLines.findIndex((x) => /Looking back at this task/.test(x)) < backLines.findIndex((x) => /Nova Finished .*Sea otters hold hands/.test(x)) && /^Assigned to Nova · Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s$/.test(await facts(page.locator(".ex-task").first())),
+  `Execution lists the look back after the task's own lines (newest first): ${backLines.length}`);
+await page.getByLabel("Task").selectOption({ index: 0 });
+
+// The agent's own memory and skills in its editor: the owner reads, changes, locks and deletes them.
+await editAt("Agent", "Nova", async () => {
+  const own = dialog.locator("fieldset[data-own]");
+  check((await own.locator("legend").innerText()).trim() === "Its own memory and skills" && (await own.getByRole("switch", { name: "Learns from its work" }).getAttribute("aria-checked")) === "true", "an agent's editor has a section for its own memory and skills, and it learns from its work unless switched off");
+  const told = own.locator("[data-instructions] li", { hasText: "Keep summaries to three lines." });
+  check(/Saved by Nova/.test(await told.innerText()) && (await told.locator("[data-why]").innerText()) === "Why: The CEO said a summary was too long" && /1 of 40/.test(await own.locator("[data-instructions] h3").innerText()),
+    "a standing instruction shows who saved it and why, apart from the notes");
+  await own.getByLabel("New memory note").fill("Otter facts come from the aquarium");
+  await own.getByRole("button", { name: "Add note" }).click();
+  const fact = own.locator("[data-notes] li", { hasText: "Otter facts come from the aquarium" });
+  await fact.waitFor();
+  check(/Written by you/.test(await fact.innerText()) && (await own.locator("[data-instructions] li", { hasText: "Otter facts" }).count()) === 0, "a note written by hand is listed under Notes, as written by you");
+  await fact.getByRole("button", { name: "Edit note" }).click();
+  await own.getByLabel("Entry", { exact: true }).fill("Otter facts come from the city aquarium");
+  await own.getByLabel("Why", { exact: true }).fill("Their keeper checks them");
+  await own.locator(".memory-edit").getByLabel("Kind of entry").selectOption("instruction");
+  await own.getByRole("button", { name: "Save entry" }).click();
+  await own.locator("[data-instructions] li", { hasText: "Otter facts come from the city aquarium" }).waitFor();
+  check(/2 of 40/.test(await own.locator("[data-instructions] h3").innerText()) && (await own.locator("[data-instructions] li", { hasText: "city aquarium" }).locator("[data-why]").innerText()) === "Why: Their keeper checks them", "an entry can be changed, given a reason and made a standing instruction");
+  await own.locator("[data-instructions] li", { hasText: "city aquarium" }).getByRole("button", { name: "Delete note" }).click();
+  await own.locator("[data-instructions] li", { hasText: "city aquarium" }).waitFor({ state: "detached" });
+  const skill = own.locator('[data-learned="Short summary"]');
+  check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && (await dialog.getByRole("switch", { name: "Short summary" }).count()) === 0,
+    "the skills it learned are listed with its own things, apart from the company's skills");
+  await skill.locator("> summary").click();
+  check((await skill.getByLabel("Steps").inputValue()) === "1. Lead with the answer.\n2. Three lines at most.", "a learned skill opens with its steps");
+  await skill.getByLabel("Steps").fill("1. Lead with the answer.\n2. Three lines at most.\n3. No greeting.");
+  await skill.getByRole("button", { name: "Save skill" }).click();
+  await until(() => learnt().instructions.endsWith("3. No greeting."), 4000);
+  await own.locator('[data-learned="Short summary"]').getByRole("button", { name: "Lock", exact: true }).click();
+  await until(() => learnt().locked === true, 4000);
+  await shot("21-own-memory.png");
+  await dialog.locator("fieldset[data-own]").scrollIntoViewIfNeeded();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await shot("21-own-memory-dark.png");
+  await page.emulateMedia({ colorScheme: "light" });
+});
+check(learnt().instructions.endsWith("3. No greeting.") && learnt().locked === true && learnt().learnedBy === member("Nova").id && !member("Nova").memory.some((n) => /aquarium/.test(n.text)) && member("Nova").memory.some((n) => n.text === "Keep summaries to three lines."),
+  "the owner's changes to a learned skill, its lock and a deleted entry are saved, and saving the editor keeps the rest");
+// A locked skill: the agent looks back again and cannot change it.
+const again = await learnFrom(`Still not right. ${TOO_LONG}`);
+check(await until(() => again && reviewsOf(again.id).some((r) => r.status === "succeeded"), 8000) && lookBacks().at(-1).body.messages.some((m) => m.role === "tool" && m.content === "The CEO wrote or locked Short summary. Suggest the change in your answer instead.")
+  && learnt().instructions.endsWith("3. No greeting.") && member("Nova").memory.filter((n) => n.text === "Keep summaries to three lines.").length === 1, "an agent cannot change a skill the CEO locked, and the same instruction is not kept twice");
+await headButton("Plugins").click();
+await nav("Skills");
+const learnedRow = page.locator('[data-skill="Short summary"]', { has: page.locator("[data-learned-by]") });
+check((await page.locator("[data-learned-by]").innerText()) === "Learned by Nova" && (await page.locator("[data-locked]").count()) === 1 && (await learnedRow.count()) === 1, "the Skills page tags a learned skill with its agent and its lock");
+await shot("21-skills-learned.png");
+await page.getByRole("button", { name: "Unlock Short summary" }).click();
+check(await until(() => !("locked" in learnt()), 4000) && await page.getByRole("button", { name: "Lock Short summary" }).isVisible() && (await page.locator("[data-locked]").count()) === 0, "and the lock can be taken off there");
+await headButton("Plugins").click();
+// Learning switched off, for one agent and for all.
+await editAt("Agent", "Nova", async () => dialog.getByRole("switch", { name: "Learns from its work" }).click());
+check(member("Nova").learns === false, "“Learns from its work” off is saved on the agent");
+const quiet = await learnFrom(`Once more. ${TOO_LONG}`);
+await sleep(700);
+check(quiet && reviewsOf(quiet.id).length === 0, "an agent with learning switched off does not look back");
+await editAt("Agent", "Nova", async () => dialog.getByRole("switch", { name: "Learns from its work" }).click());
+check(!("learns" in member("Nova")), "and switched on again, nothing about it is stored");
+await nav("Settings");
+check((await page.getByRole("switch", { name: "Agents learn from their work" }).getAttribute("aria-checked")) === "true", "Settings has the switch for all agents, on by default");
+await page.getByRole("switch", { name: "Agents learn from their work" }).click();
+check(await until(() => readJson("device.json").agentsLearn === false, 4000) && !/agentsLearn/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "switching it off is kept on this device, not in the team file");
+await shot("21-settings-learn.png");
+const off = await learnFrom(`And again. ${TOO_LONG}`);
+await sleep(700);
+check(off && reviewsOf(off.id).length === 0 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, "with it off no agent looks back");
+await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
+await tasks("To-do");
+
 // 15c. A person: a card on their list, which waits for them until it is done
 await tasks("Live team");
 await page.getByLabel("Assign to").selectOption({ label: "You, CEO" });
@@ -1123,7 +1263,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 15, "run history is still there after a restart");
+check((await page.locator(".runs > .run").count()) === 19 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, "run history is still there after a restart, and the two look backs are not tasks in it");
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person
