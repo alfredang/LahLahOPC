@@ -70,7 +70,8 @@ export interface WorkforceBridge {
   /** Takes back every "always" given for a connector. */
   askAgain(connectorId: string): Promise<Result>;
   /** Starts a run and returns its id; progress arrives through onChange. */
-  run(memberId: string, input: string): Promise<Result<string>>;
+  /** `scheduleId` names the scheduled job that is run now: the task then carries its name and its project. */
+  run(memberId: string, input: string, scheduleId?: string): Promise<Result<string>>;
   /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */
   giveTask(task: TaskInput): Promise<Result<string | null>>;
   /** Shows the folder with the log files, one text file per day. */

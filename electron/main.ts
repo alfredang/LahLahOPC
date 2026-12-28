@@ -262,7 +262,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:program", (id, command) => wf.setProgram(id, command));
     handle("wf:answer-ask", (id, answer) => wf.answerAsk(id, answer));
     handle("wf:ask-again", (id) => wf.askAgain(id));
-    handle("wf:run", (memberId, input) => wf.run(memberId, input));
+    handle("wf:run", (memberId, input, scheduleId) => wf.run(memberId, input, scheduleId));
     handle("wf:give-task", (task) => wf.giveTask(task));
     handle("wf:open-log-folder", async () => {
       const dir = workforceStore!.logDir;

@@ -1,7 +1,8 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
+import { validPhoto } from "./avatar";
 import {
-  ABOUT_MAX, BUILTIN_MODEL, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, PROJECT_ABOUT_MAX, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
-  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Keeper, type Knowledge, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
+  ABOUT_MAX, BUILTIN_MODEL, CEO_NOTES_MAX, CEO_NOTE_MAX, GOALS_MAX, GOAL_NAME_MAX, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, PROJECT_ABOUT_MAX, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
+  type Card, type CeoNote, type DefaultModel, type CardStatus, type Goal, type Connector, type Group, type Keeper, type Knowledge, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
 import { cleanKnowledge } from "./knowledge";
 import { scheduleProblem } from "./schedule";
@@ -80,8 +81,11 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, department, responsibilities, knowledge, learns, ...rest } = m;
+  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, ...rest } = m;
   const out: Member = rest;
+  // An unknown avatar is kept as it is, and counts as no choice when the face is drawn. A photo is a person's, and small.
+  if (typeof avatar === "string" && avatar.trim()) out.avatar = cut(avatar.trim(), 40);
+  if (m.kind === "human" && validPhoto(photo)) out.photo = photo;
   if (learns === false && m.kind === "agent") out.learns = false;
   if (typeof responsibilities === "string" && responsibilities.trim()) out.responsibilities = cut(responsibilities, RESPONSIBILITIES_MAX);
   const texts = cleanKnowledge(knowledge ?? []);
@@ -176,10 +180,11 @@ export function withTeams(team: Team, teams: TeamRecord[]): Team {
   return teams.length ? { ...rest, teams } : rest;
 }
 
-/** A project in the file. `about`, `memory` and `archived` are left out when they say nothing. */
-export function tidyProject({ about, memory, archived, ...p }: Project): Project {
+export const cleanGoal = (text: unknown) => cut(str(text).replace(/\s+/g, " ").trim(), GOAL_NAME_MAX);
+/** A project in the file. `goal`, `about`, `memory` and `archived` are left out when they say nothing. */
+export function tidyProject({ goal, about, memory, archived, ...p }: Project): Project {
   const text = cut(str(about).replace(/\s+/g, " ").trim(), PROJECT_ABOUT_MAX);
-  return { ...p, name: cleanName(p.name), ...(text ? { about: text } : {}), ...(memory?.length ? { memory } : {}), ...(archived === true ? { archived } : {}) };
+  return { ...p, name: cleanName(p.name), ...(cleanGoal(goal) ? { goal: cleanGoal(goal) } : {}), ...(text ? { about: text } : {}), ...(memory?.length ? { memory } : {}), ...(archived === true ? { archived } : {}) };
 }
 /** Projects are for sorting work and its memory, so a bad one is skipped instead of refusing the file. */
 function readProjects(raw: unknown): Project[] {
@@ -187,7 +192,7 @@ function readProjects(raw: unknown): Project[] {
   return objects(raw).flatMap((p) => {
     if (typeof p.id !== "string" || !p.id || seen.has(p.id) || !cleanName(p.name)) return [];
     seen.add(p.id);
-    return [tidyProject({ ...p, id: p.id, name: str(p.name), about: str(p.about), memory: readMemory(p.memory), archived: p.archived === true ? true : undefined })];
+    return [tidyProject({ ...p, id: p.id, name: str(p.name), goal: str(p.goal), about: str(p.about), memory: readMemory(p.memory), archived: p.archived === true ? true : undefined })];
   });
 }
 /** A list for a team that no longer exists is kept and does nothing. An empty list is not written. */
@@ -201,6 +206,35 @@ export function withLevels(team: Team, projects: Project[], teamMemory: Record<s
   return { ...rest, ...(projects.length ? { projects: projects.map(tidyProject) } : {}), ...(Object.keys(kept).length ? { teamMemory: kept } : {}) };
 }
 export const newProject = (name = ""): Project => ({ id: newId(), name });
+
+// ---- The two ladders (spec section 24): company goals, and the CEO's own notes ----
+
+export const tidyGoal = ({ achieved, ...g }: Goal): Goal => ({ ...g, name: cleanGoal(g.name), ...(achieved === true ? { achieved } : {}) });
+export const cleanCeoNote = (text: unknown) => cut(str(text).trim(), CEO_NOTE_MAX);
+export const tidyCeoNote = ({ pinned, ...n }: CeoNote): CeoNote => ({ ...n, text: cleanCeoNote(n.text), ...(pinned === true ? { pinned } : {}) });
+/** A goal or a note that cannot be read is skipped instead of refusing the file. */
+function readGoals(raw: unknown): Goal[] {
+  const seen = new Set<string>();
+  return objects(raw).flatMap((g) => (typeof g.id !== "string" || !g.id || seen.has(g.id) || !cleanGoal(g.name) ? [] : (seen.add(g.id), [tidyGoal({ ...g, id: g.id, name: str(g.name), achieved: g.achieved === true ? true : undefined })])));
+}
+function readCeoNotes(raw: unknown): CeoNote[] {
+  const seen = new Set<string>();
+  return objects(raw).flatMap((n) => (typeof n.id !== "string" || !n.id || seen.has(n.id) || !cleanCeoNote(n.text) ? [] : (seen.add(n.id), [tidyCeoNote({ ...n, id: n.id, text: str(n.text), at: str(n.at) || iso(), pinned: n.pinned === true ? true : undefined })])));
+}
+/** A team with no goals and no CEO notes is written without the keys, as an older app wrote it. */
+export function withLadders(team: Team, goals: Goal[], ceoNotes: CeoNote[]): Team {
+  const { goals: _goals, ceoNotes: _notes, ...rest } = team;
+  return { ...rest, ...(goals.length ? { goals: goals.slice(0, GOALS_MAX).map(tidyGoal) } : {}), ...(ceoNotes.length ? { ceoNotes: ceoNotes.slice(0, CEO_NOTES_MAX).map(tidyCeoNote) } : {}) };
+}
+export const newGoal = (name = ""): Goal => ({ id: newId(), name });
+export const newCeoNote = (text = "", at: string = iso()): CeoNote => ({ id: newId(), text, at });
+/** The notes as the page lists them: pinned ones on top, then the newest first. */
+export const sortedCeoNotes = (notes: CeoNote[]): CeoNote[] => [...notes].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true) || b.at.localeCompare(a.at));
+/** The notes that have every word of the search. */
+export function searchCeoNotes(notes: CeoNote[], query: string): CeoNote[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return notes.filter((n) => words.every((w) => n.text.toLowerCase().includes(w)));
+}
 /** The project with this id. None, or one that is gone, is no project. */
 export const projectById = (team: Team, id: string | null | undefined): Project | null => (id && team.projects?.find((p) => p.id === id)) || null;
 /** What a run, a card or a schedule stores. */
@@ -230,7 +264,7 @@ export function readTeam(raw: unknown): Team {
   unique("skill", rawSkills);
   unique("card", rawCards);
   const company = isObj(raw.company) ? raw.company : {};
-  const team: Team = withLevels(withTeams(withGroups({
+  const team: Team = withLadders(withLevels(withTeams(withGroups({
     ...raw,
     schema: SCHEMA,
     company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
@@ -241,7 +275,7 @@ export function readTeam(raw: unknown): Team {
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
     skills: rawSkills.map(readSkill),
     cards: rawCards.map(readCard),
-  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory));
+  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes));
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   return team;
@@ -259,7 +293,7 @@ export const parseTeam = (json: string): Team => {
 
 /** The text of workforce.json. Secrets are never part of a team, so there is nothing to strip. */
 export const serializeTeam = (team: Team) =>
-  JSON.stringify({ ...withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
+  JSON.stringify({ ...withLadders(withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), team.goals ?? [], team.ceoNotes ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
 export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by">;
 /** The message when the 41st standing instruction is refused. */

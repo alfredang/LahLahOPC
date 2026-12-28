@@ -42,6 +42,8 @@ export const INSTRUCTION_MAX = 40;
 export const PROMPT_NOTES = 5;
 export const PROMPT_NOTE_MAX = 160;
 export const PROJECT_ABOUT_MAX = 2000;
+/** Company goals and the CEO's own notes (spec section 24). */
+export const GOAL_NAME_MAX = 200, GOALS_MAX = 50, CEO_NOTE_MAX = 4000, CEO_NOTES_MAX = 500;
 /** Skills one agent may have learned, and the length of each. */
 export const LEARNED_MAX = 15;
 export const LEARNED_TEXT_MAX = 4000;
@@ -52,6 +54,8 @@ export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
 export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
+/** The error of a task the CEO stopped. */
+export const STOPPED = "You stopped this task.";
 export const OWNER_ORIGINS: readonly string[] = ["task", "chat", "telegram", "discord", "slack"];
 /** An agent looking back at a task it finished. It is kept under that task and is not a task itself. */
 export const REVIEW = "review";
@@ -110,6 +114,8 @@ export interface MemoryNote {
 export interface Project {
   id: string;
   name: string;
+  /** The name of the company goal it serves (spec section 24). Left out when there is none. */
+  goal?: string;
   /** One paragraph on what it is. Left out when empty. */
   about?: string;
   /** Left out when empty. */
@@ -150,6 +156,10 @@ export interface Member {
   kind: "agent" | "human";
   name: string;
   role: string;
+  /** The face it chose (spec section 21): `robot-1` to `robot-12` for an agent, `person-1` to `person-8` or `photo` for a person. Left out when empty. */
+  avatar?: string;
+  /** A person's own picture, as a `data:image/jpeg;base64,` URL of 160 by 160 pixels. Left out when there is none. */
+  photo?: string;
   managerId: string | null;
   enabled: boolean;
   systemPrompt: string;
@@ -227,6 +237,11 @@ export interface Card {
   projectId?: string;
 }
 
+/** What the company wants to reach. `achieved` is left out until it is. */
+export interface Goal { id: string; name: string; achieved?: true }
+/** A note in the CEO's own notebook. Never part of a prompt, and no agent tool reads or writes it. */
+export interface CeoNote { id: string; text: string; at: string; pinned?: true }
+
 export interface Team {
   schema: typeof SCHEMA;
   /** `vision` and `about` (the business profile) are left out of the file when empty. */
@@ -243,6 +258,10 @@ export interface Team {
   projects?: Project[];
   /** How each team works, by the id of the team (spec section 18). Left out of the file when empty. */
   teamMemory?: Record<string, MemoryNote[]>;
+  /** Left out of the file when there are none. */
+  goals?: Goal[];
+  /** Newest first. Left out of the file when there are none. */
+  ceoNotes?: CeoNote[];
   connectors: Connector[];
   skills: Skill[];
   cards: Card[];
@@ -275,6 +294,8 @@ export interface Run {
   projectId?: string;
   /** The name of the scheduled job that started it. */
   job?: string;
+  /** The structure it was given in, when one was named. Only on a top-level run; without it the team's own structure holds. */
+  mode?: Mode;
   /** It was given to this agent, not to a team. */
   direct?: boolean;
   /** The task is in the log files. Only on a top-level run. */

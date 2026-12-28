@@ -581,11 +581,14 @@ export class WorkforceHost {
     return done;
   }
 
-  run(memberId: string, input: string): Result<string> {
+  run(memberId: string, input: string, scheduleId?: unknown): Result<string> {
     const text = String(input ?? "").trim();
     if (!text) return fail("Say what the team should do.");
-    if (!this.deps.store.team.members.some((m) => m.id === memberId)) return fail("That team member no longer exists.");
-    return ok(this.engine.start(memberId, text, "task", { direct: true }).runId);
+    const member = this.deps.store.team.members.find((m) => m.id === memberId);
+    if (!member) return fail("That team member no longer exists.");
+    // A scheduled job run by hand is still that job: its name and its project go with it.
+    const job = typeof scheduleId === "string" ? member.schedules.find((s) => s.id === scheduleId) : undefined;
+    return ok(this.engine.start(memberId, text, "task", { direct: true, ...(job ? { projectId: job.projectId, job: job.name.trim() || "Untitled job" } : {}) }).runId);
   }
 
   /** Gives a task to one agent or person, or to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */

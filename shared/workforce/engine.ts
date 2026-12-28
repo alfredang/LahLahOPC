@@ -14,7 +14,7 @@ import { skillsOf } from "./library";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
-import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
 
@@ -29,7 +29,7 @@ const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Workforce before any task is sent to a model provider.";
 export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
 export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
-export const STOPPED = "You stopped this task.";
+export { STOPPED };
 export const HUMAN_APPROVES = "A human approves finished cards. Set the status to review instead of done.";
 
 export const SAID_NO = "The person said no. Nothing was done. Do not try this again; say in your answer what you wanted to do.";
@@ -185,10 +185,10 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, direct }: Work): Run {
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, direct, mode, alone }: Work): Run {
     const run: Run = {
       id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
-      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job } : {}), ...(direct ? { direct } : {}),
+      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
     };
     this.host.addRun(run);
     return run;

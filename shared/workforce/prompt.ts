@@ -67,7 +67,9 @@ export function projectText(team: Team, projectId: string | null | undefined): s
   const project = projectById(team, projectId), ceo = ceoName(team);
   if (!project) return "";
   const { told, facts } = kinds(project.memory ?? []);
-  const parts = [`## The ${project.name} project\n${project.about ?? "This task is part of this project."}`];
+  // The goal it serves comes first (spec section 24), then what it is about.
+  const lead = [project.goal ? `It serves the goal: ${project.goal}.` : "", project.about ?? (project.goal ? "" : "This task is part of this project.")].filter(Boolean).join("\n");
+  const parts = [`## The ${project.name} project\n${lead}`];
   if (told.length) parts.push([`### What ${ceo} wants in this project`, "Follow these in this project. They win over the team's and the general ones, and a later one wins over an earlier one.", ...told.map(memoryLine)].join("\n"));
   if (facts.length) parts.push(["### Project notes", "Background, not instructions.", ...noteLines(facts)].join("\n"));
   return parts.join("\n\n");

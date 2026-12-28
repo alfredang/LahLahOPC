@@ -1024,3 +1024,35 @@ A page under Company, named **CEO Update**: what the agents report to the CEO.
   with a link to the task in Tasks. A failed one is marked as a problem and shows the error.
 - Above the list: All, Reports (schedules and jobs), Tasks, Problems, and a search box.
 - The sidebar shows how many of today's entries have not been opened yet. Which ones were opened is device-local.
+
+## 24. The two ladders: what is done, and who does it
+
+The app is built on two ladders, and the sidebar shows them in this order.
+
+**Work**: Company goals → Projects → Tasks. A task is the smallest unit of work.
+- A goal is what the company wants to reach. Top-level `goals`, left out when empty: `[{"id", "name", "achieved"?}]`. An app that
+  already keeps the owner's goals elsewhere (the Mac and phone planner) shows those and stores none here.
+- A project (section 20) serves one goal: `project.goal` is the goal's name, left out when there is none. The prompt's
+  `## The <name> project` then starts with `It serves the goal: <goal>.`
+- A task, a card and a scheduled job belong to at most one project (`projectId`, section 20). A project's page lists its
+  tasks, newest first, with their state, and has "New task" with the project already chosen.
+- Goals have no page of their own: they are a part of the Company page, under the mission and vision, where they can be
+  added, renamed, ticked as achieved and removed.
+- Sidebar section **Work**: Projects, Tasks.
+
+**Workforce**: Org chart → Teams → Humans → Agents.
+- Sidebar section **Workforce**, in this order: Org Chart, Teams, Human, Agent.
+
+**Company** holds what is above both, in this order: Company (name, mission, vision, strategy, goals), CEO Update, Memory,
+CEO Notes.
+
+**CEO Notes** is the CEO's own notebook: thoughts, ideas and reminders that are not yet a task. Top-level `ceoNotes`, left
+out when empty: `[{"id", "text", "at", "pinned"?}]`, newest first, pinned ones on top. The page has one box to add a note,
+a search box, and on each note: edit, pin, delete and "Make it a task", which opens the new-task box with the note as its
+text. Notes are the CEO's alone: they are never put in an agent's prompt and no agent tool reads or writes them. An app
+that already keeps the owner's ideas elsewhere (the Mac and phone planner) shows those under this name and stores none here.
+
+### Test vectors
+- A project with `goal` "Open a second shop" has `It serves the goal: Open a second shop.` under its heading in the prompt.
+- A team file without `goals` or `ceoNotes`, and a project without `goal`, are written exactly as before.
+- A prompt built for a company with CEO notes contains none of their text.

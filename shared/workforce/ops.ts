@@ -3,12 +3,12 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanCeoNote, cleanGoal, withLadders, type Edit, tidyMember,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -27,7 +27,16 @@ export type TeamOp =
   /** `note: null` clears the whole memory of that member, project or team. */
   | { type: "memory.drop"; id: Keeper; note: MemoryNote | null }
   /** Adds a project, or changes its name and what it is about. Its memory and whether it is archived stay. */
-  | { type: "project.save"; project: Pick<Project, "id" | "name" | "about"> }
+  | { type: "project.save"; project: Pick<Project, "id" | "name" | "about" | "goal"> }
+  /** Company goals (spec section 24). Adds one, or renames the one with this id: its projects follow the new name. */
+  | { type: "goal.save"; goal: Pick<Goal, "id" | "name"> }
+  | { type: "goal.achieve"; id: string; achieved: boolean }
+  /** Its projects stay, and serve no goal. */
+  | { type: "goal.delete"; id: string }
+  /** The CEO's own notes (spec section 24). Adds one, or changes the text of the one with this id. */
+  | { type: "note.save"; note: Pick<CeoNote, "id" | "text"> }
+  | { type: "note.pin"; id: string; pinned: boolean }
+  | { type: "note.delete"; id: string }
   /** An archived project is not offered for new work. */
   | { type: "project.archive"; id: string; archived: boolean }
   /** Its cards, runs and jobs stay, without a project. */
@@ -144,7 +153,8 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       if (!name) return fail("Give the project a name.");
       if (all.some((x) => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase())) return fail(`There is already a project called ${name}.`);
       const old = all.find((x) => x.id === p.id);
-      const saved = tidyProject({ ...(old ?? newProject()), id: p.id, name, about: typeof p.about === "string" ? p.about : "" });
+      // Without `goal` in the op the project keeps the goal it has.
+      const saved = tidyProject({ ...(old ?? newProject()), id: p.id, name, about: typeof p.about === "string" ? p.about : "", goal: typeof p.goal === "string" ? p.goal : old?.goal });
       return done(withLevels(team, upsert(all, saved), team.teamMemory ?? {}));
     }
     case "project.archive": {
@@ -153,6 +163,44 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     }
     case "project.delete":
       return done(withLevels(team, (team.projects ?? []).filter((p) => p.id !== op.id), team.teamMemory ?? {}));
+    case "goal.save": {
+      const g = op.goal;
+      if (!g || !validId(g.id)) return fail("That goal could not be saved.");
+      const name = cleanGoal(g.name), all = team.goals ?? [];
+      if (!name) return fail("Say what the goal is.");
+      if (all.some((x) => x.id !== g.id && x.name.toLowerCase() === name.toLowerCase())) return fail("That goal is already there.");
+      const old = all.find((x) => x.id === g.id);
+      if (!old && all.length >= GOALS_MAX) return fail(`A company can have ${GOALS_MAX} goals.`);
+      // A project names its goal, so a renamed goal is renamed on its projects too.
+      const projects = old && old.name !== name ? (team.projects ?? []).map((p) => (p.goal === old.name ? { ...p, goal: name } : p)) : team.projects ?? [];
+      return done(withLadders(withLevels(team, projects, team.teamMemory ?? {}), upsert(all, { ...(old ?? {}), id: g.id, name }), team.ceoNotes ?? []));
+    }
+    case "goal.achieve": {
+      if (!team.goals?.some((g) => g.id === op.id)) return fail("That goal no longer exists.");
+      return done(withLadders(team, team.goals.map((g) => (g.id === op.id ? { ...g, achieved: op.achieved === true ? true : undefined } : g)), team.ceoNotes ?? []));
+    }
+    case "goal.delete": {
+      const gone = team.goals?.find((g) => g.id === op.id);
+      if (!gone) return done(team);
+      const projects = (team.projects ?? []).map((p) => (p.goal === gone.name ? { ...p, goal: undefined } : p));
+      return done(withLadders(withLevels(team, projects, team.teamMemory ?? {}), team.goals!.filter((g) => g.id !== op.id), team.ceoNotes ?? []));
+    }
+    case "note.save": {
+      const n = op.note;
+      if (!n || !validId(n.id)) return fail("That note could not be saved.");
+      const text = cleanCeoNote(n.text), all = team.ceoNotes ?? [];
+      if (!text) return fail("Write the note first.");
+      const old = all.find((x) => x.id === n.id);
+      if (!old && all.length >= CEO_NOTES_MAX) return fail(`The notebook holds ${CEO_NOTES_MAX} notes. Delete one first.`);
+      // A new note goes on top: the list is newest first.
+      return done(withLadders(team, team.goals ?? [], old ? all.map((x) => (x.id === n.id ? { ...x, text } : x)) : [{ id: n.id, text, at: iso() }, ...all]));
+    }
+    case "note.pin": {
+      if (!team.ceoNotes?.some((n) => n.id === op.id)) return fail("That note no longer exists.");
+      return done(withLadders(team, team.goals ?? [], team.ceoNotes.map((n) => (n.id === op.id ? { ...n, pinned: op.pinned === true ? true : undefined } : n))));
+    }
+    case "note.delete":
+      return done(withLadders(team, team.goals ?? [], (team.ceoNotes ?? []).filter((n) => n.id !== op.id)));
     case "member.save": {
       const m = op.member;
       if (!m || !validId(m.id)) return fail("That member could not be saved.");
