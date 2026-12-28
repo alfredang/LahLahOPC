@@ -1701,7 +1701,7 @@ check(!/onboarding/i.test(await page.locator("[data-ceo-update], .wf").first().i
 await nav("Agent");
 const novaRow = page.locator('[data-member="Nova"]');
 check((await novaRow.locator("[data-status]").innerText()) === "Active" && (await novaRow.locator("[data-onboarding]").innerText()) === "Confirmed"
-  && (await novaRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) === "rgb(46, 125, 79)", "an agent's row says Active in green, and where its onboarding stands");
+  && (await novaRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) === "rgb(31, 107, 63)", "an agent's row says Active in green, and where its onboarding stands");
 await novaRow.getByRole("button", { name: "Duplicate Nova" }).click();
 const copyRow = page.locator('[data-member="Nova copy"]');
 await copyRow.waitFor();
@@ -1711,7 +1711,7 @@ check(/Nova copy's memory, scheduled jobs and onboarding go with it\. This canno
   "Terminate asks first, says what goes with the agent, and offers to stop it instead");
 await dialog.getByRole("button", { name: "Stop it instead" }).click();
 check(await until(() => member("Nova copy")?.enabled === false, 4000) && (await copyRow.locator("[data-status]").innerText()) === "Stopped"
-  && (await copyRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) !== "rgb(46, 125, 79)", "Stop it instead keeps the agent, shown as Stopped in red");
+  && (await copyRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) !== "rgb(31, 107, 63)", "Stop it instead keeps the agent, shown as Stopped in red");
 await shot("33-agent-status.png");
 const noWork = await page.evaluate((id) => window.workforce.onboard(id), member("Nova copy").id);
 check(noWork.ok === false && noWork.error === "Nova copy is stopped. Set it to Active on the Agent page to give it work.", "a stopped agent takes no work, and the app says how to give it some");

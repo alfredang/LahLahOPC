@@ -543,7 +543,7 @@ button.flow:hover { background: var(--select); }
 .ex-open small { color: var(--muted); font-size: 12px; }
 .badge.st-running { background: rgb(47 98 201 / 0.16); color: #2f62c9; }
 .onb-table td small { display: block; color: var(--muted); }
-.onb-note { white-space: pre-line; max-width: 380px; font-size: 12.5px; }
+.ex-table td.onb-note { white-space: pre-line; max-width: 380px; font-size: 12.5px; }
 .row .title .badge { margin-left: 6px; }
 .badge.st-waiting { background: rgb(201 140 20 / 0.18); color: #8a5a00; }
 .badge.st-completed { background: rgb(46 125 79 / 0.16); color: var(--good); }

@@ -18,6 +18,7 @@ add to.
 - **Goals, projects and tasks**: a project serves a company goal, and a task can belong to a project.
 - **CEO Notes**: your own board of sticky notes, which no agent reads. Turn a note into a task when it is ready.
 - **Company Ontology**: the company in pages that every agent can open.
+- **Agent onboarding**: an agent reads the company before it works and confirms what it will do. Each agent is Active or Stopped.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
   agent (A2A).
@@ -133,6 +134,7 @@ it? Your earlier data is still on the Mac: install
 - **Company Ontology** (under Company). The company in pages of Markdown: customers, suppliers, processes, policies and
   more, from seven starters or your own. Bring in `.md` files or save all pages as files. Every agent sees the list of
   pages in its prompt and opens or searches them with `ontology_read` and `ontology_search`. Only you change them.
+  Its first row, About the CEO, is what your agents know about you.
 - **Avatars.** Every member has a face: one of 12 robots for an agent and one of 8 drawn people for a person, chosen in
   the member's editor or left on Automatic. A person can use a photo instead, which is cut to a small square and saved
   in the team file. All drawings are the app's own.
@@ -179,6 +181,12 @@ it? Your earlier data is still on the Mac: install
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
   Each job opens as an **agentic workflow**: its trigger, the numbered steps of its instructions and its report as
   boxes with the mark of the last run, and an Execution tab with that job's runs, where a running one can be stopped.
+- **Agent onboarding** (the first row under Scheduled jobs). Each agent reads the company profile and goals, every page
+  of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
+  The page shows where each agent stands (Not onboarded, Onboarding…, Confirmed, or Pages changed when a page was
+  changed after it confirmed) and its onboarding runs.
+- **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
+  removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead".
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
 - **Appointments** (under Schedules). Appointments, lists, a calendar and reminders. Agents with the Planner tool can

@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.10.0] — 2026-12-29
+
+### Added
+- Agent onboarding. An agent is taken on like a member of staff: it reads the company profile and goals, every page of
+  the Company Ontology, what you told all agents and its own role, then answers CONFIRMED and says what it will do.
+  "Agent onboarding" is the first row of the agentic workflows: five boxes, the agents with where each stands (Not
+  onboarded, Onboarding…, Confirmed, Pages changed), an Onboard button for each and one for all that are owed, and an
+  Execution tab with the onboarding runs. An onboarding run is not a CEO Update.
+- Active or Stopped. Each agent's row shows Active in green or Stopped in red, with its onboarding beside it. A task
+  started for a stopped agent fails at once and says how to give it work.
+- Terminate. Deleting an agent is now Terminate: the app asks first, says what goes with the agent, and offers
+  "Stop it instead". A person is still removed with "Remove".
+- About the CEO, the first row of the Company Ontology: what your agents know about you, to read and edit. It is
+  still your memory in the team file, not a page.
+- Notion with a token, a ready-made connector: `npx -y @notionhq/notion-mcp-server` with `NOTION_TOKEN=` to fill in
+  and a line on making an integration token. The Notion connector that signs in through the browser stays.
+
+### Changed
+- "Switched off" for an agent is now "Stopped" on the pages.
+
+### Not built yet in this app
+- Section 28 of the specification (Matrix, Mattermost and Signal as shared bots, the shared-bot rules for Discord and
+  Slack, and the list of services that need a public web address) is still not built here.
+
 ## [4.9.0] — 2026-12-29
 
 ### Added
