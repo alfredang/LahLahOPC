@@ -83,12 +83,16 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, ...rest } = m;
+  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, onboardedAt, onboardingNote, ...rest } = m;
   const out: Member = rest;
   // An unknown avatar is kept as it is, and counts as no choice when the face is drawn. A photo is a person's, and small.
   if (typeof avatar === "string" && avatar.trim()) out.avatar = cut(avatar.trim(), 40);
   if (m.kind === "human" && validPhoto(photo)) out.photo = photo;
   if (learns === false && m.kind === "agent") out.learns = false;
+  if (m.kind === "agent" && typeof onboardedAt === "string" && onboardedAt.trim()) {
+    out.onboardedAt = onboardedAt;
+    if (typeof onboardingNote === "string" && onboardingNote.trim()) out.onboardingNote = cut(onboardingNote, 600);
+  }
   if (typeof responsibilities === "string" && responsibilities.trim()) out.responsibilities = cut(responsibilities, RESPONSIBILITIES_MAX);
   const texts = cleanKnowledge(knowledge ?? []);
   if (texts.length) out.knowledge = texts;
@@ -456,8 +460,10 @@ export function deleteMember(team: Team, memberId: string): Team {
 
 /** A copy with new ids for the member and its schedules and webhooks (webhook secrets are not copied). */
 export function duplicateMember(member: Member): Member {
+  // A copy starts without the onboarding of the one it was made from (spec section 29).
+  const { onboardedAt: _at, onboardingNote: _note, ...rest } = member;
   return {
-    ...member, id: newId(), name: `${member.name} copy`, updatedAt: iso(),
+    ...rest, id: newId(), name: `${member.name} copy`, updatedAt: iso(),
     schedules: member.schedules.map((s) => ({ ...s, id: newId(), lastRunAt: null })),
     webhooks: member.webhooks.map((w) => ({ ...w, id: newId() })),
   };

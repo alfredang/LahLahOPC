@@ -38,6 +38,7 @@ const workforce: WorkforceBridge = {
   askAgain: (connectorId) => ipcRenderer.invoke("wf:ask-again", connectorId),
   run: (memberId, input, scheduleId) => ipcRenderer.invoke("wf:run", memberId, input, scheduleId),
   stopRun: (runId) => ipcRenderer.invoke("wf:stop-run", runId),
+  onboard: (memberId) => ipcRenderer.invoke("wf:onboard", memberId),
   saveOntology: () => ipcRenderer.invoke("wf:ontology-save"),
   giveTask: (task) => ipcRenderer.invoke("wf:give-task", task),
   openLogFolder: () => ipcRenderer.invoke("wf:open-log-folder"),

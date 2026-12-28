@@ -9,13 +9,14 @@ import { departmentOf } from "../../shared/workforce/teams";
 import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { modelName, newAgentModel, type Group, type Member } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
-import { StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
+import { OnboardingPill, StatusPill } from "./Onboarding";
+import { Modal, StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
 
 export const modelLabel = (m: Member) => `${providerInfo(m.model.provider)?.label ?? m.model.provider} · ${m.model.model ? modelName(m.model.provider, m.model.model) : "no model chosen"}`;
 
 const WORDS = {
   human: { one: "human", all: "Humans", about: "The people on your team, such as staff and trainers. Agents know their name and role, not their contact.", example: "Group name, e.g. Staff or Trainers" },
-  agent: { one: "agent", all: "Agents", about: "The AI agents on your team. Switch one off to pause it without losing its setup.", example: "Group name, e.g. Marketing or Finance" },
+  agent: { one: "agent", all: "Agents", about: "The AI agents on your team. Set one to Stopped to pause it without losing its setup.", example: "Group name, e.g. Marketing or Finance" },
 } as const;
 
 /** `group` is the id of the one group to show, or null for everyone of this kind. */
@@ -26,6 +27,8 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
   const [error, setError] = useState("");
   // The group being named: a new one, or one being renamed.
   const [naming, setNaming] = useState<Group | null>(null);
+  /** The agent the CEO is about to terminate. */
+  const [leaving, setLeaving] = useState<Member | null>(null);
   const edit = (op: Parameters<typeof window.workforce.edit>[0]) => attempt(window.workforce.edit(op), setError);
   // A new agent's draft starts on this computer's default model.
   const add = (groupId?: string) => shell.editMember(newMember(kind, { model: newAgentModel(state.device.defaultModel), ...(groupId ? { groupId } : {}) }), true);
@@ -51,7 +54,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
     <li key={m.id} className={`row member${m.enabled ? "" : " off"}`} data-member={m.name}>
       <Avatar team={team} member={m} />
       <button type="button" className="body" onClick={() => shell.editMember(m)}>
-        <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}</span>
+        <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}{kind === "agent" && <><StatusPill member={m} /><OnboardingPill member={m} team={team} runs={state.runs} /></>}</span>
         <span className="meta">
           <span>{m.role || "No role"}</span>
           {departmentOf(team, m) && <span className="clip">{departmentOf(team, m)}</span>}
@@ -65,10 +68,12 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
           {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
       )}
-      <Switch label={`${m.name} enabled`} checked={m.enabled} onChange={(enabled) => void edit({ type: "member.save", member: { ...m, enabled } })} />
+      <Switch label={`${m.name} enabled`} title={kind === "agent" ? (m.enabled ? "Active. Switch off to stop it." : "Stopped. Switch on to make it active.") : undefined} checked={m.enabled} onChange={(enabled) => void edit({ type: "member.save", member: { ...m, enabled } })} />
       <button type="button" className="icon" aria-label={`Edit ${m.name}`} title="Edit" onClick={() => shell.editMember(m)}><Pencil size={15} /></button>
       <button type="button" className="icon" aria-label={`Duplicate ${m.name}`} title="Duplicate" onClick={() => void edit({ type: "member.save", member: duplicateMember(m) })}><Copy size={15} /></button>
-      <ConfirmButton label="Delete" onConfirm={() => void edit({ type: "member.delete", id: m.id })} />
+      {kind === "agent"
+        ? <button type="button" className="btn danger" onClick={() => setLeaving(m)}>Terminate</button>
+        : <ConfirmButton label="Remove" onConfirm={() => void edit({ type: "member.delete", id: m.id })} />}
     </li>
   );
   const list = (title: string, shown: Member[], head?: ReactNode) => (
@@ -110,6 +115,17 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
       })}
       {!only && loose.length > 0 && list(words.all, loose, groups.length > 0 && <div className="group-head"><h2>No group</h2><span className="tag">{loose.length}</span></div>)}
       {members.length === 0 && !naming && groups.length === 0 && <p className="empty">No {words.one}s yet.</p>}
+      {leaving && (
+        <Modal title={`Terminate ${leaving.name}?`} onClose={() => setLeaving(null)}>
+          <p data-terminate>{leaving.name}'s memory, scheduled jobs and onboarding go with it. This cannot be undone.</p>
+          <p className="hint">To pause it and keep everything, stop it instead.</p>
+          <footer className="buttons">
+            <button type="button" className="btn danger" onClick={() => { void edit({ type: "member.delete", id: leaving.id }); setLeaving(null); }}>Terminate</button>
+            {leaving.enabled && <button type="button" className="btn" onClick={() => { void edit({ type: "member.save", member: { ...leaving, enabled: false } }); setLeaving(null); }}>Stop it instead</button>}
+            <button type="button" className="btn" onClick={() => setLeaving(null)}>Cancel</button>
+          </footer>
+        </Modal>
+      )}
     </div>
   );
 }

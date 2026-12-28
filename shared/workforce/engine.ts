@@ -15,6 +15,7 @@ import { skillsOf } from "./library";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
+import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
@@ -219,7 +220,7 @@ export class Engine {
       const member = team.members.find((m) => m.id === run.memberId);
       if (!member) throw new RunFailure("That team member no longer exists.");
       if (member.kind !== "agent") throw new RunFailure(`${member.name} is a human, so the app cannot run tasks for them.`);
-      if (!member.enabled) throw new RunFailure(`${member.name} is switched off.`);
+      if (!member.enabled) throw new RunFailure(stoppedAgent(member.name));
       if (!this.host.consent()) throw new RunFailure(CONSENT_NEEDED);
       const info = providerInfo(member.model.provider);
       if (!info) throw new RunFailure(`${member.name} uses a model provider this app does not know ("${member.model.provider}").`);
@@ -270,8 +271,22 @@ export class Engine {
       run.error = e instanceof RunFailure || e instanceof ProviderError ? e.message : scrub(`The app hit a problem while running this agent: ${cut(String((e as Error)?.message ?? e), 300)}`, apiKey);
     }
     run.endedAt = iso(this.host.now());
-    if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);
+    if (run.origin === ONBOARDING) this.confirm(run);
+    else if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);
     this.host.updateRun(run);
+  }
+
+  /** An onboarding that succeeded and starts with the word makes the agent Confirmed; any other answer confirms nothing. */
+  private confirm(run: Run) {
+    const note = run.status === "succeeded" ? confirmation(run.output) : null;
+    if (note === null) return;
+    const team = this.host.team();
+    if (!team.members.some((m) => m.id === run.memberId && m.kind === "agent")) return;
+    try {
+      this.host.setTeam({ ...team, members: team.members.map((m) => (m.id === run.memberId ? confirmed(m, iso(this.host.now()), note) : m)) });
+    } catch {
+      // The run is there to read; onboarding again saves it.
+    }
   }
 
   /**

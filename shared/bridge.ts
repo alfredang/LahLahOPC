@@ -74,6 +74,8 @@ export interface WorkforceBridge {
   run(memberId: string, input: string, scheduleId?: string): Promise<Result<string>>;
   /** Stops a running execution of a scheduled job, with everything under it. */
   stopRun(runId: string): Promise<Result>;
+  /** Takes an agent through its onboarding (spec section 29). Answers with the run's id. */
+  onboard(memberId: string): Promise<Result<string>>;
   /** Asks for a folder and saves every page of the Company Ontology there as a Markdown file. The value is how many, or null when cancelled. */
   saveOntology(): Promise<Result<number | null>>;
   /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */

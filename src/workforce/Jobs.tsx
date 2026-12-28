@@ -11,6 +11,7 @@ import { JOB_SHOWS, flowBoxes, flowSummary, jobRuns, jobShows, startedBy, type F
 import type { Member, Run, Schedule, Team } from "../../shared/workforce/types";
 import { Avatar } from "./Avatar";
 import { ExecRow } from "./ExecRow";
+import { Onboarding, OnboardingRow } from "./Onboarding";
 import { thisComputer, tray } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
@@ -22,6 +23,8 @@ function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date |
   return next && next < now ? now : next;
 }
 
+/** The first row of the list: agent onboarding (spec section 29), which is not a job with times. */
+const ONBOARDING_ROW = "onboarding";
 interface Job { agent: Member; schedule: Schedule; next: Date | null }
 
 export function Jobs({ state }: { state: WorkforceState }) {
@@ -47,6 +50,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
     if ((await attempt(window.workforce.run(job.agent.id, job.schedule.prompt, job.schedule.id), setError)) && !stay) shell.go("tasks", "live");
   };
 
+  if (openJob === ONBOARDING_ROW) return <Onboarding state={state} onBack={() => setOpenJob("")} />;
   const opened = jobs.find((j) => j.schedule.id === openJob);
   const editor = editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />;
   if (opened) return (
@@ -70,8 +74,10 @@ export function Jobs({ state }: { state: WorkforceState }) {
         <div className="wf-bar"><p className="run-error" role="status">Jobs start after you agree to what agents send to your model provider.</p><button className="btn" onClick={() => void shell.consent()}>Review and agree</button></div>
       )}
       {error && <p className="run-error" role="alert">{error}</p>}
-      {jobs.length === 0 ? <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three to-dos that matter most.”</p> : (
+      {jobs.length === 0 && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three to-dos that matter most.”</p>}
+      {(jobs.length > 0 || agents.length > 0) && (
         <ul className="rows members" aria-label="Agentic workflows">
+          {agents.length > 0 && <OnboardingRow team={team} onOpen={() => setOpenJob(ONBOARDING_ROW)} />}
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";
             return (
@@ -82,7 +88,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
                   <span className="meta">
                     <span>{scheduleSummary(s)}</span>
                     {projectById(team, s.projectId) && <span className="clip" data-job-project>Project {projectById(team, s.projectId)!.name}</span>}
-                    <span className="clip">{next ? `Next run ${runTime(next)}` : !s.enabled ? "Off" : !agent.enabled ? `${agent.name} is switched off` : "Never runs"}</span>
+                    <span className="clip">{next ? `Next run ${runTime(next)}` : !s.enabled ? "Off" : !agent.enabled ? `${agent.name} is stopped` : "Never runs"}</span>
                     {s.lastRunAt && <span className="clip">Last run {clock(s.lastRunAt)}</span>}
                   </span>
                 </button>
@@ -210,7 +216,7 @@ function JobEditor({ memberId, schedule, isNew, agents, team, onClose }: { membe
       }}>
         <label>Agent
           <select className="field" autoFocus value={who} onChange={(e) => setWho(e.target.value)}>
-            {agents.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}{m.enabled ? "" : " (switched off)"}</option>)}
+            {agents.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}{m.enabled ? "" : " (stopped)"}</option>)}
           </select>
         </label>
         <ScheduleFields schedule={draft} team={team} onChange={(patch) => setDraft({ ...draft, ...patch })} />

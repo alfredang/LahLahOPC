@@ -1,6 +1,7 @@
 // The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
+import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/onboarding";
 import { fileOfPage } from "../shared/workforce/ontology";
 import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
@@ -590,6 +591,16 @@ export class WorkforceHost {
     // A scheduled job run by hand is still that job: its id, its name and its project go with it.
     const job = typeof scheduleId === "string" ? member.schedules.find((s) => s.id === scheduleId) : undefined;
     return ok(job ? this.startJob(memberId, text, "jobnow", job) : this.engine.start(memberId, text, "task", { direct: true }).runId);
+  }
+
+  /** One onboarding run for an agent that is active and not already in one (spec section 29). */
+  onboard(memberId: unknown): Result<string> {
+    const { team } = this.deps.store;
+    const member = team.members.find((m) => m.id === memberId && m.kind === "agent");
+    if (!member) return fail("That agent no longer exists.");
+    if (!member.enabled) return fail(stoppedAgent(member.name));
+    if (this.deps.store.runs.some((r) => r.origin === ONBOARDING && r.memberId === member.id && r.status === "running")) return fail(`${member.name} is being onboarded now.`);
+    return ok(this.engine.start(member.id, onboardingInput(team), ONBOARDING, { direct: true }).runId);
   }
 
   /** The running executions of scheduled jobs, so that one can be stopped (spec section 27). */

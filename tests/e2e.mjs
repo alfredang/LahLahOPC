@@ -60,6 +60,8 @@ function answer(req) {
       if (results.length === 1) return call("skill_save", { name: "Short summary", description: "How to write a summary the CEO likes", steps: "1. Lead with the answer.\n2. Three lines at most." });
       return say("Saved one instruction and one skill.");
     }
+    // Onboarding (spec section 29): Nova confirms, Atlas answers without the word.
+    if (user.startsWith("This is your onboarding")) return say(system.startsWith("You are Nova") ? "CONFIRMED\n- I say where each fact comes from.\n- I never guess a number." : "I have read everything.");
     if (user.startsWith("Paint the room")) return results.length ? say(`The room said: ${results.at(-1).content}`) : call("my_room__change", { colour: "warm white", note: "Two coats, please." });
     if (system.startsWith("You are Atlas")) {
       if (user.startsWith("Triage this card")) {
@@ -229,7 +231,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 28), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 29), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -330,8 +332,8 @@ check((await dialog.getByLabel("Provider").inputValue()) === "openai" && (await 
   && (await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.3 Astra", "a blank new agent starts on the default model");
 await dialog.getByRole("button", { name: "Cancel" }).click();
 await dialog.waitFor({ state: "detached" });
-await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Delete" }).click();
-await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press again to confirm" }).click();
+await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Terminate" }).click();
+await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
@@ -390,7 +392,7 @@ check(await page.evaluate(() => {
 }), "the headings are 15px bold and line up with the icons of the rows");
 await page.locator('.side [data-side-group="Trainers"]').click();
 check((await page.locator("h1").innerText()) === "Trainers" && (await page.locator(".member").count()) === 1 && (await page.locator('.nav[aria-current="page"]').innerText()) === "Trainers", "a group in the sidebar opens on its own");
-await page.locator('[data-member="Tan Wei"]').getByRole("button", { name: "Delete" }).click();
+await page.locator('[data-member="Tan Wei"]').getByRole("button", { name: "Remove" }).click();
 await page.locator('[data-member="Tan Wei"]').getByRole("button", { name: "Press again to confirm" }).click();
 await until(() => !member("Tan Wei"), 4000);
 await page.locator('[data-group="Trainers"]').getByRole("button", { name: "Delete group" }).click();
@@ -476,8 +478,8 @@ await drag(box("Quill"), page.locator(".top-drop"));
 check(await reportsTo("Quill", "You") && (await page.locator(".tree > ul > li").count()) === 1, "an agent dropped on the strip reports to the CEO, who stays alone at the top");
 await nav("Agent");
 for (const name of ["Muse", "Quill"]) {
-  await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Delete" }).click();
-  await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Press again to confirm" }).click();
+  await page.locator(`[data-member="${name}"]`).getByRole("button", { name: "Terminate" }).click();
+  await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
   await until(() => !member(name), 4000);
 }
 await nav("Org Chart");
@@ -937,9 +939,9 @@ check(exportedTeam.schema === "lahlah.workforce/1" && exportedTeam.members.lengt
   "the exported team file has the members, card, connector and skill");
 check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => file.includes(s)), "no key or secret is in the exported file");
 await nav("Agent");
-await page.locator('[data-member="Echo"]').getByRole("button", { name: "Delete" }).click();
-await page.locator('[data-member="Echo"]').getByRole("button", { name: "Press again to confirm" }).click();
-check(await until(() => team().members.length === 5, 4000), "deleting a member asks once more, then removes it");
+await page.locator('[data-member="Echo"]').getByRole("button", { name: "Terminate" }).click();
+await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
+check(await until(() => team().members.length === 5, 4000), "terminating an agent asks first, then removes it");
 await nav("Settings");
 await page.getByRole("button", { name: "Import team file" }).click();
 const previewText = await dialog.locator("[data-import-preview]").innerText();
@@ -1654,6 +1656,69 @@ await flow.getByRole("button", { name: "Refresh" }).click();
 check((await flow.locator(".ex-task").count()) === 2, "and Refresh shows them again");
 await flow.getByRole("button", { name: "All workflows" }).click();
 await page.evaluate((id) => window.workforce.edit({ type: "schedule.delete", id }), otterJob().id);
+
+// 15k. Agent onboarding, and an agent that is Active or Stopped (spec section 29)
+const flowList = page.getByRole("list", { name: "Agentic workflows" });
+const activeAgents = () => team().members.filter((m) => m.kind === "agent" && m.enabled).length;
+check((await flowList.locator("[data-job]").first().getAttribute("data-job")) === "Agent onboarding" && (await flowList.locator("[data-onboarding-count]").innerText()) === `0 of ${activeAgents()} active agents confirmed`,
+  "Agent onboarding is the first row of the agentic workflows, with how many active agents are confirmed");
+await flowList.locator('[data-job="Agent onboarding"] .body').click();
+const onb = page.locator('[data-workflow="Agent onboarding"]');
+check((await onb.locator("[data-box]").evaluateAll((all) => all.map((b) => b.dataset.box).join("|"))) === "Company Profile|Company Ontology|What the CEO told all agents|Role and team|Confirmation"
+  && (await onb.locator('[data-agent="Nova"] [data-status]').innerText()) === "Active" && (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Not onboarded", "it opens on the five boxes and the agents with their status");
+const onbCalls = seen.length;
+await onb.getByRole("button", { name: "Onboard Nova" }).click();
+check(await until(() => !!member("Nova").onboardedAt, 8000) && member("Nova").onboardingNote === "- I say where each fact comes from.\n- I never guess a number."
+  && await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Confirmed", 4000) && /I never guess a number/.test(await onb.locator('[data-agent="Nova"] [data-note]').innerText()),
+  "an agent that answers CONFIRMED is shown as Confirmed, with what it said");
+const onbTask = seen.slice(onbCalls).find((r) => r.body?.messages)?.body.messages.find((m) => m.role === "user").content ?? "";
+check(onbTask.startsWith("This is your onboarding at ") && /4\. Read your role/.test(onbTask) && readJson("runs.json").find((r) => r.origin === "onboarding")?.memberId === member("Nova").id, "the onboarding is one run with the origin onboarding, and its task says what to read");
+await onb.getByRole("button", { name: "Onboard Atlas" }).click();
+check(await until(() => readJson("runs.json").filter((r) => r.origin === "onboarding" && r.status === "succeeded").length === 2, 8000) && !("onboardedAt" in member("Atlas"))
+  && (await onb.locator('[data-agent="Atlas"] [data-onboarding]').innerText()) === "Not onboarded", "an answer without the word confirms nothing");
+await shot("32-onboarding.png");
+await page.emulateMedia({ colorScheme: "dark" });
+await shot("32-onboarding-dark.png");
+await page.emulateMedia({ colorScheme: "light" });
+// A page of the ontology changed after the confirmation: Pages changed. Without the page, Confirmed again.
+await sleep(1100);
+await page.evaluate(() => window.workforce.edit({ type: "ontology.save", page: { id: "onb-page", title: "Policies", text: "We answer within a day." } }));
+check(await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Pages changed", 4000) && /Onboard all that are owed/.test(await onb.getByRole("button", { name: /owed/ }).innerText()), "when a page changes after it confirmed, the agent stands at Pages changed");
+await page.evaluate(() => window.workforce.edit({ type: "ontology.delete", id: "onb-page" }));
+await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Confirmed", 4000);
+await onb.getByRole("radio", { name: "Execution" }).click();
+check((await onb.locator(".ex-task").count()) === 2 && /Atlas · Onboarding/.test(await onb.locator(".ex-task").first().locator("[data-who]").innerText()), "its Execution tab lists the onboarding runs");
+await onb.getByRole("button", { name: "All workflows" }).click();
+check((await flowList.locator("[data-onboarding-count]").innerText()) === `1 of ${activeAgents()} active agents confirmed`, "and the row counts the confirmed agent");
+await nav("CEO Update");
+check(!/onboarding/i.test(await page.locator("[data-ceo-update], .wf").first().innerText()), "an onboarding run is not a CEO Update");
+// The Agent page: Active or Stopped, where it stands, and Terminate.
+await nav("Agent");
+const novaRow = page.locator('[data-member="Nova"]');
+check((await novaRow.locator("[data-status]").innerText()) === "Active" && (await novaRow.locator("[data-onboarding]").innerText()) === "Confirmed"
+  && (await novaRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) === "rgb(46, 125, 79)", "an agent's row says Active in green, and where its onboarding stands");
+await novaRow.getByRole("button", { name: "Duplicate Nova" }).click();
+const copyRow = page.locator('[data-member="Nova copy"]');
+await copyRow.waitFor();
+check(!("onboardedAt" in member("Nova copy")) && !("onboardingNote" in member("Nova copy")) && (await copyRow.locator("[data-onboarding]").innerText()) === "Not onboarded", "a copy of an agent starts without its onboarding");
+await copyRow.getByRole("button", { name: "Terminate" }).click();
+check(/Nova copy's memory, scheduled jobs and onboarding go with it\. This cannot be undone\./.test(await dialog.locator("[data-terminate]").innerText()) && await dialog.getByRole("button", { name: "Stop it instead" }).isVisible(),
+  "Terminate asks first, says what goes with the agent, and offers to stop it instead");
+await dialog.getByRole("button", { name: "Stop it instead" }).click();
+check(await until(() => member("Nova copy")?.enabled === false, 4000) && (await copyRow.locator("[data-status]").innerText()) === "Stopped"
+  && (await copyRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) !== "rgb(46, 125, 79)", "Stop it instead keeps the agent, shown as Stopped in red");
+await shot("33-agent-status.png");
+const noWork = await page.evaluate((id) => window.workforce.onboard(id), member("Nova copy").id);
+check(noWork.ok === false && noWork.error === "Nova copy is stopped. Set it to Active on the Agent page to give it work.", "a stopped agent takes no work, and the app says how to give it some");
+await copyRow.getByRole("button", { name: "Terminate" }).click();
+await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
+check(await until(() => !member("Nova copy"), 4000), "Terminate removes the agent");
+// What the agents know about the CEO is the first row of the Company Ontology.
+await nav("Company Ontology");
+check((await page.locator('[data-ontology] [aria-label="Pages"] button').first().innerText()).includes("About the CEO"), "About the CEO is the first row of the Company Ontology");
+await page.locator("[data-about-ceo]").click();
+check(await page.locator("[data-about-ceo-open]").getByText("What your agents know about you").isVisible() && (await page.locator("[data-about-ceo-open]").getByLabel("Kind of entry").count()) > 0, "it opens what the CEO told all agents, to read and edit");
+await shot("34-about-the-ceo.png");
 await tasks("To-do");
 
 // 15c. A person: a card on their list, which waits for them until it is done
@@ -1731,7 +1796,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 25 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
+check((await page.locator(".runs > .run").count()) === 27 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person

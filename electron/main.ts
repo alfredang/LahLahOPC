@@ -285,6 +285,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:run", (memberId, input, scheduleId) => wf.run(memberId, input, scheduleId));
     handle("wf:give-task", (task) => wf.giveTask(task));
     handle("wf:stop-run", (runId) => wf.stopRun(runId));
+    handle("wf:onboard", (memberId) => wf.onboard(memberId));
     handle("wf:ontology-save", async () => {
       const files = wf.ontologyFiles();
       if (files.length === 0) return { ok: false, error: "There is no page to save yet." };

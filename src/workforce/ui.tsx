@@ -72,8 +72,8 @@ export function Modal({ title, wide, onClose, children }: { title: string; wide?
   );
 }
 
-export function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange(next: boolean): void }) {
-  return <button type="button" role="switch" className="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
+export function Switch({ label, title, checked, disabled, onChange }: { label: string; title?: string; checked: boolean; disabled?: boolean; onChange(next: boolean): void }) {
+  return <button type="button" role="switch" className="switch" aria-label={label} title={title} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}><span /></button>;
 }
 
 export function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint?: string; checked: boolean; disabled?: boolean; onChange(next: boolean): void }) {

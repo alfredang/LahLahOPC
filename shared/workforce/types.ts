@@ -52,7 +52,7 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review", "onboarding"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
@@ -180,6 +180,9 @@ export interface Member {
   memory?: MemoryNote[];
   /** `false` switches off looking back at finished work for this agent. Left out when on. */
   learns?: false;
+  /** When the agent confirmed its onboarding (spec section 29), and what it said after the word. Left out until then. */
+  onboardedAt?: string;
+  onboardingNote?: string;
   /** What the member answers for, a person or an agent. Left out of the file when empty. */
   responsibilities?: string;
   /** Texts a person gave the agent to look things up in. Left out of the file when empty. */

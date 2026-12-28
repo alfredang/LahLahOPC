@@ -1,14 +1,15 @@
 // Company Ontology, under Company (spec section 26): the company described in pages. It is what a new agent reads first:
 // each one knows which pages there are and opens the ones its task touches. Only the CEO writes it.
-import { BookOpen, FileDown, FileUp, Pencil, Plus } from "lucide-react";
+import { BookOpen, FileDown, FileUp, Pencil, Plus, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, ONTOLOGY_TITLE_MAX, pageSummary, startersLeft, titleOfFile } from "../../shared/workforce/ontology";
 import type { TeamOp } from "../../shared/workforce/ops";
-import { newId } from "../../shared/workforce/team";
+import { ceoOf, newId } from "../../shared/workforce/team";
 import type { OntologyPage } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { Markdown } from "./Markdown";
+import { Memory } from "./Memory";
 import { attempt, clock } from "./ui";
 
 interface Incoming { title: string; text: string }
@@ -16,6 +17,9 @@ interface Incoming { title: string; text: string }
 export function Ontology({ state }: { state: WorkforceState }) {
   const pages = state.team.ontology ?? [];
   const [openId, setOpenId] = useState("");
+  /** "About the CEO", the first row: the CEO's memory, which is not a page of the ontology. */
+  const [aboutCeo, setAboutCeo] = useState(false);
+  const ceo = ceoOf(state.team);
   const [draft, setDraft] = useState<{ id: string; title: string; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [clash, setClash] = useState<Incoming[]>([]);
@@ -29,11 +33,11 @@ export function Ontology({ state }: { state: WorkforceState }) {
   const addPage = async (title: string, text: string, write: boolean) => {
     setAdding(false);
     const id = newId();
-    if (!title) { setDraft({ id, title: "", text: "" }); return; }
-    if (await edit({ type: "ontology.save", page: { id, title, text } })) { setOpenId(id); if (write) setDraft({ id, title, text }); }
+    if (!title) { setAboutCeo(false); setDraft({ id, title: "", text: "" }); return; }
+    if (await edit({ type: "ontology.save", page: { id, title, text } })) { setOpenId(id); setAboutCeo(false); if (write) setDraft({ id, title, text }); }
   };
   const save = async () => {
-    if (draft && (await edit({ type: "ontology.save", page: draft }))) { setOpenId(draft.id); setDraft(null); }
+    if (draft && (await edit({ type: "ontology.save", page: draft }))) { setOpenId(draft.id); setAboutCeo(false); setDraft(null); }
   };
   const bringIn = async (list: FileList | null) => {
     setError("");
@@ -90,14 +94,17 @@ export function Ontology({ state }: { state: WorkforceState }) {
           <button type="button" className="btn" onClick={() => setClash([])}>Keep mine</button>
         </div>
       )}
-      {pages.length === 0 && !draft ? (
-        <div className="empty onto-empty"><BookOpen size={28} /><p>No pages yet. Start with a page such as Customers or Policies: press “Add page”.</p></div>
-      ) : (
+      {(
         <div className="onto">
           <ul className="onto-list" aria-label="Pages">
+            <li>
+              <button type="button" data-about-ceo aria-current={!draft && aboutCeo ? "page" : undefined} onClick={() => { setAboutCeo(true); setDraft(null); }}>
+                <b className="clip"><UserRound size={13} /> About the CEO</b><small className="clip">What your agents know about you</small>
+              </button>
+            </li>
             {pages.map((p) => (
               <li key={p.id}>
-                <button type="button" data-page={p.title} aria-current={!draft && open?.id === p.id ? "page" : undefined} onClick={() => { setOpenId(p.id); setDraft(null); }}>
+                <button type="button" data-page={p.title} aria-current={!draft && !aboutCeo && open?.id === p.id ? "page" : undefined} onClick={() => { setOpenId(p.id); setAboutCeo(false); setDraft(null); }}>
                   <b className="clip">{p.title}</b><small className="clip">{pageSummary(p.text) || "Nothing written yet"}</small>
                 </button>
               </li>
@@ -114,6 +121,14 @@ export function Ontology({ state }: { state: WorkforceState }) {
                 <small className="hint">{draft.text.length.toLocaleString()} of {ONTOLOGY_TEXT_MAX.toLocaleString()} characters</small>
               </div>
             </form>
+          ) : aboutCeo ? (
+            <article className="card onto-page" data-about-ceo-open>
+              <header className="onto-head"><h2>About the CEO</h2></header>
+              <p className="hint">What your agents know about you: what you told all of them, and what they noted about how you work. Every agent follows it in every task. It is kept as your memory in the team file, not as a page.</p>
+              {ceo ? <Memory team={state.team} keeper={ceo.id} of="handbook" /> : <p className="hint">Put a person at the top of the org chart, and what you tell all agents is kept here.</p>}
+            </article>
+          ) : pages.length === 0 ? (
+            <div className="empty onto-empty"><BookOpen size={28} /><p>No pages yet. Start with a page such as Customers or Policies: press “Add page”.</p></div>
           ) : open && <Page page={open} onEdit={() => setDraft({ id: open.id, title: open.title, text: open.text })} onDelete={() => void edit({ type: "ontology.delete", id: open.id })} />}
         </div>
       )}
