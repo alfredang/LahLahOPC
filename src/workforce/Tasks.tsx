@@ -9,7 +9,7 @@ import { Execution } from "./Execution";
 import { LiveTeam } from "./LiveTeam";
 import { History } from "./Runs";
 import { thisComputer } from "../platform";
-import { AssignOptions, STRUCTURES, StartTeam, Seg, assignee, attempt, useShell } from "./ui";
+import { AssignOptions, ProjectPick, STRUCTURES, StartTeam, Seg, assignee, attempt, useShell } from "./ui";
 
 const ABOUT: Record<Mode, string> = {
   hub: "The coordinator takes the task and hands parts of it to its reports.",
@@ -54,10 +54,13 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
   const [assigned, setAssigned] = useState(`team:${EVERYONE}`);
   /** A structure and a member picked for this task alone. */
   const [picked, setPicked] = useState<{ mode?: Mode; memberId?: string }>({});
+  /** The project this task is part of. It stays picked for the next task. */
+  const [project, setProject] = useState<string | undefined>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   if (team.members.length === 0) return <div className="wf"><BuildTeam /></div>;
+  const projectId = team.projects?.some((p) => p.id === project && !p.archived) ? project : undefined;
 
   const chosen = assignee(assigned);
   /** One agent alone, or a person. Switched off or removed meanwhile, it is Everyone again. */
@@ -88,7 +91,7 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
     setBusy(true);
     try {
       if (!board && to && !(await shell.consent())) return setError("Nothing was sent. Agents wait until you agree.");
-      if ((await attempt(window.workforce.giveTask({ ...(one ? { to: one.id } : task), text }), setError)) === undefined) return;
+      if ((await attempt(window.workforce.giveTask({ ...(one ? { to: one.id } : task), text, ...(projectId ? { projectId } : {}) }), setError)) === undefined) return;
       setText("");
       setPicked({});
       onView(board ? "board" : "live");
@@ -125,6 +128,7 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
               </select>
             </label>
           )}
+          <ProjectPick team={team} value={projectId} onPick={setProject} />
           <span className="problem" role="status">{error}</span>
           <button className="btn primary" disabled={!text.trim() || busy}>{board ? "Add card" : "Send"}</button>
         </div>

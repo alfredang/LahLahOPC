@@ -1,5 +1,5 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Bot, Building2, Cable, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { Bot, Brain, Building2, Cable, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
@@ -10,6 +10,7 @@ import { Jobs } from "./Jobs";
 import { Connectors, Skills } from "./Library";
 import { MemberEditor } from "./MemberEditor";
 import { Members } from "./Members";
+import { MemoryPage } from "./MemoryPage";
 import { OrgChart } from "./OrgChart";
 import { Tasks, type TasksView } from "./Tasks";
 import { Teams } from "./Teams";
@@ -17,7 +18,10 @@ import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
 /** The Company section, above Workforce in the sidebar. */
-export const COMPANY_VIEWS = [{ id: "company", title: "Company profile", icon: Building2 }] as const;
+export const COMPANY_VIEWS = [
+  { id: "company", title: "Company profile", icon: Building2 },
+  { id: "memory", title: "Memory", icon: Brain },
+] as const;
 export const WORKFORCE_VIEWS = [
   { id: "human", title: "Human", icon: UserRound },
   { id: "agent", title: "Agent", icon: Bot },
@@ -38,6 +42,7 @@ export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];
 export function WorkforceScreen({ view, group, state, tasks }: { view: WorkforceView; group: string | null; state: WorkforceState; tasks: { view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void } }) {
   switch (view) {
     case "company": return <Company state={state} />;
+    case "memory": return <MemoryPage state={state} />;
     case "tasks": return <Tasks state={state} {...tasks} />;
     case "human":
     case "agent": return <Members key={view} state={state} kind={view} group={group} />;

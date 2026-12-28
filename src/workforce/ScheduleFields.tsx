@@ -1,14 +1,15 @@
 // One schedule's fields: its name, what the agent should do and when. Used by the member editor and by Scheduled jobs.
 import { Trash2 } from "lucide-react";
 import { nextRun, scheduleProblem } from "../../shared/workforce/schedule";
-import type { Schedule } from "../../shared/workforce/types";
-import { Seg, Toggle } from "./ui";
+import type { Schedule, Team } from "../../shared/workforce/types";
+import { ProjectPick, Seg, Toggle } from "./ui";
 
 const DAYS: [number, string][] = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]];
 export const toggled = <T,>(list: T[], item: T, on: boolean) => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item));
 export const runTime = (d: Date) => d.toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
-export function ScheduleFields({ schedule: s, onChange, onRemove }: { schedule: Schedule; onChange(patch: Partial<Schedule>): void; onRemove?(): void }) {
+/** `team` gives the Project menu: a job can be part of a project, and its runs then read that project. */
+export function ScheduleFields({ schedule: s, team, onChange, onRemove }: { schedule: Schedule; team: Team; onChange(patch: Partial<Schedule>): void; onRemove?(): void }) {
   const problem = scheduleProblem(s);
   const next = problem ? null : nextRun(s, new Date());
   return (
@@ -25,6 +26,7 @@ export function ScheduleFields({ schedule: s, onChange, onRemove }: { schedule: 
         {(s.kind === "daily" || s.kind === "weekly") && <label className="inline">at<input className="field narrow" type="time" value={s.time} onChange={(e) => onChange({ time: e.target.value })} /></label>}
         {s.kind === "cron" && <input className="field" aria-label="Cron line" spellCheck={false} placeholder="m h dom mon dow, e.g. 0 7 * * 1-5" value={s.cron} onChange={(e) => onChange({ cron: e.target.value })} />}
       </div>
+      <ProjectPick team={team} value={s.projectId} onPick={(projectId) => onChange({ projectId })} />
       {s.kind === "weekly" && (
         <div className="days" role="group" aria-label="Weekdays">
           {DAYS.map(([n, name]) => (

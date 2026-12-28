@@ -3,8 +3,8 @@ import { CalendarClock, Pencil, Play } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { nextRun, owedRun, scheduleProblem, scheduleSummary } from "../../shared/workforce/schedule";
-import { coordinator, enabledAgent, newSchedule } from "../../shared/workforce/team";
-import type { Member, Schedule } from "../../shared/workforce/types";
+import { coordinator, enabledAgent, newSchedule, projectById } from "../../shared/workforce/team";
+import type { Member, Schedule, Team } from "../../shared/workforce/types";
 import { thisComputer, tray } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
@@ -62,6 +62,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
                   <span className="title">{name}<span className="tag">{agent.name}</span></span>
                   <span className="meta">
                     <span>{scheduleSummary(s)}</span>
+                    {projectById(team, s.projectId) && <span className="clip" data-job-project>Project {projectById(team, s.projectId)!.name}</span>}
                     <span className="clip">{next ? `Next run ${runTime(next)}` : !s.enabled ? "Off" : !agent.enabled ? `${agent.name} is switched off` : "Never runs"}</span>
                     {s.lastRunAt && <span className="clip">Last run {clock(s.lastRunAt)}</span>}
                   </span>
@@ -75,12 +76,12 @@ export function Jobs({ state }: { state: WorkforceState }) {
           })}
         </ul>
       )}
-      {editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} onClose={() => setEditing(null)} />}
+      {editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />}
     </div>
   );
 }
 
-function JobEditor({ memberId, schedule, isNew, agents, onClose }: { memberId: string; schedule: Schedule; isNew: boolean; agents: Member[]; onClose(): void }) {
+function JobEditor({ memberId, schedule, isNew, agents, team, onClose }: { memberId: string; schedule: Schedule; isNew: boolean; agents: Member[]; team: Team; onClose(): void }) {
   const [who, setWho] = useState(memberId);
   const [draft, setDraft] = useState(schedule);
   const [error, setError] = useState("");
@@ -95,7 +96,7 @@ function JobEditor({ memberId, schedule, isNew, agents, onClose }: { memberId: s
             {agents.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}{m.enabled ? "" : " (switched off)"}</option>)}
           </select>
         </label>
-        <ScheduleFields schedule={draft} onChange={(patch) => setDraft({ ...draft, ...patch })} />
+        <ScheduleFields schedule={draft} team={team} onChange={(patch) => setDraft({ ...draft, ...patch })} />
         <footer>
           <span className="problem" role="alert">{error}</span>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>

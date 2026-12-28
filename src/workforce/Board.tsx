@@ -5,7 +5,8 @@ import type { WorkforceState } from "../../shared/bridge";
 import { EVERYONE, crewById } from "../../shared/workforce/teams";
 import { STATUSES, id8, type Card, type CardStatus } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
-import { Modal, attempt, clock, nameOf, reportProblem } from "./ui";
+import { projectById } from "../../shared/workforce/team";
+import { Modal, ProjectPick, attempt, clock, nameOf, reportProblem } from "./ui";
 
 export const STATUS_NAME: Record<CardStatus, string> = { triage: "Triage", todo: "To do", running: "Running", blocked: "Blocked", review: "Review", done: "Done" };
 
@@ -40,6 +41,7 @@ export function Board({ state }: { state: WorkforceState }) {
                   <span className="kcard-meta">
                     <span className="clip">{nameOf(team, c.assigneeId) || "No one yet"}</span>
                     {crewById(team, c.teamId).id !== EVERYONE && <span className="tag clip">{crewById(team, c.teamId).name}</span>}
+                    {projectById(team, c.projectId) && <span className="tag clip" data-card-project>{projectById(team, c.projectId)!.name}</span>}
                     {c.comments.length > 0 && <span><MessageSquare size={11} /> {c.comments.length}</span>}
                   </span>
                 </button>
@@ -86,6 +88,7 @@ function CardEditor({ card, state, onClose }: { card: Card; state: WorkforceStat
             </select>
           </label>
         </div>
+        <ProjectPick team={team} value={draft.projectId} onPick={(projectId) => setDraft(({ projectId: _old, ...rest }) => ({ ...rest, ...(projectId ? { projectId } : {}) }))} />
         {crew.id !== EVERYONE && <p>For the team {crew.name}.</p>}
         {card.status === "running" && card.runningOn && <p>Running on {card.runningOn}.</p>}
         {card.result && (

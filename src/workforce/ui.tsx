@@ -107,6 +107,19 @@ export function AssignOptions({ team }: { team: Team }) {
     </>
   );
 }
+/** The Project menu of a task, a card or a scheduled job. There is none until the company has a project. */
+export function ProjectPick({ team, value, onPick }: { team: Team; value: string | undefined; onPick(id: string | undefined): void }) {
+  const projects = (team.projects ?? []).filter((p) => !p.archived || p.id === value);
+  if (projects.length === 0) return null;
+  return (
+    <label className="to">Project
+      <select className="field" aria-label="Project" value={projects.some((p) => p.id === value) ? value : ""} onChange={(e) => onPick(e.target.value || undefined)}>
+        <option value="">No project</option>
+        {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.archived ? " (archived)" : ""}</option>)}
+      </select>
+    </label>
+  );
+}
 export const assignee = (value: string): { teamId: string } | { to: string } => (value.startsWith("member:") ? { to: value.slice(7) } : { teamId: value.slice(5) });
 
 /** The time now, every second while something runs. */

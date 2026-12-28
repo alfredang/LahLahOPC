@@ -1,10 +1,10 @@
 // What an agent keeps for itself (spec section 17): its standing instructions and notes, and the skills it learned.
-// The same list on the CEO is the handbook, which holds for every agent.
+// The same list on the CEO is the handbook, which holds for every agent; a project and a team keep one too (spec section 20).
 import { Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { TeamOp } from "../../shared/workforce/ops";
-import { learnedSkills } from "../../shared/workforce/team";
-import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, type Member, type MemoryNote, type Skill, type Team } from "../../shared/workforce/types";
+import { learnedSkills, memoryOf } from "../../shared/workforce/team";
+import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, type Keeper, type Member, type MemoryNote, type Skill, type Team } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { attempt, clock } from "./ui";
 
@@ -21,21 +21,37 @@ function KindPick({ value, onPick }: { value: Kind; onPick(kind: Kind): void }) 
   );
 }
 
-/** The memory of one member, read live from the team: an agent may save an entry while the editor is open. */
-export function Memory({ team, member, handbook = false }: { team: Team; member: Member; handbook?: boolean }) {
+/** Whose list it is: an agent's own, the handbook, a project's or a team's. */
+export type MemoryOf = "agent" | "handbook" | "project" | "team";
+const TOLD: Record<MemoryOf, string> = {
+  agent: "What you told this agent to do from now on. It follows them in every task.",
+  handbook: "What every agent follows in every task.",
+  project: "What every agent follows in a task of this project.",
+  team: "How this team works. Every agent follows them in a task of this team.",
+};
+const KNOWN: Record<MemoryOf, string> = {
+  agent: "Facts it keeps as background. It adds to them with its remember tool.",
+  handbook: "What the whole company should know. Background, not instructions.",
+  project: "What everyone on this project should know. Background, not instructions.",
+  team: "What the team should know. Background, not instructions.",
+};
+
+/** One memory list, read live from the team: an agent may save an entry while it is open. */
+export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Keeper; of?: MemoryOf }) {
+  const handbook = of === "handbook";
   const [text, setText] = useState("");
   const [why, setWhy] = useState("");
   const [kind, setKind] = useState<Kind>(handbook ? "instruction" : "note");
   const [editing, setEditing] = useState<{ note: MemoryNote; text: string; why: string; kind: Kind } | null>(null);
   const [error, setError] = useState("");
   const edit = (op: TeamOp) => attempt(window.workforce.edit(op), setError);
-  const memory = [...(team.members.find((m) => m.id === member.id)?.memory ?? [])].reverse();
+  const memory = [...(memoryOf(team, keeper) ?? [])].reverse();
   const told = memory.filter((n) => n.kind === "instruction"), notes = memory.filter((n) => n.kind !== "instruction");
   const add = async () => {
-    if (await edit({ type: "memory.add", id: member.id, text, why, ...asOp(kind) })) { setText(""); setWhy(""); }
+    if (await edit({ type: "memory.add", id: keeper, text, why, ...asOp(kind) })) { setText(""); setWhy(""); }
   };
   const save = async () => {
-    if (editing && (await edit({ type: "memory.edit", id: member.id, note: editing.note, text: editing.text, why: editing.why, ...asOp(editing.kind) }))) setEditing(null);
+    if (editing && (await edit({ type: "memory.edit", id: keeper, note: editing.note, text: editing.text, why: editing.why, ...asOp(editing.kind) }))) setEditing(null);
   };
   const same = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
   const row = (n: MemoryNote, i: number) => (editing && same(editing.note, n) ? (
@@ -57,7 +73,7 @@ export function Memory({ team, member, handbook = false }: { team: Team; member:
         {n.why && <small data-why>Why: {n.why}</small>}
       </span>
       <button type="button" className="icon" aria-label="Edit note" title="Edit" onClick={() => setEditing({ note: n, text: n.text, why: n.why ?? "", kind: kindOf(n) })}><Pencil size={15} /></button>
-      <button type="button" className="icon" aria-label="Delete note" title="Delete" onClick={() => void edit({ type: "memory.drop", id: member.id, note: n })}><Trash2 size={15} /></button>
+      <button type="button" className="icon" aria-label="Delete note" title="Delete" onClick={() => void edit({ type: "memory.drop", id: keeper, note: n })}><Trash2 size={15} /></button>
     </li>
   ));
   return (
@@ -73,15 +89,15 @@ export function Memory({ team, member, handbook = false }: { team: Team; member:
       </div>
       <section data-instructions>
         <h3>Standing instructions <span className="tag">{told.length} of {INSTRUCTION_MAX}</span></h3>
-        <p>{handbook ? "What every agent follows in every task." : "What you told this agent to do from now on. It follows them in every task."} They are never dropped to make room.</p>
+        <p>{TOLD[of]} They are never dropped to make room.</p>
         {told.length > 0 && <ul className="memory">{told.map(row)}</ul>}
       </section>
       <section data-notes>
         <h3>Notes <span className="tag">{notes.length}</span></h3>
-        <p>{handbook ? "What the whole company should know. Background, not instructions." : "Facts it keeps as background. It adds to them with its remember tool."} With more than {MEMORY_MAX_NOTES} entries the oldest notes go.</p>
+        <p>{KNOWN[of]} With more than {MEMORY_MAX_NOTES} entries the oldest notes go.</p>
         {notes.length > 0 && <ul className="memory">{notes.map(row)}</ul>}
       </section>
-      {memory.length > 0 && <div className="buttons"><ConfirmButton label={handbook ? "Clear handbook" : "Clear memory"} onConfirm={() => void edit({ type: "memory.drop", id: member.id, note: null })} /></div>}
+      {memory.length > 0 && <div className="buttons"><ConfirmButton label={handbook ? "Clear handbook" : "Clear memory"} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} /></div>}
       {error && <p className="run-error" role="alert">{error}</p>}
     </>
   );

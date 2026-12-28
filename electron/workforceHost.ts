@@ -14,7 +14,7 @@ import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, newCard } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, newCard, projectById } from "../shared/workforce/team";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
@@ -232,7 +232,7 @@ export class WorkforceHost {
         } catch {
           continue;
         }
-        this.engine.start(member.id, schedule.prompt, "schedule");
+        this.engine.start(member.id, schedule.prompt, "schedule", { projectId: schedule.projectId, job: schedule.name.trim() || "Untitled job" });
       }
     }
     for (const id of Object.keys(firstSeen)) {
@@ -589,14 +589,16 @@ export class WorkforceHost {
   }
 
   /** Gives a task to one agent or person, or to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */
-  giveTask({ itemId, text, to: only, teamId, mode, memberId }: TaskInput): Result<string | null> {
+  giveTask({ itemId, text, to: only, teamId, mode, memberId, projectId }: TaskInput): Result<string | null> {
     const { store, planner } = this.deps;
     const item = itemId ? planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done) : null;
     if (itemId && !item) return fail("That to-do is no longer open.");
     const task = item ? [item.title, item.notes.trim()].filter(Boolean).join("\n\n") : String(text ?? "").trim();
     if (!task) return fail("Say what the team should do.");
     const title = (item?.title ?? task.split("\n")[0]).slice(0, 120), detail = task === title ? "" : title === item?.title ? item.notes.trim() : task;
-    const link = item ? { itemId: item.id } : {};
+    const project = projectById(store.team, projectId);
+    if (projectId && (!project || project.archived)) return fail("That project is no longer open for new work.");
+    const link = { ...(item ? { itemId: item.id } : {}), ...(project ? { projectId: project.id } : {}) };
     if (only) {
       const member = store.team.members.find((m) => m.id === only && m.enabled);
       if (!member) return fail("That member is no longer on the team, or is switched off.");

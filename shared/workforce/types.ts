@@ -38,6 +38,10 @@ export const MEMORY_MAX_NOTES = 100;
 export const MEMORY_NOTE_MAX = 500;
 /** Of the 100 entries, at most this many are standing instructions (spec section 17). They are never dropped to make room. */
 export const INSTRUCTION_MAX = 40;
+/** What a prompt carries of the notes of one level of memory (spec section 20): the newest few, each cut short. The rest is opened with memory_read. */
+export const PROMPT_NOTES = 5;
+export const PROMPT_NOTE_MAX = 160;
+export const PROJECT_ABOUT_MAX = 2000;
 /** Skills one agent may have learned, and the length of each. */
 export const LEARNED_MAX = 15;
 export const LEARNED_TEXT_MAX = 4000;
@@ -77,6 +81,8 @@ export interface Schedule {
   weekdays: number[];
   cron: string;
   lastRunAt: string | null;
+  /** The project its runs are for. Left out when there is none. */
+  projectId?: string;
 }
 
 export interface Webhook {
@@ -99,6 +105,22 @@ export interface MemoryNote {
   /** The name of the agent that saved it. Left out when the owner wrote it. */
   by?: string;
 }
+
+/** A piece of work across teams, with a memory of its own (spec section 20). Only a person makes, renames, archives or deletes one. */
+export interface Project {
+  id: string;
+  name: string;
+  /** One paragraph on what it is. Left out when empty. */
+  about?: string;
+  /** Left out when empty. */
+  memory?: MemoryNote[];
+  /** Not offered for new work. Left out when not archived. */
+  archived?: true;
+}
+/** Where an entry of memory is kept: a member (the id as text; the CEO's is the handbook), a project or a team. */
+export type Keeper = string | { project: string } | { team: string };
+export const LEVELS = ["me", "team", "project", "everyone"] as const;
+export type Level = (typeof LEVELS)[number];
 
 /** One finished task in an agent's diary. It stays on the device that did it, and is never in the team file. */
 export interface DiaryEntry { at: string; origin: string; asked: string; answer: string }
@@ -201,6 +223,8 @@ export interface Card {
   teamId?: string;
   /** The to-do it was made from. Its runs carry the same id. Left out when there is none. */
   itemId?: string;
+  /** The project it is for. Left out when there is none. */
+  projectId?: string;
 }
 
 export interface Team {
@@ -215,6 +239,10 @@ export interface Team {
   groups?: Group[];
   /** Left out of the file when there are none. */
   teams?: TeamRecord[];
+  /** Left out of the file when there are none. */
+  projects?: Project[];
+  /** How each team works, by the id of the team (spec section 18). Left out of the file when empty. */
+  teamMemory?: Record<string, MemoryNote[]>;
   connectors: Connector[];
   skills: Skill[];
   cards: Card[];
@@ -243,6 +271,10 @@ export interface Run {
   itemId?: string;
   /** The team it is for. Left out for the whole company. */
   teamId?: string;
+  /** The project it is for. A run that a run starts keeps it. Left out when there is none. */
+  projectId?: string;
+  /** The name of the scheduled job that started it. */
+  job?: string;
   /** It was given to this agent, not to a team. */
   direct?: boolean;
   /** The task is in the log files. Only on a top-level run. */

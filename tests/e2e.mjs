@@ -320,7 +320,7 @@ await page.locator('[data-member="Ledger"]').getByRole("button", { name: "Press 
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 14).join("|") === "Company profile|Human|Agent|Teams|Org chart|Tasks|Connectors|Skills|Channels|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar lists Human, Agent, Teams and Org chart first, then Plugins, then Schedules from Scheduled jobs");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 15).join("|") === "Company profile|Memory|Human|Agent|Teams|Org chart|Tasks|Connectors|Skills|Channels|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar lists Human, Agent, Teams and Org chart first, then Plugins, then Schedules from Scheduled jobs");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -1106,7 +1106,7 @@ const taughtCall = seen.findLast((r) => r.body?.messages?.[1]?.content === TOO_L
 check(new RegExp(`## Working for ${ceo().name === "You" ? "the CEO" : ceo().name}\n[^]+### What [^\n]+ wants from everyone\n[^]*We answer within a day \\(Why: Customers were kept waiting\\)`).test(taughtCall?.body.messages[0].content ?? ""),
   "every agent reads who it works for and the handbook, with the reason");
 check(review?.output === "Saved one instruction and one skill." && review.memberId === member("Nova").id && Date.parse(review.startedAt) >= Date.parse(taught.endedAt), "after a task in which the CEO said how they like things, the agent looks back at it, once the answer is there");
-check(lookBacks().slice(lookedBefore)[0]?.body.tools.map((t) => t.function.name).join("|") === "remember|forget|recall|skill_read|skill_save", "looking back, it has only its memory and skill tools");
+check(lookBacks().slice(lookedBefore)[0]?.body.tools.map((t) => t.function.name).join("|") === "remember|forget|recall|memory_read|skill_read|skill_save", "looking back, it has only its memory and skill tools");
 const lesson = member("Nova").memory.find((n) => n.text === "Keep summaries to three lines.");
 const learnt = () => team().skills.find((x) => x.name === "Short summary");
 check(lesson?.kind === "instruction" && lesson.why === "The CEO said a summary was too long" && lesson.by === "Nova", "what it learned is a standing instruction, with the reason and who saved it");
@@ -1200,6 +1200,89 @@ check(off && reviewsOf(off.id).length === 0 && readJson("runs.json").filter((r) 
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
 await tasks("To-do");
 
+// 15e. Memory in four levels (spec section 20): the Memory page, a project and a team that keep their own, and the Project menus
+await tasks("Live team");
+check((await page.getByLabel("Project", { exact: true }).count()) === 0 && !("projects" in team()) && !("teamMemory" in team()), "without a project there is no Project menu, and the team file has nothing about projects or team memory");
+await nav("Memory");
+const level = (id) => page.locator(`[data-level="${id}"]`);
+check((await page.locator("[data-level] > h2").allInnerTexts()).join("|") === "Company|Projects|Teams|Agents" && await level("company").locator("[data-instructions] li", { hasText: "We answer within a day" }).isVisible(),
+  "the Memory page has the four levels, and the company's is the handbook");
+await level("project").getByLabel("New project").fill("  Otter   launch ");
+await level("project").getByRole("button", { name: "Add project" }).click();
+const launch = page.locator('[data-project="Otter launch"]');
+await launch.locator("> summary").click();
+await launch.getByLabel("About the project").fill("The otter exhibit opens in March.");
+await launch.getByLabel("Project name").focus();
+await launch.getByLabel("Kind of entry").selectOption("instruction");
+await launch.getByLabel("New memory note").fill("Every poster names the date");
+await launch.getByRole("button", { name: "Add instruction" }).click();
+await launch.locator("[data-instructions] li", { hasText: "Every poster names the date" }).waitFor();
+const project = () => team().projects?.[0];
+check(await until(() => project()?.about === "The otter exhibit opens in March.", 4000) && project().name === "Otter launch" && JSON.stringify(project().memory.map((n) => [n.text, n.kind])) === '[["Every poster names the date","instruction"]]'
+  && /1 instruction, 0 notes/.test(await launch.locator("> summary").innerText()), "a project is added with what it is about and an instruction of its own, in the team file");
+const research = page.locator('[data-team-memory="Research"]');
+check((await page.locator("[data-team-memory]").evaluateAll((all) => all.map((e) => e.dataset.teamMemory).join("|"))) === "Atlas's team|Research|Launch crew", "every team but Everyone has a memory");
+await research.locator("> summary").click();
+await research.getByLabel("New memory note").fill("Otter counts come from the aquarium");
+await research.getByRole("button", { name: "Add note" }).click();
+await research.locator("[data-notes] li", { hasText: "Otter counts come from the aquarium" }).waitFor();
+check(JSON.stringify(Object.keys(team().teamMemory)) === '["dept:research"]' && team().teamMemory["dept:research"][0].text === "Otter counts come from the aquarium" && !("kind" in team().teamMemory["dept:research"][0]), "a team's note is saved under the team's id");
+await shot("22-memory-page.png");
+await page.emulateMedia({ colorScheme: "dark" });
+await shot("22-memory-page-dark.png");
+await page.emulateMedia({ colorScheme: "light" });
+await level("agent").getByRole("button", { name: "Open the memory of Nova" }).click();
+check(await dialog.locator("fieldset[data-own] [data-instructions] li", { hasText: "Keep summaries to three lines." }).isVisible(), "an agent's own memory opens from the page, in its editor");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
+// A task of the project: the agent reads the project and its team.
+await tasks("Live team");
+await page.getByLabel("Assign to").selectOption({ label: "Nova, Market Researcher" });
+await page.getByLabel("Project", { exact: true }).selectOption({ label: "Otter launch" });
+await page.getByLabel("What should Nova do?").fill("Draft the launch poster");
+const posterCalls = seen.length;
+await page.getByRole("button", { name: "Send", exact: true }).click();
+const poster = await until(() => { const r = readJson("runs.json").find((x) => x.input === "Draft the launch poster"); return r?.status === "succeeded" && r; }, 8000);
+const posterPrompt = seen.slice(posterCalls).find((r) => r.body?.messages)?.body.messages[0].content ?? "";
+check(poster?.projectId === project().id && /## The Otter launch project\nThe otter exhibit opens in March\.\n\n### What [^\n]+ wants in this project\n[^\n]+\n- \d{4}-\d\d-\d\d: Every poster names the date/.test(posterPrompt)
+  && /## The Research team\n\n### Team notes\n[^\n]+\n- \d{4}-\d\d-\d\d: Otter counts come from the aquarium/.test(posterPrompt) && posterPrompt.indexOf("## The Otter launch project") < posterPrompt.indexOf("## The Research team") && posterPrompt.indexOf("## The Research team") < posterPrompt.indexOf("## Your memory"),
+  "a task with a project carries it on the run, and the agent reads the project, then its team, then its own memory");
+check(seen.slice(posterCalls).find((r) => r.body?.messages).body.tools.some((t) => t.function.name === "memory_read"), "and it has the memory_read tool");
+// A card of the project, from the composer and in the card editor.
+await page.getByLabel("Assign to").selectOption({ label: "You, CEO" });
+await page.getByLabel("What should You do?").fill("Book the otter venue");
+await page.getByRole("button", { name: "Add card", exact: true }).click();
+const venue = () => team().cards.find((c) => c.title === "Book the otter venue");
+const venueCard = page.locator(".kcard", { hasText: "Book the otter venue" });
+check(await until(() => venue()?.projectId === project().id, 4000) && (await venueCard.locator("[data-card-project]").innerText()) === "Otter launch", "a card made with a project keeps it and shows it on the board");
+await venueCard.click();
+check((await dialog.getByLabel("Project", { exact: true }).locator("option:checked").innerText()) === "Otter launch", "the card editor has the Project menu");
+await dialog.getByLabel("Project", { exact: true }).selectOption({ label: "No project" });
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(await until(() => venue() && !("projectId" in venue()), 4000), "and taking the project off a card leaves nothing about it");
+await page.evaluate((id) => window.workforce.edit({ type: "card.delete", id }), venue().id);
+// A scheduled job of the project.
+await nav("Scheduled jobs");
+await page.getByRole("button", { name: "New scheduled job" }).click();
+await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
+await dialog.getByLabel("Schedule name").fill("Launch report");
+await dialog.getByLabel("What the agent should do").fill("Say how the launch is going.");
+await dialog.getByLabel("Project", { exact: true }).selectOption({ label: "Otter launch" });
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+check(await until(() => member("Nova").schedules[0]?.projectId === project().id, 4000) && (await page.locator('[data-job="Launch report"] [data-job-project]').innerText()) === "Project Otter launch", "a scheduled job can name a project");
+await page.evaluate((id) => window.workforce.edit({ type: "schedule.delete", id }), member("Nova").schedules[0].id);
+// Archived, a project keeps its memory and is off the menus.
+await nav("Memory");
+await launch.locator("> summary").click();
+await launch.getByRole("button", { name: "Archive" }).click();
+check(await until(() => project().archived === true, 4000) && /Archived/.test(await launch.locator("> summary").innerText()) && project().memory.length === 1, "an archived project keeps its memory");
+await tasks("Live team");
+check((await page.getByLabel("Project", { exact: true }).count()) === 0, "and is no longer offered for new work");
+await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
+await tasks("To-do");
+
 // 15c. A person: a card on their list, which waits for them until it is done
 await tasks("Live team");
 await page.getByLabel("Assign to").selectOption({ label: "You, CEO" });
@@ -1275,7 +1358,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 19 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, "run history is still there after a restart, and the two look backs are not tasks in it");
+check((await page.locator(".runs > .run").count()) === 20 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, "run history is still there after a restart, and the two look backs are not tasks in it");
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person

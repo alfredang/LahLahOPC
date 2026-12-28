@@ -249,7 +249,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               <Toggle label="Learns from its work" hint="After a task it looks back once and improves its memory and skills. That is one more model call." checked={draft.learns !== false} onChange={(on) => set({ learns: on ? undefined : false })} />
               {isNew ? <p>Save this agent first. Then it keeps its memory here between tasks, and you can add to it.</p> : (
                 <>
-                  <Memory team={team} member={member} />
+                  <Memory team={team} keeper={member.id} />
                   <LearnedSkills team={team} member={member} />
                 </>
               )}
@@ -258,7 +258,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
             <fieldset>
               <legend>Schedules</legend>
               {draft.schedules.map((s) => (
-                <ScheduleFields key={s.id} schedule={s} onChange={(patch) => setSchedule(s.id, patch)} onRemove={() => set({ schedules: draft.schedules.filter((x) => x.id !== s.id) })} />
+                <ScheduleFields key={s.id} schedule={s} team={team} onChange={(patch) => setSchedule(s.id, patch)} onRemove={() => set({ schedules: draft.schedules.filter((x) => x.id !== s.id) })} />
               ))}
               <button type="button" className="btn" onClick={() => set({ schedules: [...draft.schedules, newSchedule()] })}>Add schedule</button>
             </fieldset>
@@ -310,7 +310,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
           <fieldset data-memory data-handbook>
             <legend>Handbook</legend>
             <p>What holds for every agent. Each agent reads it at the start of every task, before its own instructions. What you say in a task still wins.</p>
-            <Memory team={team} member={member} handbook />
+            <Memory team={team} keeper={member.id} of="handbook" />
           </fieldset>
         )}
 

@@ -340,6 +340,12 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .memory small { display: block; color: var(--muted); }
 .memory li.memory-edit { display: grid; gap: 6px; }
 .memory-add { display: grid; gap: 6px; }
+.levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.level { min-width: 0; align-content: start; }
+.level h2 { margin: 0; }
+.level h3 { margin: 4px 0 0; font-size: 13px; }
+.level .sub > summary { cursor: pointer; }
+.level .memory li { align-items: center; }
 .memory-add .pick, .memory-edit .pick { flex: none; width: auto; }
 .editor fieldset section { display: grid; gap: 6px; min-width: 0; }
 .editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }

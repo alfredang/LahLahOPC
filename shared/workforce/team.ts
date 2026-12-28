@@ -1,7 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import {
-  ABOUT_MAX, BUILTIN_MODEL, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
-  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Knowledge, type Member, type MemoryNote, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
+  ABOUT_MAX, BUILTIN_MODEL, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, PROJECT_ABOUT_MAX, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
+  type Card, type DefaultModel, type CardStatus, type Connector, type Group, type Keeper, type Knowledge, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
 import { cleanKnowledge } from "./knowledge";
 import { scheduleProblem } from "./schedule";
@@ -44,9 +44,9 @@ export const newCard = (patch: Partial<Card> = {}): Card => {
   };
 };
 
-function readSchedule(raw: Obj): Schedule {
+function readSchedule({ projectId, ...raw }: Obj): Schedule {
   return {
-    ...raw,
+    ...raw, ...(str(projectId) ? { projectId } : {}),
     id: str(raw.id) || newId(), name: str(raw.name), prompt: str(raw.prompt), enabled: bool(raw.enabled, true),
     kind: ["interval", "daily", "weekly", "cron"].includes(raw.kind) ? raw.kind : "daily",
     everyMinutes: Number.isFinite(raw.everyMinutes) ? raw.everyMinutes : 60, time: str(raw.time, "07:00"),
@@ -117,9 +117,9 @@ function readMember(raw: Obj): Member {
 }
 function readCard(raw: Obj): Card {
   const now = iso();
-  const { teamId, itemId, ...rest } = raw;
+  const { teamId, itemId, projectId, ...rest } = raw;
   return {
-    ...rest, ...(str(teamId) ? { teamId } : {}), ...(str(itemId) ? { itemId } : {}),
+    ...rest, ...(str(teamId) ? { teamId } : {}), ...(str(itemId) ? { itemId } : {}), ...(str(projectId) ? { projectId } : {}),
     id: raw.id, title: str(raw.title), detail: str(raw.detail), status: STATUSES.includes(raw.status) ? raw.status : "triage",
     assigneeId: typeof raw.assigneeId === "string" ? raw.assigneeId : null, createdBy: str(raw.createdBy, "admin"),
     parentId: typeof raw.parentId === "string" ? raw.parentId : null,
@@ -176,6 +176,36 @@ export function withTeams(team: Team, teams: TeamRecord[]): Team {
   return teams.length ? { ...rest, teams } : rest;
 }
 
+/** A project in the file. `about`, `memory` and `archived` are left out when they say nothing. */
+export function tidyProject({ about, memory, archived, ...p }: Project): Project {
+  const text = cut(str(about).replace(/\s+/g, " ").trim(), PROJECT_ABOUT_MAX);
+  return { ...p, name: cleanName(p.name), ...(text ? { about: text } : {}), ...(memory?.length ? { memory } : {}), ...(archived === true ? { archived } : {}) };
+}
+/** Projects are for sorting work and its memory, so a bad one is skipped instead of refusing the file. */
+function readProjects(raw: unknown): Project[] {
+  const seen = new Set<string>();
+  return objects(raw).flatMap((p) => {
+    if (typeof p.id !== "string" || !p.id || seen.has(p.id) || !cleanName(p.name)) return [];
+    seen.add(p.id);
+    return [tidyProject({ ...p, id: p.id, name: str(p.name), about: str(p.about), memory: readMemory(p.memory), archived: p.archived === true ? true : undefined })];
+  });
+}
+/** A list for a team that no longer exists is kept and does nothing. An empty list is not written. */
+function readTeamMemory(raw: unknown): Record<string, MemoryNote[]> {
+  return Object.fromEntries(Object.entries(isObj(raw) ? raw : {}).map(([id, list]) => [id, readMemory(list)] as const).filter(([, list]) => list.length));
+}
+/** A team with no projects and no team memory is written without the keys, as an older app wrote it. */
+export function withLevels(team: Team, projects: Project[], teamMemory: Record<string, MemoryNote[]>): Team {
+  const { projects: _projects, teamMemory: _memory, ...rest } = team;
+  const kept = Object.fromEntries(Object.entries(teamMemory).filter(([, list]) => list.length));
+  return { ...rest, ...(projects.length ? { projects: projects.map(tidyProject) } : {}), ...(Object.keys(kept).length ? { teamMemory: kept } : {}) };
+}
+export const newProject = (name = ""): Project => ({ id: newId(), name });
+/** The project with this id. None, or one that is gone, is no project. */
+export const projectById = (team: Team, id: string | null | undefined): Project | null => (id && team.projects?.find((p) => p.id === id)) || null;
+/** What a run, a card or a schedule stores. */
+export const projectField = (team: Team, id: string | null | undefined) => (projectById(team, id) ? { projectId: id as string } : {});
+
 /**
  * Reads a team file (already parsed JSON). Throws TeamFileError with a plain reason when the file must
  * be refused: wrong schema, an id used twice, a manager that does not exist, or a manager cycle.
@@ -200,7 +230,7 @@ export function readTeam(raw: unknown): Team {
   unique("skill", rawSkills);
   unique("card", rawCards);
   const company = isObj(raw.company) ? raw.company : {};
-  const team: Team = withTeams(withGroups({
+  const team: Team = withLevels(withTeams(withGroups({
     ...raw,
     schema: SCHEMA,
     company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
@@ -211,7 +241,7 @@ export function readTeam(raw: unknown): Team {
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
     skills: rawSkills.map(readSkill),
     cards: rawCards.map(readCard),
-  }, readGroups(raw.groups)), readTeams(raw.teams));
+  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory));
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   return team;
@@ -229,7 +259,7 @@ export const parseTeam = (json: string): Team => {
 
 /** The text of workforce.json. Secrets are never part of a team, so there is nothing to strip. */
 export const serializeTeam = (team: Team) =>
-  JSON.stringify({ ...withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
+  JSON.stringify({ ...withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
 export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by">;
 /** The message when the 41st standing instruction is refused. */
@@ -237,21 +267,31 @@ export const INSTRUCTIONS_FULL = `There is room for ${INSTRUCTION_MAX} standing 
 
 const entry = (at: string, text: string, { kind, why, by }: MemoryMore): MemoryNote => {
   const reason = cleanNote(why), who = cleanName(by);
-  return { at, text, ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}), ...(kind === "instruction" ? { kind } : {}) };
+  return { at, text, ...(kind === "instruction" ? { kind } : {}), ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}) };
 };
-const withMemory = (team: Team, memberId: string, memory: MemoryNote[], at?: string): Team =>
-  ({ ...team, members: team.members.map((m) => (m.id === memberId ? tidyMember({ ...m, memory, ...(at ? { updatedAt: at } : {}) }) : m)) });
+/** The key a team's memory is stored under: the one in the file when it differs only in upper and lower case. */
+const teamKey = (team: Team, id: string) => Object.keys(team.teamMemory ?? {}).find((k) => k === id) ?? Object.keys(team.teamMemory ?? {}).find((k) => k.toLowerCase() === id.toLowerCase()) ?? id;
+/** The entries one keeper has, oldest first. Null when the member or the project is gone. */
+export function memoryOf(team: Team, keeper: Keeper): MemoryNote[] | null {
+  if (typeof keeper === "string") { const m = team.members.find((x) => x.id === keeper); return m ? m.memory ?? [] : null; }
+  if ("project" in keeper) { const p = projectById(team, keeper.project); return p ? p.memory ?? [] : null; }
+  return keeper.team ? team.teamMemory?.[teamKey(team, keeper.team)] ?? [] : null;
+}
+function withMemory(team: Team, keeper: Keeper, memory: MemoryNote[]): Team {
+  if (typeof keeper === "string") return { ...team, members: team.members.map((m) => (m.id === keeper ? tidyMember({ ...m, memory }) : m)) };
+  if ("project" in keeper) return withLevels(team, (team.projects ?? []).map((p) => (p.id === keeper.project ? { ...p, memory } : p)), team.teamMemory ?? {});
+  return withLevels(team, team.projects ?? [], { ...team.teamMemory, [teamKey(team, keeper.team)]: memory });
+}
 
 /**
  * Adds an entry to a member's memory (spec sections 11 and 17): oldest first, at most 100, the oldest note dropped and
  * never an instruction. Null when the text is empty or the member is gone; "full" when it is the 41st instruction.
  * The same text is not kept twice: a note takes the place of the same note, and an instruction stays as it is.
  */
-export function addMemory(team: Team, memberId: string, text: unknown, at: string, more: MemoryMore = {}): { team: Team; note: MemoryNote } | "full" | null {
-  const member = team.members.find((m) => m.id === memberId);
+export function addMemory(team: Team, memberId: Keeper, text: unknown, at: string, more: MemoryMore = {}): { team: Team; note: MemoryNote } | "full" | null {
+  const memory = memoryOf(team, memberId);
   const note = entry(at, cleanNote(text), more);
-  if (!note.text || !member) return null;
-  const memory = member.memory ?? [];
+  if (!note.text || !memory) return null;
   const same = memory.find((n) => n.text.toLowerCase() === note.text.toLowerCase());
   if (same?.kind === "instruction") return { team, note: same };
   if (note.kind === "instruction" && memory.filter((n) => n.kind === "instruction").length >= INSTRUCTION_MAX) return "full";
@@ -259,14 +299,15 @@ export function addMemory(team: Team, memberId: string, text: unknown, at: strin
 }
 const sameNote = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
 /** Removes one entry (matched by time and text, so an index that moved cannot delete another), or all when `note` is null. */
-export function dropMemory(team: Team, memberId: string, note: MemoryNote | null): Team {
-  const memory = team.members.find((m) => m.id === memberId)?.memory ?? [];
+export function dropMemory(team: Team, memberId: Keeper, note: MemoryNote | null): Team {
+  const memory = memoryOf(team, memberId);
+  if (!memory) return team;
   const i = note ? memory.findIndex((n) => sameNote(n, note)) : -1;
   return withMemory(team, memberId, note ? memory.filter((_, k) => k !== i) : []);
 }
 /** Changes one entry where it is: its text, whether it is an instruction, and the reason. Null when it is gone or the text is empty; "full" when there is no room for another instruction. */
-export function editMemory(team: Team, memberId: string, old: MemoryNote, to: { text: unknown; kind?: unknown; why?: unknown }): Team | "full" | null {
-  const memory = team.members.find((m) => m.id === memberId)?.memory ?? [];
+export function editMemory(team: Team, memberId: Keeper, old: MemoryNote, to: { text: unknown; kind?: unknown; why?: unknown }): Team | "full" | null {
+  const memory = memoryOf(team, memberId) ?? [];
   const i = memory.findIndex((n) => sameNote(n, old));
   const text = cleanNote(to.text);
   if (i < 0 || !text) return null;

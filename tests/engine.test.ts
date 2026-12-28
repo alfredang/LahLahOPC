@@ -52,7 +52,7 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
     expect(first.body.messages[1].content).toBe("Tell me about embers.");
     const names = first.body.tools.map((t: any) => t.function.name);
     // Spec section 17: every agent has its memory and skill tools, after the other built-in tools.
-    expect(names).toEqual(["delegate_task", "board_list", "board_add", "board_update", "planner_list", "planner_add", "remember", "forget", "recall", "skill_read", "skill_save"]);
+    expect(names).toEqual(["delegate_task", "board_list", "board_add", "board_update", "planner_list", "planner_add", "remember", "forget", "recall", "memory_read", "skill_read", "skill_save"]);
     expect(first.body.tools[0]).toEqual({ type: "function", function: { name: "delegate_task", description: expect.any(String), parameters: { type: "object", properties: { to: expect.any(Object), task: expect.any(Object) }, required: ["to", "task"] } } });
     // Nova has no reports: no delegate_task, and the "alone" collaboration text.
     expect(novaCall.body.tools.map((t: any) => t.function.name)).not.toContain("delegate_task");

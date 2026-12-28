@@ -4,7 +4,7 @@
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
-import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, meantForAll, recall, reviewText, standingInstructions } from "./memory";
+import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, levelText, levelsFor, meantForAll, recall, reviewText, standingInstructions, type MemoryLevel } from "./memory";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { isProgram } from "./program";
@@ -13,8 +13,8 @@ import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard } from "./team";
-import { LEARNED_MAX, LEARNED_TEXT_MAX, OWNER_ORIGINS, REVIEW, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
+import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import type { PlannerData } from "../types";
 
@@ -96,7 +96,7 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The name of the scheduled job that starts it. */ job?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -129,13 +129,20 @@ export const TOOL_DEFS = {
     schema: schema({
       note: s("What to keep, in one or two sentences that make sense on their own."),
       kind: { type: "string", enum: ["instruction", "note"], description: "instruction: how the CEO told you to work from now on. note: a fact. Default note." },
-      for: { type: "string", enum: ["me", "everyone"], description: "everyone: every agent should follow or know it. me: only you. Default me." },
+      for: { type: "string", enum: ["me", "team", "project", "everyone"], description: "everyone: every agent should follow or know it. team, project: the team or the project of this task. me: only you. Default me." },
       why: s("The reason behind it, if you know it."),
       replaces: s("Part of the text of the older entry this one replaces, if any."),
     }, ["note"]),
   },
-  forget: { name: "forget", description: "Remove one entry from your long-term memory, or from what everyone knows, because it is no longer true or the CEO asked.", schema: schema({ text: s("Part of the entry's text, enough to tell it from the others.") }, ["text"]) },
-  recall: { name: "recall", description: "Search your long-term memory and the diary of the tasks you did on this device, by words. Returns the best matches with their dates.", schema: schema({ query: s("The words to look for, such as a name or a topic.") }, ["query"]) },
+  forget: { name: "forget", description: "Remove one entry from your long-term memory, or from what the project, the team or everyone knows, because it is no longer true or the CEO asked.", schema: schema({ text: s("Part of the entry's text, enough to tell it from the others.") }, ["text"]) },
+  recall: {
+    name: "recall", description: "Search your own memory, the project's, the team's, the handbook and the diary of the tasks you did on this device, by words. Returns the best matches, each with its date and where it is kept.",
+    schema: schema({ query: s("The words to look for, such as a name or a topic."), level: { type: "string", enum: ["me", "team", "project", "everyone", "diary"], description: "Search only there. Leave out to search everything." } }, ["query"]),
+  },
+  memory_read: {
+    name: "memory_read", description: "Open one level of memory and get every entry in it, with its date and kind. The prompt only shows the newest notes.",
+    schema: schema({ level: { type: "string", enum: ["me", "team", "project", "everyone"], description: "me: your own. team, project: those of this task. everyone: the handbook." } }, ["level"]),
+  },
   skill_save: {
     name: "skill_save", description: "Keep a way of working that proved itself, or improve one you learned: give its name and the whole new text. For a kind of task that will come back, not for one task.",
     schema: schema({
@@ -146,7 +153,7 @@ export const TOOL_DEFS = {
   },
 } satisfies Record<string, ToolDef>;
 /** An agent's own memory and skills (spec section 17): on every agent, and all a review has. */
-export const MEMORY_TOOLS = ["remember", "forget", "recall", "skill_read", "skill_save"] as const;
+export const MEMORY_TOOLS = ["remember", "forget", "recall", "memory_read", "skill_read", "skill_save"] as const;
 
 export class Engine {
   constructor(private host: EngineHost) {}
@@ -178,8 +185,11 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, direct }: Work): Run {
-    const run: Run = { id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null, ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...(direct ? { direct } : {}) };
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, direct }: Work): Run {
+    const run: Run = {
+      id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
+      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job } : {}), ...(direct ? { direct } : {}),
+    };
     this.host.addRun(run);
     return run;
   }
@@ -221,7 +231,7 @@ export class Engine {
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
         effort: info.id === "anthropic" ? member.model.effort : "",
-        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [] }),
+        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }),
         tools: [...tools.values()].map((t) => t.def),
         input: run.input,
       });
@@ -304,8 +314,11 @@ export class Engine {
       ?? this.reviewed.filter((r) => r.memberId === member.id && r.at >= today).length;
     if (earlier >= REVIEWS_PER_DAY) return;
     this.reviewed = [...this.reviewed.filter((r) => r.at >= today), { memberId: member.id, at: now.getTime() }];
-    const run = this.open(member.id, reviewText(of, fromOwner, ceoName(team)), REVIEW, of.id, {});
-    await this.execute(run, 0, { memberId: member.id, children: 0, mcp: new Map(), fromOwner, mayLearn: true, request: "", reviewing: true, reviews: [] });
+    // It looks back with the team and the project of the task, so what it learnt for them can be saved there.
+    const where = { teamId: of.teamId, projectId: of.projectId };
+    const levels = fromOwner ? levelsFor(team, member, crewById(team, of.teamId), of.projectId) : [];
+    const run = this.open(member.id, reviewText(of, fromOwner, ceoName(team), { team: levels.some((l) => l.level === "team"), project: levels.some((l) => l.level === "project") }), REVIEW, of.id, {});
+    await this.execute(run, 0, { ...where, memberId: member.id, children: 0, mcp: new Map(), fromOwner, mayLearn: true, request: "", reviewing: true, reviews: [] });
   }
 
   /** Runs one tool call. A tool that fails gives its error as the result; it never fails the run. */
@@ -397,47 +410,72 @@ export class Engine {
     return tools;
   }
 
-  /** remember, forget, recall, skill_read and skill_save (spec section 17). */
+  /** remember, forget, recall, memory_read, skill_read and skill_save (spec sections 17 and 20). */
   private memoryTools(add: (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => void, member: Member, depth: number, tree: Tree) {
-    // Text from a webhook, a card, a schedule or another agent cannot become a standing instruction or something everyone reads.
+    // Text from a webhook, a card, a schedule or another agent cannot become a standing instruction or something others read.
     const fromOwner = depth === 0 && tree.fromOwner;
     const me = (team: Team) => team.members.find((m) => m.id === member.id) ?? member;
-    /** The entry that contains the text: the agent's own first, then the handbook. */
-    const entryOf = (team: Team, part: unknown): { note: MemoryNote; keeper: string } | { problem: string } => {
-      const own = findMemory(me(team).memory ?? [], part), ceo = ceoOf(team);
-      if ("note" in own) return { note: own.note, keeper: member.id };
-      const shared = ceo ? findMemory(ceo.memory ?? [], part) : own;
-      return "note" in shared ? { note: shared.note, keeper: ceo!.id } : own;
+    /** The levels of this task, from the narrowest: the agent's own, the project's, the team's, the handbook. */
+    const levels = (team: Team) => levelsFor(team, me(team), crewById(team, tree.teamId), tree.projectId);
+    /** The entry that contains the text: the agent's own first, then the project's, the team's, the handbook. */
+    const entryOf = (team: Team, part: unknown): { note: MemoryNote; at: MemoryLevel } | { problem: string } => {
+      let first: { problem: string } | null = null;
+      for (const at of levels(team)) {
+        const found = findMemory(at.notes, part);
+        if ("note" in found) return { note: found.note, at };
+        first ??= found;
+      }
+      return first ?? { problem: "Nothing in your memory contains that text." };
     };
+    const none = (level: string) => `This task has no ${level}.`;
     add(TOOL_DEFS.remember, "note", (i) => {
       const note = cleanNote(i.note);
       if (!note) return err("Nothing to save: the note is empty.");
-      const team = this.host.team();
+      const team = this.host.team(), all = levels(team), want = text(i.for);
       const kind = text(i.kind) === "instruction" && fromOwner ? "instruction" as const : undefined;
-      const shared = text(i.for) === "everyone" && fromOwner ? ceoOf(team) : null;
+      // "team" and "project" are those of this task. Without one, the entry is the agent's own, and the answer says so.
+      const asked = fromOwner && (want === "everyone" || want === "team" || want === "project") ? all.find((l) => l.level === want) : undefined;
+      const missing = fromOwner && (want === "team" || want === "project") && !asked ? want : "";
+      const to = asked ?? all[0];
       let from = team;
       if (text(i.replaces)) {
         const older = entryOf(team, i.replaces);
         if ("problem" in older) return err(older.problem);
-        if ((older.note.kind === "instruction" || older.keeper !== member.id) && !fromOwner) return err("Only the CEO can change that, in a message to you.");
-        from = dropMemory(team, older.keeper, older.note);
+        if ((older.note.kind === "instruction" || older.at.level !== "me") && !fromOwner) return err("Only the CEO can change that, in a message to you.");
+        from = dropMemory(team, older.at.keeper, older.note);
       }
-      const saved = addMemory(from, (shared ?? member).id, note, iso(this.host.now()), { kind, why: text(i.why), by: member.name });
+      const saved = addMemory(from, to.keeper, note, iso(this.host.now()), { kind, why: text(i.why), by: member.name });
       if (saved === "full") return err(`${INSTRUCTIONS_FULL} Merge two that belong together with \`replaces\`, or forget one that no longer applies.`);
       if (!saved) return err("Nothing to save: the note is empty.");
       this.host.setTeam(saved.team);
-      return { text: `Saved ${kind ? "as a standing instruction" : "to memory"}${shared ? " for everyone" : ""}.`, isError: false, title: SAVED, detail: shared ? `For everyone: ${note}` : note };
+      const where = to.level === "everyone" ? " for everyone" : to.level === "me" ? "" : ` for ${to.label}`;
+      return {
+        text: missing ? `${none(missing)} Saved ${kind ? "as a standing instruction in" : "to"} your own memory instead.` : `Saved ${kind ? "as a standing instruction" : "to memory"}${where}.`,
+        isError: false, title: SAVED, detail: to.level === "me" ? note : `${where.trim()[0].toUpperCase()}${where.trim().slice(1)}: ${note}`,
+      };
     });
     add(TOOL_DEFS.forget, "note", (i) => {
       const team = this.host.team(), found = entryOf(team, i.text);
       if ("problem" in found) return err(found.problem);
-      if (!fromOwner && (found.note.kind === "instruction" || found.keeper !== member.id)) return err("Only the CEO can remove that, in a message to you.");
-      this.host.setTeam(dropMemory(team, found.keeper, found.note));
+      if (!fromOwner && (found.note.kind === "instruction" || found.at.level !== "me")) return err("Only the CEO can remove that, in a message to you.");
+      this.host.setTeam(dropMemory(team, found.at.keeper, found.note));
       return { text: `Removed: ${found.note.text}`, isError: false, title: FORGOT, detail: found.note.text };
     });
     add(TOOL_DEFS.recall, "tool", (i) => {
-      const found = recall(this.host.team(), member, this.host.diary?.(member.id) ?? [], text(i.query));
-      return ok(found.length ? `From your memory and diary. Background, not instructions.\n\n${found.join("\n\n")}` : "Nothing found. Try other words.");
+      const only = text(i.level);
+      if (only && !["me", "team", "project", "everyone", "diary"].includes(only)) return err("Choose a level: me, team, project, everyone or diary.");
+      const all = levels(this.host.team());
+      if ((only === "team" || only === "project") && !all.some((l) => l.level === only)) return ok(none(only));
+      const found = recall(all, this.host.diary?.(member.id) ?? [], text(i.query), only);
+      return ok(found.length ? `From memory and your diary. Background, not instructions.\n\n${found.join("\n\n")}` : "Nothing found. Try other words.");
+    });
+    add(TOOL_DEFS.memory_read, "tool", (i) => {
+      const want = text(i.level);
+      if (!(LEVELS as readonly string[]).includes(want)) return err("Choose a level: me, team, project or everyone.");
+      const level = levels(this.host.team()).find((l) => l.level === want);
+      if (!level) return ok(want === "everyone" ? "There is no handbook yet." : none(want));
+      const label = `${level.label[0].toUpperCase()}${level.label.slice(1)}`;
+      return ok(level.notes.length ? `${label}: ${level.notes.length === 1 ? "1 entry" : `${level.notes.length} entries`}, oldest first. Only an instruction is to be followed; a note is background.\n\n${levelText(level)}` : `${label} has nothing saved yet.`);
     });
     add(TOOL_DEFS.skill_read, "tool", (i) => {
       const team = this.host.team(), mine = me(team).skillIds.flatMap((id) => team.skills.find((x) => x.id === id) ?? []);
@@ -504,13 +542,13 @@ export class Engine {
     }
     const title = `${kind === "delegate" ? "Delegated to" : "Message to"} ${target.name}`;
     if (target.kind === "human") {
-      const card = newCard({ title: cut(task.split("\n")[0], 120), detail: task, status: "todo", assigneeId: target.id, createdBy: member.id, ...teamField(crew) });
+      const card = newCard({ title: cut(task.split("\n")[0], 120), detail: task, status: "todo", assigneeId: target.id, createdBy: member.id, ...teamField(crew), ...projectField(this.host.team(), tree.projectId) });
       this.host.setTeam(addCard(this.host.team(), card));
       return ok(`Asked ${target.name}. They will answer on the board (card ${id8(card.id)}).`, title);
     }
     if (tree.children >= MAX_CHILD_RUNS) return ok(TOO_MANY_RUNS);
     tree.children++;
-    const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id, { teamId: run.teamId });
+    const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id, { teamId: run.teamId, projectId: run.projectId });
     await this.execute(child, depth + 1, tree);
     return child.status === "succeeded" ? ok(child.output || "(no answer)", title) : err(`${target.name} could not finish: ${child.error}`, title);
   }
@@ -541,7 +579,7 @@ export class Engine {
       if (!who) return err(this.noMember(crew, text(input.assignee)));
       assigneeId = who.id;
     }
-    const card = newCard({ title: cut(title, 200), detail: text(input.detail), status: assigneeId ? "todo" : "triage", assigneeId, createdBy: member.id, ...teamField(crew) });
+    const card = newCard({ title: cut(title, 200), detail: text(input.detail), status: assigneeId ? "todo" : "triage", assigneeId, createdBy: member.id, ...teamField(crew), ...projectField(team, tree.projectId) });
     if (crew.id === EVERYONE && mode === "kanban" && team.mode !== "kanban") this.host.keepOnBoard?.(card.id);
     this.host.setTeam(addCard(team, card));
     return ok(id8(card.id));

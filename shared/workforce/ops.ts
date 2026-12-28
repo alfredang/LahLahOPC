@@ -3,12 +3,12 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, setAgentsModel, setManager, withCards, withGroups, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, type Edit, tidyMember,
 } from "./team";
-import { deleteTeam, saveTeam, setTeam } from "./teams";
+import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Group, type Member, type MemoryNote, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, type Card, type CardStatus, type Connector, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -20,12 +20,18 @@ export type TeamOp =
   | { type: "member.template"; template: string; managerId?: string | null }
   /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
   | { type: "members.model"; model: DefaultModel }
-  /** For an agent, or the CEO, whose memory is the handbook. `kind: "instruction"` makes it a standing instruction. */
-  | { type: "memory.add"; id: string; text: string; kind?: "instruction"; why?: string }
+  /** For an agent, the CEO (whose memory is the handbook), a project or a team. `kind: "instruction"` makes it a standing instruction. */
+  | { type: "memory.add"; id: Keeper; text: string; kind?: "instruction"; why?: string }
   /** Changes one entry where it is. */
-  | { type: "memory.edit"; id: string; note: MemoryNote; text: string; kind?: "instruction"; why?: string }
-  /** `note: null` clears the member's whole memory. */
-  | { type: "memory.drop"; id: string; note: MemoryNote | null }
+  | { type: "memory.edit"; id: Keeper; note: MemoryNote; text: string; kind?: "instruction"; why?: string }
+  /** `note: null` clears the whole memory of that member, project or team. */
+  | { type: "memory.drop"; id: Keeper; note: MemoryNote | null }
+  /** Adds a project, or changes its name and what it is about. Its memory and whether it is archived stay. */
+  | { type: "project.save"; project: Pick<Project, "id" | "name" | "about"> }
+  /** An archived project is not offered for new work. */
+  | { type: "project.archive"; id: string; archived: boolean }
+  /** Its cards, runs and jobs stay, without a project. */
+  | { type: "project.delete"; id: string }
   | { type: "member.save"; member: Member }
   | { type: "member.delete"; id: string }
   | { type: "member.manager"; id: string; managerId: string | null }
@@ -66,8 +72,13 @@ export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | nu
   return result.ok ? done(keepPersonOnTop(result.team)) : result;
 }
 
-/** Whose memory the owner may write: an agent's own, and the CEO's, which is the handbook. */
-const keepsMemory = (team: Team, id: string) => team.members.some((m) => m.id === id && (m.kind === "agent" || m.id === ceoOf(team)?.id));
+/** Whose memory the owner may write: an agent's own, the CEO's (the handbook), a project's, and that of any team but Everyone, whose memory is the handbook. */
+function keepsMemory(team: Team, id: Keeper): boolean {
+  if (typeof id === "string") return team.members.some((m) => m.id === id && (m.kind === "agent" || m.id === ceoOf(team)?.id));
+  if (id && typeof id === "object" && "project" in id) return !!projectById(team, id.project);
+  return !!id && typeof id === "object" && typeof id.team === "string" && id.team !== EVERYONE && allCrews(team).some((c) => c.id === id.team);
+}
+const GONE = "That is no longer there to keep a memory for.";
 
 function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edit {
   const model = newAgentModel(deviceDefault);
@@ -113,19 +124,35 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       return to ? done(setAgentsModel(team, to)) : fail("Choose a provider and a model first.");
     }
     case "memory.add": {
-      if (!keepsMemory(team, op.id)) return fail("That agent no longer exists.");
+      if (!keepsMemory(team, op.id)) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
       const saved = addMemory(team, op.id, op.text, iso(), { kind: op.kind === "instruction" ? "instruction" : undefined, why: typeof op.why === "string" ? op.why : "" });
       if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
       return saved ? done(saved.team) : fail("Write a note first.");
     }
     case "memory.edit": {
-      if (!keepsMemory(team, op.id) || !op.note) return fail("That agent no longer exists.");
+      if (!keepsMemory(team, op.id) || !op.note) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
       const saved = editMemory(team, op.id, op.note, op);
       if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
       return saved ? done(saved) : fail(String(op.text ?? "").trim() ? "That entry is no longer there." : "Write a note first.");
     }
     case "memory.drop":
       return done(dropMemory(team, op.id, op.note ?? null));
+    case "project.save": {
+      const p = op.project;
+      if (!p || !validId(p.id)) return fail("That project could not be saved.");
+      const name = cleanName(p.name), all = team.projects ?? [];
+      if (!name) return fail("Give the project a name.");
+      if (all.some((x) => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase())) return fail(`There is already a project called ${name}.`);
+      const old = all.find((x) => x.id === p.id);
+      const saved = tidyProject({ ...(old ?? newProject()), id: p.id, name, about: typeof p.about === "string" ? p.about : "" });
+      return done(withLevels(team, upsert(all, saved), team.teamMemory ?? {}));
+    }
+    case "project.archive": {
+      if (!projectById(team, op.id)) return fail("That project no longer exists.");
+      return done(withLevels(team, (team.projects ?? []).map((p) => (p.id === op.id ? tidyProject({ ...p, archived: op.archived === true ? true : undefined }) : p)), team.teamMemory ?? {}));
+    }
+    case "project.delete":
+      return done(withLevels(team, (team.projects ?? []).filter((p) => p.id !== op.id), team.teamMemory ?? {}));
     case "member.save": {
       const m = op.member;
       if (!m || !validId(m.id)) return fail("That member could not be saved.");
@@ -192,7 +219,8 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       if (problem) return fail(`Not ready: ${problem}`);
       // It may have fired while the editor was open: keep the later "last run".
       const before = team.members.flatMap((m) => m.schedules).find((x) => x.id === s.id)?.lastRunAt ?? null;
-      const saved: Schedule = { ...s, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt };
+      const { projectId, ...job } = s;
+      const saved: Schedule = { ...job, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt, ...projectField(team, projectId) };
       return done({
         ...team,
         members: team.members.map((m) => {
@@ -230,9 +258,10 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       if (!isStatus(c.status)) return fail("That status is not known.");
       if (c.assigneeId !== null && !team.members.some((m) => m.id === c.assigneeId)) return fail("That team member no longer exists.");
       const old = team.cards.find((x) => x.id === c.id);
-      if (!old) return done(addCard(team, newCard({ id: c.id, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, createdBy: "admin", ...(c.teamId ? { teamId: c.teamId } : {}), ...(c.itemId ? { itemId: c.itemId } : {}) })));
+      if (!old) return done(addCard(team, newCard({ id: c.id, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, createdBy: "admin", ...(c.teamId ? { teamId: c.teamId } : {}), ...(c.itemId ? { itemId: c.itemId } : {}), ...projectField(team, c.projectId) })));
       // Only what the editor edits: comments, the result and the dates stay as the main process has them.
-      const patch: Card = { ...old, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, runningOn: c.status === "running" ? old.runningOn : "", updatedAt: iso() };
+      const { projectId: _project, ...kept } = old;
+      const patch: Card = { ...kept, title: c.title.trim(), detail: c.detail ?? "", status: c.status, assigneeId: c.assigneeId, runningOn: c.status === "running" ? old.runningOn : "", updatedAt: iso(), ...projectField(team, c.projectId) };
       return done(withCards(team, team.cards.map((x) => (x.id === c.id ? patch : x))));
     }
     case "card.move": {

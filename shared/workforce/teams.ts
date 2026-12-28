@@ -80,6 +80,12 @@ export function allCrews(team: Team): Crew[] {
 
 /** The team with this id. None, or one that is gone, is Everyone. */
 export const crewById = (team: Team, id: string | null | undefined): Crew => (id && allCrews(team).find((c) => c.id === id)) || everyone(team);
+/** The team whose memory a task reads (spec section 20): the task's team; for a task of Everyone, the agent's department, if it has one. */
+export function memoryCrew(team: Team, member: Member, crew: Crew): Crew | null {
+  if (crew.id !== EVERYONE) return crew;
+  const department = departmentOf(team, member);
+  return (department && allCrews(team).find((c) => c.id === DEPT + department.toLowerCase())) || null;
+}
 /** What a run or a card stores. */
 export const teamField = (crew: Crew) => (crew.id === EVERYONE ? {} : { teamId: crew.id });
 

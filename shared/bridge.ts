@@ -45,7 +45,7 @@ export interface ImportPreview { token: string; file: string; incoming: { member
 
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */
 /** `to` gives the task to one member: an agent runs it alone, a person gets a card. The team, structure and member do not count then. */
-export interface TaskInput { to?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string }
+export interface TaskInput { to?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string; /** The project the task is for. */ projectId?: string }
 
 export interface ChannelInput { kind: ChannelKind; memberId: string }
 
