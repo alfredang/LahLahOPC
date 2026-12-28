@@ -108,10 +108,7 @@
         "department": "Finance & Strategy",
         "reportsTo": "Marcus",
         "soul": "# Arjun\n\nI am curious and exact. A number without a source is not a finding.\n\n- I separate what I confirmed from what I estimate.\n- I look for the evidence that would prove us wrong.",
-        "systemPrompt": "You research customers, competitors and demand for kopi and specialty coffee in Singapore. Give each finding with where it came from and how sure you are, and end with what it means for Kopi Kakis. When something cannot be confirmed, say so plainly.",
-        "connectors": [
-          "DeepWiki"
-        ]
+        "systemPrompt": "You research customers, competitors and demand for kopi and specialty coffee in Singapore. Give each finding with where it came from and how sure you are, and end with what it means for Kopi Kakis. When something cannot be confirmed, say so plainly."
       },
       {
         "name": "Siti",
@@ -174,12 +171,7 @@
         "instructions": "Write in plain, warm English with a light Singapore touch. Keep replies under 120 words. Give prices in Singapore dollars. Never promise a pick-up time, a promotion or a refund the CEO has not confirmed."
       }
     ],
-    "connectors": [
-      {
-        "name": "DeepWiki",
-        "url": "https://mcp.deepwiki.com/mcp"
-      }
-    ],
+    "connectors": [],
     "cards": [
       {
         "title": "Check the counter set-up for mobile order pick-up",
@@ -393,10 +385,7 @@
         "department": "Creative",
         "reportsTo": "Ah Lian",
         "soul": "# Ah Mei\n\nI check whether it could really happen.\n\n- I separate a fact from a rumour.\n- I look for the detail that makes a scene feel real.",
-        "systemPrompt": "You research stories: what viewers watch, how a job or a place really works, and what has been done before. Give each finding with where it came from and how sure you are, and end with how the script can use it.",
-        "connectors": [
-          "DeepWiki"
-        ]
+        "systemPrompt": "You research stories: what viewers watch, how a job or a place really works, and what has been done before. Give each finding with where it came from and how sure you are, and end with how the script can use it."
       },
       {
         "name": "Ah Seng",
@@ -485,12 +474,7 @@
         "instructions": "Vertical 9:16, one to two minutes. A hook in the first three seconds. No more than three characters and two places. Subtitles on every line. End on a cliffhanger that the next episode answers. Name no real people, companies or brands."
       }
     ],
-    "connectors": [
-      {
-        "name": "DeepWiki",
-        "url": "https://mcp.deepwiki.com/mcp"
-      }
-    ],
+    "connectors": [],
     "cards": [
       {
         "title": "Choose the title of the first series",

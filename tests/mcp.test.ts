@@ -48,7 +48,7 @@ describe("spec section 10: MCP tool name", () => {
     expect(mcpToolName("My  Notion!", "search")).toBe("my_notion__search");
   });
   it("trims, lowercases and cuts the whole name to 64 characters", () => {
-    expect(mcpToolName("  DeepWiki ", "read_wiki_structure")).toBe("deepwiki__read_wiki_structure");
+    expect(mcpToolName("  Team Notes ", "read_page")).toBe("team_notes__read_page");
     expect(mcpToolName("A".repeat(80), "tool")).toHaveLength(64);
     expect(mcpToolName("GitHub (work) #2", "list")).toBe("github_work_2__list");
   });

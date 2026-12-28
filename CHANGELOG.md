@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.7.1] — 2026-12-28
+
+### Removed
+- DeepWiki is no longer one of the ready-made connectors, and the sample companies come without it. A DeepWiki
+  connector you already added stays until you delete it on Connectors.
+
 ## [4.7.0] — 2026-12-28
 
 ### Added

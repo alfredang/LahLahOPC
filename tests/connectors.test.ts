@@ -51,7 +51,7 @@ function setUp(patch: { fetch?: typeof fetch; openBrowser?: (url: string) => Pro
 
 describe("the gallery", () => {
   it("offers the eight connectors, each with an address the app accepts, and no one's keys", () => {
-    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser", "DeepWiki:none", "REA:program", "Blender:program"]);
+    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser", "REA:program", "Blender:program"]);
     for (const g of GALLERY) expect(isProgram(g.url) ? !!g.command : allowedUrl(g.url)).toBe(true);
     expect(JSON.stringify(GALLERY)).not.toMatch(/apps\.googleusercontent|GOCSPX|ghp_|github_pat|tvly-/);
     // Reading, drafting and sending: not full mail or Drive access.

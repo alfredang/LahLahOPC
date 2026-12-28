@@ -1,5 +1,5 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { BookOpen, Box, Cable, CalendarDays, Cpu, FolderGit2, HardDrive, Mail, Pencil, Search, type LucideIcon } from "lucide-react";
+import { Box, Cable, CalendarDays, Cpu, FolderGit2, HardDrive, Mail, Pencil, Search, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
@@ -98,7 +98,7 @@ export function Connectors({ state }: { state: WorkforceState }) {
   );
 }
 
-const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, deepwiki: BookOpen, rea: Cpu, blender: Box };
+const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, rea: Cpu, blender: Box };
 
 /** Test, and what a service with a sign-in needs around it. */
 function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onSignOut(): void }) {
@@ -192,7 +192,7 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
           <Seg label="Where it runs" value={program ? "program" : "web"} options={[["web", "On the web"], ["program", `On ${thisComputer}`]]}
             onPick={(v) => { clearNote(); set({ url: v === "web" ? "" : `${PROGRAM_SCHEME}program-${draft.id.slice(0, 8)}` }); }} />
         )}
-        <label>Name<input className="field" autoFocus maxLength={80} placeholder={program ? "e.g. My notes" : "e.g. DeepWiki"} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
+        <label>Name<input className="field" autoFocus maxLength={80} placeholder={program ? "e.g. My notes" : "e.g. Team notes"} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
         {program ? (
           <>
             <label>Command<textarea className="field mono" rows={3} spellCheck={false} placeholder="npx -y some-mcp-server" value={command} onChange={(e) => { clearNote(); setCommand(e.target.value.replace(/\n/g, " ")); }} />

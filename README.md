@@ -118,7 +118,7 @@ it? Your earlier data is still on the Mac: install
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
-- **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, DeepWiki, REA and Blender are ready to
+- **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, REA and Blender are ready to
   connect, and you can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your
   browser where a service needs it; Google needs a client of your own, with the steps in the app. A tool that may send,
   change or delete something waits for your yes.
@@ -180,8 +180,7 @@ npm run dist:mac    # build, sign and notarize release/LahLah-OPC.dmg (run this 
 ```
 
 The unit tests and the end-to-end script need no API key and call no model provider: a local stub server
-plays the provider. The end-to-end script does make one request to the public MCP server
-`https://mcp.deepwiki.com/mcp` to check the connector Test button.
+plays the provider, and a local MCP server checks the connector Test button.
 
 The installer is built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml))
 on `windows-latest` when a tag such as `v4.2.0` is pushed, or when the workflow is run by hand. It is

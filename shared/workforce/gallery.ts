@@ -26,7 +26,6 @@ export const GALLERY: GalleryItem[] = [
   google("drive", "Google Drive", "Finds and reads your files, and creates new ones once you say yes.", "drivemcp", ["drive.readonly", "drive.file"], { tool: "list_recent_files", input: { pageSize: 1 } }),
   { id: "github", name: "GitHub", about: "Works with your repositories, issues and pull requests.", url: "https://api.githubcopilot.com/mcp/", connect: "token", help: { label: "Create a token on GitHub", url: "https://github.com/settings/personal-access-tokens/new" } },
   { id: "tavily", name: "Tavily", about: "Searches the web and reads pages. Sign in, or paste an API key.", url: "https://mcp.tavily.com/mcp/", connect: "browser", help: { label: "Get a Tavily API key", url: "https://app.tavily.com" } },
-  { id: "deepwiki", name: "DeepWiki", about: "Answers questions about public GitHub projects. No sign-in needed.", url: "https://mcp.deepwiki.com/mcp", connect: "none" },
   { id: "rea", name: "REA", about: "Takes programs apart to see how they work, with Ghidra. Needs Node.js.", url: "mac://rea", connect: "program", command: "REA_GHIDRA_STARTUP_TIMEOUT_MS=900000 npx -y rea-agents@6.7.0 mcp", help: { label: "Get Node.js", url: "https://nodejs.org" } },
   {
     id: "blender", name: "Blender", about: "Builds and changes 3D scenes. Needs uv, and Blender open with its MCP add-on.", url: "mac://blender", connect: "program",

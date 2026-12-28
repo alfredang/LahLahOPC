@@ -632,25 +632,42 @@ await page.emulateMedia({ colorScheme: "dark" });
 await shot("9-execution-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
 
-// 10. Connectors: Test against the public DeepWiki MCP server
+// 10. Connectors: Test against a local MCP server that needs no sign-in
+const notes = http.createServer((req, res) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+    const send = (status, result, headers = {}) => {
+      res.writeHead(status, { "Content-Type": "application/json", ...headers });
+      res.end(result === undefined ? "" : JSON.stringify({ jsonrpc: "2.0", id: body.id, result }));
+    };
+    if (body.method === "initialize") return send(200, { protocolVersion: body.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "notes", version: "1" } }, { "Mcp-Session-Id": "notes-1" });
+    if (body.method === "tools/list") return send(200, { tools: [{ name: "search", description: "Search the notes", inputSchema: { type: "object", properties: { q: { type: "string" } } } }] });
+    if (body.method === "tools/call") return send(200, { content: [{ type: "text", text: "nothing found" }] });
+    return send(202);
+  });
+});
+await new Promise((r) => notes.listen(0, "127.0.0.1", r));
+const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|DeepWiki|REA|Blender|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|REA|Blender|own"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
-await page.getByRole("button", { name: "Connect DeepWiki" }).click();
-check((await dialog.getByLabel("Name").inputValue()) === "DeepWiki" && (await dialog.getByLabel("Server URL").inputValue()) === "https://mcp.deepwiki.com/mcp", "Connect DeepWiki fills in its name and address");
+await page.getByRole("button", { name: "Add your own" }).click();
+await dialog.getByLabel("Name").fill("Shop notes");
+await dialog.getByLabel("Server URL").fill(notesUrl);
 await dialog.getByRole("button", { name: "Test", exact: true }).click();
 const tested = await until(async () => {
   const text = await dialog.locator("[data-test-result]").innerText();
   return text !== "Connecting…" && text;
 }, 40000);
 console.log(`      connector test said: ${tested}`);
-check(/^Connected\. \d+ tools?/.test(tested || ""), "Test connects to https://mcp.deepwiki.com/mcp and lists its tools");
+check(/^Connected\. 1 tool/.test(tested || ""), "Test connects to a server that needs no sign-in and lists its tools");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
-check(team().connectors.length === 1 && team().connectors[0].url === "https://mcp.deepwiki.com/mcp", "the connector is saved in the team file");
-check(/Connected/.test(await gallery("DeepWiki").innerText()) && (await gallery("DeepWiki").getByRole("button").count()) === 0, "a connected one shows as connected in the gallery");
+check(team().connectors.length === 1 && team().connectors[0].url === notesUrl, "the connector is saved in the team file");
 await shot("10-connectors.png");
 
 // 10a. A connector that needs a sign-in, against a local service. The browser is this script, following the recorded link.
@@ -765,10 +782,10 @@ await dialog.waitFor({ state: "detached" });
 await deleteRow("My room");
 check(await until(() => Object.keys(readJson("device.json").programs).length === 0 && team().connectors.length === 1, 4000), "deleting it forgets the command");
 await nav("Org chart");
-await drag(chip("DeepWiki"), box("You"));
+await drag(chip("Shop notes"), box("You"));
 check(/Drop it on an agent/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || "") && member("You").connectorIds.length === 0, "a connector dropped on a human is refused with the reason");
-await drag(chip("DeepWiki"), box("Oracle"));
-check(await until(() => member("Oracle").connectorIds[0] === team().connectors[0].id, 4000) && /DeepWiki/.test(await box("Oracle").locator("[data-tools]").innerText()), "dropping a connector on an agent gives it that connector, shown on its box");
+await drag(chip("Shop notes"), box("Oracle"));
+check(await until(() => member("Oracle").connectorIds[0] === team().connectors[0].id, 4000) && /Shop notes/.test(await box("Oracle").locator("[data-tools]").innerText()), "dropping a connector on an agent gives it that connector, shown on its box");
 await shot("10b-connector-on-chart.png");
 
 // 11. Skills
@@ -781,7 +798,7 @@ await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await edit("Echo", async () => {
   await dialog.getByRole("switch", { name: "House style" }).click();
-  await dialog.getByRole("switch", { name: "DeepWiki" }).click();
+  await dialog.getByRole("switch", { name: "Shop notes" }).click();
 });
 check(member("Echo").skillIds.length === 1 && member("Echo").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
 // The library and a skill folder, on a copy of the skills that is put back after.

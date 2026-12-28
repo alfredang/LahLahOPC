@@ -29,14 +29,14 @@ describe("team operations", () => {
 
   it("loads a sample company, and sample planner items into an empty planner only (spec section 14)", () => {
     const team = apply(emptyTeam(), { type: "team.sample", sample: "kopi-kakis" });
-    expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([11, 1, 1, 3, "Kopi Kakis"]);
+    expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([11, 1, 0, 3, "Kopi Kakis"]);
     expect([team.company.about, team.company.vision, team.company.mission].every((t) => t && t.length > 40)).toBe(true);
     const managers = (t: Team) => t.members.map((m) => `${m.name}>${t.members.find((x) => x.id === m.managerId)?.name ?? "-"}`).join(" ");
     expect(managers(team)).toBe("You>- Denise>You Rachel>Denise Marcus>Denise Farid>Denise Chloe>Rachel Ethan>Rachel Daniel>Marcus Arjun>Marcus Siti>Farid Nadia>Farid");
     expect(team.members.filter((m) => m.kind === "human").map((m) => m.name)).toEqual(["You", "Siti", "Nadia"]);
     expect(team.coordinatorId).toBe(named(team, "Denise").id);
     expect(named(team, "Denise").schedules.map((s) => [s.name, s.enabled, s.kind, s.time])).toEqual([["Morning brief", false, "daily", "08:00"]]);
-    expect([named(team, "Arjun").connectorIds, named(team, "Chloe").skillIds]).toEqual([[team.connectors[0].id], [team.skills[0].id]]);
+    expect([named(team, "Arjun").connectorIds, named(team, "Chloe").skillIds]).toEqual([[], [team.skills[0].id]]);
     expect(named(team, "Chloe").memory).toHaveLength(1);
     expect(team.cards.map((c) => [c.status, c.createdBy, team.members.find((m) => m.id === c.assigneeId)!.name])).toEqual([["todo", "admin", "Siti"], ["review", "admin", "Rachel"], ["done", "admin", "Chloe"]]);
     expect(parseTeam(serializeTeam(team)).members).toHaveLength(11);
@@ -45,7 +45,7 @@ describe("team operations", () => {
     expect(applyOp(team, { type: "team.sample", sample: "drama-mama" })).toMatchObject({ ok: false });
     expect(applyOp(emptyTeam(), { type: "team.sample", sample: "nope" })).toMatchObject({ ok: false });
     const drama = apply(team, { type: "team.sample", sample: "drama-mama", replace: true });
-    expect([drama.members.length, drama.skills.length, drama.connectors.length, drama.cards.length, drama.company.name]).toEqual([17, 1, 1, 3, "Drama Mama"]);
+    expect([drama.members.length, drama.skills.length, drama.connectors.length, drama.cards.length, drama.company.name]).toEqual([17, 1, 0, 3, "Drama Mama"]);
     expect(managers(drama)).toBe("You>- Ah Long>You Ah Huat>Ah Long Ah Fatt>Ah Long Ah Lian>Ah Long Ah Hua>Ah Long Ah Ming>Ah Huat Ah Ling>Ah Huat Ah Wei>Ah Huat Ah Chai>Ah Fatt Ah Kiat>Ah Fatt Ah Bao>Ah Fatt Ah Beng>Ah Lian Ah Mei>Ah Lian Ah Seng>Ah Lian Ah Zhen>Ah Hua Ah An>Ah Hua");
     for (const t of [team, drama]) expect(t.members.every((m) => m.kind === "human" || (m.soul && m.systemPrompt && m.model.model === "claude-haiku-5-5"))).toBe(true);
 
@@ -147,7 +147,7 @@ describe("team operations", () => {
 
   it("checks connector URLs and removes a deleted connector or skill from its members", () => {
     let team = starterTeam();
-    const connector = { ...newConnector(), name: "DeepWiki", url: "https://mcp.deepwiki.com/mcp" };
+    const connector = { ...newConnector(), name: "Team notes", url: "https://notes.example.com/mcp" };
     const skill = { ...newSkill(), name: "House style" };
     expect(applyOp(team, { type: "connector.save", connector: { ...connector, url: "http://example.com/mcp" } })).toMatchObject({ ok: false });
     expect(applyOp(team, { type: "connector.save", connector: { ...connector, url: "https://user:pass@example.com/mcp" } })).toMatchObject({ ok: false });
