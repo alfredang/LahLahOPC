@@ -2,6 +2,7 @@
 // its limits, the run record, and the outgoing webhooks when a top-level run ends.
 //
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
+import { readPage, searchPages } from "./ontology";
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
 import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, levelText, levelsFor, meantForAll, recall, reviewText, standingInstructions, type MemoryLevel } from "./memory";
@@ -96,7 +97,7 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The name of the scheduled job that starts it. */ job?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -122,6 +123,8 @@ export const TOOL_DEFS = {
   planner_list: { name: "planner_list", description: "Read the planner: open to-dos and the coming appointments. An item that belongs to a project has its name in `project`.", schema: schema({ days: { type: "integer", description: "How many days of appointments to include (default 7, at most 60)." } }, []) },
   planner_add: { name: "planner_add", description: "Add a to-do or an appointment to the planner. `project` is optional: the name of the project the item belongs to; a name no project has yet creates the project.", schema: schema({ title: s("What it is."), kind: { type: "string", enum: ["task", "appointment"] }, date: s("Local time as yyyy-MM-dd or yyyy-MM-dd HH:mm. An appointment needs one."), project: s("The project's name.") }, ["title", "kind"]) },
   skill_read: { name: "skill_read", description: "Open one of your skills and get its instructions.", schema: schema({ name: s("The skill's name.") }, ["name"]) },
+  ontology_read: { name: "ontology_read", description: "Open one page of the company ontology: the company described in pages.", schema: schema({ title: s("The page's title.") }, ["title"]) },
+  ontology_search: { name: "ontology_search", description: "Search every page of the company ontology by words. Returns up to 5 passages that match best, each with the title of its page.", schema: schema({ query: s("The words to look for.") }, ["query"]) },
   knowledge_read: { name: "knowledge_read", description: "Open one text of your knowledge base.", schema: schema({ title: s("The text's title or id.") }, ["title"]) },
   knowledge_search: { name: "knowledge_search", description: "Search your knowledge base by words. Returns the passages that match best, each with the title of its text.", schema: schema({ query: s("The words to look for.") }, ["query"]) },
   remember: {
@@ -185,10 +188,10 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, direct, mode, alone }: Work): Run {
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, direct, mode, alone }: Work): Run {
     const run: Run = {
       id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
-      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
+      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
     };
     this.host.addRun(run);
     return run;
@@ -364,6 +367,12 @@ export class Engine {
       });
     }
     this.memoryTools(add, member, depth, tree);
+    // The company ontology, for every agent when there is a page (spec section 26). Read only: the CEO alone writes it.
+    const pages = team.ontology ?? [];
+    if (pages.length) {
+      add(TOOL_DEFS.ontology_read, "tool", (i) => { const r = readPage(pages, text(i.title)); return r.ok ? ok(r.text) : err(r.text); });
+      add(TOOL_DEFS.ontology_search, "tool", (i) => ok(searchPages(pages, text(i.query))));
+    }
     const texts = member.knowledge ?? [];
     if (texts.length) {
       const titles = texts.map((k) => k.title).join(", ");

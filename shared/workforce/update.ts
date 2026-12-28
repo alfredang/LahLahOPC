@@ -29,7 +29,7 @@ const firstLines = (text: string, n = 2) => text.split("\n").map((l) => l.trim()
  * The entries, newest first. An entry is the end of a top-level run: its answer, or the problem that stopped it.
  * Not entries: a run that is still going, a chat, an agent looking back, a task the CEO stopped, and an answer that says nothing.
  */
-export function updateEntries(runs: Run[]): UpdateEntry[] {
+export function updateEntries(runs: Run[], jobName: (jobId: string) => string | undefined = () => undefined): UpdateEntry[] {
   const ids = new Set(runs.map((r) => r.id));
   const entries: UpdateEntry[] = [];
   for (const run of runs) {
@@ -39,7 +39,7 @@ export function updateEntries(runs: Run[]): UpdateEntry[] {
     const task = oneLine(asked(run.input));
     entries.push({
       id: run.id, run, kind: run.origin === "schedule" || run.job ? "report" : "task", problem,
-      title: run.job || (task.length > TITLE_MAX ? task.slice(0, TITLE_MAX) : task) || "Untitled task",
+      title: (run.job && (jobName(run.job) || run.jobName)) || (task.length > TITLE_MAX ? task.slice(0, TITLE_MAX) : task) || "Untitled task",
       at: run.endedAt ?? run.startedAt, preview: firstLines(problem ? run.error || "It failed." : run.output),
     });
   }

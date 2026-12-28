@@ -350,7 +350,7 @@ describe("spec section 17: the tools", () => {
       expect(instructionsOf(of(host, atlas))).toEqual([rule]);
       expect(host.runs.some(isReview)).toBe(false);
     }
-    expect(OWNER_ORIGINS).toEqual(["task", "chat", "telegram", "discord", "slack"]);
+    expect(OWNER_ORIGINS).toEqual(["task", "jobnow", "chat", "telegram", "discord", "slack"]);
   });
 
   it("an agent that was handed a part cannot save an instruction or a handbook entry, even in the owner's task", async () => {

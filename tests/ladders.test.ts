@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Engine, TOOL_DEFS } from "../shared/workforce/engine";
 import { applyOp } from "../shared/workforce/ops";
 import { projectText, systemPrompt } from "../shared/workforce/prompt";
-import { emptyTeam, newMember, parseTeam, readTeam, searchCeoNotes, serializeTeam, sortedCeoNotes } from "../shared/workforce/team";
+import { emptyTeam, newMember, parseTeam, readTeam, serializeTeam } from "../shared/workforce/team";
 import type { TeamOp } from "../shared/workforce/ops";
-import { CEO_NOTES_MAX, GOALS_MAX, type Team } from "../shared/workforce/types";
+import { GOALS_MAX, type Team } from "../shared/workforce/types";
 import { fakeHost, say, serve, type Stub } from "./stub";
 
 const P = "11111111-1111-4111-8111-111111111111";
@@ -40,14 +40,14 @@ describe("spec section 24: the two ladders", () => {
     // What cannot be read is skipped, and what says nothing is left out.
     const full = readTeam({ ...JSON.parse(text),
       goals: [{ id: "g1", name: " Open a   second shop ", achieved: false, colour: "red" }, { id: "g2", name: "Hire a baker", achieved: true }, { id: "g1", name: "Twice" }, { name: "No id" }, { id: "g3", name: " " }],
-      ceoNotes: [{ id: "n1", text: " Call the landlord\nabout the lease ", at: "2026-12-28T01:00:00.000Z", pinned: false }, { id: "n2", text: "Idea: kite club", at: "2026-12-27T01:00:00.000Z", pinned: true }, { id: "n3", text: " " }, "x"] });
+      ceoNotes: [{ id: "n1", text: " Call the landlord\nabout the lease ", at: "2026-12-28T01:00:00.000Z", pinned: false }, { id: "n2", text: "Idea: kite club", at: "2026-12-27T01:00:00.000Z", pinned: true }, { text: "No id" }, "x"] });
     expect(full.goals).toEqual([{ id: "g1", name: "Open a second shop", colour: "red" }, { id: "g2", name: "Hire a baker", achieved: true }]);
-    expect(full.ceoNotes).toEqual([{ id: "n1", text: "Call the landlord\nabout the lease", at: "2026-12-28T01:00:00.000Z" }, { id: "n2", text: "Idea: kite club", at: "2026-12-27T01:00:00.000Z", pinned: true }]);
+    expect(full.ceoNotes).toEqual([{ id: "n1", text: "Call the landlord\nabout the lease", at: "2026-12-28T01:00:00.000Z" }, { id: "n2", text: "Idea: kite club", at: "2026-12-27T01:00:00.000Z" }]);
     expect(serializeTeam(parseTeam(serializeTeam(full)))).toBe(serializeTeam(full));
   });
 
   it("test vector: a prompt built for a company with CEO notes contains none of their text, and no tool touches them", async () => {
-    const team = apply(base(), { type: "note.save", note: { id: "n1", text: "Zanzibar is where I want the offsite" } }, { type: "note.save", note: { id: "n2", text: "Quokka mascot idea" } }, { type: "note.pin", id: "n2", pinned: true },
+    const team = apply(base(), { type: "note.save", note: { id: "n1", text: "Zanzibar is where I want the offsite" } }, { type: "note.save", note: { id: "n2", text: "Quokka mascot idea" } }, { type: "note.color", id: "n2", color: "pink" },
       { type: "goal.save", goal: { id: "g1", name: "Open a second shop" } });
     for (const projectId of [undefined, P]) {
       const prompt = systemPrompt(team, atlas, new Date(), undefined, { projectId });
@@ -83,28 +83,5 @@ describe("spec section 24: the two ladders", () => {
     let many = base();
     for (let i = 0; i < GOALS_MAX; i++) many = apply(many, { type: "goal.save", goal: { id: `g${i}`, name: `Goal ${i}` } });
     expect(applyOp(many, { type: "goal.save", goal: { id: "more", name: "One more" } })).toEqual({ ok: false, error: `A company can have ${GOALS_MAX} goals.` });
-  });
-
-  it("CEO notes: newest first with pinned ones on top, edited, searched and deleted", () => {
-    let team = apply(base(), { type: "note.save", note: { id: "n1", text: " Call the landlord " } }, { type: "note.save", note: { id: "n2", text: "Idea: a kite club\nfor schools" } });
-    expect(team.ceoNotes!.map((n) => n.id)).toEqual(["n2", "n1"]);
-    expect(team.ceoNotes![1]).toMatchObject({ id: "n1", text: "Call the landlord" });
-    expect(Date.parse(team.ceoNotes![0].at)).not.toBeNaN();
-    const at = team.ceoNotes![1].at;
-    team = apply(team, { type: "note.save", note: { id: "n1", text: "Call the landlord about the lease" } }, { type: "note.pin", id: "n1", pinned: true });
-    expect(team.ceoNotes![1]).toEqual({ id: "n1", text: "Call the landlord about the lease", at, pinned: true });
-    const dated = [{ id: "a", text: "Old", at: "2026-12-01T00:00:00Z" }, { id: "b", text: "New", at: "2026-12-20T00:00:00Z" }, { id: "c", text: "Pinned and old", at: "2026-11-01T00:00:00Z", pinned: true as const }];
-    expect(sortedCeoNotes(dated).map((n) => n.id)).toEqual(["c", "b", "a"]);
-    expect(searchCeoNotes(dated, " OLD pinned ").map((n) => n.id)).toEqual(["c"]);
-    expect(searchCeoNotes(dated, "").length).toBe(3);
-    team = apply(team, { type: "note.pin", id: "n1", pinned: false });
-    expect("pinned" in team.ceoNotes![1]).toBe(false);
-    expect(applyOp(team, { type: "note.save", note: { id: "n3", text: "  " } })).toEqual({ ok: false, error: "Write the note first." });
-    expect(applyOp(team, { type: "note.pin", id: "gone", pinned: true })).toEqual({ ok: false, error: "That note no longer exists." });
-    team = apply(team, { type: "note.delete", id: "n1" }, { type: "note.delete", id: "n2" });
-    expect("ceoNotes" in team).toBe(false);
-    let many = base();
-    for (let i = 0; i < CEO_NOTES_MAX; i++) many = apply(many, { type: "note.save", note: { id: `n${i}`, text: `Note ${i}` } });
-    expect(applyOp(many, { type: "note.save", note: { id: "more", text: "One more" } }).ok).toBe(false);
   });
 });

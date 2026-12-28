@@ -72,6 +72,10 @@ export interface WorkforceBridge {
   /** Starts a run and returns its id; progress arrives through onChange. */
   /** `scheduleId` names the scheduled job that is run now: the task then carries its name and its project. */
   run(memberId: string, input: string, scheduleId?: string): Promise<Result<string>>;
+  /** Stops a running execution of a scheduled job, with everything under it. */
+  stopRun(runId: string): Promise<Result>;
+  /** Asks for a folder and saves every page of the Company Ontology there as a Markdown file. The value is how many, or null when cancelled. */
+  saveOntology(): Promise<Result<number | null>>;
   /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */
   giveTask(task: TaskInput): Promise<Result<string | null>>;
   /** Shows the folder with the log files, one text file per day. */

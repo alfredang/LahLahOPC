@@ -1,4 +1,5 @@
 // The system prompt of a run (spec sections 3, 11 and 17), in the fixed order of its parts.
+import { ontologyText } from "./ontology";
 import { skillsOf } from "./library";
 import { levelsFor, memoryLine, noteLines } from "./memory";
 import { ceoName, ceoOf, directReports, instructionsOf, learnedSkills, notesOf, projectById } from "./team";
@@ -103,6 +104,8 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (team.company.mission.trim()) parts.push(`Company mission: ${team.company.mission.trim()}`);
   if (team.company.vision?.trim()) parts.push(`Company vision: ${team.company.vision.trim()}`);
   if (team.company.about?.trim()) parts.push(`## About the company\n${team.company.about.trim()}`);
+  // The company in pages (spec section 26): after the company part, before memory.
+  if (ontologyText(team)) parts.push(ontologyText(team));
   if (member.soul?.trim()) parts.push(`## Your soul\n${member.soul.trim()}`);
   if (member.systemPrompt.trim()) parts.push(member.systemPrompt.trim());
   const { whole, listed } = skillsOf(team, member);

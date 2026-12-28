@@ -12,7 +12,7 @@ const run = (patch: Partial<Run> = {}): Run => ({
 
 describe("spec section 23: CEO Update", () => {
   it("an entry is the end of a top-level run: an answer, a schedule's report, or the problem that stopped it", () => {
-    const task = run(), report = run({ origin: "schedule", job: "Morning brief", input: "List today's appointments.", output: "Two meetings.\n\nOne at nine.\nOne at two.\nNothing else." });
+    const task = run(), report = run({ origin: "schedule", job: "job-id", jobName: "Morning brief", input: "List today's appointments.", output: "Two meetings.\n\nOne at nine.\nOne at two.\nNothing else." });
     const failed = run({ status: "failed", output: "", error: "OpenAI 500: upstream is down" });
     const child = run({ parentRunId: task.id, origin: "delegate" }), going = run({ status: "running", output: "", endedAt: null });
     const entries = updateEntries([going, child, failed, report, task]);
@@ -30,7 +30,7 @@ describe("spec section 23: CEO Update", () => {
     expect(saysNothing("Nothing is [SILENT] here")).toBe(false);
     expect(kept({ status: "failed", output: "", error: STOPPED })).toBe(false);
     // A failed report is a problem, even with nothing said.
-    expect(updateEntries([run({ origin: "schedule", job: "Brief", status: "failed", output: "", error: "No key" })])[0]).toMatchObject({ kind: "report", problem: true, title: "Brief", preview: "No key" });
+    expect(updateEntries([run({ origin: "schedule", job: "j1", jobName: "Brief", status: "failed", output: "", error: "No key" })])[0]).toMatchObject({ kind: "report", problem: true, title: "Brief", preview: "No key" });
     // A run whose parent is no longer kept counts as a task of its own.
     expect(kept({ parentRunId: "gone", origin: "delegate" })).toBe(true);
   });
@@ -40,12 +40,12 @@ describe("spec section 23: CEO Update", () => {
     const [e] = updateEntries([run({ input: `${long}${EARLIER}You: hello` })]);
     expect(e.title).toHaveLength(80);
     expect(e.title.startsWith("Write the launch plan for the otter exhibit the otter")).toBe(true);
-    expect(updateEntries([run({ job: "Run now", origin: "task" })])[0]).toMatchObject({ kind: "report", title: "Run now" });
+    expect(updateEntries([run({ job: "j2", jobName: "Run now", origin: "task" })])[0]).toMatchObject({ kind: "report", title: "Run now" });
   });
 
   it("is newest first by when the run ended, filtered by kind and searched by every word", () => {
     const a = run({ endedAt: "2026-12-27T03:00:00.000Z", output: "Otters sleep holding hands." });
-    const b = run({ origin: "schedule", job: "Evening report", endedAt: "2026-12-28T09:00:00.000Z", output: "Sales were flat." });
+    const b = run({ origin: "schedule", job: "job-id", jobName: "Evening report", endedAt: "2026-12-28T09:00:00.000Z", output: "Sales were flat." });
     const c = run({ status: "failed", error: "The model refused.", output: "", endedAt: "2026-12-28T05:00:00.000Z", memberId: "atlas" });
     const all = updateEntries([a, b, c]);
     const name = (id: string) => (id === "atlas" ? "Atlas" : "Nova");

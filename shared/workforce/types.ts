@@ -52,11 +52,11 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
-export const OWNER_ORIGINS: readonly string[] = ["task", "chat", "telegram", "discord", "slack"];
+export const OWNER_ORIGINS: readonly string[] = ["task", "jobnow", "chat", "telegram", "discord", "slack"];
 /** An agent looking back at a task it finished. It is kept under that task and is not a task itself. */
 export const REVIEW = "review";
 export const isReview = (run: { origin: string }) => run.origin === REVIEW;
@@ -87,6 +87,8 @@ export interface Schedule {
   lastRunAt: string | null;
   /** The project its runs are for. Left out when there is none. */
   projectId?: string;
+  /** When its instructions or its times last changed. Left out until they do. */
+  changedAt?: string;
 }
 
 export interface Webhook {
@@ -240,7 +242,11 @@ export interface Card {
 /** What the company wants to reach. `achieved` is left out until it is. */
 export interface Goal { id: string; name: string; achieved?: true }
 /** A note in the CEO's own notebook. Never part of a prompt, and no agent tool reads or writes it. */
-export interface CeoNote { id: string; text: string; at: string; pinned?: true }
+export type NoteColor = "yellow" | "pink" | "blue" | "green" | "orange" | "purple";
+/** A sticky note (spec section 25). `color` is left out for yellow; `x` and `y`, its top left corner on the board, until it is moved. */
+export interface CeoNote { id: string; text: string; at: string; color?: NoteColor; x?: number; y?: number }
+/** A page of the Company Ontology (spec section 26). `text` is Markdown. */
+export interface OntologyPage { id: string; title: string; text: string; updatedAt: string }
 
 export interface Team {
   schema: typeof SCHEMA;
@@ -262,6 +268,8 @@ export interface Team {
   goals?: Goal[];
   /** Newest first. Left out of the file when there are none. */
   ceoNotes?: CeoNote[];
+  /** The Company Ontology. Left out of the file when there are no pages. */
+  ontology?: OntologyPage[];
   connectors: Connector[];
   skills: Skill[];
   cards: Card[];
@@ -292,8 +300,10 @@ export interface Run {
   teamId?: string;
   /** The project it is for. A run that a run starts keeps it. Left out when there is none. */
   projectId?: string;
-  /** The name of the scheduled job that started it. */
+  /** The id of the scheduled job it belongs to (spec section 27). Kept on the device with the run. */
   job?: string;
+  /** The name that job had when the run started, for when the job is gone. */
+  jobName?: string;
   /** The structure it was given in, when one was named. Only on a top-level run; without it the team's own structure holds. */
   mode?: Mode;
   /** It was given to this agent, not to a team. */

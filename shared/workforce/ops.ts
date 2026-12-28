@@ -3,12 +3,14 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanCeoNote, cleanGoal, withLadders, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, type Edit, tidyMember,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
+import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
+import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
+import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type NoteColor, type OntologyPage, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -35,8 +37,15 @@ export type TeamOp =
   | { type: "goal.delete"; id: string }
   /** The CEO's own notes (spec section 24). Adds one, or changes the text of the one with this id. */
   | { type: "note.save"; note: Pick<CeoNote, "id" | "text"> }
-  | { type: "note.pin"; id: string; pinned: boolean }
+  | { type: "note.color"; id: string; color: NoteColor }
+  /** Where its top left corner is on the board, never below 0. */
+  | { type: "note.move"; id: string; x: number; y: number }
   | { type: "note.delete"; id: string }
+  /** Undo of a delete: the note goes back where it was in the list. */
+  | { type: "note.restore"; note: CeoNote; index: number }
+  /** The Company Ontology (spec section 26). Adds a page, or changes the one with this id. */
+  | { type: "ontology.save"; page: Pick<OntologyPage, "id" | "title" | "text"> }
+  | { type: "ontology.delete"; id: string }
   /** An archived project is not offered for new work. */
   | { type: "project.archive"; id: string; archived: boolean }
   /** Its cards, runs and jobs stay, without a project. */
@@ -189,18 +198,41 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const n = op.note;
       if (!n || !validId(n.id)) return fail("That note could not be saved.");
       const text = cleanCeoNote(n.text), all = team.ceoNotes ?? [];
-      if (!text) return fail("Write the note first.");
       const old = all.find((x) => x.id === n.id);
-      if (!old && all.length >= CEO_NOTES_MAX) return fail(`The notebook holds ${CEO_NOTES_MAX} notes. Delete one first.`);
-      // A new note goes on top: the list is newest first.
-      return done(withLadders(team, team.goals ?? [], old ? all.map((x) => (x.id === n.id ? { ...x, text } : x)) : [{ id: n.id, text, at: iso() }, ...all]));
+      if (!old && all.length >= CEO_NOTES_MAX) return fail(`The board holds ${CEO_NOTES_MAX} notes. Delete one first.`);
+      // A new note goes first in the list, and is given the first grid place that no note covers, so the older ones stay put.
+      return done(withLadders(team, team.goals ?? [], old ? all.map((x) => (x.id === n.id ? { ...x, text } : x)) : [{ id: n.id, text, at: iso(), ...newNotePlace(all) }, ...all]));
     }
-    case "note.pin": {
+    case "note.color":
+    case "note.move": {
       if (!team.ceoNotes?.some((n) => n.id === op.id)) return fail("That note no longer exists.");
-      return done(withLadders(team, team.goals ?? [], team.ceoNotes.map((n) => (n.id === op.id ? { ...n, pinned: op.pinned === true ? true : undefined } : n))));
+      if (op.type === "note.color" && !(op.color in NOTE_COLORS)) return fail("Choose one of the six colours.");
+      if (op.type === "note.move" && !(Number.isFinite(op.x) && Number.isFinite(op.y))) return fail("That note could not be moved.");
+      const patch = op.type === "note.color" ? { color: op.color } : { x: op.x, y: op.y };
+      return done(withLadders(team, team.goals ?? [], team.ceoNotes.map((n) => (n.id === op.id ? { ...n, ...patch } : n))));
     }
     case "note.delete":
       return done(withLadders(team, team.goals ?? [], (team.ceoNotes ?? []).filter((n) => n.id !== op.id)));
+    case "note.restore": {
+      const n = op.note, all = team.ceoNotes ?? [];
+      if (!n || !validId(n.id) || typeof n.text !== "string") return fail("That note could not be put back.");
+      if (all.some((x) => x.id === n.id)) return done(team);
+      if (all.length >= CEO_NOTES_MAX) return fail(`The board holds ${CEO_NOTES_MAX} notes. Delete one first.`);
+      const at = Math.min(Math.max(0, Math.round(Number(op.index) || 0)), all.length);
+      return done(withLadders(team, team.goals ?? [], [...all.slice(0, at), { ...n, at: typeof n.at === "string" && n.at ? n.at : iso() }, ...all.slice(at)]));
+    }
+    case "ontology.save": {
+      const p = op.page;
+      if (!p || !validId(p.id)) return fail("That page could not be saved.");
+      const title = cleanTitle(p.title), all = team.ontology ?? [];
+      if (!title) return fail("Give the page a title.");
+      if (typeof p.text === "string" && p.text.length > ONTOLOGY_TEXT_MAX) return fail(`A page holds ${ONTOLOGY_TEXT_MAX.toLocaleString("en")} characters. This one has ${p.text.length.toLocaleString("en")}.`);
+      if (all.some((x) => x.id !== p.id && x.title.toLowerCase() === title.toLowerCase())) return fail("A page with that title is already there.");
+      if (!all.some((x) => x.id === p.id) && all.length >= ONTOLOGY_MAX) return fail(`The ontology holds ${ONTOLOGY_MAX} pages. Delete one first.`);
+      return done(withOntology(team, upsert(all, { id: p.id, title, text: cleanPageText(p.text), updatedAt: iso() })));
+    }
+    case "ontology.delete":
+      return done(withOntology(team, (team.ontology ?? []).filter((p) => p.id !== op.id)));
     case "member.save": {
       const m = op.member;
       if (!m || !validId(m.id)) return fail("That member could not be saved.");
@@ -266,9 +298,13 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const problem = scheduleProblem(s);
       if (problem) return fail(`Not ready: ${problem}`);
       // It may have fired while the editor was open: keep the later "last run".
-      const before = team.members.flatMap((m) => m.schedules).find((x) => x.id === s.id)?.lastRunAt ?? null;
-      const { projectId, ...job } = s;
-      const saved: Schedule = { ...job, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt, ...projectField(team, projectId) };
+      const was = team.members.flatMap((m) => m.schedules).find((x) => x.id === s.id);
+      const before = was?.lastRunAt ?? null;
+      const { projectId, changedAt: _changed, ...job } = s;
+      // "Workflow updated" is when its instructions or its times last changed (spec section 27).
+      const same = was && was.prompt === s.prompt && was.kind === s.kind && was.everyMinutes === s.everyMinutes && was.time === s.time && was.cron === s.cron && was.weekdays.join() === s.weekdays.join();
+      const changedAt = same ? was.changedAt : iso();
+      const saved: Schedule = { ...job, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt, ...projectField(team, projectId), ...(changedAt ? { changedAt } : {}) };
       return done({
         ...team,
         members: team.members.map((m) => {

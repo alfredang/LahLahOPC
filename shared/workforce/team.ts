@@ -5,6 +5,8 @@ import {
   type Card, type CeoNote, type DefaultModel, type CardStatus, type Goal, type Connector, type Group, type Keeper, type Knowledge, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
 import { cleanKnowledge } from "./knowledge";
+import { tidyCeoNote } from "./notes";
+import { readOntology, withOntology } from "./ontology";
 import { scheduleProblem } from "./schedule";
 
 type Obj = Record<string, any>;
@@ -13,7 +15,7 @@ const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback
 const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
 const objects = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
-const newId = () => crypto.randomUUID().toLowerCase();
+export const newId = () => crypto.randomUUID().toLowerCase();
 
 export class TeamFileError extends Error {}
 
@@ -210,8 +212,6 @@ export const newProject = (name = ""): Project => ({ id: newId(), name });
 // ---- The two ladders (spec section 24): company goals, and the CEO's own notes ----
 
 export const tidyGoal = ({ achieved, ...g }: Goal): Goal => ({ ...g, name: cleanGoal(g.name), ...(achieved === true ? { achieved } : {}) });
-export const cleanCeoNote = (text: unknown) => cut(str(text).trim(), CEO_NOTE_MAX);
-export const tidyCeoNote = ({ pinned, ...n }: CeoNote): CeoNote => ({ ...n, text: cleanCeoNote(n.text), ...(pinned === true ? { pinned } : {}) });
 /** A goal or a note that cannot be read is skipped instead of refusing the file. */
 function readGoals(raw: unknown): Goal[] {
   const seen = new Set<string>();
@@ -219,7 +219,7 @@ function readGoals(raw: unknown): Goal[] {
 }
 function readCeoNotes(raw: unknown): CeoNote[] {
   const seen = new Set<string>();
-  return objects(raw).flatMap((n) => (typeof n.id !== "string" || !n.id || seen.has(n.id) || !cleanCeoNote(n.text) ? [] : (seen.add(n.id), [tidyCeoNote({ ...n, id: n.id, text: str(n.text), at: str(n.at) || iso(), pinned: n.pinned === true ? true : undefined })])));
+  return objects(raw).flatMap((n) => (typeof n.id !== "string" || !n.id || seen.has(n.id) ? [] : (seen.add(n.id), [tidyCeoNote({ ...n, id: n.id, text: str(n.text), at: str(n.at) || iso() })]))).slice(0, CEO_NOTES_MAX);
 }
 /** A team with no goals and no CEO notes is written without the keys, as an older app wrote it. */
 export function withLadders(team: Team, goals: Goal[], ceoNotes: CeoNote[]): Team {
@@ -228,13 +228,6 @@ export function withLadders(team: Team, goals: Goal[], ceoNotes: CeoNote[]): Tea
 }
 export const newGoal = (name = ""): Goal => ({ id: newId(), name });
 export const newCeoNote = (text = "", at: string = iso()): CeoNote => ({ id: newId(), text, at });
-/** The notes as the page lists them: pinned ones on top, then the newest first. */
-export const sortedCeoNotes = (notes: CeoNote[]): CeoNote[] => [...notes].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true) || b.at.localeCompare(a.at));
-/** The notes that have every word of the search. */
-export function searchCeoNotes(notes: CeoNote[], query: string): CeoNote[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return notes.filter((n) => words.every((w) => n.text.toLowerCase().includes(w)));
-}
 /** The project with this id. None, or one that is gone, is no project. */
 export const projectById = (team: Team, id: string | null | undefined): Project | null => (id && team.projects?.find((p) => p.id === id)) || null;
 /** What a run, a card or a schedule stores. */
@@ -264,7 +257,7 @@ export function readTeam(raw: unknown): Team {
   unique("skill", rawSkills);
   unique("card", rawCards);
   const company = isObj(raw.company) ? raw.company : {};
-  const team: Team = withLadders(withLevels(withTeams(withGroups({
+  const team: Team = withOntology(withLadders(withLevels(withTeams(withGroups({
     ...raw,
     schema: SCHEMA,
     company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
@@ -275,7 +268,7 @@ export function readTeam(raw: unknown): Team {
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
     skills: rawSkills.map(readSkill),
     cards: rawCards.map(readCard),
-  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes));
+  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes)), readOntology(raw.ontology));
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   return team;
@@ -293,7 +286,7 @@ export const parseTeam = (json: string): Team => {
 
 /** The text of workforce.json. Secrets are never part of a team, so there is nothing to strip. */
 export const serializeTeam = (team: Team) =>
-  JSON.stringify({ ...withLadders(withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), team.goals ?? [], team.ceoNotes ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
+  JSON.stringify({ ...withOntology(withLadders(withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), team.goals ?? [], team.ceoNotes ?? []), team.ontology ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
 export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by">;
 /** The message when the 41st standing instruction is refused. */

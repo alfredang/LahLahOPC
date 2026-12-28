@@ -96,6 +96,53 @@ export function scheduleProblem(s: Schedule): string | null {
 
 const DAY_NAMES = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 /** One line for lists: "Daily at 07:00", "Mon, Wed at 09:30", "Every 60 min", "Cron 0 9 * * 1-5". */
+const DAYS = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const hm = (h: number, m: number) => `${h}:${String(m).padStart(2, "0")}`;
+const every = (n: number, unit: string) => (n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`);
+const onDays = (days: number[], at: string) => {
+  const d = [...new Set(days)].sort((a, b) => a - b);
+  if (d.length === 0) return `No days at ${at}`;
+  if (d.length === 7) return `Every day at ${at}`;
+  if (d.join() === "1,2,3,4,5") return `Monday to Friday at ${at}`;
+  return d.length === 1 ? `Every ${DAYS[d[0]]} at ${at}` : `${d.map((n) => DAYS[n]).join(", ")} at ${at}`;
+};
+/** Five cron fields in words (spec section 27); what the rule does not cover is said as it is written. */
+export function cronWords(cron: string): string {
+  const f = cron.trim().split(/\s+/);
+  const asIs = `At ${cron.trim()}`;
+  if (f.length !== 5) return asIs;
+  const [min, hour, dom, mon, dow] = f;
+  const num = (v: string, max: number) => (/^\d+$/.test(v) && Number(v) <= max ? Number(v) : null);
+  if (mon !== "*") return asIs;
+  if (dom === "*" && dow === "*") {
+    const step = /^\*\/(\d+)$/.exec(min);
+    if (step && hour === "*") return every(Number(step[1]), "minute");
+    const hours = /^\*\/(\d+)$/.exec(hour);
+    if (hours && min === "0") return every(Number(hours[1]), "hour");
+  }
+  const m = num(min, 59), h = num(hour, 23);
+  if (m === null || h === null) return asIs;
+  const at = hm(h, m);
+  if (dom === "*" && dow === "*") return `Every day at ${at}`;
+  if (dom === "*") {
+    if (dow === "1-5") return `Monday to Friday at ${at}`;
+    const d = num(dow, 7);
+    return d === null ? asIs : `Every ${DAYS[d === 0 ? 7 : d]} at ${at}`;
+  }
+  const day = num(dom, 31);
+  return dow === "*" && day ? `On day ${day} of every month at ${at}` : asIs;
+}
+/** The times of a job in words, for the Trigger box of its workflow. */
+export function scheduleWords(s: Schedule): string {
+  const [h, m] = (s.time || "0:0").split(":").map(Number);
+  const at = hm(h || 0, m || 0);
+  switch (s.kind) {
+    case "interval": return s.everyMinutes % 60 === 0 ? every(s.everyMinutes / 60, "hour") : every(s.everyMinutes, "minute");
+    case "daily": return `Every day at ${at}`;
+    case "weekly": return onDays(s.weekdays, at);
+    case "cron": return cronWords(s.cron);
+  }
+}
 export function scheduleSummary(s: Schedule): string {
   switch (s.kind) {
     case "interval": return `Every ${s.everyMinutes} min`;
