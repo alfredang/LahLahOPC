@@ -1,5 +1,6 @@
 // The Teams page: the whole company, the teams of the org chart, and the ones you make. Each has a lead and
 // a structure of its own, which a task can change for itself.
+import { Avatar } from "./Avatar";
 import { Bot, Pencil, User } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -11,7 +12,7 @@ import { toggled } from "./ScheduleFields";
 import { Modal, STRUCTURES, Seg, StartTeam, attempt } from "./ui";
 
 const KIND: Record<Crew["kind"], string> = { everyone: "The whole company", department: "From the org chart", branch: "From the org chart", own: "Your team" };
-const icon = (m: Member) => (m.kind === "agent" ? <Bot size={13} /> : <User size={13} />);
+
 
 export function Teams({ state }: { state: WorkforceState }) {
   const { team } = state;
@@ -39,7 +40,7 @@ export function Teams({ state }: { state: WorkforceState }) {
                 {c.kind === "own" && <ConfirmButton label="Delete" onConfirm={() => edit({ type: "teams.delete", id: c.id })} />}
               </div>
               <ul className="crew" aria-label={`Members of ${c.name}`}>
-                {c.members.map((m) => <li key={m.id} className={m.enabled ? undefined : "off"} title={m.enabled ? m.role : `${m.role} (switched off)`}>{icon(m)}{m.name}</li>)}
+                {c.members.map((m) => <li key={m.id} className={m.enabled ? undefined : "off"} title={m.enabled ? m.role : `${m.role} (switched off)`}><Avatar team={team} member={m} size={18} />{m.name}</li>)}
               </ul>
               <div className="team-foot">
                 <Seg label={`Structure of ${c.name}`} value={c.mode} options={STRUCTURES} onPick={(mode) => edit({ type: "teams.set", id: c.id, patch: { mode } })} />
@@ -87,7 +88,7 @@ function TeamEditor({ team, record, onClose }: { team: Team; record: TeamRecord;
         <fieldset className="crew-pick">
           <legend>Members</legend>
           {team.members.map((m) => (
-            <label key={m.id}><input type="checkbox" checked={draft.memberIds.includes(m.id)} onChange={(e) => set({ memberIds: toggled(draft.memberIds, m.id, e.target.checked) })} />{icon(m)}<span className="clip">{m.name}{m.role && <small>{m.role}</small>}</span></label>
+            <label key={m.id}><input type="checkbox" checked={draft.memberIds.includes(m.id)} onChange={(e) => set({ memberIds: toggled(draft.memberIds, m.id, e.target.checked) })} /><Avatar team={team} member={m} size={18} /><span className="clip">{m.name}{m.role && <small>{m.role}</small>}</span></label>
           ))}
         </fieldset>
         <Seg label="Structure" value={draft.mode} options={STRUCTURES} onPick={(mode) => set({ mode })} />

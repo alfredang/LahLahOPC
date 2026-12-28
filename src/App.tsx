@@ -8,12 +8,14 @@ import { Editor } from "./Editor";
 import { ItemRow } from "./ItemRow";
 import { SettingsView } from "./SettingsView";
 import { when } from "./format";
-import { AREA_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFORCE_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
+import { AREA_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { groupsOf } from "../shared/workforce/team";
 import { versionLabel } from "./platform";
 import { GiveToTeam } from "./workforce/GiveToTeam";
 import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
+import { useOpenedUpdates } from "./workforce/CeoUpdate";
+import { unopenedToday, updateEntries } from "../shared/workforce/update";
 
 const views = [
   { type: "appointments", title: "Appointments", icon: CalendarHeart },
@@ -28,7 +30,7 @@ const empty: Record<string, string> = {
   tasks: "No to-dos. Try “Buy printer paper”.",
   pinned: "No pinned to-dos. Pin one to keep it here.",
   archive: "Items you tick off are kept here.",
-  list: "This project has no open items. Type below to add to it.",
+  list: "This list has no open items. Type below to add to it.",
 };
 
 export function App() {
@@ -45,6 +47,7 @@ export function App() {
   // What is folded in the sidebar: headings ("head:…"), Human and Agent. Kept on this computer.
   const [folded, setFolded] = useState<string[]>(() => (localStorage.getItem("side.folded") ?? "").split(",").filter(Boolean));
   const workforce = useWorkforce();
+  const openedUpdates = useOpenedUpdates();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ item: Item; isNew: boolean } | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: PlannerData } | null>(null);
@@ -166,7 +169,7 @@ export function App() {
   const deleteList = (list: List) => {
     commit(
       { ...data, lists: data.lists.filter((l) => l.id !== list.id), items: data.items.map((i) => (i.listId === list.id ? { ...i, listId: null } : i)) },
-      `Deleted the project ${list.name}. Its items were kept`,
+      `Deleted the list ${list.name}. Its items were kept`,
     );
     openArea("tasks", "todo");
   };
@@ -198,8 +201,10 @@ export function App() {
   const areaRow = ({ id, title, icon: Icon }: (typeof AREA_VIEWS)[number]) => (
     <button key={id} className="nav" aria-current={area === id && !openGroup ? "page" : undefined} onClick={() => openArea(id)}>
       <Icon size={16} />{title}{id === "tasks" && todos.length > 0 && <span className="count">{todos.length}</span>}
+      {id === "update" && unread > 0 && <span className="count" data-unopened title="Today's entries you have not opened yet">{unread}</span>}
     </button>
   );
+  const unread = unopenedToday(updateEntries(workforce.runs), openedUpdates, now);
   const unfolded = (name: string) => !folded.includes(`head:${name}`);
   const heading = (name: string, extra?: ReactNode) => (
     <div className="side-head">
@@ -218,6 +223,8 @@ export function App() {
         <div className="side-scroll">
         {heading("Company")}
         {unfolded("Company") && COMPANY_VIEWS.map(areaRow)}
+        {heading("Work")}
+        {unfolded("Work") && WORK_VIEWS.map(areaRow)}
         {heading("Workforce")}
         {unfolded("Workforce") && WORKFORCE_VIEWS.map((v) => {
           const groups = v.id === "human" || v.id === "agent" ? groupsOf(workforce.team, v.id) : [];
@@ -248,8 +255,8 @@ export function App() {
             </button>
           );
         })}
-        {heading("Projects", <button className="icon" aria-label="New project" title="New project" onClick={() => { if (!unfolded("Projects")) fold("head:Projects"); setNewList(""); }}><Plus size={15} /></button>)}
-        {unfolded("Projects") && <div className="lists">
+        {heading("Lists", <button className="icon" aria-label="New list" title="New list of to-dos and appointments" onClick={() => { if (!unfolded("Lists")) fold("head:Lists"); setNewList(""); }}><Plus size={15} /></button>)}
+        {unfolded("Lists") && <div className="lists">
           {data.lists.map((l) => (
             <button key={l.id} className="nav" aria-current={!area && !query && view.type === "list" && view.id === l.id ? "page" : undefined} onClick={() => go({ type: "list", id: l.id })}>
               <ListIcon size={16} /><span className="clip">{l.name}</span>
@@ -257,7 +264,7 @@ export function App() {
             </button>
           ))}
           {newList !== null && (
-            <input className="field" autoFocus aria-label="Project name" placeholder="Project name" maxLength={80} value={newList}
+            <input className="field" autoFocus aria-label="List name" placeholder="List name" maxLength={80} value={newList}
               onChange={(e) => setNewList(e.target.value)} onBlur={addList}
               onKeyDown={(e) => {
                 if (e.key === "Enter") addList();
@@ -273,7 +280,7 @@ export function App() {
       <main>
         <header>
           <h1>{title}</h1>
-          {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete project</button>}
+          {currentList && !query && !area && <button className="btn" onClick={() => deleteList(currentList)}>Delete list</button>}
           {!area && !query && view.type === "appointments" && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
           {!area && view.type !== "settings" && search}
           {area === "tasks" && <ViewSwitch view={pickedView} onView={setTasksView} />}

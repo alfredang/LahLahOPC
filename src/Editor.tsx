@@ -41,7 +41,7 @@ export function Editor({ item, isNew, lists, onSave, onDelete, onClose }: Props)
               {priorities.map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
             </select>
           </label>
-          <label>Project
+          <label>List
             <select className="field" value={draft.listId ?? ""} onChange={(e) => set({ listId: e.target.value || null })}>
               <option value="">None</option>
               {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}

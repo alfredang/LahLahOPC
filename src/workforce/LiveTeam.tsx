@@ -1,13 +1,17 @@
-// The Live team view of the Tasks page: the team on a floor, laid out like the org chart, with work
+// The Live team view of the Tasks page: the team on a floor, laid out by the structure of the task (spec section 22):
+// the org chart for the whole company, a hub with its ring, the circle of A2A or the columns of the board, with work
 // travelling along the lines as it is handed over and back; then the flow of the task, the answer of the step
 // you pick, and what happened in order. All of it is read from the run records (shared/workforce/live.ts).
-import { Check, Flag } from "lucide-react";
+import { Check, Flag, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { activity, bossOf, botStatus, duration, floorPlan, runTree, seconds, type Activity, type BotState } from "../../shared/workforce/live";
-import type { Run } from "../../shared/workforce/types";
+import { castOf, layoutOf, ringPlan } from "../../shared/workforce/steps";
+import type { Crew } from "../../shared/workforce/teams";
+import { STATUSES, id8, type Member, type Run } from "../../shared/workforce/types";
 import { Flow } from "./Flow";
-import { Person, Robot } from "./Robot";
+import { Avatar, Figure } from "./Avatar";
+import { STATUS_NAME } from "./Board";
 import { topRuns } from "./Runs";
 import { nameOf, reportProblem, useNow } from "./ui";
 
@@ -100,14 +104,36 @@ function Floor({ state, tree, top, name, onPick }: { state: WorkforceState; tree
     return () => watch.disconnect();
   }, []);
   const involved = new Set(tree.map((r) => r.memberId));
-  const { spots, slots, layers } = floorPlan(team.members, (m) => m.enabled || involved.has(m.id));
-  const slot = Math.max(SLOT, Math.min(230, width / slots));
-  const wide = Math.min(124, slot - 4);
-  const inner = Math.max(width, slot * slots), left = (inner - slot * slots) / 2;
-  const at = new Map(spots.map((s) => [s.member.id, { x: left + s.x * slot, y: HEAD + s.layer * ROW }]));
-
-  // Lines: the org chart, plus any two members who talked without being next to each other on it.
-  const lines = new Map(spots.filter((s) => s.managerId).map((s) => [`${s.managerId}>${s.member.id}`, { from: s.managerId!, to: s.member.id, state: "", back: false }]));
+  const { layout, crew } = layoutOf(team, top);
+  type Line = { from: string; to: string; state: string; back: boolean };
+  let cast: Member[], wide: number, inner: number, height: number;
+  const at = new Map<string, { x: number; y: number }>();
+  // Lines: those of the layout, plus any two members who talked without one.
+  const lines = new Map<string, Line>();
+  if (layout === "hub" || layout === "a2a") {
+    // A hub has whoever took the task in the middle and the others on a ring; in A2A everyone is on the circle.
+    const members = castOf(team, crew, tree);
+    const centre = layout === "hub" ? (members.find((m) => m.id === top?.memberId) ?? members.find((m) => m.id === crew.lead?.id))?.id ?? null : null;
+    const ring = ringPlan(members, centre), around = ring.length - (centre ? 1 : 0);
+    wide = 116;
+    const ry = Math.max(158, Math.min(250, (around * 120) / (2 * Math.PI)));
+    inner = Math.max(width, 2 * ry + wide + 24);
+    const rx = Math.max(ry, Math.min(inner / 2 - wide / 2 - 12, ry * 1.7));
+    height = HEAD + 2 * ry + ROW;
+    for (const s of ring) at.set(s.member.id, { x: inner / 2 + s.x * rx, y: HEAD + ry + s.y * ry });
+    if (centre) for (const s of ring) if (s.member.id !== centre) lines.set(`${centre}>${s.member.id}`, { from: centre, to: s.member.id, state: "", back: false });
+    cast = ring.map((s) => s.member);
+  } else {
+    const { spots, slots, layers } = floorPlan(team.members, (m) => m.enabled || involved.has(m.id));
+    const slot = Math.max(SLOT, Math.min(230, width / slots));
+    wide = Math.min(124, slot - 4);
+    inner = Math.max(width, slot * slots);
+    const left = (inner - slot * slots) / 2;
+    height = HEAD + layers * ROW;
+    for (const s of spots) at.set(s.member.id, { x: left + s.x * slot, y: HEAD + s.layer * ROW });
+    for (const s of spots) if (s.managerId) lines.set(`${s.managerId}>${s.member.id}`, { from: s.managerId, to: s.member.id, state: "", back: false });
+    cast = spots.map((s) => s.member);
+  }
   for (const r of tree) {
     const from = tree.find((p) => p.id === r.parentRunId)?.memberId;
     if (!from || from === r.memberId || !at.has(from) || !at.has(r.memberId)) continue;
@@ -123,10 +149,11 @@ function Floor({ state, tree, top, name, onPick }: { state: WorkforceState; tree
   const boss = (top && bossOf(team.members, top)) ?? undefined;
   const { packets, landed } = usePackets(tree, top, boss);
 
+  if (layout === "kanban") return <div className="stage" ref={box} aria-label="The team at work" data-layout="kanban"><KanbanStage state={state} crew={crew} top={top} /></div>;
   return (
-    <div className="stage" ref={box} aria-label="The team at work">
-      <div className="floor" style={{ width: inner, height: HEAD + layers * ROW }}>
-        <svg className="wires" width={inner} height={HEAD + layers * ROW} aria-hidden="true">
+    <div className="stage" ref={box} aria-label="The team at work" data-layout={layout}>
+      <div className="floor" style={{ width: inner, height }}>
+        <svg className="wires" width={inner} height={height} aria-hidden="true">
           <defs>{["on", "back", "bad"].map((k) => <marker key={k} id={`head-${k}`} className={k} viewBox="0 0 10 10" refX="6" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L9 5 L1 9 Z" /></marker>)}</defs>
           {[...lines].map(([key, l]) => {
             const [a, b] = [at.get(l.back ? l.to : l.from)!, at.get(l.back ? l.from : l.to)!];
@@ -134,7 +161,7 @@ function Floor({ state, tree, top, name, onPick }: { state: WorkforceState; tree
             return <polyline key={key} className={l.state || undefined} points={`${p(0)} ${p(0.5)} ${p(1)}`} markerMid={l.state ? `url(#head-${l.state})` : undefined} />;
           })}
         </svg>
-        {spots.map(({ member: m }) => {
+        {cast.map((m) => {
           const s = botStatus(m.id, tree, runs);
           const human = m.kind === "human", p = at.get(m.id)!;
           const mine = s.run && tree.includes(s.run) ? s.run : null;
@@ -145,9 +172,9 @@ function Floor({ state, tree, top, name, onPick }: { state: WorkforceState; tree
               title={mine ? `See what ${m.name} did` : m.role} onClick={() => mine && onPick(mine.id)}>
               {s.state === "thinking" && <span className="bubble">{back ? short(`checking ${name(back.memberId)}'s answer`, 30) : last ? short(plain(last.title), 26) : short(s.run!.input, 26)}</span>}
               <span className="figure">
-                {human ? <Person /> : <Robot index={team.members.indexOf(m)} />}
+                <Figure team={team} member={m} />
                 {s.state === "done" && <span className="mark good"><Check size={12} strokeWidth={3.5} /></span>}
-                {s.state === "failed" && <span className="mark bad">!</span>}
+                {s.state === "failed" && <span className="mark bad"><X size={12} strokeWidth={3.5} /></span>}
               </span>
               <span className="bot-name">{m.name}</span>
               <span className="bot-role clip">{m.role || (human ? "Human" : "AI agent")}</span>
@@ -157,6 +184,54 @@ function Floor({ state, tree, top, name, onPick }: { state: WorkforceState; tree
         })}
         {packets.map((p) => at.has(p.from) && at.has(p.to) && <Flying key={p.key} packet={p} from={at.get(p.from)!} to={at.get(p.to)!} onLand={landed} />)}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Kanban: the columns of the board with the team's cards. A card carries the avatar of who has it and slides to its
+ * new column when its status changes; the avatar of an agent that is working on a card types.
+ */
+function KanbanStage({ state, crew, top }: { state: WorkforceState; crew: Crew; top: Run | undefined }) {
+  const { team } = state;
+  const cards = team.cards.filter((c) => (c.teamId ?? "") === crew.id);
+  const places = useRef(new Map<string, DOMRect>());
+  const board = useRef<HTMLDivElement>(null);
+  // Slide: each card starts where it was and moves to where it is now.
+  useLayoutEffect(() => {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map<string, DOMRect>();
+    for (const el of board.current!.querySelectorAll<HTMLElement>("[data-kan-card]")) {
+      const now = el.getBoundingClientRect(), was = places.current.get(el.dataset.kanId!);
+      next.set(el.dataset.kanId!, now);
+      if (!still && was && (Math.abs(was.left - now.left) > 2 || Math.abs(was.top - now.top) > 2)) el.animate([{ transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)` }, { transform: "none" }], { duration: 650, easing: "ease-in-out" });
+    }
+    places.current = next;
+  });
+  return (
+    <div className="kan-stage" ref={board}>
+      {STATUSES.map((status) => {
+        const here = cards.filter((c) => c.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        return (
+          <section key={status} className="kan-col" aria-label={STATUS_NAME[status]} data-kan-status={status}>
+            <h3>{STATUS_NAME[status]}<span className="count">{here.length || ""}</span></h3>
+            {here.map((c) => {
+              const who = team.members.find((m) => m.id === c.assigneeId);
+              const working = c.status === "running" && who?.kind === "agent";
+              return (
+                <div key={c.id} className={`kan-card${top?.input.startsWith(`Card ${id8(c.id)}:`) ? " shown" : ""}`} data-kan-card={c.title} data-kan-id={c.id}>
+                  <span className={`kan-face${working ? " typing" : ""}`} data-typing={working || undefined} title={who ? who.name : "No one yet"}>
+                    {who ? <Avatar team={team} member={who} size={28} /> : <span className="avatar" style={{ width: 28, height: 28 }} />}
+                    {working && <span className="kan-dots" aria-hidden="true"><i /><i /><i /></span>}
+                  </span>
+                  <span className="kan-text"><b>{c.title}</b><small className="clip">{who ? who.name : "No one yet"}</small></span>
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+      {cards.length === 0 && <p className="hint kan-none">No cards for {crew.name} yet.</p>}
     </div>
   );
 }

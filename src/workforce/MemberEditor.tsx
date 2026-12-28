@@ -1,4 +1,5 @@
 // The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
+import { AvatarPick } from "./AvatarPick";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -112,9 +113,10 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
             <label>Name<input className="field" autoFocus maxLength={80} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
             <label>Role<input className="field" maxLength={120} placeholder="e.g. Researcher" value={draft.role} onChange={(e) => set({ role: e.target.value })} /></label>
           </div>
+          <AvatarPick team={team} member={draft} onPick={set} />
           <label>Responsibilities<textarea className="field" rows={3} maxLength={RESPONSIBILITIES_MAX} placeholder={agent ? "What this agent answers for, one per line." : "What this person answers for, one per line."} value={draft.responsibilities ?? ""} onChange={(e) => set({ responsibilities: e.target.value })} /></label>
           <div className="pair">
-            <label>Kind<Seg label="Kind" value={draft.kind} options={[["agent", "AI agent"], ["human", "Human"]]} onPick={(kind) => set({ kind, groupId: undefined })} /></label>
+            <label>Kind<Seg label="Kind" value={draft.kind} options={[["agent", "AI agent"], ["human", "Human"]]} onPick={(kind) => set({ kind, groupId: undefined, avatar: undefined, photo: undefined })} /></label>
             <label>Reports to
               <select className="field" value={draft.managerId ?? ""} onChange={(e) => set({ managerId: e.target.value || null })}>
                 {(!agent || !team.members.some((m) => m.kind === "human" && m.id !== draft.id)) && <option value="">{agent ? "The CEO" : "No one (top of the chart)"}</option>}

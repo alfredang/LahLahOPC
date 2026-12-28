@@ -9,7 +9,7 @@ import { Execution } from "./Execution";
 import { LiveTeam } from "./LiveTeam";
 import { History } from "./Runs";
 import { thisComputer } from "../platform";
-import { AssignOptions, ProjectPick, STRUCTURES, StartTeam, Seg, assignee, attempt, useShell } from "./ui";
+import { AssignOptions, ProjectPick, STRUCTURES, StartTeam, Seg, assignee, attempt, takeDraft, useShell } from "./ui";
 
 const ABOUT: Record<Mode, string> = {
   hub: "The coordinator takes the task and hands parts of it to its reports.",
@@ -50,12 +50,14 @@ export function BuildTeam() {
 export function Tasks({ state, view, run, onView }: { state: WorkforceState; view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void }) {
   const { team, device } = state;
   const shell = useShell();
-  const [text, setText] = useState("");
+  // "New task" on a project and "Make it a task" on a note open the composer with what they hold.
+  const [start] = useState(takeDraft);
+  const [text, setText] = useState(start.text ?? "");
   const [assigned, setAssigned] = useState(`team:${EVERYONE}`);
   /** A structure and a member picked for this task alone. */
   const [picked, setPicked] = useState<{ mode?: Mode; memberId?: string }>({});
   /** The project this task is part of. It stays picked for the next task. */
-  const [project, setProject] = useState<string | undefined>();
+  const [project, setProject] = useState<string | undefined>(start.projectId);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -110,7 +112,7 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
         <p>{people ? "No AI agent is on this team, so its tasks go on the board." : (crew.id === EVERYONE ? ABOUT : ABOUT_TEAM)[mode]}{mode !== crew.mode && " For this task only."}</p>
       </div>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <textarea className="field" rows={2} aria-label={ask} placeholder={ask} maxLength={20000} value={text}
+        <textarea className="field" rows={2} autoFocus={start.text !== undefined || start.projectId !== undefined} aria-label={ask} placeholder={ask} maxLength={20000} value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit(); } }} />
         <div className="composer-row">

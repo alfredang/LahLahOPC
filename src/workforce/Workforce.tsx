@@ -1,9 +1,12 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Bot, Brain, Building2, Cable, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { Bot, Brain, Building2, Cable, FolderKanban, Megaphone, NotebookPen, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
 import { Asks } from "./Asks";
+import { CeoNotes } from "./CeoNotes";
+import { CeoUpdate } from "./CeoUpdate";
+import { Projects } from "./Projects";
 import { Channels } from "./Channels";
 import { Company } from "./Company";
 import { Jobs } from "./Jobs";
@@ -17,17 +20,24 @@ import { Teams } from "./Teams";
 import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
-/** The Company section, above Workforce in the sidebar. */
+/** The sidebar follows the two ladders (spec section 24). Company holds what is above both. */
 export const COMPANY_VIEWS = [
-  { id: "company", title: "Company profile", icon: Building2 },
+  { id: "company", title: "Company", icon: Building2 },
+  { id: "update", title: "CEO Update", icon: Megaphone },
   { id: "memory", title: "Memory", icon: Brain },
+  { id: "notes", title: "CEO Notes", icon: NotebookPen },
 ] as const;
+/** What is done: company goals (on the Company page), then projects, then tasks. */
+export const WORK_VIEWS = [
+  { id: "projects", title: "Projects", icon: FolderKanban },
+  { id: "tasks", title: "Tasks", icon: ListChecks },
+] as const;
+/** Who does it: the org chart, then teams, then people and agents. */
 export const WORKFORCE_VIEWS = [
+  { id: "org", title: "Org Chart", icon: GitFork },
+  { id: "teams", title: "Teams", icon: UsersRound },
   { id: "human", title: "Human", icon: UserRound },
   { id: "agent", title: "Agent", icon: Bot },
-  { id: "teams", title: "Teams", icon: UsersRound },
-  { id: "org", title: "Org chart", icon: GitFork },
-  { id: "tasks", title: "Tasks", icon: ListChecks },
 ] as const;
 export const PLUGIN_VIEWS = [
   { id: "connectors", title: "Connectors", icon: Cable },
@@ -36,13 +46,16 @@ export const PLUGIN_VIEWS = [
 ] as const;
 /** The top of Schedules; the planner's own views follow it. */
 export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled jobs", icon: CalendarClock }] as const;
-export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORKFORCE_VIEWS, ...PLUGIN_VIEWS, ...SCHEDULE_VIEWS] as const;
+export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORK_VIEWS, ...WORKFORCE_VIEWS, ...PLUGIN_VIEWS, ...SCHEDULE_VIEWS] as const;
 export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];
 
 export function WorkforceScreen({ view, group, state, tasks }: { view: WorkforceView; group: string | null; state: WorkforceState; tasks: { view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void } }) {
   switch (view) {
     case "company": return <Company state={state} />;
+    case "update": return <CeoUpdate state={state} />;
     case "memory": return <MemoryPage state={state} />;
+    case "notes": return <CeoNotes state={state} />;
+    case "projects": return <Projects state={state} />;
     case "tasks": return <Tasks state={state} {...tasks} />;
     case "human":
     case "agent": return <Members key={view} state={state} kind={view} group={group} />;

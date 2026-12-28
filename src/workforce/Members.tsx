@@ -1,4 +1,5 @@
 // The Human and Agent pages: everyone of one kind, sorted into the groups the owner makes (Staff, Trainers…).
+import { Avatar } from "./Avatar";
 import { Bot, Copy, Pencil, Plus, User } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -48,7 +49,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
 
   const row = (m: Member) => (
     <li key={m.id} className={`row member${m.enabled ? "" : " off"}`} data-member={m.name}>
-      <span className="avatar">{kind === "agent" ? <Bot size={16} /> : <User size={16} />}</span>
+      <Avatar team={team} member={m} />
       <button type="button" className="body" onClick={() => shell.editMember(m)}>
         <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}</span>
         <span className="meta">

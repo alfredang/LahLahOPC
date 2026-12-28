@@ -120,6 +120,10 @@ export function ProjectPick({ team, value, onPick }: { team: Team; value: string
     </label>
   );
 }
+/** A task another page starts ("New task" on a project, "Make it a task" on a note): the composer opens with it, once. */
+let draft: { text?: string; projectId?: string } = {};
+export const draftTask = (next: { text?: string; projectId?: string }) => { draft = next; };
+export const takeDraft = () => { const d = draft; draft = {}; return d; };
 export const assignee = (value: string): { teamId: string } | { to: string } => (value.startsWith("member:") ? { to: value.slice(7) } : { teamId: value.slice(5) });
 
 /** The time now, every second while something runs. */

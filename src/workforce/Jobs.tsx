@@ -35,7 +35,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
   const edit = (op: Parameters<typeof window.workforce.edit>[0]) => void attempt(window.workforce.edit(op), setError);
   const runNow = async (job: Job) => {
     if (!(await shell.consent())) return;
-    if (await attempt(window.workforce.run(job.agent.id, job.schedule.prompt), setError)) shell.go("tasks", "live");
+    if (await attempt(window.workforce.run(job.agent.id, job.schedule.prompt, job.schedule.id), setError)) shell.go("tasks", "live");
   };
 
   return (

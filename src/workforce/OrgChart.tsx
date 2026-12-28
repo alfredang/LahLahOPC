@@ -3,6 +3,7 @@
 //  - drag the + under a box to another box: draws the line, and that box reports to the first one
 //  - drag a chip (AI agent, Human, a role, a connector) onto a box to add it there
 //  - click the + under a box: the same choices as a list, for people who do not drag
+import { Avatar } from "./Avatar";
 import { Bot, Cable, Plus, User } from "lucide-react";
 import { useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -86,7 +87,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
         <div className="node-box" {...target(m)}>
           <button type="button" data-node={m.name} className={`node ${m.kind}${m.enabled ? "" : " off"}${over === m.id ? " over" : ""}`}
             {...source({ type: "member", id: m.id })} onClick={() => shell.editMember(m)}>
-            <span className="node-name">{m.kind === "agent" ? <Bot size={14} /> : <User size={14} />}{m.name}</span>
+            <span className="node-name"><Avatar team={team} member={m} size={22} />{m.name}</span>
             <span className="node-role">{m.role || "No role"}</span>
             <span className="node-kind">{m.kind === "agent" ? modelLabel(m) : "Human"}{isCoordinator(team, m) ? " · Coordinator" : ""}{m.enabled ? "" : " · Off"}</span>
             {tools.length > 0 && <span className="node-tools" data-tools><Cable size={12} />{tools.map((c) => c.name).join(", ")}</span>}

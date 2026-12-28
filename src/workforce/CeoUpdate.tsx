@@ -1,0 +1,104 @@
+// CEO Update, under Company (spec section 23): what the agents report to the CEO, newest first and by day.
+import { ArrowRight, Search, TriangleAlert, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { WorkforceState } from "../../shared/bridge";
+import { byDay, dayOf, filterUpdates, showsIn, updateEntries, type UpdateEntry, type UpdateShow } from "../../shared/workforce/update";
+import { Avatar } from "./Avatar";
+import { nameOf, useShell } from "./ui";
+
+// Which entries were opened is kept on this computer, never in the team file.
+const KEY = "update.opened", KEEP = 500;
+const read = (): string[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const watchers = new Set<() => void>();
+function markOpened(id: string) {
+  const all = read();
+  if (all.includes(id)) return;
+  localStorage.setItem(KEY, JSON.stringify([...all, id].slice(-KEEP)));
+  for (const tell of watchers) tell();
+}
+/** The ids of the entries opened on this computer. The sidebar and the page share it. */
+export function useOpenedUpdates(): ReadonlySet<string> {
+  const [opened, setOpened] = useState(() => new Set(read()));
+  useEffect(() => {
+    const tell = () => setOpened(new Set(read()));
+    watchers.add(tell);
+    return () => void watchers.delete(tell);
+  }, []);
+  return opened;
+}
+
+const SHOWS: [UpdateShow, string][] = [["all", "All"], ["reports", "Reports"], ["tasks", "Tasks"], ["problems", "Problems"]];
+const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function dayName(day: string, now: number): string {
+  if (day === dayOf(now)) return "Today";
+  if (day === dayOf(now - 86_400_000)) return "Yesterday";
+  const d = new Date(`${day}T12:00:00`);
+  return d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
+}
+
+export function CeoUpdate({ state }: { state: WorkforceState }) {
+  const { team, runs } = state;
+  const shell = useShell();
+  const opened = useOpenedUpdates();
+  const [show, setShow] = useState<UpdateShow>("all");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const now = Date.now();
+  const entries = updateEntries(runs);
+  const name = (id: string) => nameOf(team, id) || "A removed member";
+  const shown = filterUpdates(entries, show, query, name);
+  const toggle = (e: UpdateEntry) => {
+    setOpen(open === e.id ? null : e.id);
+    markOpened(e.id);
+  };
+  return (
+    <div className="wf" data-ceo-update>
+      <div className="wf-bar">
+        {SHOWS.map(([id, label]) => (
+          <button key={id} type="button" className="pill" data-show={id} aria-pressed={show === id} onClick={() => setShow(id)}>{label}<span className="count">{entries.filter((e) => showsIn(e, id)).length}</span></button>
+        ))}
+        <label className="search">
+          <Search size={15} />
+          <input aria-label="Search CEO Update" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {query && <button type="button" className="icon" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
+        </label>
+      </div>
+      {shown.length === 0 && <p className="empty">{entries.length === 0 ? "Nothing to report yet. When an agent finishes a task or a scheduled job, its answer is here." : "No matches."}</p>}
+      {byDay(shown).map(([day, list]) => (
+        <details key={day} className="up-day" data-day={day} open={day === dayOf(now) || query !== "" || undefined}>
+          <summary><h2>{dayName(day, now)}</h2><span className="count">{list.length}</span></summary>
+          <ul className="up-list">
+            {list.map((e) => {
+              const member = team.members.find((m) => m.id === e.run.memberId);
+              const isOpen = open === e.id;
+              return (
+                <li key={e.id} className={`up-entry${e.problem ? " problem" : ""}`} data-update={e.title} data-kind={e.kind} data-new={!opened.has(e.id) || undefined}>
+                  <button type="button" className="up-head" aria-expanded={isOpen} onClick={() => toggle(e)}>
+                    <Avatar team={team} member={member ?? null} size={34} />
+                    <span className="up-text">
+                      <span className="up-top">
+                        <b className="clip">{e.title}</b>
+                        {e.problem && <span className="tag bad"><TriangleAlert size={11} />Problem</span>}
+                        {e.kind === "report" && <span className="tag">Report</span>}
+                        <small>{name(e.run.memberId)} · {time(e.at)}</small>
+                      </span>
+                      {!isOpen && <span className="up-preview">{e.preview}</span>}
+                    </span>
+                    {!opened.has(e.id) && <span className="up-dot" title="Not opened yet" />}
+                  </button>
+                  {isOpen && (
+                    <div className="up-body">
+                      {e.problem && <p className="run-error" role="alert">{e.run.error || "It failed."}</p>}
+                      {e.run.output.trim() && <div className="output">{e.run.output}</div>}
+                      <button type="button" className="link" onClick={() => shell.go("tasks", "log", e.id)}>Open the task in Tasks<ArrowRight size={12} /></button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ))}
+    </div>
+  );
+}

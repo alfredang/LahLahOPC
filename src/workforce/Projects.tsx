@@ -1,0 +1,124 @@
+// Projects, under Work (spec sections 20 and 24): each project with the goal it serves, what it is about, its memory
+// and its tasks, newest first. The same row, without the tasks, is the project level of the Memory page.
+import { Archive, ArchiveRestore, Plus } from "lucide-react";
+import { useState } from "react";
+import type { WorkforceState } from "../../shared/bridge";
+import { allTasks } from "../../shared/workforce/log";
+import { EXEC_STATUS, execStatus } from "../../shared/workforce/steps";
+import { memoryOf, newProject } from "../../shared/workforce/team";
+import { PROJECT_ABOUT_MAX, type Card, type Keeper, type Project, type Run, type Team } from "../../shared/workforce/types";
+import { STATUS_NAME } from "./Board";
+import { ConfirmButton } from "./ConfirmButton";
+import { Memory } from "./Memory";
+import { topRuns } from "./Runs";
+import { attempt, clock, draftTask, nameOf, useShell } from "./ui";
+
+export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** "2 instructions, 5 notes", or "Nothing saved yet". */
+export function counts(team: Team, keeper: Keeper): string {
+  const memory = memoryOf(team, keeper) ?? [], told = memory.filter((n) => n.kind === "instruction").length;
+  return memory.length === 0 ? "Nothing saved yet" : `${many(told, "instruction")}, ${many(memory.length - told, "note")}`;
+}
+
+type Work = { id: string; at: string; title: string; who: string; state: string; bad: boolean; run?: Run; card?: Card };
+const firstWords = (text: string) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > 70 ? `${t.slice(0, 70).trimEnd()}…` : t; };
+/** The tasks and cards of a project, newest first. A card that an agent has run is told by its run. */
+export function projectWork(state: WorkforceState, projectId: string): Work[] {
+  const { team } = state;
+  const runs: Work[] = topRuns(allTasks(team, state.runs)).filter((r) => r.projectId === projectId)
+    .map((r) => ({ id: r.id, at: r.startedAt, title: firstWords(r.input), who: nameOf(team, r.memberId), state: EXEC_STATUS[execStatus(r)], bad: r.status === "failed", run: r }));
+  const cards: Work[] = team.cards.filter((c) => c.projectId === projectId)
+    .map((c) => ({ id: `card:${c.id}`, at: c.createdAt, title: firstWords(c.title), who: nameOf(team, c.assigneeId), state: `On the board: ${STATUS_NAME[c.status]}`, bad: c.status === "blocked", card: c }));
+  return [...runs, ...cards].sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** One project. `state` adds its tasks and "New task": the Projects page has them, the Memory page does not. */
+export function ProjectRow({ project, team, state }: { project: Project; team: Team; state?: WorkforceState }) {
+  const shell = useShell();
+  const [draft, setDraft] = useState({ name: project.name, about: project.about ?? "" });
+  const [error, setError] = useState("");
+  const save = (goal?: string) => {
+    if (goal === undefined && draft.name === project.name && draft.about === (project.about ?? "")) return;
+    void attempt(window.workforce.edit({ type: "project.save", project: { id: project.id, ...draft, ...(goal === undefined ? {} : { goal }) } }), setError);
+  };
+  const goals = team.goals ?? [];
+  const work = state ? projectWork(state, project.id) : [];
+  return (
+    <details className="sub" data-project={project.name}>
+      <summary><b className="clip">{project.name}</b>{project.archived && <span className="tag">Archived</span>}{project.goal && <span className="tag good clip" data-project-goal>{project.goal}</span>} <small>{state ? `${many(work.length, "task")} · ` : ""}{counts(team, { project: project.id })}</small></summary>
+      <label>Name<input className="field" aria-label="Project name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onBlur={() => save()} /></label>
+      {(goals.length > 0 || project.goal) && (
+        <label>Goal it serves
+          <select className="field" aria-label="Goal" value={project.goal ?? ""} onChange={(e) => save(e.target.value)}>
+            <option value="">No goal</option>
+            {project.goal && !goals.some((g) => g.name === project.goal) && <option value={project.goal}>{project.goal}</option>}
+            {goals.map((g) => <option key={g.id} value={g.name}>{g.name}{g.achieved ? " (achieved)" : ""}</option>)}
+          </select>
+        </label>
+      )}
+      {goals.length === 0 && !project.goal && state && <p className="hint">Add a goal on the Company page, and a project can say which one it serves.</p>}
+      <label>About<textarea className="field" aria-label="About the project" rows={3} maxLength={PROJECT_ABOUT_MAX} placeholder="What the project is for. Agents read this in every task of the project."
+        value={draft.about} onChange={(e) => setDraft({ ...draft, about: e.target.value })} onBlur={() => save()} /></label>
+      {state && (
+        <section data-project-tasks>
+          <h3>Tasks <span className="tag">{work.length}</span></h3>
+          {work.length === 0 ? <p className="hint">No task yet.</p> : (
+            <ul className="memory">
+              {work.map((w) => (
+                <li key={w.id} data-project-task={w.title}>
+                  <button type="button" className="link" title={w.run ? "Show its steps" : "Show the board"} onClick={() => (w.run && !w.run.id.startsWith("card:") ? shell.go("tasks", "log", w.run.id) : shell.go("tasks", "board"))}>
+                    <span>{w.title}<small>{w.who || "No one yet"} · {clock(w.at)}</small></span>
+                  </button>
+                  <span className={`tag${w.bad ? " bad" : ""}`} data-task-state>{w.state}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!project.archived && <div className="buttons"><button type="button" className="btn" onClick={() => { draftTask({ projectId: project.id }); shell.go("tasks", "live"); }}><Plus size={13} />New task</button></div>}
+        </section>
+      )}
+      <Memory team={team} keeper={{ project: project.id }} of="project" />
+      <div className="buttons">
+        <button type="button" className="btn" title={project.archived ? "Open it for new work again" : "Keep it and its memory, and take it off the Project menus"}
+          onClick={() => void attempt(window.workforce.edit({ type: "project.archive", id: project.id, archived: !project.archived }), setError)}>
+          {project.archived ? <ArchiveRestore size={13} /> : <Archive size={13} />}{project.archived ? "Open again" : "Archive"}
+        </button>
+        <ConfirmButton label="Delete project" onConfirm={() => void attempt(window.workforce.edit({ type: "project.delete", id: project.id }), setError)} />
+      </div>
+      {error && <p className="run-error" role="alert">{error}</p>}
+    </details>
+  );
+}
+
+export function AddProject() {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const add = async () => {
+    if (await attempt(window.workforce.edit({ type: "project.save", project: { ...newProject(), name } }), setError)) setName("");
+  };
+  return (
+    <>
+      <span className="secret">
+        <input className="field" aria-label="New project" placeholder="New project, e.g. Product launch" maxLength={80} value={name} onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
+        <button type="button" className="btn" disabled={!name.trim()} onClick={() => void add()}>Add project</button>
+      </span>
+      {error && <p className="run-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+export function Projects({ state }: { state: WorkforceState }) {
+  const { team } = state;
+  const projects = team.projects ?? [];
+  return (
+    <div className="settings wide" data-projects-page>
+      <div className="card">
+        <p>A project is a piece of work that serves one company goal. Pick it when you give a task, and the agents on it read what it is about and what it remembers.</p>
+        <AddProject />
+        {projects.map((p) => <ProjectRow key={p.id} project={p} team={team} state={state} />)}
+        {projects.length === 0 && <p className="hint">No projects yet.</p>}
+      </div>
+    </div>
+  );
+}

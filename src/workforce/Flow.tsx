@@ -4,7 +4,7 @@ import { Check, CircleAlert, CornerDownLeft, CornerDownRight, Ellipsis, Hourglas
 import type { WorkforceState } from "../../shared/bridge";
 import { bossOf, duration, flow, seconds, type FlowStep } from "../../shared/workforce/live";
 import { isReview, type Run } from "../../shared/workforce/types";
-import { Person, Robot } from "./Robot";
+import { Avatar } from "./Avatar";
 import { nameOf } from "./ui";
 
 const LANE = 104;
@@ -51,7 +51,7 @@ export function Flow({ state, top, now, open, onPick }: { state: WorkforceState;
             const m = team.members.find((x) => x.id === id);
             return (
               <span key={id ?? "outside"} className="lane-head">
-                {id === null || m?.kind === "human" ? <Person /> : <Robot index={Math.max(0, team.members.findIndex((x) => x.id === id))} />}
+                <Avatar team={team} member={m} size={34} />
                 <b className="clip">{name(id)}</b>
               </span>
             );
