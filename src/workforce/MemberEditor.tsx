@@ -1,23 +1,25 @@
-// The member editor: identity, soul, instructions, model, tools, skills, knowledge base, memory, schedules, webhooks and contact.
+// The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
 import { isProgram } from "../../shared/workforce/program";
-import { groupOf, groupsOf, memberProblem, newKnowledge, newSchedule, newWebhook } from "../../shared/workforce/team";
+import { ceoOf, groupOf, groupsOf, memberProblem, newKnowledge, newSchedule, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
 import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../shared/workforce/knowledge";
 import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type BuiltinTool, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
-import { ConfirmButton } from "./ConfirmButton";
+import { LearnedSkills, Memory } from "./Memory";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
-import { Modal, SecretInput, Seg, Toggle, attempt, clock, isCoordinator, randomSecret } from "./ui";
+import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret } from "./ui";
 
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
 
 export function MemberEditor({ member, isNew, state, onClose }: { member: Member; isNew: boolean; state: WorkforceState; onClose(): void }) {
   const { team, device } = state;
-  const [draft, setDraft] = useState(member);
+  // An agent is never at the top of the chart: a new one starts under the CEO (spec section 16).
+  const ceo = ceoOf(team);
+  const [draft, setDraft] = useState(() => (member.kind === "agent" && member.managerId === null && ceo ? { ...member, managerId: ceo.id } : member));
   const [lead, setLead] = useState(isCoordinator(team, member) && team.coordinatorId === member.id);
   const [models, setModels] = useState<string[]>([]);
   const [modelNote, setModelNote] = useState("");
@@ -27,10 +29,6 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const [busy, setBusy] = useState(false);
   const [soulNote, setSoulNote] = useState("");
   const [textNote, setTextNote] = useState("");
-  const [note, setNote] = useState("");
-  const [memoryError, setMemoryError] = useState("");
-  // Memory is read live from the team: an agent may save a note while this editor is open.
-  const memory = [...(team.members.find((m) => m.id === member.id)?.memory ?? [])].reverse();
   const choices = modelChoices(draft.model.provider);
   const importSoul = async (file: File | undefined) => {
     if (!file) return;
@@ -62,9 +60,6 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
     if (files.length > KNOWLEDGE_MAX - knowledge.length) notes.push(`An agent can have ${KNOWLEDGE_MAX} texts.`);
     setDraft((d) => ({ ...d, knowledge: [...(d.knowledge ?? []), ...added] }));
     setTextNote([...(added.length ? [`Added ${added.map((k) => k.title).join(", ")}. Save to keep it.`] : []), ...notes].join(" "));
-  };
-  const addNote = async () => {
-    if (await attempt(window.workforce.edit({ type: "memory.add", id: member.id, text: note }), setMemoryError)) setNote("");
   };
   const set = (patch: Partial<Member>) => setDraft((d) => ({ ...d, ...patch }));
   const agent = draft.kind === "agent";
@@ -122,7 +117,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
             <label>Kind<Seg label="Kind" value={draft.kind} options={[["agent", "AI agent"], ["human", "Human"]]} onPick={(kind) => set({ kind, groupId: undefined })} /></label>
             <label>Reports to
               <select className="field" value={draft.managerId ?? ""} onChange={(e) => set({ managerId: e.target.value || null })}>
-                <option value="">No one (top of the chart)</option>
+                {(!agent || !team.members.some((m) => m.kind === "human" && m.id !== draft.id)) && <option value="">{agent ? "The CEO" : "No one (top of the chart)"}</option>}
                 {others.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}
               </select>
             </label>
@@ -221,10 +216,11 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
             <fieldset>
               <legend>Skills</legend>
-              {team.skills.map((s) => (
+              <p>Company skills you give this agent. What it learned itself is under Its own memory and skills, below.</p>
+              {team.skills.filter((s) => !s.learnedBy).map((s) => (
                 <Toggle key={s.id} label={s.name} hint={s.description} checked={draft.skillIds.includes(s.id)} onChange={(on) => set({ skillIds: toggled(draft.skillIds, s.id, on) })} />
               ))}
-              {team.skills.length === 0 && <p>Skills are reusable instructions. Add them under Plugins ▸ Skills.</p>}
+              {!team.skills.some((s) => !s.learnedBy) && <p>Skills are reusable instructions. Add them under Plugins ▸ Skills.</p>}
             </fieldset>
 
             <fieldset data-knowledge>
@@ -247,28 +243,14 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               {textNote && <p role="status">{textNote}</p>}
             </fieldset>
 
-            <fieldset data-memory>
-              <legend>Memory</legend>
-              {isNew ? <p>Save this agent first. Then it keeps notes here between tasks, and you can add your own.</p> : (
+            <fieldset data-memory data-own>
+              <legend>Its own memory and skills</legend>
+              <p>What belongs to this agent alone, as in its own profile: what it remembers, and the skills it learned. What holds for every agent is in the handbook, on the CEO.</p>
+              <Toggle label="Learns from its work" hint="After a task it looks back once and improves its memory and skills. That is one more model call." checked={draft.learns !== false} onChange={(on) => set({ learns: on ? undefined : false })} />
+              {isNew ? <p>Save this agent first. Then it keeps its memory here between tasks, and you can add to it.</p> : (
                 <>
-                  <p>Notes this agent keeps between tasks. It reads them at the start of every task and adds to them with its remember tool.</p>
-                  <span className="secret">
-                    <input className="field" aria-label="New memory note" maxLength={500} placeholder="Add a note, e.g. The owner prefers short reports" value={note} onChange={(e) => setNote(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addNote(); } }} />
-                    <button type="button" className="btn" disabled={!note.trim()} onClick={() => void addNote()}>Add note</button>
-                  </span>
-                  {memory.length > 0 && (
-                    <ul className="memory">
-                      {memory.map((n, i) => (
-                        <li key={`${n.at}-${i}`}>
-                          <span><small>{clock(n.at)}</small>{n.text}</span>
-                          <button type="button" className="icon" aria-label="Delete note" title="Delete" onClick={() => void attempt(window.workforce.edit({ type: "memory.drop", id: member.id, note: n }), setMemoryError)}><Trash2 size={15} /></button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {memory.length > 0 && <div className="buttons"><ConfirmButton label="Clear memory" onConfirm={() => void attempt(window.workforce.edit({ type: "memory.drop", id: member.id, note: null }), setMemoryError)} /></div>}
-                  {memoryError && <p className="run-error" role="alert">{memoryError}</p>}
+                  <Memory team={team} member={member} />
+                  <LearnedSkills team={team} member={member} />
                 </>
               )}
             </fieldset>
@@ -322,6 +304,14 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               </div>
             </fieldset>
           </>
+        )}
+
+        {!agent && !isNew && ceo?.id === member.id && (
+          <fieldset data-memory data-handbook>
+            <legend>Handbook</legend>
+            <p>What holds for every agent. Each agent reads it at the start of every task, before its own instructions. What you say in a task still wins.</p>
+            <Memory team={team} member={member} handbook />
+          </fieldset>
         )}
 
         {!agent && (

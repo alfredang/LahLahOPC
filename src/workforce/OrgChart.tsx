@@ -38,7 +38,8 @@ export function OrgChart({ state }: { state: WorkforceState }) {
   /** `target` is the box dropped on, or null for the strip at the top. */
   const dropped = (what: Drag, target: Member | null) => {
     const managerId = target?.id ?? null;
-    if (what.type === "member") setManager(what.id, managerId);
+    // On the top strip a person goes to the top, and an agent reports to the CEO.
+    if (what.type === "member") target ? setManager(what.id, managerId) : edit({ type: "member.top", id: what.id });
     else if (what.type === "new") create(what.kind, managerId);
     else if (what.type === "template") edit({ type: "member.template", template: what.id, managerId });
     else if (what.type === "line") {
@@ -119,7 +120,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
         ))}
         <button type="button" className="link" onClick={() => shell.go("connectors")}>{team.connectors.length ? "Manage connectors" : "Add a connector"}</button>
       </div>
-      <div className={`top-drop${over === TOP ? " over" : ""}`} {...target(null)}>Drop here to put someone at the top of the chart</div>
+      <div className={`top-drop${over === TOP ? " over" : ""}`} {...target(null)}>Drop here to put a person at the top of the chart. An agent dropped here reports to the CEO.</div>
       {error && <p className="run-error" role="alert">{error}</p>}
       <div className="tree" aria-label="Org chart"><ul>{roots.map(node)}</ul></div>
       {line && <svg className="draw-line" aria-hidden="true"><line {...line} /><circle cx={line.x2} cy={line.y2} r={4} /></svg>}

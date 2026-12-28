@@ -1,0 +1,132 @@
+// What an agent keeps for itself (spec section 17): its standing instructions and notes, and the skills it learned.
+// The same list on the CEO is the handbook, which holds for every agent.
+import { Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { TeamOp } from "../../shared/workforce/ops";
+import { learnedSkills } from "../../shared/workforce/team";
+import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, type Member, type MemoryNote, type Skill, type Team } from "../../shared/workforce/types";
+import { ConfirmButton } from "./ConfirmButton";
+import { attempt, clock } from "./ui";
+
+type Kind = "note" | "instruction";
+const kindOf = (n: MemoryNote): Kind => (n.kind === "instruction" ? "instruction" : "note");
+const asOp = (kind: Kind) => (kind === "instruction" ? { kind } : {});
+
+function KindPick({ value, onPick }: { value: Kind; onPick(kind: Kind): void }) {
+  return (
+    <select className="field pick" aria-label="Kind of entry" value={value} onChange={(e) => onPick(e.target.value as Kind)}>
+      <option value="note">Note</option>
+      <option value="instruction">Standing instruction</option>
+    </select>
+  );
+}
+
+/** The memory of one member, read live from the team: an agent may save an entry while the editor is open. */
+export function Memory({ team, member, handbook = false }: { team: Team; member: Member; handbook?: boolean }) {
+  const [text, setText] = useState("");
+  const [why, setWhy] = useState("");
+  const [kind, setKind] = useState<Kind>(handbook ? "instruction" : "note");
+  const [editing, setEditing] = useState<{ note: MemoryNote; text: string; why: string; kind: Kind } | null>(null);
+  const [error, setError] = useState("");
+  const edit = (op: TeamOp) => attempt(window.workforce.edit(op), setError);
+  const memory = [...(team.members.find((m) => m.id === member.id)?.memory ?? [])].reverse();
+  const told = memory.filter((n) => n.kind === "instruction"), notes = memory.filter((n) => n.kind !== "instruction");
+  const add = async () => {
+    if (await edit({ type: "memory.add", id: member.id, text, why, ...asOp(kind) })) { setText(""); setWhy(""); }
+  };
+  const save = async () => {
+    if (editing && (await edit({ type: "memory.edit", id: member.id, note: editing.note, text: editing.text, why: editing.why, ...asOp(editing.kind) }))) setEditing(null);
+  };
+  const same = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
+  const row = (n: MemoryNote, i: number) => (editing && same(editing.note, n) ? (
+    <li key={`${n.at}-${i}`} className="memory-edit">
+      <input className="field" aria-label="Entry" maxLength={500} autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }} />
+      <input className="field" aria-label="Why" maxLength={500} placeholder="Why (optional)" value={editing.why} onChange={(e) => setEditing({ ...editing, why: e.target.value })} />
+      <span className="sub-row">
+        <KindPick value={editing.kind} onPick={(k) => setEditing({ ...editing, kind: k })} />
+        <button type="button" className="btn primary" disabled={!editing.text.trim()} onClick={() => void save()}>Save entry</button>
+        <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
+      </span>
+    </li>
+  ) : (
+    <li key={`${n.at}-${i}`}>
+      <span>
+        <small>{clock(n.at)} · {n.by ? `Saved by ${n.by}` : "Written by you"}</small>
+        {n.text}
+        {n.why && <small data-why>Why: {n.why}</small>}
+      </span>
+      <button type="button" className="icon" aria-label="Edit note" title="Edit" onClick={() => setEditing({ note: n, text: n.text, why: n.why ?? "", kind: kindOf(n) })}><Pencil size={15} /></button>
+      <button type="button" className="icon" aria-label="Delete note" title="Delete" onClick={() => void edit({ type: "memory.drop", id: member.id, note: n })}><Trash2 size={15} /></button>
+    </li>
+  ));
+  return (
+    <>
+      <div className="memory-add">
+        <span className="secret">
+          <input className="field" aria-label="New memory note" maxLength={500} placeholder={kind === "instruction" ? "Add an instruction, e.g. Keep reports to one page" : "Add a note, e.g. The owner prefers short reports"}
+            value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
+          <KindPick value={kind} onPick={setKind} />
+          <button type="button" className="btn" disabled={!text.trim()} onClick={() => void add()}>{kind === "instruction" ? "Add instruction" : "Add note"}</button>
+        </span>
+        {text.trim() && <input className="field" aria-label="Why (optional)" maxLength={500} placeholder="Why (optional). The reason helps in cases the words do not cover." value={why} onChange={(e) => setWhy(e.target.value)} />}
+      </div>
+      <section data-instructions>
+        <h3>Standing instructions <span className="tag">{told.length} of {INSTRUCTION_MAX}</span></h3>
+        <p>{handbook ? "What every agent follows in every task." : "What you told this agent to do from now on. It follows them in every task."} They are never dropped to make room.</p>
+        {told.length > 0 && <ul className="memory">{told.map(row)}</ul>}
+      </section>
+      <section data-notes>
+        <h3>Notes <span className="tag">{notes.length}</span></h3>
+        <p>{handbook ? "What the whole company should know. Background, not instructions." : "Facts it keeps as background. It adds to them with its remember tool."} With more than {MEMORY_MAX_NOTES} entries the oldest notes go.</p>
+        {notes.length > 0 && <ul className="memory">{notes.map(row)}</ul>}
+      </section>
+      {memory.length > 0 && <div className="buttons"><ConfirmButton label={handbook ? "Clear handbook" : "Clear memory"} onConfirm={() => void edit({ type: "memory.drop", id: member.id, note: null })} /></div>}
+      {error && <p className="run-error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+function LearnedSkill({ skill }: { skill: Skill }) {
+  const [draft, setDraft] = useState(skill);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  // The agent may improve the skill while it is open here: show the stored text again.
+  useEffect(() => setDraft(skill), [skill.updatedAt]);
+  const changed = draft.description !== skill.description || draft.instructions !== skill.instructions;
+  const save = async (next: Skill, said: string) => {
+    if (await attempt(window.workforce.edit({ type: "skill.save", skill: next }), setError)) setNote(said);
+  };
+  // The lock is saved at once, with the text as it is stored: an agent may have improved it meanwhile.
+  const lock = (locked: boolean) => { const { locked: _old, ...rest } = skill; void save({ ...rest, ...(locked ? { locked } : {}) }, locked ? "Locked. Agents can read it and not change it." : "Unlocked."); };
+  return (
+    <details className="sub" data-learned={skill.name}>
+      <summary><b className="clip">{skill.name}</b>{skill.locked && <span className="tag">Locked</span>} <small>{skill.description || "No description"}</small></summary>
+      <label>When to use it<input className="field" maxLength={200} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+      <label>Steps<textarea className="field" rows={6} maxLength={LEARNED_TEXT_MAX} value={draft.instructions} onChange={(e) => setDraft({ ...draft, instructions: e.target.value })} /></label>
+      <div className="buttons">
+        <button type="button" className="btn" disabled={!changed} onClick={() => void save({ ...skill, description: draft.description, instructions: draft.instructions }, "Saved.")}>Save skill</button>
+        <button type="button" className="btn" aria-pressed={skill.locked === true} title="A locked skill can be read by agents and not changed by them" onClick={() => lock(!skill.locked)}>
+          {skill.locked ? <LockOpen size={13} /> : <Lock size={13} />}{skill.locked ? "Unlock" : "Lock"}
+        </button>
+        <ConfirmButton label="Delete skill" onConfirm={() => void attempt(window.workforce.edit({ type: "skill.delete", id: skill.id }), setError)} />
+        <span className="hint" role="status">{note}</span>
+      </div>
+      {error && <p className="run-error" role="alert">{error}</p>}
+    </details>
+  );
+}
+
+/** The skills an agent wrote from its own work. They are not company skills: only this agent has them. */
+export function LearnedSkills({ team, member }: { team: Team; member: Member }) {
+  const live = team.members.find((m) => m.id === member.id);
+  const skills = live ? learnedSkills(team, live) : [];
+  return (
+    <section data-learned-skills>
+      <h3>Skills it learned <span className="tag">{skills.length} of {LEARNED_MAX}</span></h3>
+      <p>Ways of working this agent wrote down from its own tasks. It sees their names and opens one when a task needs it. Lock one to keep it as it is.</p>
+      {skills.map((s) => <LearnedSkill key={s.id} skill={s} />)}
+      {skills.length === 0 && <p className="hint">None yet. It saves one when a way of working proved itself.</p>}
+    </section>
+  );
+}

@@ -1,5 +1,5 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { Box, Cable, CalendarDays, Cpu, FolderGit2, HardDrive, Mail, Pencil, Search, type LucideIcon } from "lucide-react";
+import { Box, Cable, CalendarDays, Cpu, FolderGit2, HardDrive, Lock, LockOpen, Mail, Pencil, Search, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
@@ -245,7 +245,7 @@ export function Skills({ state }: { state: WorkforceState }) {
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>A skill is a set of instructions you give to any agent. It is added to that agent's instructions. An agent with more than {WHOLE_SKILLS} skills opens those from the library or a folder when it needs them.</p>
+        <p>A skill is a set of instructions you give to any agent. It is added to that agent's instructions. An agent with more than {WHOLE_SKILLS} skills opens those from the library or a folder when it needs them. A skill an agent learned from its own work is marked with the agent's name: it belongs to that agent, and a lock keeps agents from changing it.</p>
         <button className="btn" onClick={() => setPicking(true)}>Add from library</button>
         <button className="btn" onClick={() => void importOne()}>Import a skill folder…</button>
         <button className="btn" onClick={() => setEditing({ skill: newSkill(), isNew: true })}>Add skill</button>
@@ -258,9 +258,13 @@ export function Skills({ state }: { state: WorkforceState }) {
             return (
               <li key={s.id} className="row member" data-skill={s.name}>
                 <button type="button" className="body" onClick={() => setEditing({ skill: s, isNew: false })}>
-                  <span className="title">{s.name}{s.source && <span className="tag">{s.source === "library" ? "Library" : "Imported"}</span>}</span>
+                  <span className="title">{s.name}{s.source && <span className="tag">{s.source === "library" ? "Library" : "Imported"}</span>}{s.learnedBy && <span className="tag good" data-learned-by>Learned by {team.members.find((m) => m.id === s.learnedBy)?.name ?? "a removed agent"}</span>}{s.locked && <span className="tag" data-locked>Locked</span>}</span>
                   <span className="meta"><span className="clip">{s.description || "No description"}</span><span>{users === 1 ? "1 agent" : `${users} agents`}</span></span>
                 </button>
+                {s.learnedBy && (
+                  <button type="button" className="icon" aria-label={`${s.locked ? "Unlock" : "Lock"} ${s.name}`} aria-pressed={s.locked === true} title={s.locked ? "Locked: agents can read it and not change it. Click to unlock." : "Lock it, so agents cannot change it"}
+                    onClick={() => { const { locked: _old, ...rest } = s; void attempt(window.workforce.edit({ type: "skill.save", skill: { ...rest, ...(s.locked ? {} : { locked: true }) } }), setError); }}>{s.locked ? <Lock size={15} /> : <LockOpen size={15} />}</button>
+                )}
                 <button type="button" className="icon" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setEditing({ skill: s, isNew: false })}><Pencil size={15} /></button>
                 <ConfirmButton label="Delete" onConfirm={() => void attempt(window.workforce.edit({ type: "skill.delete", id: s.id }), setError)} />
               </li>
@@ -298,6 +302,7 @@ function SkillEditor({ skill, isNew, onClose }: { skill: Skill; isNew: boolean; 
         <label>Name<input className="field" autoFocus maxLength={80} placeholder="e.g. House style" value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
         <label>Description<input className="field" maxLength={500} placeholder="One line" value={draft.description} onChange={(e) => set({ description: e.target.value })} /></label>
         <label>Instructions<textarea className="field" rows={9} maxLength={SKILL_TEXT_MAX} placeholder="Markdown is fine." value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} /></label>
+        {draft.learnedBy && <Toggle label="Locked" hint="An agent learned this skill. Locked, agents can read it and not change it." checked={draft.locked === true} onChange={(on) => { const { locked: _old, ...rest } = draft; setDraft({ ...rest, ...(on ? { locked: true } : {}) }); }} />}
         <footer>
           <span className="problem" role="alert">{error}</span>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>

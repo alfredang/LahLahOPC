@@ -207,6 +207,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
         <Toggle label={`Run agents on ${thisComputer}`} hint={`Schedules and Kanban cards run here while LahLah OPC is open or in the ${tray}.`} checked={device.runOnThisDevice} onChange={(runOnThisDevice) => device_({ runOnThisDevice })} />
         <Toggle label="Review before done" hint="A finished Kanban card waits in Review for you instead of going straight to Done." checked={team.reviewBeforeDone}
           onChange={(reviewBeforeDone) => void attempt(window.workforce.edit({ type: "settings", patch: { reviewBeforeDone } }), setMessage)} />
+        <Toggle label="Agents learn from their work" hint={`After a task an agent may look back once and improve its own memory and skills: at most 10 times a day each, one at a time. That is one more model call. Kept on ${thisComputer}; switch it off for one agent in its editor.`} checked={device.agentsLearn} onChange={(agentsLearn) => device_({ agentsLearn })} />
         <Toggle label="Keep running in the background" hint={`Closing the window keeps LahLah OPC in the ${tray} so schedules and webhooks still run. Quit from the ${tray} icon.`} checked={device.keepInBackground} onChange={(keepInBackground) => device_({ keepInBackground })} />
         <div className="setting" data-consent={device.consent}>
           <span>Sending tasks to model providers

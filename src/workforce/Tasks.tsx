@@ -36,7 +36,7 @@ export function BuildTeam() {
   return (
     <div className="card starter">
       <h2>Build your team</h2>
-      <p>A team is people and AI agents in an org chart, or AI agents alone. Start with a ready-made company team (a chief of staff leading strategy, market research, product development and customer service), load a sample company to explore (Kopi Kakis, a coffee brand, or Drama Mama, a micro drama studio), or add your own members and start from scratch.</p>
+      <p>A team is people and AI agents in an org chart, with you as the CEO at the top. Start with a ready-made company team (a chief of staff leading strategy, market research, product development and customer service), load a sample company to explore (Kopi Kakis, a coffee brand, or Drama Mama, a micro drama studio), or add your own members and start from scratch.</p>
       <div className="buttons">
         <StartTeam onError={setError} />
         <button className="btn" onClick={() => shell.go("agent")}>Add members myself</button>

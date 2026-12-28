@@ -338,6 +338,12 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .memory li { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--bg); }
 .memory li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .memory small { display: block; color: var(--muted); }
+.memory li.memory-edit { display: grid; gap: 6px; }
+.memory-add { display: grid; gap: 6px; }
+.memory-add .pick, .memory-edit .pick { flex: none; width: auto; }
+.editor fieldset section { display: grid; gap: 6px; min-width: 0; }
+.editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
+.editor fieldset h3 .tag { margin-left: 4px; }
 label.btn { cursor: pointer; }
 .field.pick { width: auto; flex: none; }
 

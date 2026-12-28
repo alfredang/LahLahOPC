@@ -2,36 +2,39 @@
 import { ArrowRightLeft, Flag, Play, ScrollText, SquareKanban, StickyNote, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { allTasks, assignedTo, endOf, isPersonal, runTimes } from "../../shared/workforce/log";
-import type { Run, RunStep } from "../../shared/workforce/types";
+import { runTree } from "../../shared/workforce/live";
+import { LOOKING_BACK, allTasks, assignedTo, endOf, isPersonal, runTimes } from "../../shared/workforce/log";
+import { isReview, type Run, type RunStep } from "../../shared/workforce/types";
 import { thisComputer } from "../platform";
 import { Flow } from "./Flow";
 import { attempt, nameOf, reportProblem, useNow } from "./ui";
 
-const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", telegram: "Telegram", discord: "Discord", slack: "Slack" };
+const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", telegram: "Telegram", discord: "Discord", slack: "Slack", review: "Looking back" };
 const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
 const stepIcon = (s: RunStep) => (s.kind === "handoff" ? <ArrowRightLeft size={13} /> : s.kind === "tool" ? <Wrench size={13} /> : <StickyNote size={13} />);
 
+const steps = (run: Run, name: (id: string) => string) => run.steps.length > 0 && (
+  <ol className="steps" aria-label={`Steps of ${name(run.memberId)}`}>
+    {run.steps.map((s, i) => (
+      <li key={i} className={s.kind}>
+        {stepIcon(s)}
+        <span><b>{s.title}</b>{s.detail && <span className="step-detail">{s.detail}</span>}</span>
+      </li>
+    ))}
+  </ol>
+);
+
 /** The steps of a run as the app recorded them, with the runs it started nested inside. */
 function Detail({ run, runs, now, name }: { run: Run; runs: Run[]; now: number; name(id: string): string }) {
-  const children = runs.filter((r) => r.parentRunId === run.id).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const children = runs.filter((r) => r.parentRunId === run.id && !isReview(r)).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   return (
     <>
       <p className="run-task">{run.input}</p>
-      {run.steps.length > 0 && (
-        <ol className="steps" aria-label={`Steps of ${name(run.memberId)}`}>
-          {run.steps.map((s, i) => (
-            <li key={i} className={s.kind}>
-              {stepIcon(s)}
-              <span><b>{s.title}</b>{s.detail && <span className="step-detail">{s.detail}</span>}</span>
-            </li>
-          ))}
-        </ol>
-      )}
+      {steps(run, name)}
       {children.length > 0 && (
         <div className="children" aria-label={`Runs started by ${name(run.memberId)}`}>
           {children.map((c) => (
-            <details key={c.id} className={`run ${c.status}`} open data-run={c.id}>
+            <details key={c.id} className={`run ${c.status}`} open data-run={c.id} data-origin={c.origin}>
               <summary>
                 <span className={`badge ${c.status}`}>{STATUS[c.status]}</span>
                 <b>{name(c.memberId)}</b>
@@ -49,6 +52,34 @@ function Detail({ run, runs, now, name }: { run: Run; runs: Run[]; now: number; 
         </div>
       )}
     </>
+  );
+}
+
+/** An agent looking back at a task (spec section 17): shown under the task, folded, and never as a task of its own. */
+function LookBacks({ top, runs, now, name }: { top: Run; runs: Run[]; now: number; name(id: string): string }) {
+  const ids = new Set(runTree(runs, top).map((r) => r.id));
+  const looks = runs.filter((r) => isReview(r) && r.parentRunId !== null && ids.has(r.parentRunId)).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  if (!looks.length) return null;
+  return (
+    <div className="children" aria-label="Looking back">
+      {looks.map((c) => (
+        <details key={c.id} className={`run ${c.status}`} data-run={c.id} data-origin={c.origin}>
+          <summary>
+            <span className={`badge ${c.status}`}>{STATUS[c.status]}</span>
+            <b>{name(c.memberId)}</b>
+            <span className="clip run-input">{LOOKING_BACK}</span>
+            <span className="run-meta">{ORIGIN[c.origin]}</span>
+            <span className="run-meta run-times">{runTimes(c, endOf(c, runs), now)}</span>
+          </summary>
+          <div className="run-body">
+            <p className="hint">After the task, {name(c.memberId)} looked back at it to improve its own memory and skills. This is not a task of yours.</p>
+            {steps(c, name)}
+            {c.error && <p className="run-error">{c.error}</p>}
+            {c.output && <div className="output" data-output>{c.output}</div>}
+          </div>
+        </details>
+      ))}
+    </div>
   );
 }
 
@@ -83,6 +114,7 @@ function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState
             <button type="button" className="btn" onClick={() => onShow(run.id, "log")}><ScrollText size={13} />Show its log</button>
             {run.output && !isPersonal(run) && <button type="button" className="link" onClick={() => reportProblem(run.id)}><Flag size={12} />Report a problem with this answer</button>}
           </div>
+          {!isPersonal(run) && <LookBacks top={run} runs={state.runs} now={now} name={name} />}
           {!isPersonal(run) && <details className="raw">
             <summary>Every step in detail</summary>
             <div className="run-body"><Detail run={run} runs={state.runs} now={now} name={name} /></div>

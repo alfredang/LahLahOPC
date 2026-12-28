@@ -3,7 +3,7 @@
 import { Check, CircleAlert, CornerDownLeft, CornerDownRight, Ellipsis, Hourglass } from "lucide-react";
 import type { WorkforceState } from "../../shared/bridge";
 import { bossOf, duration, flow, seconds, type FlowStep } from "../../shared/workforce/live";
-import type { Run } from "../../shared/workforce/types";
+import { isReview, type Run } from "../../shared/workforce/types";
 import { Person, Robot } from "./Robot";
 import { nameOf } from "./ui";
 
@@ -22,8 +22,8 @@ export function Flow({ state, top, now, open, onPick }: { state: WorkforceState;
   const lanes = [...new Set(steps.flatMap((s) => [s.from, s.to]))];
   const col = (id: string | null) => lanes.indexOf(id);
   const took = (r: Run) => duration(seconds(r.startedAt, r.endedAt ?? now));
-  const busyBelow = (r: Run) => runs.some((c) => c.parentRunId === r.id && c.status === "running");
-  const answered = (r: Run) => runs.some((c) => c.parentRunId === r.id);
+  const busyBelow = (r: Run) => runs.some((c) => c.parentRunId === r.id && c.status === "running" && !isReview(c));
+  const answered = (r: Run) => runs.some((c) => c.parentRunId === r.id && !isReview(c));
 
   const text = (s: FlowStep): [string, string] => {
     const from = name(s.from), to = name(s.to);
