@@ -16,7 +16,8 @@ add to.
 - **People and AI agents, with you as the CEO.** Start from a ready-made company team, load
   a sample company to explore (a coffee brand or a micro drama studio), or start from scratch.
 - **Goals, projects and tasks**: a project serves a company goal, and a task can belong to a project.
-- **CEO Notes**: your own notebook, which no agent reads. Turn a note into a task when it is ready.
+- **CEO Notes**: your own board of sticky notes, which no agent reads. Turn a note into a task when it is ready.
+- **Company Ontology**: the company in pages that every agent can open.
 - **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
   agent (A2A).
@@ -108,8 +109,8 @@ it? Your earlier data is still on the Mac: install
 - **Responsibilities and knowledge base.** Say what each person and agent answers for. Give an agent texts to look things
   up in, such as a price list or a policy: it sees the titles and opens or searches a text when it needs it.
 - **Company.** Write the company name, mission, vision and what the business does once, on the Company page at the top
-  of the sidebar. Every agent reads it before each task.
-- **The sidebar follows two ladders.** Company holds what is above both: Company, CEO Update, Memory and CEO Notes.
+  of the sidebar (Company Profile). Every agent reads it before each task.
+- **The sidebar follows two ladders.** Company holds what is above both: Company Profile, Company Ontology, Company Memory, CEO Update and CEO Notes.
   Work is what is done: Projects, then Tasks. Workforce is who does it: Org Chart, Teams, Human and Agent. Plugins and
   Schedules follow. Your to-do lists are under Lists.
 - **Goals.** On the Company page, under mission and vision: add the goals the company wants to reach, rename them, tick
@@ -126,9 +127,12 @@ it? Your earlier data is still on the Mac: install
   open. Show all, reports, tasks or problems, search by words, and open an entry for the whole answer and a link to
   its task. The sidebar counts today's entries you have not opened; that is kept on this computer only. A report that
   starts with `[SILENT]` is not listed.
-- **CEO Notes** (under Company). Your own notes: add, search, edit, pin and delete, and "Make it a task" opens the
-  new-task box with the note as its text. Notes are saved in the team file, are never put in a prompt, and no agent has
-  a tool that reads them.
+- **CEO Notes** (under Company). A board of sticky notes in six colours: add, drag, edit in place, search, and delete
+  with one Undo. "Make it a task" opens the new-task box with the note as its text. Notes are saved in the team file,
+  are never put in a prompt, and no agent has a tool that reads them.
+- **Company Ontology** (under Company). The company in pages of Markdown: customers, suppliers, processes, policies and
+  more, from seven starters or your own. Bring in `.md` files or save all pages as files. Every agent sees the list of
+  pages in its prompt and opens or searches them with `ontology_read` and `ontology_search`. Only you change them.
 - **Avatars.** Every member has a face: one of 12 robots for an agent and one of 8 drawn people for a person, chosen in
   the member's editor or left on Automatic. A person can use a photo instead, which is cut to a small square and saved
   in the team file. All drawings are the app's own.
@@ -173,6 +177,8 @@ it? Your earlier data is still on the Mac: install
   Only the person who sends the one-time code is answered. It works while the app is open and the computer is awake.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
+  Each job opens as an **agentic workflow**: its trigger, the numbered steps of its instructions and its report as
+  boxes with the mark of the last run, and an Execution tab with that job's runs, where a running one can be stopped.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
 - **Appointments** (under Schedules). Appointments, lists, a calendar and reminders. Agents with the Planner tool can

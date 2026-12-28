@@ -1,5 +1,32 @@
 # Changelog
 
+## [4.9.0] — 2026-12-29
+
+### Added
+- CEO Notes is now a board of sticky notes in six colours. Drag a note where you want it, edit it where it is, search
+  to dim the notes that do not match, and delete one with a single Undo. "Make it a task" still opens the new-task box.
+- Company Ontology, under Company: the company described in pages (customers, suppliers, products and services,
+  processes, policies, people and roles, glossary). "Add page" offers seven starters, Markdown files can be brought in,
+  and all pages can be saved as Markdown files. Every agent sees the list of pages and can open or search them with
+  `ontology_read` and `ontology_search`. Only you change the pages.
+- Agentic workflows. A scheduled job opens as a workflow: boxes from top to bottom for the trigger, each numbered step
+  of the instructions and the report, with the mark of the last run, Pause or Resume, and Run now. Its Execution tab
+  lists that job's runs with counts, a search, and Stop on a running one.
+- A run of a scheduled job records which job it belongs to, and "Run now" is recorded as such.
+
+### Changed
+- The Company section of the sidebar is now Company Profile, Company Ontology, Company Memory, CEO Update, CEO Notes.
+- The top bar is the app's own: the colour of the window, the title in grey, and it follows the theme chosen in
+  Settings and not the system's. On Windows the three window buttons take the same colours.
+- Looks: Company Memory shows its four levels one under the other with a count beside each heading. CEO Update has one
+  bar with the filter as a segmented control and the search. Execution shows who took the task with their avatar, the
+  step marks as small squares, and each step as a tinted box with its number and state at the top.
+- A CEO note is no longer pinned; a pin in an older team file is dropped when the file is read.
+
+### Not built yet in this app
+- Section 28 of the specification (Matrix, Mattermost and Signal as shared bots, and the shared-bot rules for Discord
+  and Slack) is in `docs/WORKFORCE-SPEC.md` but is not built here yet.
+
 ## [4.8.0] — 2026-12-28
 
 Includes everything listed for 4.7.1, which was not released.
