@@ -1,6 +1,7 @@
 // The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
+import { fileOfPage } from "../shared/workforce/ontology";
 import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
@@ -232,7 +233,7 @@ export class WorkforceHost {
         } catch {
           continue;
         }
-        this.engine.start(member.id, schedule.prompt, "schedule", { projectId: schedule.projectId, job: schedule.name.trim() || "Untitled job" });
+        this.startJob(member.id, schedule.prompt, "schedule", schedule);
       }
     }
     for (const id of Object.keys(firstSeen)) {
@@ -586,9 +587,36 @@ export class WorkforceHost {
     if (!text) return fail("Say what the team should do.");
     const member = this.deps.store.team.members.find((m) => m.id === memberId);
     if (!member) return fail("That team member no longer exists.");
-    // A scheduled job run by hand is still that job: its name and its project go with it.
+    // A scheduled job run by hand is still that job: its id, its name and its project go with it.
     const job = typeof scheduleId === "string" ? member.schedules.find((s) => s.id === scheduleId) : undefined;
-    return ok(this.engine.start(memberId, text, "task", { direct: true, ...(job ? { projectId: job.projectId, job: job.name.trim() || "Untitled job" } : {}) }).runId);
+    return ok(job ? this.startJob(memberId, text, "jobnow", job) : this.engine.start(memberId, text, "task", { direct: true }).runId);
+  }
+
+  /** The running executions of scheduled jobs, so that one can be stopped (spec section 27). */
+  private stops = new Map<string, AbortController>();
+  /** A run of a scheduled job records the id of its job, and its name as it is now. */
+  private startJob(memberId: string, text: string, origin: "schedule" | "jobnow", job: Schedule): string {
+    const stop = new AbortController();
+    const { runId, done } = this.engine.start(memberId, text, origin, { ...(origin === "jobnow" ? { direct: true } : {}), projectId: job.projectId, job: job.id, jobName: job.name.trim() || "Untitled job", signal: stop.signal });
+    this.stops.set(runId, stop);
+    void done.finally(() => this.stops.delete(runId));
+    return runId;
+  }
+  stopRun(runId: unknown): Result {
+    const stop = typeof runId === "string" ? this.stops.get(runId) : undefined;
+    if (!stop) return fail("That execution is no longer running.");
+    stop.abort();
+    return ok(undefined);
+  }
+  /** The pages of the Company Ontology as files: a name and the Markdown. */
+  ontologyFiles(): { name: string; text: string }[] {
+    const used = new Set<string>();
+    return (this.deps.store.team.ontology ?? []).map((p) => {
+      let name = fileOfPage(p.title);
+      for (let n = 2; used.has(name.toLowerCase()); n++) name = fileOfPage(`${p.title} ${n}`);
+      used.add(name.toLowerCase());
+      return { name, text: p.text.endsWith("\n") ? p.text : `${p.text}\n` };
+    });
   }
 
   /** Gives a task to one agent or person, or to a team: a card, or a run of its first member. The value is the run's id, or null for a card. */

@@ -1,14 +1,20 @@
-// Scheduled jobs: every agent's schedules in one list, and a form to add one without opening the agent.
-import { CalendarClock, Pencil, Play } from "lucide-react";
-import { useEffect, useState } from "react";
+// Scheduled jobs as agentic workflows (spec section 27): every agent's schedules in one list, a form to add one
+// without opening the agent, and each job opened as a flow of boxes with its executions.
+import { ArrowLeft, CalendarClock, Check, Ellipsis, Pause, Pencil, Play, RefreshCw, Search, Square, X } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { nextRun, owedRun, scheduleProblem, scheduleSummary } from "../../shared/workforce/schedule";
+import { nextRun, owedRun, scheduleProblem, scheduleSummary, scheduleWords } from "../../shared/workforce/schedule";
 import { coordinator, enabledAgent, newSchedule, projectById } from "../../shared/workforce/team";
-import type { Member, Schedule, Team } from "../../shared/workforce/types";
+import { readChannelKey } from "../../shared/workforce/channels";
+import { logDay, logTime } from "../../shared/workforce/log";
+import { JOB_SHOWS, flowBoxes, flowSummary, jobRuns, jobShows, startedBy, type FlowBox, type JobShow } from "../../shared/workforce/workflow";
+import type { Member, Run, Schedule, Team } from "../../shared/workforce/types";
+import { Avatar } from "./Avatar";
+import { ExecRow } from "./ExecRow";
 import { thisComputer, tray } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
-import { Modal, StartTeam, Switch, attempt, clock, useShell } from "./ui";
+import { Modal, Seg, StartTeam, Switch, attempt, clock, useNow, useShell } from "./ui";
 
 /** The next run as this computer will start it: an interval counts from its last run, or from when the job was first seen. */
 function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date | null {
@@ -23,6 +29,8 @@ export function Jobs({ state }: { state: WorkforceState }) {
   const shell = useShell();
   const [editing, setEditing] = useState<{ memberId: string; schedule: Schedule; isNew: boolean } | null>(null);
   const [error, setError] = useState("");
+  /** The workflow that is open, by the id of its job. */
+  const [openJob, setOpenJob] = useState("");
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000);
@@ -33,15 +41,26 @@ export function Jobs({ state }: { state: WorkforceState }) {
     agent, schedule, next: schedule.enabled && agent.enabled && !scheduleProblem(schedule) ? upcoming(schedule, device.firstSeen[schedule.id], now) : null,
   }))).sort((a, b) => (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity) || a.schedule.name.localeCompare(b.schedule.name));
   const edit = (op: Parameters<typeof window.workforce.edit>[0]) => void attempt(window.workforce.edit(op), setError);
-  const runNow = async (job: Job) => {
+  /** From the list it opens the live view; from the workflow it stays there, where the boxes show how it goes. */
+  const runNow = async (job: Job, stay = false) => {
     if (!(await shell.consent())) return;
-    if (await attempt(window.workforce.run(job.agent.id, job.schedule.prompt, job.schedule.id), setError)) shell.go("tasks", "live");
+    if ((await attempt(window.workforce.run(job.agent.id, job.schedule.prompt, job.schedule.id), setError)) && !stay) shell.go("tasks", "live");
   };
+
+  const opened = jobs.find((j) => j.schedule.id === openJob);
+  const editor = editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />;
+  if (opened) return (
+    <>
+      <Workflow state={state} job={opened} onBack={() => setOpenJob("")} onRun={() => void runNow(opened, true)} onEdit={() => setEditing({ memberId: opened.agent.id, schedule: opened.schedule, isNew: false })}
+        onPause={() => edit({ type: "schedule.save", memberId: opened.agent.id, schedule: { ...opened.schedule, enabled: !opened.schedule.enabled } })} error={error} />
+      {editor}
+    </>
+  );
 
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>Work your agents do on a timetable. Jobs run while LahLah OPC is open or in the {tray}.</p>
+        <p>Agentic workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
         {agents.length > 0
           ? <button className="btn primary" onClick={() => setEditing({ memberId: (coordinator(team) ?? agents[0]).id, schedule: newSchedule(), isNew: true })}>New scheduled job</button>
           : team.members.length === 0 ? <StartTeam onError={setError} /> : <button className="btn" onClick={() => shell.go("agent")}>Add an agent first</button>}
@@ -52,13 +71,13 @@ export function Jobs({ state }: { state: WorkforceState }) {
       )}
       {error && <p className="run-error" role="alert">{error}</p>}
       {jobs.length === 0 ? <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three to-dos that matter most.”</p> : (
-        <ul className="rows members" aria-label="Scheduled jobs">
+        <ul className="rows members" aria-label="Agentic workflows">
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";
             return (
               <li key={s.id} className={`row member${next ? "" : " off"}`} data-job={name}>
                 <span className="avatar"><CalendarClock size={16} /></span>
-                <button type="button" className="body" onClick={() => setEditing({ memberId: agent.id, schedule: s, isNew: false })}>
+                <button type="button" className="body" title="Open the workflow" onClick={() => setOpenJob(s.id)}>
                   <span className="title">{name}<span className="tag">{agent.name}</span></span>
                   <span className="meta">
                     <span>{scheduleSummary(s)}</span>
@@ -76,8 +95,106 @@ export function Jobs({ state }: { state: WorkforceState }) {
           })}
         </ul>
       )}
-      {editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />}
+      {editor}
     </div>
+  );
+}
+
+const MARK = { done: <Check size={12} strokeWidth={4} />, failed: <X size={12} strokeWidth={4} />, running: <Ellipsis size={13} strokeWidth={3.5} />, none: null };
+const MARK_NAME = { done: "Done in the last run", failed: "The last run failed here", running: "Running now", none: "" };
+/** The run's date and time, as its name in the list. */
+const runName = (r: Run, now: Date) => `${logDay(r.startedAt, now)}, ${logTime(r.startedAt).slice(0, 5)}`;
+
+/** One job as a workflow: its boxes from top to bottom, and the table of its executions. */
+function Workflow({ state, job, onBack, onRun, onPause, onEdit, error }: { state: WorkforceState; job: Job; onBack(): void; onRun(): void; onPause(): void; onEdit(): void; error: string }) {
+  const { team } = state;
+  const { agent, schedule: s, next } = job;
+  const [tab, setTab] = useState<"workflow" | "execution">("workflow");
+  const [show, setShow] = useState<JobShow>("all");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState("");
+  const [, refresh] = useState(0);
+  const [problem, setProblem] = useState("");
+  const runs = jobRuns(state.runs, s.id);
+  const time = useNow(runs.some((r) => r.status === "running"));
+  const name = s.name || "Untitled job";
+  const phone = Object.entries(state.device.channels).some(([key, link]) => readChannelKey(key)?.memberId === agent.id && link.sendsScheduled && !!link.user);
+  const boxes = flowBoxes(s, agent.name, scheduleWords(s), next ? `Next run ${runTime(next)}` : s.enabled ? "No next run" : "Paused: no next run", runs[0], phone);
+  const now = new Date();
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const listed = runs.filter((r) => jobShows(r, show) && words.every((w) => `${runName(r, now)} ${agent.name} ${startedBy(r)} ${r.output} ${r.error}`.toLowerCase().includes(w)));
+  return (
+    <div className="wf" data-workflow={name}>
+      <div className="wf-bar">
+        <button type="button" className="btn" onClick={onBack}><ArrowLeft size={13} />All workflows</button>
+        <h2 className="flow-name">{name}</h2>
+        <Seg<"workflow" | "execution"> label="Workflow or its executions" value={tab} options={[["workflow", "Workflow"], ["execution", "Execution"]]} onPick={setTab} />
+      </div>
+      {(error || problem) && <p className="run-error" role="alert">{error || problem}</p>}
+      {tab === "workflow" ? (
+        <>
+          <p className="flow-about" data-flow-summary>{flowSummary(s.prompt) || "No instructions yet."}</p>
+          <div className="wf-bar flow-bar">
+            <span className={`badge ${s.enabled ? "st-completed" : "st-stopped"}`} data-flow-status>{s.enabled ? "Active" : "Paused"}</span>
+            {s.changedAt && <small data-flow-updated>Workflow updated: {clock(s.changedAt)}</small>}
+            <span className="grow" />
+            <button type="button" className="btn" onClick={onEdit}><Pencil size={13} />Edit</button>
+            <button type="button" className="btn" onClick={onPause}>{s.enabled ? <Pause size={13} /> : <Play size={13} />}{s.enabled ? "Pause" : "Resume"}</button>
+            <button type="button" className="btn primary" disabled={!enabledAgent(agent)} onClick={onRun}><Play size={13} />Run now</button>
+          </div>
+          <ol className="flow" aria-label="Steps of the workflow">
+            {boxes.map((b, i) => (
+              <Fragment key={i}>
+                {i > 0 && <li className="flow-join" aria-hidden="true"><i /></li>}
+                <FlowCard box={b} team={team} agent={agent} />
+              </Fragment>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <>
+          <div className="wf-bar ex-bar">
+            <div className="seg" role="radiogroup" aria-label="Show">
+              {JOB_SHOWS.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={show === id} data-show={id} onClick={() => setShow(id)}>{label}<span className="count">{runs.filter((r) => jobShows(r, id)).length}</span></button>)}
+            </div>
+            <label className="search">
+              <Search size={15} />
+              <input aria-label="Search executions" placeholder="Search executions" value={query} onChange={(e) => setQuery(e.target.value)} />
+              {query && <button type="button" className="icon" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
+            </label>
+            <button type="button" className="btn" aria-label="Refresh" title="Refresh" onClick={() => refresh((n) => n + 1)}><RefreshCw size={14} /></button>
+          </div>
+          {runs.length === 0 ? <p className="empty">This workflow has not run yet. Press “Run now” on the Workflow tab, or wait for its next time.</p> : (
+            <div className="ex-wrap">
+              <table className="ex-table" aria-label="Executions">
+                <thead><tr><th>Status</th><th>Execution</th><th>Start time</th><th>End time</th><th>Duration</th><th>Steps</th></tr></thead>
+                <tbody>
+                  {listed.slice(0, 100).map((r) => (
+                    <ExecRow key={r.id} state={state} run={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? "" : r.id)} time={time} title={runName(r, now)} sub={`${agent.name} · ${startedBy(r)}`}
+                      extra={r.status === "running" && <button type="button" className="btn slim ex-stop" aria-label="Stop this execution" onClick={() => void attempt(window.workforce.stopRun(r.id), setProblem)}><Square size={11} />Stop</button>} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {runs.length > 0 && listed.length === 0 && <p>No execution matches.</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function FlowCard({ box: b, team, agent }: { box: FlowBox; team: Team; agent: Member }) {
+  return (
+    <li className={`flow-box ${b.mark}`} data-box={b.title} data-kind={b.kind} data-mark={b.mark}>
+      <span className="flow-tag" data-tag>{b.tag}</span>
+      <span className="flow-title">
+        {b.mark !== "none" && <i className="flow-mark" title={MARK_NAME[b.mark]}>{MARK[b.mark]}</i>}
+        {b.kind === "step" && <Avatar team={team} member={agent} size={20} />}
+        <b>{b.title}</b>
+      </span>
+      {b.points.length > 0 && <ul>{b.points.map((p, i) => <li key={i}>{p}</li>)}</ul>}
+    </li>
   );
 }
 

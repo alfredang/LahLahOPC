@@ -44,7 +44,8 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const now = Date.now();
-  const entries = updateEntries(runs);
+  const jobs = team.members.flatMap((m) => m.schedules);
+  const entries = updateEntries(runs, (id) => jobs.find((s) => s.id === id)?.name.trim() || undefined);
   const name = (id: string) => nameOf(team, id) || "A removed member";
   const shown = filterUpdates(entries, show, query, name);
   const toggle = (e: UpdateEntry) => {
@@ -53,13 +54,16 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
   };
   return (
     <div className="wf" data-ceo-update>
-      <div className="wf-bar">
-        {SHOWS.map(([id, label]) => (
-          <button key={id} type="button" className="pill" data-show={id} aria-pressed={show === id} onClick={() => setShow(id)}>{label}<span className="count">{entries.filter((e) => showsIn(e, id)).length}</span></button>
-        ))}
+      <p className="lede">What your agents report to you: the answer when a task is done, and the report of every scheduled job.</p>
+      <div className="wf-bar ex-bar">
+        <div className="seg" role="radiogroup" aria-label="Show">
+          {SHOWS.map(([id, label]) => (
+            <button key={id} type="button" role="radio" data-show={id} aria-checked={show === id} onClick={() => setShow(id)}>{label}<span className="count">{entries.filter((e) => showsIn(e, id)).length}</span></button>
+          ))}
+        </div>
         <label className="search">
           <Search size={15} />
-          <input aria-label="Search CEO Update" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input aria-label="Search CEO Update" placeholder="Search updates" value={query} onChange={(e) => setQuery(e.target.value)} />
           {query && <button type="button" className="icon" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
         </label>
       </div>

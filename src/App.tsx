@@ -205,6 +205,7 @@ export function App() {
     </button>
   );
   const unread = unopenedToday(updateEntries(workforce.runs), openedUpdates, now);
+  const mac = window.planner.platform === "darwin";
   const unfolded = (name: string) => !folded.includes(`head:${name}`);
   const heading = (name: string, extra?: ReactNode) => (
     <div className="side-head">
@@ -215,6 +216,7 @@ export function App() {
 
   return (
     <WorkforceShell state={workforce} go={openArea}>
+    <div className={`titlebar${mac ? " mac" : ""}`} data-titlebar>LahLah OPC</div>
     <div className="app">
       <nav className="side" aria-label="Views">
         <div className="wordmark">

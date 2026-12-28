@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, net, powerMonitor, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
 import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import { readSkillFile } from "../shared/workforce/library";
@@ -44,6 +44,20 @@ let workforce: WorkforceHost | null = null;
 let workforceStore: WorkforceStore | null = null;
 const live = new Set<Notification>(); // a notification that is garbage collected loses its click
 
+/** The window background of the app's two themes (src/styles.css, --bg and --muted): the top bar has the same colour. */
+const BAR = { light: { color: "#f1f1f3", symbolColor: "#45454d" }, dark: { color: "#141417", symbolColor: "#c9c9d1" } };
+/** The top bar follows the app's own theme, not the system's: System, Light or Dark in Settings. */
+function applyTheme() {
+  const theme = data.settings.theme;
+  const source = theme === "light" || theme === "dark" ? theme : "system";
+  if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source;
+  const bar = BAR[nativeTheme.shouldUseDarkColors ? "dark" : "light"];
+  if (!win || win.isDestroyed()) return;
+  win.setBackgroundColor(bar.color);
+  // Windows draws its three buttons over the app's own bar, in the bar's colours. The Mac keeps its traffic lights.
+  if (!isMac) win.setTitleBarOverlay?.({ ...bar, height: 32 });
+}
+
 /** Links leave the app only as https, opened in the default browser. */
 const isHttps = (u: unknown): u is string => {
   try {
@@ -57,11 +71,14 @@ function createWindow() {
   const windowSession = session.fromPartition(WINDOW_SESSION);
   win = new BrowserWindow({
     width: 1240,
-    height: 820,
+    height: 820 + (isMac ? 28 : 32), // the pages keep their height under the app's own top bar
     minWidth: 760,
     minHeight: 520,
     title: NAME,
-    backgroundColor: "#f1f1f3",
+    backgroundColor: BAR[nativeTheme.shouldUseDarkColors ? "dark" : "light"].color,
+    // The app draws its own top bar, in the colour of the window, with the system's buttons on it.
+    titleBarStyle: isMac ? "hiddenInset" : "hidden",
+    ...(isMac ? {} : { titleBarOverlay: { ...BAR[nativeTheme.shouldUseDarkColors ? "dark" : "light"], height: 32 } }),
     icon: isMac ? undefined : path.join(here, "icon.png"),
     show: false,
     webPreferences: {
@@ -78,6 +95,7 @@ function createWindow() {
     },
   });
   win.once("ready-to-show", () => win?.show());
+  applyTheme();
   win.on("close", (e) => {
     // Closing the window keeps the app in the tray, so schedules, the board and webhooks keep working.
     if (quitting || !workforceStore?.device.keepInBackground || !tray) return;
@@ -169,6 +187,8 @@ if (!app.requestSingleInstanceLock()) {
     const store = new PlannerStore(userData);
     let first: { data: PlannerData; warning: string | null } | null = store.load();
     data = first.data;
+    applyTheme();
+    nativeTheme.on("updated", applyTheme);
     const savePlanner = (next: PlannerData) => {
       const clean = readData(JSON.stringify(next));
       store.save(clean);
@@ -236,7 +256,7 @@ if (!app.requestSingleInstanceLock()) {
       first = null;
       return { data, warning: w };
     });
-    handle("save", (next: PlannerData) => savePlanner(next));
+    handle("save", (next: PlannerData) => { savePlanner(next); applyTheme(); });
     handle("export", async () => {
       const day = new Date().toLocaleDateString("en-CA");
       const r = await dialog.showSaveDialog(win!, { defaultPath: `LahLah OPC planner ${day}.json`, filters: [{ name: "Planner backup", extensions: ["json"] }] });
@@ -264,6 +284,19 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:ask-again", (id) => wf.askAgain(id));
     handle("wf:run", (memberId, input, scheduleId) => wf.run(memberId, input, scheduleId));
     handle("wf:give-task", (task) => wf.giveTask(task));
+    handle("wf:stop-run", (runId) => wf.stopRun(runId));
+    handle("wf:ontology-save", async () => {
+      const files = wf.ontologyFiles();
+      if (files.length === 0) return { ok: false, error: "There is no page to save yet." };
+      const r = await dialog.showOpenDialog(win!, { title: "Choose a folder for the pages", buttonLabel: "Save here", properties: ["openDirectory", "createDirectory"] });
+      if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+      try {
+        for (const f of files) fs.writeFileSync(path.join(r.filePaths[0], f.name), f.text);
+        return { ok: true, value: files.length };
+      } catch {
+        return { ok: false, error: "The pages could not be saved there." };
+      }
+    });
     handle("wf:open-log-folder", async () => {
       const dir = workforceStore!.logDir;
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

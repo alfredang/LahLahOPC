@@ -1,11 +1,12 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { Bot, Brain, Building2, Cable, FolderKanban, Megaphone, NotebookPen, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { BookOpen, Bot, Brain, Building2, StickyNote, Cable, FolderKanban, Megaphone, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
 import { Asks } from "./Asks";
 import { CeoNotes } from "./CeoNotes";
 import { CeoUpdate } from "./CeoUpdate";
+import { Ontology } from "./Ontology";
 import { Projects } from "./Projects";
 import { Channels } from "./Channels";
 import { Company } from "./Company";
@@ -22,10 +23,11 @@ import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
 /** The sidebar follows the two ladders (spec section 24). Company holds what is above both. */
 export const COMPANY_VIEWS = [
-  { id: "company", title: "Company", icon: Building2 },
+  { id: "company", title: "Company Profile", icon: Building2 },
+  { id: "ontology", title: "Company Ontology", icon: BookOpen },
+  { id: "memory", title: "Company Memory", icon: Brain },
   { id: "update", title: "CEO Update", icon: Megaphone },
-  { id: "memory", title: "Memory", icon: Brain },
-  { id: "notes", title: "CEO Notes", icon: NotebookPen },
+  { id: "notes", title: "CEO Notes", icon: StickyNote },
 ] as const;
 /** What is done: company goals (on the Company page), then projects, then tasks. */
 export const WORK_VIEWS = [
@@ -55,6 +57,7 @@ export function WorkforceScreen({ view, group, state, tasks }: { view: Workforce
     case "update": return <CeoUpdate state={state} />;
     case "memory": return <MemoryPage state={state} />;
     case "notes": return <CeoNotes state={state} />;
+    case "ontology": return <Ontology state={state} />;
     case "projects": return <Projects state={state} />;
     case "tasks": return <Tasks state={state} {...tasks} />;
     case "human":

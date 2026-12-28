@@ -9,12 +9,12 @@ import { Memory } from "./Memory";
 import { AddProject, ProjectRow, counts, many } from "./Projects";
 import { useShell } from "./ui";
 
-function Level({ id, title, about, children }: { id: string; title: string; about: string; children: ReactNode }) {
+function Level({ id, title, count, about, children }: { id: string; title: string; count: number; about: string; children: ReactNode }) {
   return (
-    <section className="card level" data-level={id} aria-label={title}>
-      <h2>{title}</h2>
-      <p>{about}</p>
-      {children}
+    <section className="level" data-level={id} aria-label={title}>
+      <h2>{title}<span className="count">{count}</span></h2>
+      <div className="card">{children}</div>
+      <p className="level-about">{about}</p>
     </section>
   );
 }
@@ -28,17 +28,17 @@ export function MemoryPage({ state }: { state: WorkforceState }) {
   const agents = team.members.filter((m) => m.kind === "agent");
   return (
     <div className="wf" data-memory-page>
-      <div className="wf-bar"><p>What your agents remember, in four levels. An agent reads the instructions of every level that fits its task, and the newest notes. It opens the rest when it needs them.</p></div>
+      <p className="lede">What your agents keep from one task to the next, in four levels. They follow every instruction, see the newest notes, and open the rest when a task needs it.</p>
       <div className="levels">
-        <Level id="company" title="Company" about="The handbook. It holds for every agent, in every task.">
+        <Level id="company" title="Company" count={ceo ? (ceo.memory ?? []).length : 0} about="The handbook. It holds for every agent, in every task.">
           {ceo ? <Memory team={team} keeper={ceo.id} of="handbook" /> : <p className="hint">The handbook belongs to the CEO. Put a person at the top of the org chart to start it.</p>}
         </Level>
-        <Level id="project" title="Projects" about="A piece of work with its own rules and facts. Pick the project when you give a task, and the agents on it read them.">
+        <Level id="project" title="Projects" count={projects.length} about="A piece of work with its own rules and facts. Pick the project when you give a task, and the agents on it read them.">
           <AddProject />
           {projects.map((p) => <ProjectRow key={p.id} project={p} team={team} />)}
           {projects.length === 0 && <p className="hint">No projects yet.</p>}
         </Level>
-        <Level id="team" title="Teams" about="How one team works, and what it knows. Read in the tasks of that team, and by its agents in tasks of the whole company.">
+        <Level id="team" title="Teams" count={crews.length} about="How one team works, and what it knows. Read in the tasks of that team, and by its agents in tasks of the whole company.">
           {crews.map((c) => (
             <details key={c.id} className="sub" data-team-memory={c.name}>
               <summary><b className="clip">{c.name}</b> <small>{counts(team, { team: c.id })}</small></summary>
@@ -47,7 +47,7 @@ export function MemoryPage({ state }: { state: WorkforceState }) {
           ))}
           {crews.length === 0 && <p className="hint">No teams yet. A department in the org chart is a team, and you can make your own on the Teams page.</p>}
         </Level>
-        <Level id="agent" title="Agents" about="What one agent keeps for itself. It is in the agent's own editor, with the skills it learned.">
+        <Level id="agent" title="Agents" count={agents.length} about="What one agent keeps for itself. It is in the agent's own editor, with the skills it learned.">
           {agents.length > 0 && (
             <ul className="memory">
               {agents.map((m) => (
