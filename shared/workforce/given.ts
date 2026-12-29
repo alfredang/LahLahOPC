@@ -1,6 +1,9 @@
-// A to-do given to the team: what its row says. The link is `itemId`, on the run and on the board card.
+// A task given to the team: what its row says. The link is `itemId`, on the run and on the board card.
 import { personalTask } from "./log";
 import type { Run, Team } from "./types";
+
+/** The executions of a task (spec section 31): the top-level runs it was given as, newest first. */
+export const taskRuns = (runs: Run[], itemId: string): Run[] => runs.filter((r) => r.itemId === itemId && !r.parentRunId).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 
 export interface GivenState { kind: "waiting" | "working" | "done" | "failed"; text: string; /** The run to show; null while a card waits for its first one. */ runId: string | null }
 

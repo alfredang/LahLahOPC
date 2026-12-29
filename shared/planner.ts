@@ -18,7 +18,7 @@ export const addDays = (t: number, n: number) => {
 
 export type View = { type: "today" | "appointments" | "tasks" | "calendar" | "archive" | "settings" } | { type: "list"; id: string };
 
-/** Overdue means a to-do past its due time, or an appointment on an earlier day still not ticked off. */
+/** Overdue means a task past its due time, or an appointment on an earlier day still not ticked off. */
 export function isOverdue(i: Item, now: number): boolean {
   if (i.done || i.date === null) return false;
   return i.kind === "task" ? i.date < now : i.date < startOfDay(now);
@@ -39,7 +39,7 @@ export function itemsFor(view: View, items: Item[], now: number): Item[] {
   const byDate = (a: Item, b: Item) => a.date! - b.date! || a.createdAt - b.createdAt;
   switch (view.type) {
     case "today":
-      return open.filter((i) => i.date !== null && i.date < addDays(now, 1)).sort(byDate);
+      return open.filter((i) => i.kind === "appointment" && i.date !== null && i.date < addDays(now, 1)).sort(byDate);
     case "appointments":
       return open.filter((i) => i.kind === "appointment" && i.date !== null).sort(byDate);
     case "tasks":
@@ -47,17 +47,29 @@ export function itemsFor(view: View, items: Item[], now: number): Item[] {
     case "list":
       return open.filter((i) => i.listId === view.id).sort(compareItems);
     case "archive":
-      return items.filter((i) => i.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+      return items.filter((i) => i.done && i.kind === "appointment").sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
     default:
       return [];
   }
 }
 
-export function searchItems(items: Item[], lists: List[], query: string): Item[] {
+/** The filters of Work ▸ Tasks (spec section 31). Appointments are never among them. */
+export type TaskShow = "all" | "today" | "pinned" | "done";
+export const TASK_SHOWS: [TaskShow, string][] = [["all", "All tasks"], ["today", "Due today"], ["pinned", "Pinned tasks"], ["done", "Done"]];
+export function tasksFor(show: TaskShow, items: Item[], now: number): Item[] {
+  const tasks = items.filter((i) => i.kind === "task");
+  if (show === "done") return tasks.filter((i) => i.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+  const open = tasks.filter((i) => !i.done).sort(compareItems);
+  return show === "pinned" ? open.filter((i) => i.pinned) : show === "today" ? open.filter((i) => i.date !== null && i.date < addDays(now, 1)) : open;
+}
+
+/** `kind` keeps the search to tasks, or to appointments. */
+export function searchItems(items: Item[], lists: List[], query: string, kind?: Item["kind"]): Item[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const names = new Map(lists.map((l) => [l.id, l.name]));
   return items
     .filter((i) => {
+      if (kind && i.kind !== kind) return false;
       const hay = `${i.title} ${i.notes} ${i.listId ? (names.get(i.listId) ?? "") : ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     })
@@ -106,6 +118,7 @@ export function readData(json: string): PlannerData {
       listId: listIds.has(i.listId) ? i.listId : null,
       createdAt,
       doneAt: Number.isFinite(i.doneAt) ? i.doneAt : null,
+      ...(typeof i.projectId === "string" && i.projectId ? { projectId: i.projectId } : {}),
     });
   }
   const s = raw.settings ?? {};

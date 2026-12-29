@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PlannerStore } from "../electron/store";
-import { dueReminders, emptyData, isOverdue, itemsFor, monthDays, readData, searchItems } from "../shared/planner";
+import { dueReminders, emptyData, isOverdue, itemsFor, monthDays, readData, searchItems, tasksFor } from "../shared/planner";
 import type { Item } from "../shared/types";
 
 const now = new Date(2026, 11, 24, 10, 30).getTime();
@@ -24,10 +24,15 @@ describe("views", () => {
     item("gone", { done: true, doneAt: now, date: now }),
   ];
   it("shows the right items", () => {
-    expect(ids(itemsFor({ type: "today" }, items, now))).toEqual(["late", "lunch"]);
+    // Schedules lists appointments only, Tasks tasks only (spec section 31).
+    expect(ids(itemsFor({ type: "today" }, items, now))).toEqual(["lunch"]);
+    expect(ids(tasksFor("today", items, now))).toEqual(["late"]);
+    expect(ids(tasksFor("all", items, now))).toEqual(["pin", "urgent", "late", "next", "undated"]);
+    expect(ids(tasksFor("pinned", items, now))).toEqual(["pin"]);
+    expect(ids(tasksFor("done", items, now))).toEqual(["gone"]);
+    expect(ids(itemsFor({ type: "archive" }, [...items, item("met", { kind: "appointment", date: now - hour, done: true, doneAt: now })], now))).toEqual(["met"]);
     expect(ids(itemsFor({ type: "appointments" }, items, now))).toEqual(["lunch"]);
     expect(ids(itemsFor({ type: "tasks" }, items, now))).toEqual(["pin", "urgent", "late", "next", "undated"]);
-    expect(ids(itemsFor({ type: "archive" }, items, now))).toEqual(["gone"]);
   });
   it("knows what is overdue", () => {
     expect(isOverdue(items[1], now)).toBe(true);
@@ -38,6 +43,15 @@ describe("views", () => {
     const all = [item("a", { title: "Call Ben", listId: "l" }), item("b", { notes: "ask ben" }), item("c")];
     expect(ids(searchItems(all, [{ id: "l", name: "Clients" }], "BEN"))).toEqual(["a", "b"]);
     expect(ids(searchItems(all, [{ id: "l", name: "Clients" }], "clients ben"))).toEqual(["a"]);
+    const mixed = [item("t", { title: "Ben report" }), item("m", { title: "Meet Ben", kind: "appointment", date: now })];
+    expect(ids(searchItems(mixed, [], "ben", "task"))).toEqual(["t"]);
+    expect(ids(searchItems(mixed, [], "ben", "appointment"))).toEqual(["m"]);
+  });
+  it("keeps the project of a task, and leaves it out when there is none", () => {
+    const data = { ...emptyData(), items: [item("a", { projectId: "p1" }), item("b")] };
+    const back = readData(JSON.stringify(data)).items;
+    expect(back[0].projectId).toBe("p1");
+    expect("projectId" in back[1]).toBe(false);
   });
 });
 

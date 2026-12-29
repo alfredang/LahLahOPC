@@ -1,4 +1,4 @@
-// Tasks: the to-dos (shown by App), and the team at work: choose how it collaborates, give it something to do,
+// Tasks: the task list (shown by App), and the team at work: choose how it collaborates, give it something to do,
 // watch it, and look back at every task.
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -22,7 +22,7 @@ const ABOUT_TEAM: Record<Mode, string> = {
   a2a: "The lead, or the agent you pick, takes it. The team's members message each other.",
 };
 
-export const TASKS_VIEWS = [["todo", "To-do"], ["live", "Live team"], ["board", "Board"], ["log", "Execution"], ["history", "History"]] as const;
+export const TASKS_VIEWS = [["todo", "Tasks"], ["live", "Live team"], ["board", "Board"], ["log", "Execution"], ["history", "History"]] as const;
 export type TasksView = (typeof TASKS_VIEWS)[number][0];
 /** The switch at the top right of the page, on every view. The board is always there: any task can go on it. */
 export function ViewSwitch({ view, onView }: { view: TasksView; onView(v: TasksView): void }) {
@@ -46,7 +46,7 @@ export function BuildTeam() {
   );
 }
 
-/** Every view but To-do, which App shows with the planner's list. `run` is a task to open on. */
+/** Every view but the task list, which App shows with the planner's list. `run` is a task to open on. */
 export function Tasks({ state, view, run, onView }: { state: WorkforceState; view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void }) {
   const { team, device } = state;
   const shell = useShell();

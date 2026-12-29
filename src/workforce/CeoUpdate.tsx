@@ -1,4 +1,5 @@
 // CEO Update, under Company (spec section 23): what the agents report to the CEO, newest first and by day.
+// An entry opens in a panel docked at the side of the list, never in a window of its own (spec section 32).
 import { ArrowRight, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -48,12 +49,15 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
   const entries = updateEntries(runs, (id) => jobs.find((s) => s.id === id)?.name.trim() || undefined);
   const name = (id: string) => nameOf(team, id) || "A removed member";
   const shown = filterUpdates(entries, show, query, name);
+  /** The entry in the side panel. One that is filtered away or cleared closes the panel. */
+  const reading = entries.find((e) => e.id === open);
   const toggle = (e: UpdateEntry) => {
     setOpen(open === e.id ? null : e.id);
     markOpened(e.id);
   };
   return (
-    <div className="wf" data-ceo-update>
+    <div className={`wf up-page${reading ? " reading" : ""}`} data-ceo-update>
+      <div className="up-main">
       <p className="lede">What your agents report to you: the answer when a task is done, and the report of every scheduled job.</p>
       <div className="wf-bar ex-bar">
         <div className="seg" role="radiogroup" aria-label="Show">
@@ -86,23 +90,34 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
                         {e.kind === "report" && <span className="tag">Report</span>}
                         <small>{name(e.run.memberId)} · {time(e.at)}</small>
                       </span>
-                      {!isOpen && <span className="up-preview">{e.preview}</span>}
+                      <span className="up-preview">{e.preview}</span>
                     </span>
                     {!opened.has(e.id) && <span className="up-dot" title="Not opened yet" />}
                   </button>
-                  {isOpen && (
-                    <div className="up-body">
-                      {e.problem && <p className="run-error" role="alert">{e.run.error || "It failed."}</p>}
-                      {e.run.output.trim() && <div className="output">{e.run.output}</div>}
-                      <button type="button" className="link" onClick={() => shell.go("tasks", "log", e.id)}>Open the task in Tasks<ArrowRight size={12} /></button>
-                    </div>
-                  )}
                 </li>
               );
             })}
           </ul>
         </details>
       ))}
+      </div>
+      {reading && (
+        <aside className="up-panel" aria-label={`Update: ${reading.title}`} data-update-panel={reading.title}>
+          <header>
+            <Avatar team={team} member={team.members.find((m) => m.id === reading.run.memberId) ?? null} size={34} />
+            <span className="up-text">
+              <b>{reading.title}</b>
+              <small>{name(reading.run.memberId)} · {dayName(dayOf(reading.at), now)}, {time(reading.at)}{reading.kind === "report" ? " · Report" : ""}</small>
+            </span>
+            <button type="button" className="icon" aria-label="Close the update" title="Close" onClick={() => setOpen(null)}><X size={16} /></button>
+          </header>
+          <div className="up-body">
+            {reading.problem && <p className="run-error" role="alert">{reading.run.error || "It failed."}</p>}
+            {reading.run.output.trim() && <div className="output">{reading.run.output}</div>}
+            <button type="button" className="link" onClick={() => shell.go("tasks", "log", reading.id)}>Open the task in Tasks<ArrowRight size={12} /></button>
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

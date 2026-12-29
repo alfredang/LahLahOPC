@@ -8,6 +8,8 @@ interface Props {
   item: Item;
   now: number;
   list?: string;
+  /** The project a task belongs to. */
+  project?: string;
   /** What the team does with it. */
   team?: ReactNode;
   onToggle(): void;
@@ -15,7 +17,7 @@ interface Props {
   onOpen(): void;
 }
 
-export function ItemRow({ item, now, list, team, onToggle, onPin, onOpen }: Props) {
+export function ItemRow({ item, now, list, project, team, onToggle, onPin, onOpen }: Props) {
   const link = firstLink(item.notes);
   return (
     <li className={item.done ? "row done" : "row"}>
@@ -26,7 +28,8 @@ export function ItemRow({ item, now, list, team, onToggle, onPin, onOpen }: Prop
           {item.date !== null && <span className={isOverdue(item, now) ? "late" : undefined}>{when(item.date, now)}</span>}
           {item.kind === "appointment" && <span>Appointment</span>}
           {item.priority !== "none" && <span className={`prio ${item.priority}`}>{item.priority[0].toUpperCase() + item.priority.slice(1)}</span>}
-          {list && <span>{list}</span>}
+          {project && <span data-project>{project}</span>}
+          {list && list !== project && <span>{list}</span>}
           {item.notes && <span className="clip">{item.notes}</span>}
         </span>
       </button>

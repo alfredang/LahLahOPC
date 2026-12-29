@@ -12,6 +12,8 @@ export interface Item {
   pinned: boolean;
   priority: Priority;
   listId: string | null;
+  /** The project a task belongs to (spec section 31). Left out when there is none. */
+  projectId?: string;
   createdAt: number;
   doneAt: number | null;
 }

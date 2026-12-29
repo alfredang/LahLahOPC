@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { applyOp } from "../shared/workforce/ops";
 import { emptyData } from "../shared/planner";
 import { agentsOffModel, emptyTeam, groupOf, newCard, newConnector, newMember, newSchedule, newSkill, parseTeam, serializeTeam, setAgentsModel, starterTeam } from "../shared/workforce/team";
-import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
+import { SAMPLES, sampleInfo, samplePlanner, sampleRuns } from "../shared/workforce/templates";
+import { updateEntries } from "../shared/workforce/update";
+import { allCrews } from "../shared/workforce/teams";
+import { jobRuns } from "../shared/workforce/workflow";
 import type { Team } from "../shared/workforce/types";
 
 const apply = (team: Team, op: Parameters<typeof applyOp>[1], deviceDefault: Parameters<typeof applyOp>[2] = null) => {
@@ -28,36 +31,82 @@ describe("team operations", () => {
 
   it("loads a sample company, and sample planner items into an empty planner only (spec section 14)", () => {
     const team = apply(emptyTeam(), { type: "team.sample", sample: "kopi-kakis" });
-    expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([11, 1, 0, 3, "Kopi Kakis"]);
+    expect([team.members.length, team.skills.length, team.connectors.length, team.cards.length, team.company.name]).toEqual([11, 4, 1, 7, "Kopi Kakis"]);
     expect([team.company.about, team.company.vision, team.company.mission].every((t) => t && t.length > 40)).toBe(true);
     const managers = (t: Team) => t.members.map((m) => `${m.name}>${t.members.find((x) => x.id === m.managerId)?.name ?? "-"}`).join(" ");
     expect(managers(team)).toBe("You>- Denise>You Rachel>Denise Marcus>Denise Farid>Denise Chloe>Rachel Ethan>Rachel Daniel>Marcus Arjun>Marcus Siti>Farid Nadia>Farid");
     expect(team.members.filter((m) => m.kind === "human").map((m) => m.name)).toEqual(["You", "Siti", "Nadia"]);
     expect(team.coordinatorId).toBe(named(team, "Denise").id);
     expect(named(team, "Denise").schedules.map((s) => [s.name, s.enabled, s.kind, s.time])).toEqual([["Morning brief", false, "daily", "08:00"]]);
-    expect([named(team, "Arjun").connectorIds, named(team, "Chloe").skillIds]).toEqual([[], [team.skills[0].id]]);
+    expect([named(team, "Arjun").connectorIds, named(team, "Chloe").skillIds]).toEqual([[team.connectors[0].id], [team.skills[0].id]]);
     expect(named(team, "Chloe").memory).toHaveLength(1);
-    expect(team.cards.map((c) => [c.status, c.createdBy, team.members.find((m) => m.id === c.assigneeId)!.name])).toEqual([["todo", "admin", "Siti"], ["review", "admin", "Rachel"], ["done", "admin", "Chloe"]]);
+    expect(team.cards.slice(0, 3).map((c) => [c.status, c.createdBy, team.members.find((m) => m.id === c.assigneeId)!.name])).toEqual([["todo", "admin", "Siti"], ["review", "admin", "Rachel"], ["done", "admin", "Chloe"]]);
     expect(parseTeam(serializeTeam(team)).members).toHaveLength(11);
 
     // Another sample only takes the place of a team when that is asked for.
     expect(applyOp(team, { type: "team.sample", sample: "drama-mama" })).toMatchObject({ ok: false });
     expect(applyOp(emptyTeam(), { type: "team.sample", sample: "nope" })).toMatchObject({ ok: false });
     const drama = apply(team, { type: "team.sample", sample: "drama-mama", replace: true });
-    expect([drama.members.length, drama.skills.length, drama.connectors.length, drama.cards.length, drama.company.name]).toEqual([17, 1, 0, 3, "Drama Mama"]);
+    expect([drama.members.length, drama.skills.length, drama.connectors.length, drama.cards.length, drama.company.name]).toEqual([17, 4, 1, 7, "Drama Mama"]);
     expect(managers(drama)).toBe("You>- Ah Long>You Ah Huat>Ah Long Ah Fatt>Ah Long Ah Lian>Ah Long Ah Hua>Ah Long Ah Ming>Ah Huat Ah Ling>Ah Huat Ah Wei>Ah Huat Ah Chai>Ah Fatt Ah Kiat>Ah Fatt Ah Bao>Ah Fatt Ah Beng>Ah Lian Ah Mei>Ah Lian Ah Seng>Ah Lian Ah Zhen>Ah Hua Ah An>Ah Hua");
     for (const t of [team, drama]) expect(t.members.every((m) => m.kind === "human" || (m.soul && m.systemPrompt && m.model.model === "claude-haiku-5-5"))).toBe(true);
 
     const now = new Date(2026, 11, 26, 15, 0).getTime();
     const filled = samplePlanner(emptyData(), now);
     expect(filled.lists.map((l) => l.name)).toEqual(["Gula Melaka Coffee launch", "New outlet"]);
-    expect(filled.items.map((i) => [i.title, i.kind, i.date === null ? null : new Date(i.date).toLocaleString("sv")])).toEqual([
+    expect(filled.items).toHaveLength(8);
+    expect(filled.items.slice(0, 4).map((i) => [i.title, i.kind, i.date === null ? null : new Date(i.date).toLocaleString("sv")])).toEqual([
       ["Approve the launch poster", "task", "2026-12-29 23:59:00"], ["Decide the launch offer", "task", null],
       ["Confirm the opening checklist", "task", "2027-01-02 23:59:00"], ["Tasting with the coffee bean supplier", "appointment", "2026-12-28 10:00:00"],
     ]);
     expect(samplePlanner(emptyData(), now, sampleInfo("drama-mama")).lists.map((l) => l.name)).toEqual(["Series 1", "Distribution"]);
     const inUse = { ...emptyData(), items: [{ ...filled.items[0], done: true }] };
     expect(samplePlanner(inUse, now)).toBe(inUse);
+  });
+
+  it("fills every section of a sample company (spec section 30)", () => {
+    const at = "2026-12-29T02:00:00.000Z", now = Date.parse(at);
+    for (const sample of SAMPLES) {
+      const team = apply(emptyTeam(), { type: "team.sample", sample: sample.id });
+      // Goals, and projects that each serve one of them and carry memory.
+      expect(team.goals).toHaveLength(3);
+      expect(team.projects).toHaveLength(3);
+      expect(team.projects!.every((p) => team.goals!.some((g) => g.name === p.goal) && p.about && p.memory?.length)).toBe(true);
+      // The ontology has the four pages a new agent is told to read, and more.
+      const titles = team.ontology!.map((p) => p.title);
+      expect(titles.slice(0, 4)).toEqual(["Customers", "Suppliers", "Processes", "Policies"]);
+      expect(titles).toHaveLength(6);
+      // The page shows its own title, so the text does not repeat it.
+      expect(team.ontology!.every((p) => !p.text.startsWith(`# ${p.title}\n`) && p.text.length > 300)).toBe(true);
+      // Company memory is the CEO's: standing instructions first, then notes.
+      const ceo = team.members.find((m) => m.managerId === null)!;
+      const handbook = ceo.memory ?? [];
+      expect([handbook.filter((n) => n.kind === "instruction").length, handbook.filter((n) => !n.kind).length]).toEqual([3, 2]);
+      // Team memory is kept under a department of this team, and the team of its own has a lead and Kanban.
+      const crews = allCrews(team);
+      expect(Object.keys(team.teamMemory!).every((id) => crews.some((c) => c.id === id && c.kind === "department"))).toBe(true);
+      expect(Object.keys(team.teamMemory!).length).toBeGreaterThanOrEqual(3);
+      expect(team.teams!.map((t) => [t.mode, t.memberIds.length > 4, team.members.some((m) => m.id === t.leadId)])).toEqual([["kanban", true, true]]);
+      // Six sticky notes, one of each colour (yellow is left out of the file).
+      expect(team.ceoNotes!.map((n) => n.color ?? "yellow").sort()).toEqual(["blue", "green", "orange", "pink", "purple", "yellow"]);
+      // Every card is for a project, in all four states.
+      expect(team.cards.every((c) => team.projects!.some((p) => p.id === c.projectId))).toBe(true);
+      expect(new Set(team.cards.map((c) => c.status))).toEqual(new Set(["todo", "blocked", "review", "done"]));
+      // Three scheduled jobs, all switched off, and the file reads back the same.
+      const jobs = team.members.flatMap((m) => m.schedules);
+      expect([jobs.length, jobs.some((j) => j.enabled)]).toEqual([3, false]);
+      expect(parseTeam(serializeTeam(team))).toEqual(team);
+
+      // Finished work: five runs, newest first, one of them a problem; at least two jobs have an execution.
+      const runs = sampleRuns(team, sample, now);
+      expect(runs.map((r) => r.status).sort()).toEqual(["failed", "succeeded", "succeeded", "succeeded", "succeeded"]);
+      expect(runs.map((r) => r.startedAt)).toEqual(runs.map((r) => r.startedAt).sort().reverse());
+      expect(runs.every((r) => r.endedAt! > r.startedAt && r.endedAt! <= at && r.steps.every((s) => s.at > r.startedAt && s.at < r.endedAt!))).toBe(true);
+      expect(jobs.filter((j) => jobRuns(runs, j.id).length === 1).length).toBeGreaterThanOrEqual(2);
+      const entries = updateEntries(runs);
+      expect([entries.length, entries.filter((e) => e.problem).length, entries.filter((e) => e.kind === "report").length]).toEqual([5, 1, entries.filter((e) => e.run.job).length]);
+      expect(sampleRuns(emptyTeam(), sample, now)).toEqual([]);
+    }
   });
 
   it("adds an agent from a role template under the coordinator, with a free name", () => {

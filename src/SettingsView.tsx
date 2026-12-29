@@ -37,7 +37,7 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
             {[0, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m === 0 ? "At the start" : m === 60 ? "1 hour" : `${m} minutes`}</option>)}
           </select>
         </label>
-        <p>Reminders appear while LahLah OPC is open, minimised or in the {tray}. A to-do reminds you when it is due.</p>
+        <p>Reminders appear while LahLah OPC is open, minimised or in the {tray}. A task reminds you when it is due.</p>
       </div>
       <h2>Planner data</h2>
       <div className="card">

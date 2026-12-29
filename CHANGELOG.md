@@ -1,5 +1,31 @@
 # Changelog
 
+## [4.11.0] — 2026-12-29
+
+The app is a company, not a to-do list: work is Projects and Tasks, and time is Schedules.
+
+### Added
+- Executions of a task. Each task row has "Executions" with their count. Open, it lists every time the task was run in
+  the same table as a workflow (status, start, end, duration, steps), and an open row shows its steps as boxes.
+- A task belongs to a project: the task form has Project, the row shows it, and the team's work on the task carries it.
+- Tasks has the filters All tasks, Due today, Pinned tasks and Done.
+- The sample companies fill every page: three goals, three projects with memory, six Company Ontology pages (Customers,
+  Suppliers, Processes, Policies and two more), company and team memory, a Kanban team made by hand, six CEO notes in
+  six colours, a connector, switched-off scheduled jobs, and five finished runs so CEO Update and Execution are not
+  empty. The finished runs are added only when there is no run history. All names in a sample are made up.
+- Tables in a Company Ontology page are shown as tables.
+
+### Changed
+- "To-do" is now "Task" on every page. The first view of Tasks is named Tasks.
+- Tasks lists tasks only, and what you type there is always a task. Appointments are only under Schedules
+  (Appointments, Today, Calendar, Archive), and what you type there is always an appointment.
+- The form is for one kind: "Edit task" or "Edit appointment". One cannot be turned into the other.
+- A list shows its tasks and its appointments under two headings.
+- CEO Update: an entry opens in a panel docked beside the list, with a close button, not inside the list.
+
+### Not built yet in this app
+- Section 28 of the specification (more shared-bot channels) is still not built here.
+
 ## [4.10.0] — 2026-12-29
 
 ### Added

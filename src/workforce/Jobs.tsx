@@ -74,7 +74,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
         <div className="wf-bar"><p className="run-error" role="status">Jobs start after you agree to what agents send to your model provider.</p><button className="btn" onClick={() => void shell.consent()}>Review and agree</button></div>
       )}
       {error && <p className="run-error" role="alert">{error}</p>}
-      {jobs.length === 0 && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three to-dos that matter most.”</p>}
+      {jobs.length === 0 && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three tasks that matter most.”</p>}
       {(jobs.length > 0 || agents.length > 0) && (
         <ul className="rows members" aria-label="Agentic workflows">
           {agents.length > 0 && <OnboardingRow team={team} onOpen={() => setOpenJob(ONBOARDING_ROW)} />}

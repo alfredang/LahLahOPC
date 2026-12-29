@@ -2,7 +2,7 @@
 
 **LahLah OPC** helps you run a One Person Company: you, plus a team of AI agents that plan, research,
 write and hand work to each other. You set up the team as an org chart, give it a task, and watch each
-hand-off. It also keeps the LahLah planner (to-dos, appointments, calendar) that the agents can read and
+hand-off. It also keeps the LahLah planner (tasks, appointments, calendar) that the agents can read and
 add to.
 
 **Key features**
@@ -83,7 +83,7 @@ To remove it, move it from **Applications** to the Bin. Your team and planner ar
 
 Versions up to 4.2 for Mac were a different app that kept its data somewhere else and synced with iCloud. This one starts
 empty and does not sync with iCloud. **Before you replace it**, open the earlier app and choose **Team & Agents ▸ Settings ▸ Export team file**,
-then in this app import that file in **Settings**. To-dos and appointments do not move. Already replaced
+then in this app import that file in **Settings**. Tasks and appointments do not move. Already replaced
 it? Your earlier data is still on the Mac: install
 [version 4.2](https://github.com/alfredang/lahlahopc/releases/tag/v4.2) again to open and export it.
 
@@ -113,7 +113,7 @@ it? Your earlier data is still on the Mac: install
   of the sidebar (Company Profile). Every agent reads it before each task.
 - **The sidebar follows two ladders.** Company holds what is above both: Company Profile, Company Ontology, Company Memory, CEO Update and CEO Notes.
   Work is what is done: Projects, then Tasks. Workforce is who does it: Org Chart, Teams, Human and Agent. Plugins and
-  Schedules follow. Your to-do lists are under Lists.
+  Schedules follow. Your lists are under Lists.
 - **Goals.** On the Company page, under mission and vision: add the goals the company wants to reach, rename them, tick
   one as achieved or remove it. A project names the goal it serves, and its agents are told which.
 - **Projects** (under Work). A project has a name, the goal it serves, what it is about and a memory of its own. The
@@ -151,9 +151,14 @@ it? Your earlier data is still on the Mac: install
   - *Kanban*: the task becomes a card. The lead assigns it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent on the team can message any other.
-- **Tasks.** Your to-dos and your team's tasks on one page. Tick a to-do off yourself, or choose "Assign to" on its row,
-  which then says who is working on it and who did it. A task goes to a team, to one agent alone, or
-  to a person, who gets it as a card on the board.
+- **Tasks.** Your tasks and your team's work on them, on one page. A task belongs to a project. Tick it off yourself,
+  or choose "Assign to" on its row, which then says who is working on it and who did it. A task goes to a team, to one
+  agent alone, or to a person, who gets it as a card on the board. **Executions** on the row lists every time the task
+  was run, with its steps, in the same table as a scheduled workflow. Appointments are not here: they are under
+  Schedules.
+- **Sample companies.** Kopi Kakis and Drama Mama fill every page (goals, projects, Company Ontology with customers,
+  suppliers, processes and policies, memory, CEO notes, a team, scheduled jobs and finished runs), so you can see what
+  each page is for before you build your own. Every name in them is made up.
 - **Live team** (a view of Tasks). The floor is drawn the way the task ran: the org chart for Everyone, the lead in the
   middle with a spoke to each member for Hub & Spoke, a circle for A2A, and the board's columns with cards that slide
   for Kanban. With "Reduce motion" on, nothing moves and the states still show.

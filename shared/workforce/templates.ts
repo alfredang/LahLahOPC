@@ -2,8 +2,9 @@
 import { addDays, startOfDay } from "../planner";
 import type { Item, PlannerData } from "../types";
 import samples from "./samples.json";
-import { newCard, newConnector, newGroup, newMember, newSchedule, newSkill, withGroups, withTeams } from "./team";
-import { iso, newAgentModel, type CardStatus, type Member, type ModelChoice, type Team } from "./types";
+import { newCard, newCeoNote, newConnector, newGoal, newGroup, newId, newMember, newProject, newSchedule, newSkill, withGroups, withLadders, withLevels, withTeams } from "./team";
+import { withOntology } from "./ontology";
+import { iso, newAgentModel, type CardStatus, type Member, type MemoryNote, type Mode, type ModelChoice, type NoteColor, type Run, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
 
@@ -98,23 +99,43 @@ export interface Sample {
   groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
-  cards: { title: string; status: string; assignee: string; result: string }[];
+  cards: { title: string; status: string; assignee: string; result: string; detail?: string; project?: string }[];
+  /** Company goals, by name. */
+  goals?: string[];
+  /** `goal` is the name of a goal above. `memory` is what the project's agents should know. */
+  projects?: { name: string; goal?: string; about?: string; memory?: string[] }[];
+  /** Pages of the Company Ontology, in Markdown. */
+  ontology?: { title: string; text: string }[];
+  /** Company memory: what every agent knows about the CEO and the company. */
+  handbook?: SampleNote[];
+  /** `team` is the name of a department of the org chart. */
+  teamMemory?: { team: string; notes: string[] }[];
+  /** Teams the CEO made beside the departments. `members` and `lead` are names. */
+  teams?: { name: string; mode: string; members: string[]; lead?: string }[];
+  /** Sticky notes on the CEO Notes board. */
+  ceoNotes?: { text: string; color?: string }[];
+  /** Finished work for the Executions and CEO Update pages. `job` is the name of a schedule of that member; with `error` the run failed. */
+  runs?: { member: string; job?: string; project?: string; hoursAgo: number; minutes: number; input: string; output: string; error?: string; steps?: { kind: string; title: string; detail: string }[] }[];
   planner: { lists: string[]; items: { title: string; kind: string; list: number; days: number | null; hour?: number }[] };
 }
+interface SampleNote { text: string; kind?: string; why?: string }
 export const SAMPLES: Sample[] = samples;
 export const sampleInfo = (id: unknown) => SAMPLES.find((s) => s.id === id);
 
 /**
- * A sample company to explore (spec section 14): the whole team with a business profile, a skill, a
- * connector, a switched-off schedule, a memory note and three board cards. It takes the place of the
- * members, skills, connectors and cards in `base`. Loading it calls no model and fires no schedule.
+ * A sample company to explore (spec sections 14 and 30): the whole team with a business profile, goals, projects,
+ * ontology pages, memory at every level, CEO notes, a team of its own, skills, a connector, switched-off
+ * schedules and board cards. It takes the place of all of these in `base`. Loading it calls no model and fires no schedule.
  */
 export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: string = iso(), model: ModelChoice = newAgentModel(null)): Team {
   const skills = sample.skills.map((s) => ({ ...newSkill(), ...s }));
   const connectors = sample.connectors.map((c) => ({ ...newConnector(), ...c }));
   const idOf = (list: { id: string; name: string }[], name: string) => list.find((x) => x.name === name)!.id;
+  const note = (n: SampleNote): MemoryNote => ({ at, text: n.text, ...(n.kind === "instruction" ? { kind: "instruction" as const } : {}), ...(n.why ? { why: n.why } : {}) });
   const members = sample.members.map((m) => newMember(m.kind === "human" ? "human" : "agent", {
     name: m.name, role: m.role, ...(m.department ? { department: m.department } : {}), ...(m.responsibilities ? { responsibilities: m.responsibilities } : {}),
+    // The CEO's memory is the handbook: what every agent reads.
+    ...(m.kind === "human" && m.reportsTo === null && sample.handbook?.length ? { memory: sample.handbook.map(note) } : {}),
     ...(m.kind === "human" ? {} : {
       soul: m.soul, systemPrompt: m.systemPrompt, model: { ...model },
       schedules: (m.schedules ?? []).map((s) => ({ ...newSchedule(), ...s, enabled: false, kind: "daily" as const })),
@@ -128,10 +149,36 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
     for (const m of members) if (g.members.includes(m.name)) m.groupId = group.id;
     return group;
   });
-  return withGroups({
-    ...withTeams(base, []), company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
-    cards: sample.cards.map((c) => newCard({ title: c.title, status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result })),
-  }, groups);
+  const goals = (sample.goals ?? []).map((name) => newGoal(name));
+  const projects = (sample.projects ?? []).map((p) => ({ ...newProject(p.name), ...(p.goal ? { goal: p.goal } : {}), ...(p.about ? { about: p.about } : {}), ...(p.memory?.length ? { memory: p.memory.map((text) => ({ at, text })) } : {}) }));
+  const teams = (sample.teams ?? []).map((t) => ({ id: newId(), name: t.name, memberIds: t.members.map((n) => idOf(members, n)), ...(t.lead ? { leadId: idOf(members, t.lead) } : {}), mode: t.mode as Mode }));
+  // A department's team has the id "dept:" and its name in small letters (spec section 17).
+  const teamMemory = Object.fromEntries((sample.teamMemory ?? []).map((t) => [`dept:${t.team.toLowerCase()}`, t.notes.map((text) => ({ at, text }))]));
+  const ceoNotes = (sample.ceoNotes ?? []).map((n, i) => ({ ...newCeoNote(n.text, new Date(Date.parse(at) - i * 60_000).toISOString()), ...(n.color && n.color !== "yellow" ? { color: n.color as NoteColor } : {}) }));
+  const ontology = (sample.ontology ?? []).map((p) => ({ id: newId(), title: p.title, text: p.text, updatedAt: at }));
+  const team: Team = {
+    ...withTeams(base, teams), company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
+    cards: sample.cards.map((c) => newCard({ title: c.title, ...(c.detail ? { detail: c.detail } : {}), status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result, ...(c.project ? { projectId: idOf(projects, c.project) } : {}) })),
+  };
+  return withGroups(withOntology(withLadders(withLevels(team, projects, teamMemory), goals, ceoNotes), ontology), groups);
+}
+
+/**
+ * The sample's finished work, newest first, for a team made by `sampleCompany` from the same sample: answers the
+ * agents "gave" before the learner arrived, so Executions and CEO Update are not empty. No model wrote them.
+ */
+export function sampleRuns(team: Team, sample: Sample = SAMPLES[0], now: number = Date.now()): Run[] {
+  return (sample.runs ?? []).flatMap((r): Run[] => {
+    const member = team.members.find((m) => m.name === r.member);
+    if (!member) return [];
+    const job = r.job ? member.schedules.find((s) => s.name === r.job) : undefined, project = team.projects?.find((p) => p.name === r.project);
+    const start = now - r.hoursAgo * 3_600_000, end = start + r.minutes * 60_000;
+    const steps = (r.steps ?? []).map((s, i, all) => ({ at: new Date(start + ((i + 1) * (end - start)) / (all.length + 1)).toISOString(), kind: s.kind as Run["steps"][number]["kind"], title: s.title, detail: s.detail }));
+    return [{
+      id: newId(), parentRunId: null, memberId: member.id, origin: job ? "schedule" : "task", input: r.input, output: r.output, status: r.error ? "failed" : "succeeded", error: r.error ?? "",
+      steps, startedAt: new Date(start).toISOString(), endedAt: new Date(end).toISOString(), ...(project ? { projectId: project.id } : {}), ...(job ? { job: job.id, jobName: job.name } : {}),
+    }];
+  }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
 /** The sample projects and items. A planner that already has any item is returned exactly as it was. */

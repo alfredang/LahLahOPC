@@ -6,7 +6,7 @@ import { WorkforceHost } from "../electron/workforceHost";
 import { WorkforceStore, type Cipher } from "../electron/workforceStore";
 import { emptyData } from "../shared/planner";
 import type { Item } from "../shared/types";
-import { givenState } from "../shared/workforce/given";
+import { givenState, taskRuns } from "../shared/workforce/given";
 import { allTasks, endOf, executionLog, logSize, runTimes } from "../shared/workforce/log";
 import { emptyTeam, newCard, newMember, parseTeam, readTeam } from "../shared/workforce/team";
 import type { CardStatus, Run } from "../shared/workforce/types";
@@ -30,6 +30,31 @@ function open(mode: "hub" | "kanban" | "a2a", members = [atlas, nova]) {
 const file = (dir: string) => fs.readFileSync(path.join(dir, "workforce.json"), "utf8");
 
 describe("giving a to-do to the team", () => {
+  it("lists the executions of a task: its own top-level runs, newest first (spec section 31)", async () => {
+    const { store, host } = open("hub");
+    expect(taskRuns(store.runs, "item-1")).toEqual([]);
+    const first = host.giveTask({ itemId: "item-1" });
+    await new Promise((r) => setTimeout(r, 20));
+    const second = host.giveTask({ itemId: "item-1", to: nova.id });
+    expect(host.giveTask({ text: "Something else" }).ok).toBe(true);
+    const mine = taskRuns(store.runs, "item-1");
+    expect(mine.map((r) => r.id)).toEqual([second.ok && second.value, first.ok && first.value]);
+    // A run another run started for the task is a step of it, not an execution.
+    expect(taskRuns([...store.runs, { ...mine[0], id: "child", parentRunId: mine[0].id }], "item-1")).toHaveLength(2);
+  });
+
+  it("gives a task with its own project, and leaves out a project that is gone", () => {
+    const { store, host } = open("hub");
+    expect(host.edit({ type: "project.save", project: { id: "p1", name: "Launch", about: "", memory: [], createdAt: new Date().toISOString() } as never }).ok).toBe(true);
+    item.projectId = store.team.projects?.[0]?.id;
+    expect(host.giveTask({ itemId: "item-1" }).ok).toBe(true);
+    expect(store.runs[0].projectId).toBe(item.projectId);
+    item.projectId = "gone";
+    expect(host.giveTask({ itemId: "item-1" }).ok).toBe(true);
+    expect("projectId" in store.runs[0]).toBe(false);
+    delete item.projectId;
+  });
+
   it("starts a task for the coordinator with the title and notes; the link stays on the run", async () => {
     const { dir, store, host } = open("hub");
     expect(host.giveTask({ itemId: "item-1" })).toEqual({ ok: true, value: expect.any(String) });

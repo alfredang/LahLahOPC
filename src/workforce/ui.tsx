@@ -159,7 +159,7 @@ export function StartTeam({ onError }: { onError(message: string): void }) {
     <>
       <button type="button" className="btn primary" title="You as CEO at the top, with a chief of staff and four AI agents" onClick={() => void attempt(window.workforce.edit({ type: "team.start" }), onError)}>Start with people and AI agents</button>
       {SAMPLES.map((x) => (
-        <button key={x.id} type="button" className="btn" title={`${x.title}, ${x.summary}: a team, a business profile, a skill, a connector, board cards, projects and to-dos to explore`}
+        <button key={x.id} type="button" className="btn" title={`${x.title}, ${x.summary}: a team, a business profile, a skill, a connector, board cards, projects and tasks to explore`}
           onClick={() => void attempt(window.workforce.edit({ type: "team.sample", sample: x.id }), onError)}>Sample company: {x.title}</button>
       ))}
     </>

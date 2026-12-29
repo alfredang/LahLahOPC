@@ -206,7 +206,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
             <fieldset>
               <legend>Tools</legend>
-              {([["planner", "Planner", "Read the planner and add to-dos and appointments."], ["board", "Board", "Read, add and update Kanban cards."]] as [BuiltinTool, string, string][]).map(([id, label, hint]) => (
+              {([["planner", "Planner", "Read the planner and add tasks and appointments."], ["board", "Board", "Read, add and update Kanban cards."]] as [BuiltinTool, string, string][]).map(([id, label, hint]) => (
                 <Toggle key={id} label={label} hint={hint} checked={draft.builtinTools.includes(id)} onChange={(on) => set({ builtinTools: toggled(draft.builtinTools, id, on) })} />
               ))}
               {team.connectors.map((c) => (

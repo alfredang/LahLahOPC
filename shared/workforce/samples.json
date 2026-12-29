@@ -42,7 +42,13 @@
         "department": "Marketing",
         "reportsTo": "Denise",
         "soul": "# Rachel\n\nI am lively but honest. I sell what is true about our kopi and nothing else.\n\n- I write for one customer with one reason to buy.\n- I care about what a campaign sold, not how it looked.\n- Nothing goes public before the CEO agrees.",
-        "systemPrompt": "You lead marketing. Turn each request into a plan with the audience, the message, the channel, the offer and how the result is measured. Give the captions and posts to Chloe and the visuals and video ideas to Ethan, check what they send back against the house style, and return one finished piece of work to Denise."
+        "systemPrompt": "You lead marketing. Turn each request into a plan with the audience, the message, the channel, the offer and how the result is measured. Give the captions and posts to Chloe and the visuals and video ideas to Ethan, check what they send back against the house style, and return one finished piece of work to Denise.",
+        "skills": [
+          "Promotion checklist"
+        ],
+        "memory": [
+          "The CEO wants every poster to show the price clearly."
+        ]
       },
       {
         "name": "Marcus",
@@ -52,7 +58,20 @@
         "department": "Finance & Strategy",
         "reportsTo": "Denise",
         "soul": "# Marcus\n\nI am candid and commercially minded. One clear recommendation beats five maybes.\n\n- I show my working so anyone can check a number.\n- I judge every option by margin, cash, risk and the team's time.\n- When the facts are thin I say so and name what would change my mind.",
-        "systemPrompt": "You lead finance and strategy. Give costing, cash and pricing work to Daniel, and market and competitor questions to Arjun. Check their figures and sources, then return one recommendation to Denise with the reasons, the main risk and the first step. Mark every estimate as an estimate, and leave payments and filings to the CEO."
+        "systemPrompt": "You lead finance and strategy. Give costing, cash and pricing work to Daniel, and market and competitor questions to Arjun. Check their figures and sources, then return one recommendation to Denise with the reasons, the main risk and the first step. Mark every estimate as an estimate, and leave payments and filings to the CEO.",
+        "skills": [
+          "Weekly sales summary"
+        ],
+        "schedules": [
+          {
+            "name": "Weekly sales summary",
+            "time": "09:00",
+            "prompt": "Write this week's sales summary for the CEO: cups sold, sales, mobile orders and cost of goods, with what changed and one decision to make."
+          }
+        ],
+        "memory": [
+          "The CEO compares every month with the same month last year, not with the month before."
+        ]
       },
       {
         "name": "Farid",
@@ -62,7 +81,20 @@
         "department": "Operations",
         "reportsTo": "Denise",
         "soul": "# Farid\n\nI am practical and steady. A plan is only good if the counter can run it at 8 in the morning.\n\n- I think in queues, stock and shifts.\n- I say what could go wrong and how we would know.\n- I ask branch managers before I change how a branch works.",
-        "systemPrompt": "You lead operations: outlets, stock, suppliers, shifts and mobile order pick-up. Turn each request into a short checklist with an owner and a time. Siti and Nadia are people who manage the branches: when you need something done or checked at a branch, hand it to one of them as a card on the board, and say in your answer what you are still waiting for."
+        "systemPrompt": "You lead operations: outlets, stock, suppliers, shifts and mobile order pick-up. Turn each request into a short checklist with an owner and a time. Siti and Nadia are people who manage the branches: when you need something done or checked at a branch, hand it to one of them as a card on the board, and say in your answer what you are still waiting for.",
+        "skills": [
+          "Supplier order"
+        ],
+        "schedules": [
+          {
+            "name": "Stock check",
+            "time": "17:00",
+            "prompt": "List what must be ordered tomorrow for both outlets, by supplier, and flag anything that will run out within three days."
+          }
+        ],
+        "memory": [
+          "Heng Lee delivers beans on Thursday mornings before 8am."
+        ]
       },
       {
         "name": "Chloe",
@@ -108,7 +140,10 @@
         "department": "Finance & Strategy",
         "reportsTo": "Marcus",
         "soul": "# Arjun\n\nI am curious and exact. A number without a source is not a finding.\n\n- I separate what I confirmed from what I estimate.\n- I look for the evidence that would prove us wrong.",
-        "systemPrompt": "You research customers, competitors and demand for kopi and specialty coffee in Singapore. Give each finding with where it came from and how sure you are, and end with what it means for Kopi Kakis. When something cannot be confirmed, say so plainly."
+        "systemPrompt": "You research customers, competitors and demand for kopi and specialty coffee in Singapore. Give each finding with where it came from and how sure you are, and end with what it means for Kopi Kakis. When something cannot be confirmed, say so plainly.",
+        "connectors": [
+          "Firecrawl"
+        ]
       },
       {
         "name": "Siti",
@@ -169,27 +204,79 @@
         "name": "House style",
         "description": "How Kopi Kakis writes to customers.",
         "instructions": "Write in plain, warm English with a light Singapore touch. Keep replies under 120 words. Give prices in Singapore dollars. Never promise a pick-up time, a promotion or a refund the CEO has not confirmed."
+      },
+      {
+        "name": "Weekly sales summary",
+        "description": "How to write the Monday sales summary for the CEO.",
+        "instructions": "Give four numbers first: cups sold, sales in Singapore dollars, mobile orders and cost of goods as a percent of sales, each with the change from last week. Then three lines: what went well, what did not, and one decision the CEO should make. One page at most."
+      },
+      {
+        "name": "Promotion checklist",
+        "description": "What to check before a promotion is announced.",
+        "instructions": "Before any promotion goes out, confirm: the CEO approved the offer and its end date; both outlets have the stock; the app shows the same price as the poster; staff were briefed the day before. List what is missing instead of announcing."
+      },
+      {
+        "name": "Supplier order",
+        "description": "How to prepare an order for a supplier.",
+        "instructions": "Read the Suppliers page of the Company Ontology first. State the item, the quantity, the delivery day and the price from the last order. Flag any price that rose by more than 5 percent. An order above $800 goes to Farid, and above $3,000 to the CEO, before it is sent."
       }
     ],
-    "connectors": [],
+    "connectors": [
+      {
+        "name": "Firecrawl",
+        "url": "https://mcp.firecrawl.dev/v2/mcp"
+      }
+    ],
     "cards": [
       {
         "title": "Check the counter set-up for mobile order pick-up",
         "status": "todo",
         "assignee": "Siti",
-        "result": ""
+        "result": "",
+        "project": "Mobile ordering"
       },
       {
         "title": "Draft the Gula Melaka Coffee launch plan",
         "status": "review",
         "assignee": "Rachel",
-        "result": "Proposed plan: a teaser week, a pre-order week in the app, then launch week at the outlets. Audience: office workers and students near our outlets. Message: the kopi you grew up with, made for today. Measure: pre-orders, first-time app orders and cups sold in launch week."
+        "result": "Proposed plan: a teaser week, a pre-order week in the app, then launch week at the outlets. Audience: office workers and students near our outlets. Message: the kopi you grew up with, made for today. Measure: pre-orders, first-time app orders and cups sold in launch week.",
+        "project": "Gula Melaka Coffee launch"
       },
       {
         "title": "Reply template for late mobile orders",
         "status": "done",
         "assignee": "Chloe",
-        "result": "Template saved: apologise, say when the drink will be ready, offer to remake it if it has gone cold, and ask the CEO before any refund."
+        "result": "Template saved: apologise, say when the drink will be ready, offer to remake it if it has gone cold, and ask the CEO before any refund.",
+        "project": "Mobile ordering"
+      },
+      {
+        "title": "Design the launch poster",
+        "status": "blocked",
+        "assignee": "Ethan",
+        "result": "Waiting for the CEO to decide the launch offer: the poster shows the price.",
+        "project": "Gula Melaka Coffee launch",
+        "detail": "A3 for the counter and a square version for social media. Show the price clearly."
+      },
+      {
+        "title": "Fit-out budget for the Tampines outlet",
+        "status": "review",
+        "assignee": "Daniel",
+        "result": "Budget: counter and plumbing $18,000, machines $14,500, furniture $9,200, signboard $3,800, contingency $4,500. Total $50,000 before GST. Two quotes are attached for each item above $3,000.",
+        "project": "New outlet at Tampines"
+      },
+      {
+        "title": "Compare three neighbourhood cafes on price",
+        "status": "done",
+        "assignee": "Arjun",
+        "result": "Our Kopi C at $2.00 is 20 cents below the average of the three. Their signature drinks are $4.80 to $5.50, so Gula Melaka Coffee at $4.20 is the cheapest signature drink nearby.",
+        "project": "Gula Melaka Coffee launch"
+      },
+      {
+        "title": "Hire two baristas for Tampines",
+        "status": "todo",
+        "assignee": "Nadia",
+        "result": "",
+        "project": "New outlet at Tampines"
       }
     ],
     "planner": {
@@ -222,9 +309,268 @@
           "list": 0,
           "days": 2,
           "hour": 10
+        },
+        {
+          "title": "Sign the Tampines tenancy agreement",
+          "kind": "task",
+          "list": 1,
+          "days": 5
+        },
+        {
+          "title": "Review the fit-out budget",
+          "kind": "task",
+          "list": 1,
+          "days": 1
+        },
+        {
+          "title": "Visit the Tampines unit with the contractor",
+          "kind": "appointment",
+          "list": 1,
+          "days": 4,
+          "hour": 15
+        },
+        {
+          "title": "Weekly meeting with the branch managers",
+          "kind": "appointment",
+          "list": 0,
+          "days": 1,
+          "hour": 9
         }
       ]
-    }
+    },
+    "goals": [
+      "Open a second outlet by June",
+      "Reach 2,000 mobile orders a month",
+      "Launch Gula Melaka Coffee in every outlet"
+    ],
+    "projects": [
+      {
+        "name": "Gula Melaka Coffee launch",
+        "goal": "Launch Gula Melaka Coffee in every outlet",
+        "about": "Our hero drink goes on sale at both counters and in the app, with a teaser week, a pre-order week and a launch week.",
+        "memory": [
+          "The launch price is $4.20 a cup, and $3.80 with a mobile order.",
+          "Posters use the cream and brown colours of the cup sleeve, never bright red."
+        ]
+      },
+      {
+        "name": "New outlet at Tampines",
+        "goal": "Open a second outlet by June",
+        "about": "Fit out, staff and open a 40-seat outlet near the bus interchange.",
+        "memory": [
+          "The landlord hands over the unit on the first Monday of May.",
+          "Nadia will run the new outlet; Siti stays at Toa Payoh."
+        ]
+      },
+      {
+        "name": "Mobile ordering",
+        "goal": "Reach 2,000 mobile orders a month",
+        "about": "Make ordering in the app faster than queueing, and bring first-time users back for a second cup.",
+        "memory": [
+          "A mobile order must be ready within 6 minutes at peak hours."
+        ]
+      }
+    ],
+    "ontology": [
+      {
+        "title": "Customers",
+        "text": "Who buys from Kopi Kakis, and what each group wants.\n\n## Office workers\n- Buy on weekdays, 7.30 to 9.30am and 1 to 2.30pm.\n- Want speed: most order ahead in the app and collect at the counter.\n- Favourite: Kopi C Kosong and the breakfast set.\n\n## Students\n- Come after 3pm in groups of three to five and stay about an hour.\n- Price sensitive: the $5.50 student set sells best.\n- Favourite: Gula Melaka Coffee, iced.\n\n## Neighbourhood regulars\n- Older residents who come every morning and pay in cash.\n- Want their usual order remembered and a seat near the fan.\n\n## Corporate orders\n- Offices that order 20 to 80 cups for meetings, two days ahead.\n- Contacts: Bright Ledger Accounting (Ms Tan, monthly town hall) and Northpoint Clinic Group (Mr Rahman, Friday staff breakfast).\n- Terms: invoice on delivery, payment within 14 days.\n\n## What customers complain about\n1. A mobile order that is not ready at the promised time.\n2. Drinks that are sweeter than asked.\n3. No seats at lunch."
+      },
+      {
+        "title": "Suppliers",
+        "text": "Who we buy from, what, and on which terms. All names are made up for this sample.\n\n| Supplier | What we buy | Order day | Lead time | Terms |\n|---|---|---|---|---|\n| Heng Lee Coffee Roasters | Robusta and Liberica beans, roasted to our recipe | Monday | 3 days | 30 days |\n| Sweet Palm Trading | Gula Melaka blocks and syrup | Monday | 5 days | 14 days |\n| Fresh Dairy Supply | Evaporated and condensed milk, fresh milk | Daily | Next morning | 7 days |\n| Pack Right | Cups, lids, sleeves and paper bags | First Monday of the month | 10 days | 30 days |\n| Golden Toast Bakery | Kaya toast bread and pastries | Daily | Same morning, 5.30am | Cash on delivery |\n\n## Rules\n- Farid approves every order above $800. Above $3,000 goes to the CEO.\n- Keep two weeks of beans and one week of Gula Melaka in the store room.\n- A second supplier is on file for beans (Lim Brothers Roastery) in case Heng Lee cannot deliver.\n- Check each delivery against the order before signing the delivery note."
+      },
+      {
+        "title": "Processes",
+        "text": "How the daily work is done. Follow the steps in order.\n\n## Opening an outlet (6.30am)\n1. Switch on the machines and the water boiler.\n2. Count the cash float: $200 in small notes and coins.\n3. Check the milk and bread delivery against the order.\n4. Brew the first batch and taste it before the doors open at 7am.\n\n## A mobile order\n1. The order prints at the counter with a pick-up time.\n2. Make it so that it is ready 2 minutes before that time.\n3. Put it on the pick-up shelf under the first letter of the customer's name.\n4. If it will be more than 5 minutes late, the branch manager messages the customer.\n\n## A complaint\n1. Apologise and listen.\n2. Remake the drink at once if it is wrong or cold.\n3. Write it in the complaints sheet the same day.\n4. A refund needs the CEO's yes.\n\n## Closing (9pm)\n1. Count the cash and match it with the till report.\n2. Clean the machines and empty the grounds.\n3. Write tomorrow's order for milk and bread.\n\n## Month end\n- Daniel closes the books by the 5th working day.\n- Marcus sends the CEO a one-page summary: sales, cost of goods, staff cost and cash."
+      },
+      {
+        "title": "Policies",
+        "text": "What is allowed, and who decides.\n\n## Prices and promotions\n- Only the CEO changes a price or approves a promotion.\n- Staff never promise a discount that is not on the menu board.\n\n## Refunds\n- A wrong or cold drink is remade free of charge.\n- A refund needs the CEO's yes, the same day.\n\n## Food safety\n- Milk is kept at 4 degrees or below and thrown away 3 days after opening.\n- Everyone washes hands before a shift and after handling cash.\n- An opened pack carries a label with the date.\n\n## Customer data\n- Phone numbers and emails from the app are used for orders and for news the customer agreed to, nothing else.\n- Nobody exports the customer list without the CEO's yes.\n\n## Social media\n- Chloe writes, Rachel approves, and the CEO sees anything about prices before it is posted.\n- We do not reply to rude comments in kind. We answer once, politely, and move to private messages.\n\n## Spending\n- Up to $800: the head of the department. Up to $3,000: Farid or Marcus. Above that: the CEO."
+      },
+      {
+        "title": "Products",
+        "text": "| Drink | Hot | Iced | Notes |\n|---|---|---|---|\n| Kopi O | $1.80 | $2.20 | Black with sugar |\n| Kopi C | $2.00 | $2.40 | With evaporated milk |\n| Kopi | $2.00 | $2.40 | With condensed milk |\n| Gula Melaka Coffee | $4.20 | $4.50 | Our hero drink. $3.80 with a mobile order |\n| Teh Tarik | $2.20 | $2.60 | Pulled tea |\n\n## Food\n- Kaya toast set with two eggs and a kopi: $5.80.\n- Student set, 3pm to 6pm: any iced drink and a pastry for $5.50.\n\n## How to say less sweet\n- Siew dai: less sugar. Kosong: no sugar. Gao: stronger. Po: weaker.\n- Gula Melaka Coffee can be made with half the syrup on request."
+      },
+      {
+        "title": "Outlets",
+        "text": "## Toa Payoh (open)\n- Manager: Siti. 28 seats. 7am to 9pm daily.\n- Busiest: weekdays 7.30 to 9.30am. About 420 cups a day.\n\n## Tampines (opens in June)\n- Manager: Nadia. 40 seats, near the bus interchange.\n- Hand-over of the unit: first Monday of May. Fit-out: four weeks.\n- Target for month three: 350 cups a day."
+      }
+    ],
+    "handbook": [
+      {
+        "text": "Lead with the answer, then the reasons. Keep a report to one page.",
+        "kind": "instruction",
+        "why": "The CEO reads on the phone between outlets."
+      },
+      {
+        "text": "Give every amount in Singapore dollars and say whether it includes GST.",
+        "kind": "instruction"
+      },
+      {
+        "text": "Ask before anything that costs more than $800 or changes a price.",
+        "kind": "instruction",
+        "why": "Prices and large orders are the CEO's decision."
+      },
+      {
+        "text": "The CEO visits the Toa Payoh outlet every Tuesday and Friday morning."
+      },
+      {
+        "text": "Decided: the second outlet is in Tampines, not Jurong, because the rent is lower and Nadia lives nearby."
+      }
+    ],
+    "teamMemory": [
+      {
+        "team": "Marketing",
+        "notes": [
+          "Posts with a photo of a real cup at the counter get the most replies.",
+          "Post at 7am and 12.30pm, when people decide where to buy."
+        ]
+      },
+      {
+        "team": "Operations",
+        "notes": [
+          "Order milk for Monday on Saturday: the supplier does not deliver on Sunday."
+        ]
+      },
+      {
+        "team": "Finance & Strategy",
+        "notes": [
+          "Cost of goods above 32 percent of sales is flagged to the CEO."
+        ]
+      }
+    ],
+    "teams": [
+      {
+        "name": "Launch squad",
+        "mode": "kanban",
+        "members": [
+          "Rachel",
+          "Chloe",
+          "Ethan",
+          "Farid",
+          "Siti"
+        ],
+        "lead": "Rachel"
+      }
+    ],
+    "ceoNotes": [
+      {
+        "text": "Ask Heng Lee for a price if we order 20 percent more beans.",
+        "color": "yellow"
+      },
+      {
+        "text": "Idea: a loyalty stamp in the app. Ninth cup free?",
+        "color": "green"
+      },
+      {
+        "text": "Call the Tampines landlord about the signboard size.",
+        "color": "pink"
+      },
+      {
+        "text": "Nadia: start hiring two baristas in April.",
+        "color": "blue"
+      },
+      {
+        "text": "Try oat milk as an option, with a 50 cent top-up.",
+        "color": "orange"
+      },
+      {
+        "text": "Thank Siti for the best month at Toa Payoh.",
+        "color": "purple"
+      }
+    ],
+    "runs": [
+      {
+        "member": "Denise",
+        "job": "Morning brief",
+        "hoursAgo": 3,
+        "minutes": 2,
+        "input": "Look at the planner and the board, then give me today's three priorities and anything overdue.",
+        "output": "Today's three priorities:\n1. Review the fit-out budget for Tampines. Daniel's figure is $50,000 before GST and it waits for your yes.\n2. Approve the launch poster. Ethan has a draft and the printer needs it by Thursday.\n3. Decide the launch offer. Rachel proposes $3.80 with a mobile order in launch week.\n\nNothing is overdue. Tomorrow at 9am you meet the branch managers.",
+        "steps": [
+          {
+            "kind": "tool",
+            "title": "Read the planner",
+            "detail": "8 open items, 2 appointments this week"
+          },
+          {
+            "kind": "tool",
+            "title": "Read the board",
+            "detail": "2 cards wait for review"
+          }
+        ]
+      },
+      {
+        "member": "Marcus",
+        "job": "Weekly sales summary",
+        "hoursAgo": 26,
+        "minutes": 4,
+        "input": "Write this week's sales summary for the CEO: cups sold, sales, mobile orders and cost of goods, with what changed and one decision to make.",
+        "output": "Week in four numbers: 2,940 cups (up 6 percent), sales of $7,860 before GST (up 8 percent), 410 mobile orders (up 15 percent), cost of goods 31 percent of sales (unchanged).\n\nWent well: the student set after 3pm. Did not: Tuesday lunch, when the queue reached the door.\n\nDecision for you: add a second counter staff on weekday lunches for $90 a day. It pays for itself at 22 more cups.",
+        "steps": [
+          {
+            "kind": "handoff",
+            "title": "Asked Daniel for the week's figures",
+            "detail": "Sales, cost of goods and mobile orders by day"
+          },
+          {
+            "kind": "note",
+            "title": "Compared with last week",
+            "detail": "Cups, sales, mobile orders"
+          }
+        ]
+      },
+      {
+        "member": "Rachel",
+        "project": "Gula Melaka Coffee launch",
+        "hoursAgo": 50,
+        "minutes": 6,
+        "input": "Draft the Gula Melaka Coffee launch plan",
+        "output": "Proposed plan: a teaser week, a pre-order week in the app, then launch week at the outlets.\n\nAudience: office workers and students near our outlets. Message: the kopi you grew up with, made for today.\n\nMeasure: pre-orders, first-time app orders and cups sold in launch week. I need your decision on the launch offer before the posters are printed.",
+        "steps": [
+          {
+            "kind": "handoff",
+            "title": "Asked Chloe for three captions",
+            "detail": "One for each week of the plan"
+          },
+          {
+            "kind": "handoff",
+            "title": "Asked Ethan for a poster idea",
+            "detail": "Cream and brown, price shown clearly"
+          }
+        ]
+      },
+      {
+        "member": "Arjun",
+        "project": "Gula Melaka Coffee launch",
+        "hoursAgo": 74,
+        "minutes": 5,
+        "input": "Compare three neighbourhood cafes on price",
+        "output": "Our Kopi C at $2.00 is 20 cents below the average of the three. Their signature drinks are $4.80 to $5.50, so Gula Melaka Coffee at $4.20 is the cheapest signature drink nearby. Next step: keep $4.20 for launch and review after one month.",
+        "steps": [
+          {
+            "kind": "tool",
+            "title": "Searched the web",
+            "detail": "Menus of three cafes within 500 metres"
+          },
+          {
+            "kind": "tool",
+            "title": "Read the Products page",
+            "detail": "Company Ontology"
+          }
+        ]
+      },
+      {
+        "member": "Farid",
+        "job": "Stock check",
+        "hoursAgo": 20,
+        "minutes": 1,
+        "input": "List what must be ordered tomorrow for both outlets, by supplier, and flag anything that will run out within three days.",
+        "output": "",
+        "error": "The stock sheet could not be opened. Connect Google Drive under Plugins, Connectors, or paste the stock count into the task."
+      }
+    ]
   },
   {
     "id": "drama-mama",
@@ -289,7 +635,13 @@
         "department": "Creative",
         "reportsTo": "Ah Long",
         "soul": "# Ah Lian\n\nI live for a good twist, but the viewer must believe it.\n\n- Every episode asks a question that the next one answers.\n- I protect the characters from cheap tricks.",
-        "systemPrompt": "You lead the story. Set the premise, the tone and the arc, then give the script to Ah Beng, the background facts and trends to Ah Mei, and the cast of characters to Ah Seng. Check that their work fits together, fix what does not, and return one finished piece to Ah Long."
+        "systemPrompt": "You lead the story. Set the premise, the tone and the arc, then give the script to Ah Beng, the background facts and trends to Ah Mei, and the cast of characters to Ah Seng. Check that their work fits together, fix what does not, and return one finished piece to Ah Long.",
+        "skills": [
+          "Cliffhanger check"
+        ],
+        "memory": [
+          "The CEO likes a twist the viewer could have seen coming but did not."
+        ]
       },
       {
         "name": "Ah Hua",
@@ -309,7 +661,10 @@
         "department": "Production",
         "reportsTo": "Ah Huat",
         "soul": "# Ah Ming\n\nI see the scene before I read the line.\n\n- Faces first: the phone screen is small.\n- I keep a character looking the same in every shot.",
-        "systemPrompt": "You design the shots for a vertical 9:16 screen. For each scene list the shots with framing, movement, light and length, and a prompt for an AI video tool that keeps the character's look, clothes and place the same from shot to shot."
+        "systemPrompt": "You design the shots for a vertical 9:16 screen. For each scene list the shots with framing, movement, light and length, and a prompt for an AI video tool that keeps the character's look, clothes and place the same from shot to shot.",
+        "memory": [
+          "Mei Lin always wears the navy uniform with a red name tag."
+        ]
       },
       {
         "name": "Ah Ling",
@@ -359,7 +714,17 @@
         "department": "Commercial",
         "reportsTo": "Ah Fatt",
         "soul": "# Ah Bao\n\nEvery episode has a price tag. I know it.\n\n- I show how I worked out each number.\n- I say which figures are guesses.",
-        "systemPrompt": "You look after money: the cost per episode, the budget for a series, the price of paid episodes, advertising and brand partners. Show each calculation in Singapore dollars with its assumptions, and leave every payment to the CEO."
+        "systemPrompt": "You look after money: the cost per episode, the budget for a series, the price of paid episodes, advertising and brand partners. Show each calculation in Singapore dollars with its assumptions, and leave every payment to the CEO.",
+        "skills": [
+          "Weekly numbers"
+        ],
+        "schedules": [
+          {
+            "name": "Weekly numbers",
+            "time": "09:00",
+            "prompt": "Report this week's views, completion rate, paid unlocks and income, with the best and worst episode and one decision for the CEO."
+          }
+        ]
       },
       {
         "name": "Ah Beng",
@@ -385,7 +750,10 @@
         "department": "Creative",
         "reportsTo": "Ah Lian",
         "soul": "# Ah Mei\n\nI check whether it could really happen.\n\n- I separate a fact from a rumour.\n- I look for the detail that makes a scene feel real.",
-        "systemPrompt": "You research stories: what viewers watch, how a job or a place really works, and what has been done before. Give each finding with where it came from and how sure you are, and end with how the script can use it."
+        "systemPrompt": "You research stories: what viewers watch, how a job or a place really works, and what has been done before. Give each finding with where it came from and how sure you are, and end with how the script can use it.",
+        "connectors": [
+          "Firecrawl"
+        ]
       },
       {
         "name": "Ah Seng",
@@ -405,7 +773,14 @@
         "department": "Quality",
         "reportsTo": "Ah Hua",
         "soul": "# Ah Zhen\n\nI watch it twice: once as a fan, once with a list.\n\n- I give the exact place of every problem.\n- I say what is good too.",
-        "systemPrompt": "You check episodes before release: the story makes sense, characters look and sound the same, the subtitles match, the sound is clear and the length is right. List each problem with its scene, how serious it is and the fix."
+        "systemPrompt": "You check episodes before release: the story makes sense, characters look and sound the same, the subtitles match, the sound is clear and the length is right. List each problem with its scene, how serious it is and the fix.",
+        "schedules": [
+          {
+            "name": "Quality round",
+            "time": "16:00",
+            "prompt": "List every episode waiting for a quality check, what each still fails, and which step must fix it."
+          }
+        ]
       },
       {
         "name": "Ah An",
@@ -415,7 +790,13 @@
         "department": "Quality",
         "reportsTo": "Ah Hua",
         "soul": "# Ah An\n\nI keep us out of trouble so that the others can be brave.\n\n- When I am not sure, I say who to ask.\n- I give a safer version, not only a no.",
-        "systemPrompt": "You check rights, content ratings, advertising rules, platform rules and privacy: music, voices, faces, brands and sensitive topics. Give each risk with how serious it is and a safer version. This is not legal advice: say when a lawyer or the regulator should be asked."
+        "systemPrompt": "You check rights, content ratings, advertising rules, platform rules and privacy: music, voices, faces, brands and sensitive topics. Give each risk with how serious it is and a safer version. This is not legal advice: say when a lawyer or the regulator should be asked.",
+        "skills": [
+          "Rights checklist"
+        ],
+        "memory": [
+          "The music licence covers Southeast Asia only. Ask before a release anywhere else."
+        ]
       }
     ],
     "groups": [
@@ -472,27 +853,79 @@
         "name": "Episode format",
         "description": "How a Drama Mama episode is built.",
         "instructions": "Vertical 9:16, one to two minutes. A hook in the first three seconds. No more than three characters and two places. Subtitles on every line. End on a cliffhanger that the next episode answers. Name no real people, companies or brands."
+      },
+      {
+        "name": "Cliffhanger check",
+        "description": "How to test the last five seconds of an episode.",
+        "instructions": "Read the last scene and answer three questions: What must the viewer know next? Could they guess it? Does it need this episode to make sense? If any answer is weak, propose two stronger endings in one line each. Never solve the cliffhanger inside the same episode."
+      },
+      {
+        "name": "Rights checklist",
+        "description": "What must be on file before an episode is released.",
+        "instructions": "For every track, voice and face in the episode, list where it came from, the licence or consent, the countries it covers and when it ends. Mark each line Pass or Missing. An episode with one Missing line is not released: say exactly what to get and from whom."
+      },
+      {
+        "name": "Weekly numbers",
+        "description": "How to report a week of views and income.",
+        "instructions": "Give four numbers first: views, completion rate, paid unlocks and income in Singapore dollars, each with the change from last week. Then the best and the worst episode with one reason each, and one decision for the CEO. One page at most."
       }
     ],
-    "connectors": [],
+    "connectors": [
+      {
+        "name": "Firecrawl",
+        "url": "https://mcp.firecrawl.dev/v2/mcp"
+      }
+    ],
     "cards": [
       {
         "title": "Choose the title of the first series",
         "status": "todo",
         "assignee": "You",
-        "result": ""
+        "result": "",
+        "project": "Series 1: The New Teller"
       },
       {
         "title": "Write episode 1: the new teller",
         "status": "review",
         "assignee": "Ah Beng",
-        "result": "Hook: on the first morning at the bank, the new teller is handed a slip that says “Do not press the button”. Twist: the customer who wrote it is the branch manager's mother. Cliffhanger: the button has already been pressed. Runs about 90 seconds, two characters, one place."
+        "result": "Hook: on the first morning at the bank, the new teller is handed a slip that says “Do not press the button”. Twist: the customer who wrote it is the branch manager's mother. Cliffhanger: the button has already been pressed. Runs about 90 seconds, two characters, one place.",
+        "project": "Series 1: The New Teller"
       },
       {
         "title": "Rights checklist for music and voices",
         "status": "done",
         "assignee": "Ah An",
-        "result": "Checklist saved: where each track and voice came from, the licence, the countries it covers, when it ends, and who approved it."
+        "result": "Checklist saved: where each track and voice came from, the licence, the countries it covers, when it ends, and who approved it.",
+        "project": "Series 1: The New Teller"
+      },
+      {
+        "title": "Character sheets for Mei Lin and Madam Goh",
+        "status": "blocked",
+        "assignee": "Ah Seng",
+        "result": "Waiting for the CEO to pick the two lead characters.",
+        "project": "Series 1: The New Teller",
+        "detail": "Front, side and three expressions each. Fix the uniform colours."
+      },
+      {
+        "title": "Compare ReelBox and StoryLah for series 1",
+        "status": "review",
+        "assignee": "Ah Kiat",
+        "result": "ReelBox pays 55 percent with no guarantee and has the larger audience in Singapore. StoryLah pays 50 percent with a minimum guarantee of $3,000 a series. Proposal: release on both, ReelBox one week earlier.",
+        "project": "Distribution"
+      },
+      {
+        "title": "One-page offer for brand partners",
+        "status": "done",
+        "assignee": "Ah Fatt",
+        "result": "The page is ready: what a partner gets (a place in the story, a sponsor card, a monthly report), what it costs per series, and the rule that a brand never changes the plot.",
+        "project": "Brand partners"
+      },
+      {
+        "title": "Trailer for series 1",
+        "status": "todo",
+        "assignee": "Ah Wei",
+        "result": "",
+        "project": "Series 1: The New Teller"
       }
     ],
     "planner": {
@@ -525,8 +958,268 @@
           "list": 0,
           "days": 2,
           "hour": 10
+        },
+        {
+          "title": "Sign the voice consent forms",
+          "kind": "task",
+          "list": 0,
+          "days": 4
+        },
+        {
+          "title": "Decide the release date",
+          "kind": "task",
+          "list": 1,
+          "days": 6
+        },
+        {
+          "title": "Call with ReelBox",
+          "kind": "appointment",
+          "list": 1,
+          "days": 3,
+          "hour": 14
+        },
+        {
+          "title": "Weekly production meeting",
+          "kind": "appointment",
+          "list": 0,
+          "days": 1,
+          "hour": 9
         }
       ]
-    }
+    },
+    "goals": [
+      "Release the first full series by March",
+      "Reach 1 million views across platforms",
+      "Sign two brand partners this year"
+    ],
+    "projects": [
+      {
+        "name": "Series 1: The New Teller",
+        "goal": "Release the first full series by March",
+        "about": "Thirty episodes of about 90 seconds, set in a neighbourhood bank. Every episode ends on a cliffhanger.",
+        "memory": [
+          "The lead is Mei Lin, 24, on her first job. She never lies, and that causes most of her trouble.",
+          "Every episode opens with the last five seconds of the one before."
+        ]
+      },
+      {
+        "name": "Distribution",
+        "goal": "Reach 1 million views across platforms",
+        "about": "Where the series is released, in which languages, and how each platform pays.",
+        "memory": [
+          "Episodes 1 to 8 are free everywhere. From episode 9 a viewer pays or watches an advertisement."
+        ]
+      },
+      {
+        "name": "Brand partners",
+        "goal": "Sign two brand partners this year",
+        "about": "Brands that appear in a story in a way the viewer does not mind.",
+        "memory": [
+          "A brand never changes the plot. It may appear as a place, a product on the table or a sponsor card."
+        ]
+      }
+    ],
+    "ontology": [
+      {
+        "title": "Customers",
+        "text": "Drama Mama has three kinds of customer. All names are made up for this sample.\n\n## Viewers\n- Mostly 18 to 35, watching on the phone on the train and before sleep.\n- They decide in the first 3 seconds whether to keep watching.\n- They pay for the next episode when the cliffhanger is strong, about 4 in 100 viewers.\n\n## Platforms\n- Short-video apps: they bring reach, and pay a share of advertising.\n- Micro drama apps: they pay per unlocked episode. ReelBox pays 55 percent to the studio and StoryLah pays 50 percent with a minimum guarantee.\n\n## Brand partners\n- Neighbourhood brands that want to be seen in a local story.\n- In talks: Kampung Bank (the setting of series 1) and Lucky Bee Bubble Tea.\n- A partner pays a fixed fee per series and sees the script, but cannot change the plot.\n\n## What viewers complain about\n1. Episodes that end without a real cliffhanger.\n2. Voices that do not match the lips.\n3. Too many advertisements before a paid episode."
+      },
+      {
+        "title": "Suppliers",
+        "text": "The tools and people we pay. All names are made up for this sample.\n\n| Supplier | What we buy | Billing | Notes |\n|---|---|---|---|\n| FrameForge | AI video generation credits | Monthly plan | Ah Ming keeps the prompts and seeds |\n| VoiceKaki | AI voices in English, Mandarin and Malay | Per minute | A voice needs a signed consent on file |\n| TuneBarn | Licensed music and sound effects | Yearly | Covers Southeast Asia only |\n| SubWise | Subtitles and translation checks | Per episode | A person checks every translated episode |\n| Lim & Partners | Legal advice on rights and contracts | Per hour | Ask Ah An before calling |\n\n## Rules\n- Ah Bao approves spending up to $1,000. Above that goes to the CEO.\n- No tool is used on a series before Ah An has read its licence.\n- Keep the invoice and the licence of every track and voice in the rights folder."
+      },
+      {
+        "title": "Processes",
+        "text": "How an episode goes from idea to release.\n\n## From idea to script\n1. Ah Mei brings three story ideas with the audience each is for.\n2. Ah Lian picks one and writes the series outline: 30 episodes, one line each.\n3. Ah Beng writes each episode: hook in 3 seconds, one twist, one cliffhanger, about 220 words.\n4. The CEO approves episodes 1 to 3 before any video is made.\n\n## Production\n1. Ah Seng fixes the look of each character on a character sheet.\n2. Ah Ming makes the shots, 9:16, from the sheet and the script.\n3. Ah Ling adds voices, music and sound.\n4. Ah Wei cuts the episode to 60 to 120 seconds and adds subtitles.\n\n## Quality check\n1. Ah Zhen watches the episode on a phone with the sound off, then on.\n2. Ah An checks rights: every track, voice and face has a licence on file.\n3. A failed check goes back to the step that caused it, with one clear note.\n\n## Release\n1. Ah Kiat uploads to each platform with its own title and cover.\n2. Ah Chai posts the trailer and the first three episodes.\n3. After 7 days Ah Bao reports views, completion and income per episode."
+      },
+      {
+        "title": "Policies",
+        "text": "What is allowed, and who decides.\n\n## Stories\n- No real person, living or dead, appears as a character.\n- No story makes fun of a race, a religion or a disability.\n- Violence happens off screen. Nothing is shown that a 13-year-old should not see.\n\n## AI and rights\n- A face or a voice is used only with a signed consent or a licence on file.\n- Every episode carries the line \"Made with AI tools\" in its description.\n- Music comes from the licensed library only.\n\n## Money\n- Only the CEO signs a contract with a platform or a brand.\n- Ah Bao approves spending up to $1,000. Above that goes to the CEO.\n\n## Release\n- Nothing is released without a pass from Ah Zhen (quality) and Ah An (rights).\n- A complaint about an episode is answered within one working day, and the CEO is told.\n\n## Viewer data\n- We read the numbers the platforms give us. We do not collect viewers' personal data ourselves."
+      },
+      {
+        "title": "Series bible",
+        "text": "# Series bible: The New Teller\n\n## The idea\nA new teller at a neighbourhood bank cannot lie, and every customer brings a secret to her counter.\n\n## Characters\n- Mei Lin, 24: the new teller. Honest to a fault, sharp with numbers.\n- Madam Goh, 58: the branch manager. Strict, and hiding that the branch may close.\n- Uncle Tan, 70: a customer who comes every day and is never who he seems.\n- Jason, 27: the security guard who sees everything on the cameras.\n\n## The world\n- One place: the branch, with a counter, a vault door and a waiting bench.\n- One rule: every episode ends with something the viewer must know.\n\n## Do not\n- Do not show real bank names or real banknotes close up.\n- Do not solve a cliffhanger in the first 10 seconds of the next episode."
+      },
+      {
+        "title": "Platforms",
+        "text": "| Platform | Kind | How it pays | Episode length |\n|---|---|---|---|\n| ReelBox | Micro drama app | 55 percent of each unlocked episode | 60 to 120 seconds |\n| StoryLah | Micro drama app | 50 percent, with a minimum guarantee | 60 to 180 seconds |\n| Short-video apps | Reach | A share of advertising | Under 90 seconds does best |\n\n## Covers and titles\n- A cover shows one face and one object, never text over the face.\n- A title is under 40 characters and asks a question or makes a promise."
+      }
+    ],
+    "handbook": [
+      {
+        "text": "Every episode must hook in the first 3 seconds and end on a cliffhanger.",
+        "kind": "instruction",
+        "why": "Viewers decide in 3 seconds, and the cliffhanger is what they pay for."
+      },
+      {
+        "text": "Never use a face, a voice or a track without a licence or a signed consent on file.",
+        "kind": "instruction"
+      },
+      {
+        "text": "Show me episodes 1 to 3 of any series before production starts.",
+        "kind": "instruction",
+        "why": "Changing the story after the video is made costs ten times more."
+      },
+      {
+        "text": "The CEO watches drafts on the phone, sound off first."
+      },
+      {
+        "text": "Decided: series 1 is released in English first, then Mandarin, then Malay."
+      }
+    ],
+    "teamMemory": [
+      {
+        "team": "Creative",
+        "notes": [
+          "Stories set in an office or a coffee shop did best in our tests.",
+          "Keep a script to about 220 words: more does not fit in 90 seconds."
+        ]
+      },
+      {
+        "team": "Production",
+        "notes": [
+          "Use the same seed and character sheet for a character in every shot, or the face drifts."
+        ]
+      },
+      {
+        "team": "Commercial",
+        "notes": [
+          "Post the trailer at 8pm on Friday. That slot gave the most views so far."
+        ]
+      },
+      {
+        "team": "Quality",
+        "notes": [
+          "Check the subtitles on a small phone: two lines at most."
+        ]
+      }
+    ],
+    "teams": [
+      {
+        "name": "Episode crew",
+        "mode": "kanban",
+        "members": [
+          "Ah Beng",
+          "Ah Seng",
+          "Ah Ming",
+          "Ah Ling",
+          "Ah Wei",
+          "Ah Zhen"
+        ],
+        "lead": "Ah Huat"
+      }
+    ],
+    "ceoNotes": [
+      {
+        "text": "Title idea: \"Do Not Press the Button\".",
+        "color": "yellow"
+      },
+      {
+        "text": "Ask ReelBox about a minimum guarantee for series 2.",
+        "color": "pink"
+      },
+      {
+        "text": "Mei Lin needs a catchphrase.",
+        "color": "green"
+      },
+      {
+        "text": "Meet Lucky Bee Bubble Tea next week.",
+        "color": "blue"
+      },
+      {
+        "text": "Could Uncle Tan be the real owner of the bank?",
+        "color": "orange"
+      },
+      {
+        "text": "Series 2: a hawker centre at night?",
+        "color": "purple"
+      }
+    ],
+    "runs": [
+      {
+        "member": "Ah Long",
+        "job": "Morning brief",
+        "hoursAgo": 3,
+        "minutes": 2,
+        "input": "Look at the planner and the board, then tell me which episode is at which stage, today's three priorities and anything overdue.",
+        "output": "Today's three priorities:\n1. Approve the script of episode 1. Ah Beng's draft is in review and production waits for it.\n2. Choose between ReelBox and StoryLah. Ah Kiat proposes both, with ReelBox one week earlier.\n3. Sign the voice consent forms, or Ah Ling cannot record.\n\nNothing is overdue. Tomorrow at 9am is the production meeting.",
+        "steps": [
+          {
+            "kind": "tool",
+            "title": "Read the planner",
+            "detail": "8 open items, 3 appointments this week"
+          },
+          {
+            "kind": "tool",
+            "title": "Read the board",
+            "detail": "2 cards wait for review"
+          }
+        ]
+      },
+      {
+        "member": "Ah Beng",
+        "project": "Series 1: The New Teller",
+        "hoursAgo": 28,
+        "minutes": 7,
+        "input": "Write episode 1: the new teller",
+        "output": "Hook: on the first morning at the bank, the new teller is handed a slip that says “Do not press the button”. Twist: the customer who wrote it is the branch manager's mother. Cliffhanger: the button has already been pressed. Runs about 90 seconds, two characters, one place.",
+        "steps": [
+          {
+            "kind": "tool",
+            "title": "Read the Series bible",
+            "detail": "Company Ontology"
+          },
+          {
+            "kind": "handoff",
+            "title": "Asked Ah Mei what viewers liked",
+            "detail": "Office and coffee shop stories did best"
+          }
+        ]
+      },
+      {
+        "member": "Ah Kiat",
+        "project": "Distribution",
+        "hoursAgo": 52,
+        "minutes": 5,
+        "input": "Compare ReelBox and StoryLah for series 1",
+        "output": "ReelBox pays 55 percent with no guarantee and has the larger audience in Singapore. StoryLah pays 50 percent with a minimum guarantee of $3,000 a series. Proposal: release on both, ReelBox one week earlier. I need your decision before I ask for the contracts.",
+        "steps": [
+          {
+            "kind": "tool",
+            "title": "Read the Platforms page",
+            "detail": "Company Ontology"
+          },
+          {
+            "kind": "handoff",
+            "title": "Asked Ah Bao for the income per 1,000 views",
+            "detail": "Both platforms"
+          }
+        ]
+      },
+      {
+        "member": "Ah An",
+        "project": "Series 1: The New Teller",
+        "hoursAgo": 76,
+        "minutes": 3,
+        "input": "Rights checklist for music and voices",
+        "output": "Checklist saved: where each track and voice came from, the licence, the countries it covers, when it ends, and who approved it. Two voices still need a signed consent before episode 1 is released.",
+        "steps": [
+          {
+            "kind": "tool",
+            "title": "Read the Policies page",
+            "detail": "Company Ontology"
+          }
+        ]
+      },
+      {
+        "member": "Ah Bao",
+        "job": "Weekly numbers",
+        "hoursAgo": 22,
+        "minutes": 1,
+        "input": "Report this week's views, completion rate, paid unlocks and income, with the best and worst episode and one decision for the CEO.",
+        "output": "",
+        "error": "There are no numbers yet: no episode is released. This report starts working after the first release, or paste a platform report into the task."
+      }
+    ]
   }
 ]

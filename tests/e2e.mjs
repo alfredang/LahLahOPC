@@ -173,8 +173,8 @@ check((await page.locator("title").innerText()) === "LahLah OPC" && (await page.
 const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 const system = process.platform === "darwin" ? "Mac" : "Windows";
 check(await page.locator(".side .version").isVisible() && (await page.locator(".side .version").innerText()) === `Version ${version} for ${system}`, "the version is always shown at the bottom of the sidebar");
-check((await page.locator("h1").innerText()) === "Tasks" && (await page.getByRole("radio", { name: "To-do" }).getAttribute("aria-checked")) === "true" && await page.getByLabel("Add an item").isVisible()
-  && (await page.locator(".pill").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join("|") === "All tasks 0|Pinned tasks 0", "the app opens on Tasks, on the to-dos");
+check((await page.locator("h1").innerText()) === "Tasks" && (await page.getByRole("radio", { name: "Tasks", exact: true }).getAttribute("aria-checked")) === "true" && await page.getByLabel("Add a task").isVisible()
+  && (await page.locator(".pill").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join("|") === "All tasks 0|Due today 0|Pinned tasks 0|Done 0", "the app opens on Tasks, on the to-dos");
 await shot("1-start.png");
 check((await page.getByRole("button", { name: /AI agents only/ }).count()) === 0, "a team of AI agents only is no longer offered");
 await page.getByRole("button", { name: "Start with people and AI agents" }).click();
@@ -518,7 +518,7 @@ const bot = (name) => page.locator(`[data-bot="${name}"]`);
 const bots = (name, state) => until(async () => (await bot(name).getAttribute("data-state")) === state, 8000);
 check((await page.locator(".bot").count()) === 6 && (await bot("Atlas").getAttribute("data-state")) === "idle" && /Ready/.test(await page.locator("[data-headline]").innerText()), "the live team shows all six members, idle, before any task");
 await shot("6a-live-ready.png");
-check((await page.getByRole("radiogroup", { name: "View" }).getByRole("radio").allInnerTexts()).join("|") === "To-do|Live team|Board|Execution|History", "Tasks has the views To-do, Live team, Board, Execution and History");
+check((await page.getByRole("radiogroup", { name: "View" }).getByRole("radio").allInnerTexts()).join("|") === "Tasks|Live team|Board|Execution|History", "Tasks has the views Tasks, Live team, Board, Execution and History");
 await page.getByRole("radio", { name: "Execution" }).click();
 check(await page.getByText("Nothing has run yet. Give the team a task above, and every step will show here.").isVisible(), "Execution says that nothing has run yet");
 await page.getByRole("radio", { name: "Live team" }).click();
@@ -992,35 +992,47 @@ check(links.join(" ") === "https://www.tertiaryinfotech.com/privacy https://www.
 check((await page.locator(".settings").innerText()).split("One Person Company").length === 2, "About says “One Person Company” once");
 
 // 15. The planner still works
-await tasks("To-do");
-await page.getByLabel("Add an item").fill("Buy printer paper");
-await page.getByLabel("Add an item").press("Enter");
-await page.getByLabel("Add an item").fill("Lunch with Sam tomorrow at 1pm");
-check((await page.locator(".preview").innerText()).startsWith("Appointment Lunch with Sam · Tomorrow"), "the planner previews what will be added");
-await page.getByLabel("Add an item").press("Enter");
+await tasks("Tasks");
+await page.getByLabel("Add a task").fill("Buy printer paper");
+await page.getByLabel("Add a task").press("Enter");
+await page.getByLabel("Add a task").fill("Lunch with Sam tomorrow at 1pm");
+check((await page.locator(".preview").innerText()).startsWith("Task Lunch with Sam · Tomorrow"), "on Tasks a typed line is always a task, also with a time (spec section 31)");
+await page.getByLabel("Add a task").fill("");
+await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("button", { name: "Executions of Buy printer paper" }).click();
+check(/has not been run yet/.test(await page.locator(".row-exec").innerText()), "a task that was never given says it has no executions");
+await page.locator(".row", { hasText: "Buy printer paper" }).locator(".body").click();
+check((await dialog.locator("h2").innerText()) === "Edit task" && (await dialog.getByRole("radiogroup").count()) === 0, "the form of a task is for a task only: it cannot become an appointment");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
 await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("checkbox").click();
+await page.locator('[data-task-show="done"]').click();
+check((await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1, "a task ticked off is under Done on Tasks");
+await page.getByRole("button", { name: /^All tasks/ }).click();
 await page.locator("nav").getByRole("button", { name: /^Appointments/ }).click();
-check((await page.locator(".row").count()) === 1 && (await page.locator(".row", { hasText: "Lunch with Sam" }).count()) === 1, "Appointments lists appointments, not to-dos");
+await page.getByLabel("Add an appointment").fill("Lunch with Sam tomorrow at 1pm");
+check((await page.locator(".preview").innerText()).startsWith("Appointment Lunch with Sam · Tomorrow"), "under Schedules a typed line is an appointment");
+await page.getByLabel("Add an appointment").press("Enter");
+check((await page.locator(".row").count()) === 1 && (await page.locator(".row", { hasText: "Lunch with Sam" }).count()) === 1, "Appointments lists appointments, not tasks");
 await page.getByRole("button", { name: "New appointment" }).click();
-check((await dialog.getByRole("radio", { name: "Appointment" }).getAttribute("aria-checked")) === "true", "New appointment opens the form for one");
+check((await dialog.locator("h2").innerText()) === "New appointment" && (await dialog.getByRole("radiogroup").count()) === 0, "New appointment opens the form for one");
 await dialog.getByRole("button", { name: "Cancel" }).click();
 await dialog.waitFor({ state: "detached" });
 await shot("15-appointments.png");
 await nav("Archive");
-check((await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1 && planner().items.length === 2 && planner().items.find((i) => i.title === "Buy printer paper").done, "a planner item can be added and archived");
+check((await page.locator(".row").count()) === 0 && planner().items.length === 2 && planner().items.find((i) => i.title === "Buy printer paper").done, "Archive keeps appointments only; the finished task is not in it");
 
 // 15a. Tasks ▸ To-do: pin one, and give one to the team
 await tasks("Live team");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
-await tasks("To-do");
+await tasks("Tasks");
 for (const text of ["Ask about sea otters", "Look into the otter market"]) {
-  await page.getByLabel("Add an item").fill(text);
-  await page.getByLabel("Add an item").press("Enter");
+  await page.getByLabel("Add a task").fill(text);
+  await page.getByLabel("Add a task").press("Enter");
 }
 const todoRow = (text) => page.locator(".row", { hasText: text });
 await todoRow("Look into").getByRole("button", { name: "Pin", exact: true }).click();
 await page.getByRole("button", { name: /^Pinned tasks/ }).click();
-check((await page.locator(".row").count()) === 1 && (await page.locator(".pill").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join("|") === "All tasks 2|Pinned tasks 1"
+check((await page.locator(".row").count()) === 1 && (await page.locator(".pill").allInnerTexts()).map((t) => t.replace(/\s+/g, " ")).join("|") === "All tasks 2|Due today 0|Pinned tasks 1|Done 1"
   && (await page.locator("nav").getByRole("button", { name: /^Tasks/ }).innerText()).replace(/\s+/g, " ") === "Tasks 2", "the chips and the sidebar count the open to-dos, and Pinned tasks lists the pinned one");
 await page.getByRole("button", { name: /^All tasks/ }).click();
 delay = 1500;
@@ -1035,11 +1047,19 @@ delay = 0;
 check(await until(async () => (await given("Ask about")) === "Done by Atlas", 15000) && !planner().items.find((i) => i.title === "Ask about sea otters").done, "then who did it, and the to-do stays open for you to tick off");
 const askedItem = planner().items.find((i) => i.title === "Ask about sea otters").id;
 check(readJson("runs.json").filter((r) => r.itemId === askedItem).length === 1, "the run carries the id of its to-do");
+const execs = todoRow("Ask about").locator("[data-executions]");
+check((await execs.innerText()).replace(/\s+/g, " ") === "Executions 1", "the task row counts its executions");
+await execs.click();
+const execTable = page.locator('[data-executions-of="Ask about sea otters"]');
+check((await execTable.locator("tr[data-task]").count()) === 1 && (await execTable.locator("tr[data-task]").getAttribute("data-status")) === "completed"
+  && (await execTable.locator("thead").innerText()).replace(/\s+/g, " ").trim() === "Status Execution Start time End time Duration Steps", "open, it shows the executions of the task in the same table as a workflow");
+await shot("15-task-executions.png");
+await execs.click();
 await todoRow("Ask about").locator("[data-given]").click();
 check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true" && /^Ask about sea otters/.test(await page.getByLabel("Task").locator("option:checked").innerText()) && (await logLines()).length === 5, "a click on it opens the log of that task");
 await page.getByRole("radio", { name: "Kanban" }).click();
 await makeDefault();
-await tasks("To-do");
+await tasks("Tasks");
 await todoRow("Look into").getByLabel("Assign to a team, an agent or a person").selectOption({ label: "Everyone" });
 check(await until(async () => (await given("Look into")) === "Done by Nova", 45000) && team().cards.some((c) => c.title === "Look into the otter market" && c.status === "review"), "in Kanban it becomes a card, and the row follows the card");
 const boardItem = planner().items.find((i) => i.title === "Look into the otter market").id;
@@ -1047,7 +1067,7 @@ check(team().cards.filter((c) => c.itemId === boardItem).length === 1 && readJso
 await sleep(300); // the runs reach the window a moment after the card
 await todoRow("Look into").locator("[data-given]").click();
 check(/Look into the otter market/.test(await page.getByLabel("Task").locator("option:checked").innerText()) && (await logLines()).length > 0, "and a click on the row opens the card's latest run");
-await tasks("To-do");
+await tasks("Tasks");
 await page.getByLabel("Search").fill("printer");
 check((await page.locator(".row").count()) === 1 && (await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1, "search on To-do finds every item");
 await page.getByRole("button", { name: "Clear search" }).click();
@@ -1122,9 +1142,9 @@ check(await until(async () => /^Assigned to Atlas · Started \d\d:\d\d · Ended 
 check(await page.evaluate(() => { const c = document.querySelector(".content"); return c.scrollWidth <= c.clientWidth && [...document.querySelectorAll(".run")].every((r) => r.scrollWidth <= r.clientWidth + 1); }), "a long task does not widen History");
 await shot("15c-history.png");
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
-await tasks("To-do");
-await page.getByLabel("Add an item").fill("Count the otters");
-await page.getByLabel("Add an item").press("Enter");
+await tasks("Tasks");
+await page.getByLabel("Add a task").fill("Count the otters");
+await page.getByLabel("Add a task").press("Enter");
 await todoRow("Count the").getByLabel("Assign to a team, an agent or a person").selectOption({ label: "Nova, Market Researcher" });
 check(await until(async () => (await given("Count the")) === "Done by Nova", 8000), "a to-do can go to one agent alone too");
 
@@ -1258,7 +1278,7 @@ const off = await learnFrom(`And again. ${TOO_LONG}`);
 await sleep(700);
 check(off && reviewsOf(off.id).length === 0 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, "with it off no agent looks back");
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
-await tasks("To-do");
+await tasks("Tasks");
 
 // 15e. Memory in four levels (spec section 20): the Memory page, a project and a team that keep their own, and the Project menus
 await tasks("Live team");
@@ -1341,7 +1361,7 @@ check(await until(() => project().archived === true, 4000) && /Archived/.test(aw
 await tasks("Live team");
 check((await page.getByLabel("Project", { exact: true }).count()) === 0, "and is no longer offered for new work");
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
-await tasks("To-do");
+await tasks("Tasks");
 
 // 15f. Avatars (spec section 21): a face for every member, chosen in the editor
 await nav("Agent");
@@ -1388,7 +1408,7 @@ check(member("You").avatar === "photo" && photo.startsWith("data:image/jpeg;base
 check((await faceIn(page.locator('[data-member="You"]'))) === "photo" && await page.locator('[data-member="You"] [data-avatar] img').evaluate((i) => i.complete && i.naturalWidth === 160), "and the photo is their face in the list");
 await editAt("Human", "You", async () => dialog.locator("[data-avatar-pick]").getByRole("button", { name: "Remove photo" }).click());
 check(!("photo" in member("You")) && !("avatar" in member("You")) && (await faceIn(page.locator('[data-member="You"]'))) === "person-1", "removing the photo removes it from the team file");
-await tasks("To-do");
+await tasks("Tasks");
 
 // 15g. CEO Update (spec section 23): what the agents report, with filters, a search and the count of what was not opened
 await nav("Scheduled jobs");
@@ -1422,15 +1442,21 @@ await page.locator('[data-show="all"]').click();
 await page.getByLabel("Search CEO Update").fill("launch poster");
 check(await until(async () => (await updates.count()) === 1, 4000) && (await updates.first().getAttribute("data-update")) === "Draft the launch poster", "the search finds an entry by its words");
 await updates.first().locator(".up-head").click();
-check((await updates.first().locator(".output").innerText()) === poster.output && (await unopened()) === unopenedBefore - 1 && (await updates.first().getAttribute("data-new")) === null
+const panel = page.locator("aside[data-update-panel]");
+check((await panel.getAttribute("data-update-panel")) === "Draft the launch poster" && (await updates.count()) === 1 && (await page.locator("dialog[open]").count()) === 0
+  && (await panel.boundingBox()).x > (await updates.first().boundingBox()).x + 100, "an update opens in a panel docked beside the list, not in a window of its own (spec section 32)");
+check((await panel.locator(".output").innerText()) === poster.output && (await unopened()) === unopenedBefore - 1 && (await updates.first().getAttribute("data-new")) === null
   && !/opened/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "an entry opens to the whole answer, and is then no longer counted, on this computer only");
 await shot("24-ceo-update.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("24-ceo-update-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
-await updates.first().getByRole("button", { name: "Open the task in Tasks" }).click();
+await panel.getByRole("button", { name: "Close the update" }).click();
+check((await panel.count()) === 0, "the panel closes");
+await updates.first().locator(".up-head").click();
+await panel.getByRole("button", { name: "Open the task in Tasks" }).click();
 check(await until(async () => (await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true", 4000), "and its link opens the task in Tasks");
-await tasks("To-do");
+await tasks("Tasks");
 
 // 15h. The two ladders (spec section 24): goals on the Company page, Projects under Work, and the CEO's own notes
 check(!("goals" in team()) && !("ceoNotes" in team()), "before a goal or a note is added, the team file has nothing about them");
@@ -1724,7 +1750,7 @@ check((await page.locator('[data-ontology] [aria-label="Pages"] button').first()
 await page.locator("[data-about-ceo]").click();
 check(await page.locator("[data-about-ceo-open]").getByText("What your agents know about you").isVisible() && (await page.locator("[data-about-ceo-open]").getByLabel("Kind of entry").count()) > 0, "it opens what the CEO told all agents, to read and edit");
 await shot("34-about-the-ceo.png");
-await tasks("To-do");
+await tasks("Tasks");
 
 // 15c. A person: a card on their list, which waits for them until it is done
 await tasks("Live team");
@@ -1824,12 +1850,24 @@ for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi 
   check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), `loading ${name} says what it replaces`);
   await box2.getByRole("button", { name: "Replace team" }).click();
   check(await until(() => team().company.name === name && team().members.length === members, 4000), `${name} is loaded with ${members} members`);
+  // Spec section 30: a sample fills every section.
+  check(team().ontology.slice(0, 4).map((p) => p.title).join("|") === "Customers|Suppliers|Processes|Policies" && team().ontology.length === 6
+    && new Set(team().ceoNotes.map((n) => n.color)).size === 6 && team().projects.length === 3 && team().goals.length === 3, `${name} comes with ontology pages, six CEO notes, three projects and three goals`);
+  for (const [pageName, tag] of [["Company Ontology", "ontology"], ["Company Memory", "memory"], ["CEO Notes", "notes"], ["Projects", "projects"]]) {
+    await nav(pageName);
+    if (tag === "ontology") {
+      await page.getByRole("button", { name: /^Suppliers/ }).click();
+      check((await page.locator(".md table tbody tr").count()) >= 3 && !/\|/.test(await page.locator(".md").innerText()), `${name}'s Suppliers page shows its table as a table`);
+    }
+    await sleep(250);
+    await shot(file.replace(".png", `-${tag}.png`));
+  }
   await nav("Agent");
   await shot(file.replace(".png", "-agent.png"));
   await nav("Teams");
   await page.locator('[data-team="Everyone"]').waitFor();
   const all = (await page.locator("[data-team]").evaluateAll((e) => e.map((x) => x.dataset.team))).join("|");
-  check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality" : "Everyone|Marketing|Finance & Strategy|Operations"), `${name} has its departments as teams from the start: ${all}`);
+  check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Marketing|Finance & Strategy|Operations|Launch squad"), `${name} has its departments, and one team made by hand, as teams from the start: ${all}`);
   await shot(file.replace(".png", "-teams.png"));
   await page.emulateMedia({ colorScheme: "dark" });
   await shot(file.replace(".png", "-teams-dark.png"));
@@ -1910,7 +1948,7 @@ check(await page.evaluate(() => { const box = document.querySelector(".composer"
 await page.locator(".ex-line").first().click();
 await page.locator(".ex-bar").first().scrollIntoViewIfNeeded();
 await shot("9-execution-small.png");
-await page.getByRole("radio", { name: "To-do" }).click();
+await page.getByRole("radio", { name: "Tasks", exact: true }).click();
 await sleep(300);
 check(await page.evaluate(() => [document.documentElement, document.querySelector(".content"), document.querySelector("header")].every((e) => e.scrollWidth <= e.clientWidth)), "the to-dos and the five views fit the smallest window");
 await shot("15-todo-small.png");

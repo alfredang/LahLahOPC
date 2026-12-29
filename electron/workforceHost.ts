@@ -18,7 +18,7 @@ import { ProviderError, missingKey, providerInfo } from "../shared/workforce/pro
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl, newCard, projectById } from "../shared/workforce/team";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
-import { sampleInfo, samplePlanner } from "../shared/workforce/templates";
+import { sampleInfo, samplePlanner, sampleRuns } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
@@ -299,6 +299,11 @@ export class WorkforceHost {
         const items = this.deps.planner.get();
         const next = samplePlanner(items, Date.now(), sampleInfo(op.sample));
         if (next !== items) this.deps.planner.set(next);
+        // And its finished work, but only into an empty history.
+        if (!this.deps.store.runs.length) {
+          for (const run of sampleRuns(result.team, sampleInfo(op.sample)).reverse()) this.deps.store.addRun(run);
+          if (this.deps.store.runs.length) this.deps.send({ runs: this.deps.store.runs });
+        }
       }
       return done;
     } catch (e) {
@@ -634,11 +639,13 @@ export class WorkforceHost {
   giveTask({ itemId, text, to: only, teamId, mode, memberId, projectId }: TaskInput): Result<string | null> {
     const { store, planner } = this.deps;
     const item = itemId ? planner.get().items.find((i) => i.id === itemId && i.kind === "task" && !i.done) : null;
-    if (itemId && !item) return fail("That to-do is no longer open.");
+    if (itemId && !item) return fail("That task is no longer open.");
     const task = item ? [item.title, item.notes.trim()].filter(Boolean).join("\n\n") : String(text ?? "").trim();
     if (!task) return fail("Say what the team should do.");
     const title = (item?.title ?? task.split("\n")[0]).slice(0, 120), detail = task === title ? "" : title === item?.title ? item.notes.trim() : task;
-    const project = projectById(store.team, projectId);
+    // A task carries its own project (spec section 31); one that is gone or archived is left out, not an error.
+    const own = projectId ? undefined : projectById(store.team, item?.projectId);
+    const project = projectId ? projectById(store.team, projectId) : own && !own.archived ? own : undefined;
     if (projectId && (!project || project.archived)) return fail("That project is no longer open for new work.");
     const link = { ...(item ? { itemId: item.id } : {}), ...(project ? { projectId: project.id } : {}) };
     if (only) {

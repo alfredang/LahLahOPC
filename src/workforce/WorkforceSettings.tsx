@@ -258,7 +258,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
             <Seg label="Sample company" value={sampling} options={SAMPLES.map((x) => [x.id, x.title] as [string, string])} onPick={setSampling} />
             <p>{SAMPLES.find((x) => x.id === sampling)!.company.mission}</p>
             <p data-sample-warning>
-              This replaces your company profile, {plural(team.members.length, "member")}, {plural(team.cards.length, "card")}, skills and connectors. API keys on {thisComputer} are kept, and the planner is changed only if it is empty.
+              This replaces your company profile, goals, projects, ontology pages, company and team memory, CEO notes, teams, {plural(team.members.length, "member")}, {plural(team.cards.length, "card")}, skills and connectors. API keys on {thisComputer} are kept, and the planner is changed only if it is empty.
               Export your team file first if you may want it back.
             </p>
             <footer>
