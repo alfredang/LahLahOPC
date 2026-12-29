@@ -253,17 +253,17 @@ check(await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-
 check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("defaultModel") && team().members.filter((m) => m.kind === "agent").every((m) => m.model.model === "claude-haiku-5-5"),
   "the default is not in the team file, and choosing it changes no existing agent");
 await shot("2-settings.png");
-// The top bar is the app's own: the colour of the window, the title in muted grey, and it follows the theme chosen here.
+// The top bar is the app's own: black with the title in light grey, in both themes. The window follows the theme chosen here.
 const barLook = () => page.evaluate(() => { const b = getComputedStyle(document.querySelector("[data-titlebar]")); return { bar: b.backgroundColor, window: getComputedStyle(document.body).backgroundColor, ink: b.color, muted: getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(), text: document.querySelector("[data-titlebar]").textContent }; });
 const lightBar = await barLook();
-check(lightBar.text === "LahLah OPC" && lightBar.bar === lightBar.window && lightBar.bar === "rgb(241, 241, 243)" && lightBar.ink === "rgb(69, 69, 77)" && (await page.locator("[data-titlebar]").boundingBox()).y === 0,
-  "the top bar has the colour of the window and the title in muted grey");
+check(lightBar.text === "LahLah OPC" && lightBar.window === "rgb(241, 241, 243)" && lightBar.bar === "rgb(28, 28, 30)" && lightBar.ink === "rgb(201, 201, 209)" && (await page.locator("[data-titlebar]").boundingBox()).y === 0,
+  "the top bar is black with the title in light grey");
 await page.locator(".settings").getByRole("radio", { name: "Dark" }).click();
-check(await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "dark", 4000) && (await barLook()).bar === "rgb(20, 20, 23)" && (await barLook()).ink === "rgb(201, 201, 209)"
-  && (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toLowerCase() === "#141417", "with Dark chosen in Settings the top bar and the window are dark, whatever the system says");
+check(await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "dark", 4000) && (await barLook()).bar === "rgb(28, 28, 30)" && (await barLook()).window === "rgb(20, 20, 23)"
+  && (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBackgroundColor())).toLowerCase() === "#141417", "with Dark chosen in Settings the window is dark, whatever the system says, and the top bar stays black");
 await shot("29-top-bar-dark.png");
 await page.locator(".settings").getByRole("radio", { name: "Light" }).click();
-check(await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "light", 4000) && (await barLook()).bar === "rgb(241, 241, 243)", "and with Light it is light");
+check(await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "light", 4000) && (await barLook()).window === "rgb(241, 241, 243)" && (await barLook()).bar === "rgb(28, 28, 30)", "and with Light the window is light under the black bar");
 await page.locator(".settings").getByRole("radio", { name: "System" }).click();
 await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "system", 4000);
 

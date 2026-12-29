@@ -35,8 +35,8 @@ p { margin: 0; color: var(--muted); }
 .late { color: var(--danger); }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-/* The top bar: the colour of the window, the title in muted grey, in the app's own theme. The system's buttons sit on it. */
-.titlebar { flex: none; height: 32px; padding: 0 140px 0 14px; display: flex; align-items: center; background: var(--bg); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; opacity: 0.85; user-select: none; -webkit-app-region: drag; }
+/* The top bar: black with the title in light grey, in both themes. The system's buttons sit on it. */
+.titlebar { flex: none; height: 32px; padding: 0 140px 0 14px; display: flex; align-items: center; background: #1c1c1e; color: #c9c9d1; font-size: 13px; font-weight: 600; user-select: none; -webkit-app-region: drag; }
 .titlebar.mac { height: 28px; padding: 0 14px 0 78px; }
 .app { display: grid; grid-template-columns: 212px minmax(0, 1fr); flex: 1; min-height: 0; }
 .side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 2px; min-height: 0; }

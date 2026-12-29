@@ -44,9 +44,11 @@ let workforce: WorkforceHost | null = null;
 let workforceStore: WorkforceStore | null = null;
 const live = new Set<Notification>(); // a notification that is garbage collected loses its click
 
-/** The window background of the app's two themes (src/styles.css, --bg and --muted): the top bar has the same colour. */
-const BAR = { light: { color: "#f1f1f3", symbolColor: "#45454d" }, dark: { color: "#141417", symbolColor: "#c9c9d1" } };
-/** The top bar follows the app's own theme, not the system's: System, Light or Dark in Settings. */
+/** The window background of the app's two themes (src/styles.css, --bg). */
+const BAR = { light: { color: "#f1f1f3" }, dark: { color: "#141417" } };
+/** The top bar is black in both themes (src/styles.css, .titlebar); Windows draws its three buttons on it in these colours. */
+const TOP = { color: "#1c1c1e", symbolColor: "#c9c9d1" };
+/** The window follows the app's own theme, not the system's: System, Light or Dark in Settings. */
 function applyTheme() {
   const theme = data.settings.theme;
   const source = theme === "light" || theme === "dark" ? theme : "system";
@@ -55,7 +57,7 @@ function applyTheme() {
   if (!win || win.isDestroyed()) return;
   win.setBackgroundColor(bar.color);
   // Windows draws its three buttons over the app's own bar, in the bar's colours. The Mac keeps its traffic lights.
-  if (!isMac) win.setTitleBarOverlay?.({ ...bar, height: 32 });
+  if (!isMac) win.setTitleBarOverlay?.({ ...TOP, height: 32 });
 }
 
 /** Links leave the app only as https, opened in the default browser. */
@@ -76,9 +78,9 @@ function createWindow() {
     minHeight: 520,
     title: NAME,
     backgroundColor: BAR[nativeTheme.shouldUseDarkColors ? "dark" : "light"].color,
-    // The app draws its own top bar, in the colour of the window, with the system's buttons on it.
+    // The app draws its own top bar, black, with the system's buttons on it.
     titleBarStyle: isMac ? "hiddenInset" : "hidden",
-    ...(isMac ? {} : { titleBarOverlay: { ...BAR[nativeTheme.shouldUseDarkColors ? "dark" : "light"], height: 32 } }),
+    ...(isMac ? {} : { titleBarOverlay: { ...TOP, height: 32 } }),
     icon: isMac ? undefined : path.join(here, "icon.png"),
     show: false,
     webPreferences: {

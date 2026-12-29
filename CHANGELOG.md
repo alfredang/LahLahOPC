@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.11.1] — 2026-12-29
+
+### Changed
+- The top bar of the window is black with the title in light grey, in the light and the dark theme, on Windows and Mac.
+
 ## [4.11.0] — 2026-12-29
 
 The app is a company, not a to-do list: work is Projects and Tasks, and time is Schedules.
