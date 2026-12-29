@@ -7,7 +7,8 @@ add to.
 
 **Key features**
 
-- **Company**: your mission, vision, goals and business in one place, read by every agent before each task.
+- **Company**: your mission, vision and business in one place, read by every agent before each task.
+- **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
 - **Memory in four levels**: the company, a project, a team and each agent keep their own instructions and notes.
 - **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, drawn the way the
@@ -111,11 +112,17 @@ it? Your earlier data is still on the Mac: install
   up in, such as a price list or a policy: it sees the titles and opens or searches a text when it needs it.
 - **Company.** Write the company name, mission, vision and what the business does once, on the Company page at the top
   of the sidebar (Company Profile). Every agent reads it before each task.
-- **The sidebar follows two ladders.** Company holds what is above both: Company Profile, Company Ontology, Company Memory, CEO Update and CEO Notes.
-  Work is what is done: Projects, then Tasks. Workforce is who does it: Org Chart, Teams, Human and Agent. Plugins and
-  Schedules follow. Your lists are under Lists.
-- **Goals.** On the Company page, under mission and vision: add the goals the company wants to reach, rename them, tick
-  one as achieved or remove it. A project names the goal it serves, and its agents are told which.
+- **The sidebar.** Company: Company Profile, Settings, Company Ontology and Company Memory. CEO: CEO Update, CEO Goal
+  and CEO Notes. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, then
+  Tasks. Then Schedules (Scheduled jobs, Appointments, Today, Calendar, Archive), Workflows (Agentic workflows) and
+  Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
+  become projects of the same name the first time the app opens.
+- **CEO Goal** (under CEO). Add the goals the company wants to reach, rename them, tick one as reached or remove it. A
+  project names the goal it serves, and its agents are told which. Open a goal to run it as a loop with an agent you
+  choose: **Goal → Evaluate and plan → Approve → Act → Review**. The agent evaluates the goal and recommends a plan, and
+  waits. You approve the plan or ask for changes. It then does the next part with its tools and its team, reports, and
+  waits again. You continue with a comment, ask for a new plan, or say the goal is reached. Nothing runs between rounds
+  without you. The sidebar counts the goals that wait for you, and each round is an entry of CEO Update.
 - **Projects** (under Work). A project has a name, the goal it serves, what it is about and a memory of its own. The
   page lists each project's tasks, newest first, with their state, and "New task" starts one with the project chosen.
   Pick a project for a task, a card or a scheduled job from the Project menu. An archived project keeps its memory and
@@ -156,9 +163,12 @@ it? Your earlier data is still on the Mac: install
   agent alone, or to a person, who gets it as a card on the board. **Executions** on the row lists every time the task
   was run, with its steps, in the same table as a scheduled workflow. Appointments are not here: they are under
   Schedules.
-- **Sample companies.** Kopi Kakis and Drama Mama fill every page (goals, projects, Company Ontology with customers,
-  suppliers, processes and policies, memory, CEO notes, a team, scheduled jobs and finished runs), so you can see what
-  each page is for before you build your own. Every name in them is made up.
+- **Sample companies.** Kopi Kakis and Drama Mama fill every page (goals with two loops that wait for you, projects
+  and their tasks, Company Ontology with customers, suppliers, processes and policies, memory, CEO notes, a team,
+  skills, connectors, agentic workflows and finished runs), so you can see what each page is for before you build your
+  own. Every name in them is made up, the connectors are switched off and the workflows are paused. **Settings ▸ Team
+  file ▸ Clear sample data** removes the sample and leaves a new, empty team, so you can try the other one; your own
+  tasks, settings and API keys stay.
 - **Live team** (a view of Tasks). The floor is drawn the way the task ran: the org chart for Everyone, the lead in the
   middle with a spoke to each member for Hub & Spoke, a circle for A2A, and the board's columns with cards that slide
   for Kanban. With "Reduce motion" on, nothing moves and the states still show.
@@ -185,11 +195,12 @@ it? Your earlier data is still on the Mac: install
   Only the person who sends the one-time code is answered. It works while the app is open and the computer is awake.
   Each chat app is a card with the number of agents connected; Details lists those agents.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
-  cron. All jobs are on one page, as cards or as a list, where you can switch one off or run it now. They run while the
+  cron. All jobs are on one page, as cards or as a list, where you make, edit, switch off or run one. They run while the
   app is open or in the tray.
-  Each job opens as an **agentic workflow**: its trigger, the numbered steps of its instructions and its report as
-  boxes with the mark of the last run, and an Execution tab with that job's runs, where a running one can be stopped.
-- **Agent onboarding** (the first row under Scheduled jobs). Each agent reads the company profile and goals, every page
+- **Agentic workflows** (under Workflows). Every scheduled job opens as a workflow: its trigger, the numbered steps of
+  its instructions and its report as boxes with the mark of the last run, and an Execution tab with that job's runs,
+  where a running one can be stopped.
+- **Agent onboarding** (the first row of Agentic workflows). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
   The page shows where each agent stands (Not onboarded, Onboarding…, Confirmed, or Pages changed when a page was
   changed after it confirmed) and its onboarding runs.
@@ -197,7 +208,7 @@ it? Your earlier data is still on the Mac: install
   removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead".
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Appointments** (under Schedules). Appointments, lists, a calendar and reminders. Agents with the Planner tool can
+- **Appointments** (under Schedules). Appointments, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.

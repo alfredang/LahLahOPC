@@ -1,6 +1,8 @@
 // The two planner tools agents can use. They read and write the same planner data as the window.
 import { addDays } from "../planner";
-import type { Item, List, PlannerData } from "../types";
+import type { Item, PlannerData } from "../types";
+import { cleanName, newProject, withLevels } from "./team";
+import type { Project, Team } from "./types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const stamp = (t: number) => {
@@ -9,11 +11,11 @@ const stamp = (t: number) => {
 };
 
 /** Open to-dos and the next `days` of appointments, as compact JSON. */
-export function plannerList(data: PlannerData, days: unknown, now: number): string {
+export function plannerList(data: PlannerData, days: unknown, now: number, projects: Pick<Project, "id" | "name">[] = []): string {
   const span = Math.min(60, Math.max(1, Number.isFinite(days) ? Math.floor(days as number) : 7));
   const until = addDays(now, span);
-  const names = new Map(data.lists.map((l) => [l.id, l.name]));
-  const project = (i: Item) => (i.listId && names.has(i.listId) ? { project: names.get(i.listId)! } : {});
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  const project = (i: Item) => (i.projectId && names.has(i.projectId) ? { project: names.get(i.projectId)! } : {});
   const todos = data.items
     .filter((i) => !i.done && i.kind === "task")
     .sort((a, b) => (a.date ?? Infinity) - (b.date ?? Infinity) || a.createdAt - b.createdAt)
@@ -38,9 +40,10 @@ export function parsePlannerDate(text: string, kind: "task" | "appointment"): nu
   return date.getTime();
 }
 
-export type PlannerAdd = { ok: true; data: PlannerData; message: string } | { ok: false; error: string };
+/** `team` is there when a project was made for the item: the caller saves it before the planner. */
+export type PlannerAdd = { ok: true; data: PlannerData; team?: Team; message: string } | { ok: false; error: string };
 
-export function plannerAdd(data: PlannerData, input: Record<string, unknown>, now: number): PlannerAdd {
+export function plannerAdd(data: PlannerData, input: Record<string, unknown>, now: number, team?: Team): PlannerAdd {
   const title = typeof input.title === "string" ? input.title.trim().slice(0, 500) : "";
   if (!title) return { ok: false, error: "A title is needed." };
   if (input.kind !== "task" && input.kind !== "appointment") return { ok: false, error: 'kind must be "task" or "appointment".' };
@@ -51,19 +54,19 @@ export function plannerAdd(data: PlannerData, input: Record<string, unknown>, no
     if (date === null) return { ok: false, error: "date must be yyyy-MM-dd or yyyy-MM-dd HH:mm." };
   }
   if (kind === "appointment" && date === null) return { ok: false, error: "An appointment needs a date (yyyy-MM-dd HH:mm)." };
-  // The project by name, any case; a name no project has yet creates it.
-  const wanted = typeof input.project === "string" ? input.project.trim().slice(0, 80) : "";
-  let lists = data.lists, list: List | undefined, created = false;
-  if (wanted) {
-    list = lists.find((l) => l.name.trim().toLowerCase() === wanted.toLowerCase());
-    if (!list) {
-      list = { id: crypto.randomUUID(), name: wanted };
-      lists = [...lists, list];
-      created = true;
+  // The project by name, any case; a name no project has yet creates it. Only a task belongs to a project (spec sections 31 and 36):
+  // an appointment is added without one, and nothing makes a list.
+  const wanted = kind === "task" && team && typeof input.project === "string" ? cleanName(input.project) : "";
+  let project: Project | undefined, next: Team | undefined;
+  if (wanted && team) {
+    project = (team.projects ?? []).find((p) => p.name.toLowerCase() === wanted.toLowerCase());
+    if (!project) {
+      project = newProject(wanted);
+      next = withLevels(team, [...(team.projects ?? []), project], team.teamMemory ?? {});
     }
   }
-  const item: Item = { id: crypto.randomUUID(), title, notes: "", kind, date, done: false, pinned: false, priority: "none", listId: list?.id ?? null, createdAt: now, doneAt: null };
+  const item: Item = { id: crypto.randomUUID(), title, notes: "", kind, date, done: false, pinned: false, priority: "none", listId: null, createdAt: now, doneAt: null, ...(project ? { projectId: project.id } : {}) };
   const what = kind === "task" ? "to-do" : "appointment";
-  const tail = list ? ` ${created ? "New project" : "Project"}: ${list.name}.` : "";
-  return { ok: true, data: { ...data, lists, items: [...data.items, item] }, message: `Added the ${what} "${title}"${date !== null ? ` for ${stamp(date)}` : ""}.${tail}` };
+  const tail = project ? ` ${next ? "New project" : "Project"}: ${project.name}.` : "";
+  return { ok: true, data: { ...data, items: [...data.items, item] }, ...(next ? { team: next } : {}), message: `Added the ${what} "${title}"${date !== null ? ` for ${stamp(date)}` : ""}.${tail}` };
 }

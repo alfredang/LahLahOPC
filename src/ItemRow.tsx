@@ -7,7 +7,6 @@ import { firstLink, isMeeting, when } from "./format";
 interface Props {
   item: Item;
   now: number;
-  list?: string;
   /** The project a task belongs to. */
   project?: string;
   /** A task's status and assignee (spec section 33). */
@@ -21,7 +20,7 @@ interface Props {
   onOpen(): void;
 }
 
-export function ItemRow({ item, now, list, project, marks, team, onToggle, onPin, onOpen, onEdit }: Props) {
+export function ItemRow({ item, now, project, marks, team, onToggle, onPin, onOpen, onEdit }: Props) {
   const link = firstLink(item.notes);
   return (
     <li className={item.done ? "row done" : "row"}>
@@ -33,7 +32,6 @@ export function ItemRow({ item, now, list, project, marks, team, onToggle, onPin
           {item.kind === "appointment" && <span>Appointment</span>}
           {item.priority !== "none" && <span className={`prio ${item.priority}`}>{item.priority[0].toUpperCase() + item.priority.slice(1)}</span>}
           {project && <span data-project>{project}</span>}
-          {list && list !== project && <span>{list}</span>}
           {item.notes && <span className="clip">{item.notes}</span>}
         </span>
       </button>

@@ -98,7 +98,7 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -189,10 +189,10 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, direct, mode, alone }: Work): Run {
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, goal, goalName, direct, mode, alone }: Work): Run {
     const run: Run = {
       id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
-      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
+      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(goal && parentRunId === null ? { goal, ...(goalName ? { goalName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
     };
     this.host.addRun(run);
     return run;
@@ -373,10 +373,12 @@ export class Engine {
       add(TOOL_DEFS.board_update, "tool", (i) => this.boardUpdate(member, tree, i));
     }
     if (member.builtinTools.includes("planner")) {
-      add(TOOL_DEFS.planner_list, "tool", (i) => ok(plannerList(this.host.planner(), i.days, this.host.now().getTime())));
+      add(TOOL_DEFS.planner_list, "tool", (i) => ok(plannerList(this.host.planner(), i.days, this.host.now().getTime(), this.host.team().projects ?? [])));
       add(TOOL_DEFS.planner_add, "tool", (i) => {
-        const r = plannerAdd(this.host.planner(), i, this.host.now().getTime());
+        const r = plannerAdd(this.host.planner(), i, this.host.now().getTime(), this.host.team());
         if (!r.ok) return err(r.error);
+        // A project made for the task is saved first: the task must never name a project that is not there.
+        if (r.team) this.host.setTeam(r.team);
         this.host.setPlanner(r.data);
         return ok(r.message);
       });

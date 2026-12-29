@@ -63,6 +63,9 @@ function answer(req) {
     // Onboarding (spec section 29): Nova confirms, Atlas answers without the word.
     if (user.startsWith("This is your onboarding")) return say(system.startsWith("You are Nova") ? "CONFIRMED\n- I say where each fact comes from.\n- I never guess a number." : "I have read everything.");
     if (user.startsWith("Paint the room")) return results.length ? say(`The room said: ${results.at(-1).content}`) : call("my_room__change", { colour: "warm white", note: "Two coats, please." });
+    // A goal that runs as a loop (spec section 36): a plan first, a report after the CEO's approval.
+    if (user.startsWith("GOAL LOOP — EVALUATE AND PLAN")) return say("## Evaluation\nThe goal is clear, but it has no date.\n\n## Recommended plan\n1. Nova lists three sites by Friday.\n2. The CEO picks one.");
+    if (user.startsWith("GOAL LOOP — ACT AND REPORT")) return say("## What I did\nNova listed three sites.\n\n## Is the goal reached\nNo: the CEO has not picked one.");
     if (system.startsWith("You are Atlas")) {
       if (user.startsWith("Triage this card")) {
         if (results.length) return say("Assigned to Nova.");
@@ -231,7 +234,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 29), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 31), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -269,7 +272,9 @@ await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.the
 
 // 2b. Company: the business profile every agent reads
 check((await page.locator(".settings h2").allInnerTexts()).slice(0, 2).join("|") === "AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
-check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|Work|Workforce|Plugins|Schedules|Lists", "the sidebar has Company, Work, Workforce, Plugins, Schedules and Lists");
+check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Schedules|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Schedules, Workflows and Plugins, and no Lists (spec section 36)");
+check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Settings" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
+  && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Settings is the second row of Company, and the foot of the sidebar has only the version line");
 await nav("Company Profile");
 for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
 await page.getByLabel("Company name").click();
@@ -337,7 +342,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 19).join("|") === "Company Profile|Company Ontology|Company Memory|CEO Update|CEO Notes|Projects|Tasks|Org Chart|Teams|Human|Agent|Connectors|Skills|Channels|Scheduled jobs|Appointments|Today|Calendar|Archive", "the sidebar follows the two ladders: Company, then Work with Projects and Tasks, then Workforce from the Org Chart down, then Plugins and Schedules");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Settings|Company Ontology|Company Memory|CEO Update|CEO Goal|CEO Notes|Org Chart|Teams|Human|Agent|Projects|Tasks|Scheduled jobs|Appointments|Today|Calendar|Archive|Agentic workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 36: Company with Settings second, the CEO's three rows, Workforce, Work, Schedules, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -371,13 +376,9 @@ const rows = () => page.locator(".side-scroll .nav").allInnerTexts().then((all) 
 await headButton("Schedules").click();
 await headButton("Company").focus();
 await page.keyboard.press("Enter");
-check(!(await rows()).some((t) => ["CEO Notes", "Today", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
-await headButton("Lists").click();
+check(!(await rows()).some((t) => ["Settings", "Company Memory", "Today", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
 await page.waitForTimeout(250); // the arrows turn
 await shot("3d-folded.png");
-await page.getByRole("button", { name: "New list" }).click();
-check(await page.getByLabel("List name").isVisible(), "New list opens a folded Lists");
-await page.keyboard.press("Escape");
 await page.reload();
 await headButton("Company").waitFor();
 check((await headButton("Company").getAttribute("aria-expanded")) === "false" && !(await rows()).includes("Today"), "folded headings stay folded after a restart");
@@ -1480,9 +1481,11 @@ await panel.getByRole("button", { name: "Open the task in Tasks" }).click();
 check(await until(async () => (await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true", 4000), "and its link opens the task in Tasks");
 await tasks("Tasks");
 
-// 15h. The two ladders (spec section 24): goals on the Company page, Projects under Work, and the CEO's own notes
+// 15h. The two ladders (spec section 24): goals on CEO Goal (spec section 36), Projects under Work, and the CEO's own notes
 check(!("goals" in team()) && !("ceoNotes" in team()), "before a goal or a note is added, the team file has nothing about them");
 await nav("Company Profile");
+check((await page.locator("[data-goals]").count()) === 0 && (await page.getByLabel("New goal").count()) === 0, "the Company Profile page no longer holds the goals");
+await nav("CEO Goal");
 const goalsBox = page.locator("[data-goals]");
 for (const g of ["Open a second shop", "Sell online"]) {
   await goalsBox.getByLabel("New goal").fill(g);
@@ -1491,10 +1494,11 @@ for (const g of ["Open a second shop", "Sell online"]) {
 }
 await goalsBox.getByLabel("New goal").fill("sell ONLINE");
 await goalsBox.getByRole("button", { name: "Add goal" }).click();
-check(await goalsBox.getByRole("alert").filter({ hasText: "That goal is already there." }).waitFor({ timeout: 4000 }).then(() => true, () => false) && team().goals.map((g) => g.name).join("|") === "Open a second shop|Sell online", "goals are added on the Company page, and the same goal twice is refused");
+check(await goalsBox.getByRole("alert").filter({ hasText: "That goal is already there." }).waitFor({ timeout: 4000 }).then(() => true, () => false) && team().goals.map((g) => g.name).join("|") === "Open a second shop|Sell online", "goals are added on the CEO Goal page, and the same goal twice is refused");
 await goalsBox.getByLabel("New goal").fill("");
-await goalsBox.getByLabel("Achieved: Sell online").click();
-check(await until(() => team().goals[1].achieved === true && !("achieved" in team().goals[0]), 4000), "a goal is ticked as achieved");
+await goalsBox.getByLabel("Reached: Sell online").click();
+check(await until(() => team().goals[1].achieved === true && !("achieved" in team().goals[0]), 4000) && !("goalLoops" in team())
+  && (await goalsBox.locator("[data-goal-state]").allInnerTexts()).join("|") === "Not started|Not started", "a goal is ticked as reached, and a goal without a loop says Not started");
 await shot("26-goals.png");
 await nav("Projects");
 check((await page.locator('[data-projects-page] .rows.cards > li').count()) >= 1 && (await page.locator('[data-projects-page] [role="radio"][aria-checked="true"]').innerText()) === "Cards" && (await page.locator("[data-projects-page] details[data-project]").count()) === 0, "projects are cards first, and none is open");
@@ -1505,12 +1509,12 @@ const proj = page.locator('[data-projects-page] [data-project="Otter launch"]');
 await page.locator('[data-project-card="Otter launch"]').getByRole("button", { name: "Details" }).click();
 await proj.getByRole("button", { name: "Open again" }).click();
 await until(() => !project().archived, 4000);
-check(!("goal" in project()) && (await proj.getByLabel("Goal", { exact: true }).locator("option").allInnerTexts()).join("|") === "No goal|Open a second shop|Sell online (achieved)", "the Projects page is under Work, and a project has a menu of the company's goals");
+check(!("goal" in project()) && (await proj.getByLabel("Goal", { exact: true }).locator("option").allInnerTexts()).join("|") === "No goal|Open a second shop|Sell online (reached)", "the Projects page is under Work, and a project has a menu of the company's goals");
 await proj.getByLabel("Goal", { exact: true }).selectOption({ label: "Open a second shop" });
 check(await until(() => project().goal === "Open a second shop", 4000) && (await proj.locator("[data-project-goal]").innerText()) === "Open a second shop", "a project says which goal it serves");
 check((await proj.locator("[data-project-task]").first().getAttribute("data-project-task")) === "Draft the launch poster" && (await proj.locator("[data-project-task]").first().locator("[data-task-state]").innerText()) === "Completed", "and lists its tasks, newest first, each with its state");
 // Renamed, a goal is renamed on its projects too.
-await nav("Company Profile");
+await nav("CEO Goal");
 await goalsBox.locator('[data-goal="Open a second shop"]').getByLabel("Goal", { exact: true }).fill("Open a second kite shop");
 await goalsBox.getByLabel("New goal").focus();
 check(await until(() => team().goals[0].name === "Open a second kite shop" && project().goal === "Open a second kite shop", 4000), "renaming a goal renames it on its projects");
@@ -1670,21 +1674,27 @@ for (const title of ["Glossary", "Refund policy", "Customers"]) {
 check(await until(() => !("ontology" in team()), 4000), "with the last page deleted, nothing about the ontology is left in the team file");
 
 // 15j. Agentic workflows (spec section 27): a scheduled job as a flow, and its executions
-await nav("Scheduled jobs");
+await nav("Agentic workflows");
 {
   const list = page.locator('ul[aria-label="Agentic workflows"]');
   check((await list.getAttribute("data-layout")) === "cards" && await page.evaluate(() => getComputedStyle(document.querySelector('ul[aria-label="Agentic workflows"]')).display === "grid"), "agentic workflows are cards first");
   await page.getByRole("radiogroup", { name: "Show as" }).getByRole("radio", { name: "List" }).click();
   check(await until(async () => (await list.getAttribute("data-layout")) === "list", 4000) && (await page.evaluate(() => localStorage.getItem("workflows.layout"))) === "list", "the switch shows the workflows as a list, and the choice is kept");
   await page.getByRole("radiogroup", { name: "Show as" }).getByRole("radio", { name: "Cards" }).click();
+  check((await page.getByRole("button", { name: "New scheduled job" }).count()) === 0, "a job is made under Schedules, not on Agentic workflows");
 }
+await nav("Scheduled jobs");
+check((await page.locator("h1").innerText()) === "Scheduled jobs" && (await page.locator('[data-job="Agent onboarding"]').count()) === 0 && (await page.getByRole("list", { name: "Agentic workflows" }).count()) === 0, "Scheduled jobs is the page where jobs are made, without Agent onboarding");
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Otter report");
 await dialog.getByLabel("What the agent should do").fill("Write the otter report.\n\nSteps:\n1. Read the notes. Use the handbook.\n   - Not the web.\n2) Pick one fact: the best one.\n");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
-check((await page.getByRole("list", { name: "Agentic workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
+await page.getByRole("button", { name: "Open the workflow of Otter report" }).click();
+check(await page.locator('[data-workflow="Otter report"]').waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.locator("h1").innerText()) === "Agentic workflows", "a scheduled job opens its workflow under Workflows");
+await page.locator('[data-workflow="Otter report"]').getByRole("button", { name: "All workflows" }).click();
+check((await page.locator('[data-job="Otter report"] [data-job-status]').innerText()) === "Active" && (await page.getByRole("list", { name: "Agentic workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
 await page.locator('[data-job="Otter report"] .body').click();
 const flow = page.locator('[data-workflow="Otter report"]');
 const flowBoxes = () => flow.locator("[data-box]").evaluateAll((all) => all.map((b) => `${b.dataset.box} [${b.querySelector("[data-tag]").textContent}] ${b.dataset.mark}`).join("|"));
@@ -1862,8 +1872,25 @@ await app.close();
 const longLog = readJson("runs.json");
 longLog[0].steps.push(...Array.from({ length: 250 }, (_, i) => ({ at: longLog[0].startedAt, kind: "tool", title: `step ${i}`, detail: "" })));
 fs.writeFileSync(path.join(dataDir, "runs.json"), JSON.stringify(longLog));
+// A planner file from before 4.12, with two lists (spec section 36, "No Lists").
+const oldPlanner = planner();
+const oldItem = (id, title, more) => ({ ...oldPlanner.items.find((i) => i.kind === "task"), id, title, done: false, doneAt: null, pinned: false, date: null, projectId: undefined, ...more });
+oldPlanner.lists = [{ id: "l-shop", name: "Kite stall" }, { id: "l-otter", name: "otter LAUNCH" }];
+oldPlanner.items.push(oldItem("old-1", "Order the stall banner", { listId: "l-shop" }), oldItem("old-2", "Print the otter flyers", { listId: "l-otter" }), oldItem("old-3", "Stall rota meeting", { listId: "l-shop", kind: "appointment", date: Date.now() + 86_400_000 }));
+fs.writeFileSync(path.join(dataDir, "planner.json"), JSON.stringify(oldPlanner));
+const projectsBefore = team().projects.map((p) => p.name);
 
 ({ app, page } = await start());
+{
+  const made = await until(() => planner().lists.length === 0 && team().projects.some((p) => p.name === "Kite stall"), 6000);
+  const idOf = (name) => team().projects.find((p) => p.name === name)?.id;
+  const old = (id) => planner().items.find((i) => i.id === id);
+  check(made && team().projects.map((p) => p.name).join("|") === [...projectsBefore, "Kite stall"].join("|") && old("old-1").projectId === idOf("Kite stall") && old("old-2").projectId === idOf("Otter launch")
+    && old("old-3").listId === null && !old("old-3").projectId && planner().items.every((i) => i.listId === null),
+    `a list in an old data file comes up as a project: a new one for “Kite stall”, the one that is there for “otter LAUNCH”, and the appointment just leaves its list: ${team().projects.map((p) => p.name).join("|")}`);
+  await nav("Projects");
+  check(await until(async () => (await page.locator("main").innerText()).includes("Kite stall"), 4000) && (await page.locator(".side-head").allInnerTexts()).every((t) => t.trim() !== "Lists"), "the project made from the list is on the Projects page, and the sidebar has no Lists part");
+}
 await nav("Agent");
 const agentsAfter = await page.locator(".member").count();
 await nav("Human");
@@ -1880,6 +1907,51 @@ const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 
 check((await page.locator("[data-log-count]").innerText()) === `${allLines} lines` && (await page.getByRole("button", { name: "Show more" }).innerText()) === `Show more (${allLines - 200} not shown)`, `the log counts every line it has, and says how many are not shown: ${allLines}`);
 await page.getByRole("button", { name: "Show more" }).click();
 check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLines && (await page.getByRole("button", { name: "Show more" }).count()) === 0, "the log shows 200 lines, and Show more shows the rest");
+
+// 17b. A goal that runs as a loop (spec section 36): plan, approval, report, review
+{
+  const goalName = "Open a second kite shop";
+  const loop = () => team().goalLoops?.[0];
+  const waitingCount = page.locator(".side [data-goals-waiting]");
+  await nav("CEO Goal");
+  const card = page.locator(`[data-goals] [data-goal="${goalName}"]`);
+  const words = () => card.locator("[data-goal-state]").innerText();
+  const marks = () => card.locator("[data-loop] [data-box]").evaluateAll((all) => all.map((b) => `${b.dataset.box}:${b.dataset.mark}`).join("|"));
+  await card.getByRole("button", { name: `Open the loop of ${goalName}` }).click();
+  check((await words()) === "Not started" && (await marks()) === "Goal:none|Evaluate and plan:none|Approve:none|Act:none|Review:none" && (await waitingCount.count()) === 0
+    && (await card.getByLabel("Agent for this goal").locator("option:checked").innerText()).startsWith("Atlas"), "a goal opens to its loop: five boxes, none marked, and the coordinator as its agent");
+  const before = seen.length;
+  await card.getByRole("button", { name: "Start the loop" }).click();
+  check(await until(async () => (await words()) === "Plan waits for your approval", 15000) && loop().state === "plan" && loop().phase === "evaluate" && loop().agent === member("Atlas").id && loop().name === goalName
+    && loop().steps.length === 1 && loop().steps[0].kind === "plan" && /Recommended plan/.test(loop().steps[0].text) && !!loop().steps[0].run, `started, the agent evaluates and the plan waits for approval: ${await words()}`);
+  const planTask = seen.slice(before).find((r) => r.body?.messages?.some((m) => m.role === "user" && m.content.startsWith("GOAL LOOP — EVALUATE AND PLAN")))?.body.messages.find((m) => m.role === "user").content ?? "";
+  check(planTask.endsWith(`Goal: ${goalName}`) && !planTask.includes("History of this goal"), "the first task is the instruction and the goal, with no history");
+  check((await marks()).includes("Approve:present") && (await waitingCount.innerText()) === "1" && (await card.locator('[data-step="plan"]').count()) === 1
+    && (await card.getByRole("button", { name: "Ask for changes" }).isDisabled()), "the third box is marked, the sidebar counts one goal that waits, and asking for changes needs a comment");
+  await shot("27-goal-plan.png");
+  await card.getByLabel("Comment for the agent").fill("Keep it under $20,000.");
+  const beforeAct = seen.length;
+  await card.getByRole("button", { name: "Approve the plan" }).click();
+  check(await until(async () => (await words()) === "Report waits for your review", 15000) && loop().state === "review" && loop().phase === "act"
+    && loop().steps.map((x) => x.kind).join("|") === "plan|approval|report" && loop().steps[1].text === "Keep it under $20,000." && !("run" in loop().steps[1]) && /What I did/.test(loop().steps[2].text),
+    `approved, the agent acts and its report waits for review: ${await words()}`);
+  const actTask = seen.slice(beforeAct).find((r) => r.body?.messages?.some((m) => m.role === "user" && m.content.startsWith("GOAL LOOP — ACT AND REPORT")))?.body.messages.find((m) => m.role === "user").content ?? "";
+  check(actTask.includes("History of this goal, oldest first:") && actTask.includes("[plan] ## Evaluation") && actTask.endsWith("[approval] Keep it under $20,000."), "the second task carries the plan and the CEO's approval");
+  check((await marks()).includes("Review:present") && (await card.locator("[data-step]").evaluateAll((all) => all.map((x) => x.dataset.step).join("|"))) === "report|approval|plan"
+    && (await waitingCount.innerText()) === "1", "the fifth box is marked and the steps are newest first");
+  const goalRuns = readJson("runs.json").filter((r) => r.origin === "goal");
+  check(goalRuns.length === 2 && goalRuns.every((r) => r.goalName === goalName && r.status === "succeeded" && r.memberId === member("Atlas").id), "each round is one run with the origin goal");
+  await nav("CEO Update");
+  check(await until(async () => (await page.locator(`[data-update="Goal: ${goalName}"]`).count()) === 2, 4000), "both runs are entries of CEO Update titled Goal: <name>");
+  await nav("CEO Goal");
+  await card.getByRole("button", { name: `Open the loop of ${goalName}` }).click();
+  await shot("27-goal-review.png");
+  await card.getByRole("button", { name: "Goal reached" }).click();
+  check(await until(() => loop().state === "reached" && team().goals[0].achieved === true, 4000) && (await words()) === "Reached" && (await marks()).split("|").every((m) => m.endsWith(":done"))
+    && (await card.getByLabel(`Reached: ${goalName}`).isChecked()) && (await waitingCount.count()) === 0 && (await card.getByRole("button", { name: "Start again" }).count()) === 1,
+    "Goal reached ticks the goal, marks all five boxes done and offers Start again");
+  await shot("27-goal-reached.png");
+}
 await nav("Settings");
 check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
   && (await page.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.2-sol", "the saved key, the consent and the default model are still there after a restart");
@@ -1887,47 +1959,143 @@ await page.getByRole("switch", { name: "Keep running in the background" }).click
 await until(() => readJson("device.json").keepInBackground === false, 4000);
 await page.getByRole("button", { name: "Withdraw" }).click();
 check(await until(() => readJson("device.json").consent === false, 4000), "consent can be withdrawn in Settings");
-// A sample company takes the team's place from Settings, after a clear warning
-for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi Kakis", 11, "19-kopi.png"]]) {
+// 18. A sample company fills every page, can be cleared, and the other one loads on the new team (spec sections 30 and 37)
+// A sample's tasks and finished work go in only when the planner and the history are empty: start with both empty.
+await app.close();
+fs.writeFileSync(path.join(dataDir, "planner.json"), JSON.stringify({ ...planner(), items: [] }));
+fs.writeFileSync(path.join(dataDir, "runs.json"), "[]");
+({ app, page } = await start());
+await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click();
+{
   const box2 = page.locator("dialog[open]"); // the window is a new one since the restart
+  const mainText = () => page.locator("main").innerText();
+  /** Opens each page the spec names and says which ones show nothing of the sample. */
+  const emptyPages = async (texts) => {
+    const empty = [];
+    for (const [pageName, text] of Object.entries(texts)) {
+      if (pageName === "Tasks") await tasks("Tasks"); else await nav(pageName);
+      if (!(await until(async () => (text.startsWith("[") ? (await page.locator(`main ${text}`).count()) > 0 : (await mainText()).includes(text)), 4000))) empty.push(pageName);
+    }
+    return empty;
+  };
+  const pictures = async (file, members) => {
+    for (const [pageName, tag] of [["Company Ontology", "ontology"], ["Company Memory", "memory"], ["CEO Notes", "notes"], ["Projects", "projects"], ["CEO Goal", "goals"]]) {
+      await nav(pageName);
+      if (tag === "ontology") {
+        await page.getByRole("button", { name: /^Suppliers/ }).click();
+        check((await page.locator(".md table tbody tr").count()) >= 3 && !/\|/.test(await page.locator(".md").innerText()), `${team().company.name}'s Suppliers page shows its table as a table`);
+      }
+      if (tag === "goals") await page.locator("[data-goal]").first().getByRole("button", { name: /^Open the loop of/ }).click();
+      await sleep(250);
+      await shot(file.replace(".png", `-${tag}.png`));
+    }
+    await nav("Agent");
+    await shot(file.replace(".png", "-agent.png"));
+    await nav("Teams");
+    await page.locator('[data-team="Everyone"]').waitFor();
+    const all = (await page.locator("[data-team]").evaluateAll((e) => e.map((x) => x.dataset.team))).join("|");
+    check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Marketing|Finance & Strategy|Operations|Launch squad"), `${team().company.name} has its departments, and one team made by hand, as teams from the start: ${all}`);
+    await shot(file.replace(".png", "-teams.png"));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shot(file.replace(".png", "-teams-dark.png"));
+    await page.emulateMedia({ colorScheme: "light" });
+    await tasks("Live team");
+    await page.getByRole("radio", { name: "Hub & Spoke" }).click();
+    await sleep(300);
+    await shot(file);
+  };
+  /** What both samples must show (spec sections 30 and 37). */
+  const filled = async (name, members, texts) => {
+    check(team().ontology.slice(0, 4).map((p) => p.title).join("|") === "Customers|Suppliers|Processes|Policies" && team().ontology.length === 6
+      && new Set(team().ceoNotes.map((n) => n.color)).size === 6 && team().projects.length === 3 && team().goals.length === 3, `${name} comes with ontology pages, six CEO notes, three projects and three goals`);
+    check(team().goalLoops.map((l) => `${l.state}:${l.steps.map((x) => x.kind).join(",")}`).join("|") === "review:plan,approval,report|plan:plan" && team().goalLoops.every((l) => l.agent === team().coordinatorId && l.steps.every((x) => !("run" in x)))
+      && (await page.locator(".side [data-goals-waiting]").innerText()) === "2", `${name} has two goal loops, one that waits for review and one for approval, and the sidebar counts 2`);
+    const items = planner().items;
+    check(items.length >= 15 && items.every((i) => i.sample === team().sample && i.listId === null) && planner().lists.length === 0 && items.filter((i) => i.kind === "task").every((i) => team().projects.some((p) => p.id === i.projectId))
+      && items.filter((i) => i.kind === "task" && team().projects[0].id === i.projectId).length >= 4, `every task and appointment of ${name} carries the sample's mark, and its tasks belong to its projects: ${items.length}`);
+    check(team().skills.length >= 3 && team().connectors.length >= 2 && team().connectors.every((c) => c.enabled === false && /\.example\/mcp$/.test(c.url) && team().members.some((m) => m.connectorIds?.includes(c.id))),
+      `${name} has ${team().skills.length} skills and ${team().connectors.length} connectors, switched off, at made-up addresses`);
+    const empty = await emptyPages(texts);
+    check(empty.length === 0, `every page of ${name} shows data (Projects, Tasks, Human, Agent, Teams, Org Chart, Scheduled jobs, CEO Update, CEO Goal, CEO Notes, Connectors, Skills)${empty.length ? `, but not: ${empty.join(", ")}` : ""}`);
+    await nav("CEO Goal");
+    check((await page.locator("[data-goal]").count()) === 3 && (await page.locator("[data-goal-state]").allInnerTexts()).join("|") === "Report waits for your review|Plan waits for your approval|Not started", `${name}'s CEO Goal page shows the three goals and where each loop stands`);
+    await page.locator("[data-goal]").first().getByRole("button", { name: /^Open the loop of/ }).click();
+    check((await page.locator("[data-loop] [data-step]").evaluateAll((all) => all.map((x) => x.dataset.step).join("|"))) === "report|approval|plan" && (await page.locator('[data-loop] [data-box="Review"]').getAttribute("data-mark")) === "present"
+      && (await page.locator("[data-loop]").getByRole("button", { name: "Open the run in Tasks" }).count()) === 0, "its first loop opens on the review box, with a plan, an approval and a report that no run wrote");
+    await nav("CEO Update");
+    check((await page.locator("[data-update]").count()) === 5, `${name}'s finished work is in CEO Update: ${await page.locator("[data-update]").count()}`);
+    await nav("Channels");
+    check(await page.getByText("No chats yet.").isVisible(), "Channels stay empty: a chat link needs the user's own account");
+    // Workflows of a sample.
+    await nav("Agentic workflows");
+    const flows = page.getByRole("list", { name: "Agentic workflows" });
+    const names = await flows.locator("[data-job]").evaluateAll((all) => all.map((x) => x.dataset.job));
+    check(names[0] === "Agent onboarding" && names.length >= 4 && (await flows.locator("[data-job-status]").allInnerTexts()).every((t) => t === "Paused") && (await flows.locator("[data-job-status]").count()) === names.length - 1,
+      `Agentic workflows lists Agent onboarding and ${name}'s jobs, all Paused: ${names.join("|")}`);
+    await flows.locator(`[data-job="${names[1]}"] .body`).click();
+    const flow = page.locator(`[data-workflow="${names[1]}"]`);
+    const boxes = await flow.locator("[data-box]").evaluateAll((all) => all.map((b) => [b.dataset.box, b.dataset.kind, b.dataset.mark]));
+    check(boxes[0][0] === "Trigger" && boxes.at(-1)[0] === "Report to the CEO" && boxes.filter((b) => b[1] === "step").length >= 3 && boxes.every((b) => b[2] === "done") && (await flow.locator("[data-flow-status]").innerText()) === "Paused",
+      `the first job's Workflow tab shows Trigger, ${boxes.filter((b) => b[1] === "step").length} step boxes and Report to the CEO, all ticked: ${boxes.map((b) => b[0]).join("|")}`);
+    await shot(`${team().sample}-workflow.png`);
+    await flow.getByRole("radio", { name: "Execution" }).click();
+    check((await flow.locator(".ex-task").count()) === 1, "and its Execution tab has one row");
+    await flow.getByRole("button", { name: "All workflows" }).click();
+    await nav("Scheduled jobs");
+    check((await page.getByRole("list", { name: "Scheduled jobs" }).locator("[data-job]").count()) === names.length - 1 && (await page.getByRole("list", { name: "Scheduled jobs" }).getByRole("switch", { checked: true }).count()) === 0, "Scheduled jobs lists the same jobs, all switched off");
+    check(seen.length === calls, "loading and looking at a sample calls no model");
+  };
+  const calls = seen.length;
+
+  // Kopi Kakis takes the place of a team that is in use, after a clear warning.
   await nav("Settings");
   await page.getByRole("button", { name: "Load a sample company…" }).click();
-  await box2.getByRole("radio", { name }).click();
-  check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), `loading ${name} says what it replaces`);
+  await box2.getByRole("radio", { name: "Kopi Kakis" }).click();
+  check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), "loading Kopi Kakis over a team says what it replaces");
   await box2.getByRole("button", { name: "Replace team" }).click();
-  check(await until(() => team().company.name === name && team().members.length === members, 4000), `${name} is loaded with ${members} members`);
-  // Spec section 30: a sample fills every section.
-  check(team().ontology.slice(0, 4).map((p) => p.title).join("|") === "Customers|Suppliers|Processes|Policies" && team().ontology.length === 6
-    && new Set(team().ceoNotes.map((n) => n.color)).size === 6 && team().projects.length === 3 && team().goals.length === 3, `${name} comes with ontology pages, six CEO notes, three projects and three goals`);
-  for (const [pageName, tag] of [["Company Ontology", "ontology"], ["Company Memory", "memory"], ["CEO Notes", "notes"], ["Projects", "projects"]]) {
-    await nav(pageName);
-    if (tag === "ontology") {
-      await page.getByRole("button", { name: /^Suppliers/ }).click();
-      check((await page.locator(".md table tbody tr").count()) >= 3 && !/\|/.test(await page.locator(".md").innerText()), `${name}'s Suppliers page shows its table as a table`);
-    }
-    await sleep(250);
-    await shot(file.replace(".png", `-${tag}.png`));
-  }
-  await nav("Agent");
-  await shot(file.replace(".png", "-agent.png"));
-  await nav("Teams");
-  await page.locator('[data-team="Everyone"]').waitFor();
-  const all = (await page.locator("[data-team]").evaluateAll((e) => e.map((x) => x.dataset.team))).join("|");
-  check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Marketing|Finance & Strategy|Operations|Launch squad"), `${name} has its departments, and one team made by hand, as teams from the start: ${all}`);
-  await shot(file.replace(".png", "-teams.png"));
-  await page.emulateMedia({ colorScheme: "dark" });
-  await shot(file.replace(".png", "-teams-dark.png"));
-  await page.emulateMedia({ colorScheme: "light" });
-  await tasks("Live team");
-  await page.getByRole("radio", { name: "Hub & Spoke" }).click();
-  await sleep(300);
-  await shot(file);
+  check(await until(() => team().company.name === "Kopi Kakis" && team().members.length === 11 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kakis is loaded with 11 members, and the team file says which sample is loaded");
+  await filled("Kopi Kakis", 11, { Projects: "New outlet at Tampines", Tasks: "Sign the Tampines tenancy agreement", Human: "Siti", Agent: "Denise", Teams: "Launch squad", "Org Chart": "Denise", "Scheduled jobs": "Weekly sales summary", "CEO Update": "Morning brief",
+    "CEO Goal": '[data-goal="Reach 2,000 mobile orders a month by 31 December"]', "CEO Notes": "[data-note]", Connectors: "Outlet sales", Skills: "Supplier order" });
+  await pictures("19-kopi.png", 11);
+
+  // A task of the user's own, then Clear sample data.
+  await tasks("Tasks");
+  await page.getByLabel("Add a task").fill("Call my own bank");
+  await page.getByLabel("Add a task").press("Enter");
+  await until(() => planner().items.some((i) => i.title === "Call my own bank"), 4000);
+  check(!("sample" in planner().items.find((i) => i.title === "Call my own bank")), "a task the user adds while a sample is loaded carries no mark");
+  await nav("Settings");
+  check((await page.locator("[data-sample-loaded]").innerText()).startsWith("Sample company loaded: Kopi Kakis"), "Settings says which sample company is loaded");
+  await page.locator("[data-sample-loaded]").getByRole("button", { name: "Clear sample data" }).click();
+  check((await box2.locator("[data-clear-warning]").innerText()) === "This removes the sample company: its profile, goals and their loops, projects, pages, memory, CEO notes, teams, members, cards, skills, connectors, scheduled jobs, the finished work and the sample's tasks and appointments. Your settings, API keys and default model stay.",
+    "Clear sample data asks first and says what goes, in the spec's words");
+  const deviceBefore = JSON.stringify(readJson("device.json"));
+  await shot("19-kopi-clear.png");
+  await box2.getByRole("button", { name: "Clear sample data" }).click();
+  check(await until(() => team().members.length === 1 && !("sample" in team()), 4000) && team().members[0].kind === "human" && ["goals", "goalLoops", "projects", "ontology", "ceoNotes", "teams"].every((k) => !(k in team()))
+    && team().skills.length === 0 && team().connectors.length === 0 && team().cards.length === 0 && !team().company.name, "cleared, the team is a new, empty one: the CEO and nothing else");
+  check(await until(() => readJson("runs.json").length === 0 && planner().items.length === 1, 4000) && planner().items[0].title === "Call my own bank" && JSON.stringify(readJson("device.json")) === deviceBefore,
+    `the run history is empty, the user's own task is still there and the sample's are gone, and the device settings are as they were: ${planner().items.map((i) => i.title).join("|")}`);
+  check((await page.locator("[data-sample-loaded]").count()) === 0 && (await page.locator(".side [data-goals-waiting]").count()) === 0 && (await page.getByRole("button", { name: "Sample company: Drama Mama" }).count()) === 1, "the line and the button go, and the sample companies are offered as on a new team");
+  await tasks("Tasks");
+  check(await until(async () => (await page.locator(".row .title").allInnerTexts()).join("|") === "Call my own bank", 4000), "Tasks shows only the user's own task");
+
+  // The other sample loads on the new team with no warning about replacing a team. With the planner empty it brings its tasks.
+  await page.locator(".row", { hasText: "Call my own bank" }).getByRole("button", { name: "Edit: Call my own bank" }).click();
+  await box2.getByRole("button", { name: "Delete", exact: true }).click();
+  await until(() => planner().items.length === 0, 4000);
+  await nav("Settings");
+  await page.getByRole("button", { name: "Sample company: Drama Mama" }).click();
+  check(await until(() => team().company.name === "Drama Mama" && team().members.length === 17 && team().sample === "drama-mama" && planner().items.length > 0, 4000) && (await page.locator("[data-sample-warning]").count()) === 0 && (await box2.count()) === 0,
+    "after clearing, Drama Mama loads with its 17 members without a warning about replacing a team");
+  await filled("Drama Mama", 17, { Projects: "Series 1: The New Teller", Tasks: "Pick the two lead characters", Human: "You", Agent: "Ah Long", Teams: "Episode crew", "Org Chart": "Ah Long", "Scheduled jobs": "Quality round", "CEO Update": "Morning brief",
+    "CEO Goal": '[data-goal="Reach 1 million views across platforms by 30 September"]', "CEO Notes": "[data-note]", Connectors: "Platform numbers", Skills: "Cliffhanger check" });
+  await pictures("18-drama.png", 17);
 }
 
 // 19. Channels: an agent in Telegram and Discord, both stand-ins on this computer
 {
   const box = page.locator("dialog[open]");
-  await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click();
   await nav("Channels");
   await page.getByText("No chats yet.").waitFor();
   check(/only while LahLah OPC is open/.test(await page.locator(".wf-bar").innerText()) && !/WhatsApp/i.test(await page.content()), "the page says that it works only while the app is open");

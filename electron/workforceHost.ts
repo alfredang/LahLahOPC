@@ -3,6 +3,8 @@
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
 import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/onboarding";
 import { fileOfPage } from "../shared/workforce/ontology";
+import { GOAL, goalAction, goalRunEnded, goalTask, loopOf, loopRuns, recoverLoops, type GoalAction } from "../shared/workforce/goalLoop";
+import { listsToProjects } from "../shared/workforce/lists";
 import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
@@ -17,9 +19,9 @@ import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { outsideProject, projectTakesMember, projectTakesTeam } from "../shared/workforce/project";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, newCard, projectById } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, clearedTeam, newCard, projectById } from "../shared/workforce/team";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
-import { sampleInfo, samplePlanner, sampleRuns } from "../shared/workforce/templates";
+import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
@@ -144,6 +146,8 @@ export class WorkforceHost {
 
   /** Starts the clocks. Schedules that came due while the app was closed fire on the first check. */
   async start() {
+    // A loop whose run was going when the app closed did not get its answer (spec section 36).
+    this.recoverGoals();
     this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS));
     this.channels.sync();
     await this.restartListener();
@@ -297,9 +301,10 @@ export class WorkforceHost {
       this.recount(before, result.team);
       // A sample company also brings sample projects and to-dos, but only into an empty planner.
       if (op.type === "team.sample") {
-        const items = this.deps.planner.get();
-        const next = samplePlanner(items, Date.now(), sampleInfo(op.sample));
-        if (next !== items) this.deps.planner.set(next);
+        // The items of an earlier sample go first, by their mark (spec section 37).
+        const had = this.deps.planner.get(), items = withoutSampleItems(had, before.sample);
+        const next = samplePlanner(items, Date.now(), sampleInfo(op.sample), result.team);
+        if (next !== had) this.deps.planner.set(next);
         // And its finished work, but only into an empty history.
         if (!this.deps.store.runs.length) {
           for (const run of sampleRuns(result.team, sampleInfo(op.sample)).reverse()) this.deps.store.addRun(run);
@@ -609,6 +614,93 @@ export class WorkforceHost {
     return ok(this.engine.start(member.id, onboardingInput(team), ONBOARDING, { direct: true }).runId);
   }
 
+  // ---- a goal that runs as a loop (spec section 36) ----
+
+  /** The newest run of each loop, by the id of its goal, while the app is open. */
+  private goalRuns = new Map<string, string>();
+  private goalGoing = (goalId: string) => {
+    const id = this.goalRuns.get(goalId);
+    return !!id && this.deps.store.runs.some((r) => r.id === id && r.status === "running");
+  };
+  /** A loop found in `evaluating` or `acting` with no run going becomes a problem. */
+  private recoverGoals() {
+    try {
+      const next = recoverLoops(this.deps.store.team, this.goalGoing);
+      if (next) this.saveTeam(next);
+    } catch {
+      // Tried again when the app opens next.
+    }
+  }
+
+  /** What the CEO does on the CEO Goal page. Entering `evaluating` or `acting` starts one run of the loop's agent. */
+  goal(action: GoalAction): Result {
+    try {
+      const result = goalAction(this.deps.store.team, action);
+      if (!result.ok) return fail(result.error);
+      if (result.team !== this.deps.store.team) this.saveTeam(result.team);
+      if (result.run) this.startGoalRun(action.goal);
+      return done;
+    } catch (e) {
+      return fail(e instanceof TeamFileError ? e.message : "The change could not be saved. Check that the disk is not full.");
+    }
+  }
+
+  private startGoalRun(goalId: string) {
+    const { team } = this.deps.store;
+    const loop = loopOf(team, goalId), goal = team.goals?.find((g) => g.id === goalId);
+    if (!loop || !goal || !loopRuns(loop)) return;
+    const { runId, done: ended } = this.engine.start(loop.agent, goalTask(loop.phase ?? "evaluate", goal.name, loop.steps), GOAL, { direct: true, goal: goalId, goalName: goal.name });
+    this.goalRuns.set(goalId, runId);
+    void ended.then((run) => {
+      if (this.stopped) return;
+      // Thrown away when the loop was stopped meanwhile, or when this is not its newest run.
+      try {
+        const next = goalRunEnded(this.deps.store.team, goalId, run, this.goalRuns.get(goalId));
+        if (!next) return;
+        this.saveTeam(next);
+        const goalName = this.deps.store.team.goals?.find((g) => g.id === goalId)?.name ?? loop.name;
+        this.deps.notify?.(`Goal: ${goalName}`, run.status === "succeeded" ? (loop.phase === "act" ? "The report waits for your review." : "The plan waits for your approval.") : "The agent hit a problem.");
+      } catch {
+        // The run is there to read; the loop is found without a run when the app opens next.
+      }
+    });
+  }
+
+  // ---- planner lists become projects, and a sample is cleared ----
+
+  /**
+   * No Lists (spec section 36): the lists of an older planner become projects. The team is saved first, and the caller
+   * saves the planner it gets back; when the team cannot be saved the planner is returned with its lists, for the next time.
+   */
+  adoptLists(data: PlannerData): PlannerData {
+    try {
+      const moved = listsToProjects(data, this.deps.store.team);
+      if (!moved.changed) return data;
+      if (moved.team !== this.deps.store.team) this.saveTeam(moved.team);
+      return moved.data;
+    } catch {
+      return data;
+    }
+  }
+
+  /** Clear sample data (spec section 37): a new, empty team, an empty run history, and a planner without the sample's items. Device settings stay. */
+  clearSample(): Result {
+    const { store, planner } = this.deps;
+    const sample = store.team.sample;
+    if (!sample) return fail("No sample company is loaded.");
+    try {
+      const items = planner.get(), kept = withoutSampleItems(items, sample);
+      if (kept !== items) planner.set(kept);
+      this.goalRuns.clear();
+      this.saveTeam(clearedTeam());
+      store.clearRuns();
+      this.deps.send({ runs: store.runs });
+      return done;
+    } catch (e) {
+      return fail(e instanceof TeamFileError ? e.message : "The sample could not be cleared. Check that the disk is not full.");
+    }
+  }
+
   /** The running executions of scheduled jobs, so that one can be stopped (spec section 27). */
   private stops = new Map<string, AbortController>();
   /** A run of a scheduled job records the id of its job, and its name as it is now. */
@@ -701,6 +793,7 @@ export class WorkforceHost {
     if (!pending || pending.token !== token) return fail("Choose the file again.");
     try {
       this.saveTeam(pending.team);
+      this.recoverGoals();
       return done;
     } catch {
       return fail("The team could not be saved. Check that the disk is not full.");

@@ -11,9 +11,12 @@ export interface Item {
   done: boolean;
   pinned: boolean;
   priority: Priority;
+  /** Always null since lists became projects (spec section 36); read from older files only. */
   listId: string | null;
   /** The project a task belongs to (spec section 31). Left out when there is none. */
   projectId?: string;
+  /** The id of the sample company it came with (spec section 37). Left out for an item the user made. */
+  sample?: string;
   createdAt: number;
   doneAt: number | null;
 }
@@ -34,6 +37,7 @@ export interface Settings {
 export interface PlannerData {
   version: 1;
   items: Item[];
+  /** Empty since lists became projects (spec section 36). An older file's lists are turned into projects when the app opens. */
   lists: List[];
   settings: Settings;
 }

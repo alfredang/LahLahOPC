@@ -16,7 +16,7 @@ export const addDays = (t: number, n: number) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime();
 };
 
-export type View = { type: "today" | "appointments" | "tasks" | "calendar" | "archive" | "settings" } | { type: "list"; id: string };
+export type View = { type: "today" | "appointments" | "tasks" | "calendar" | "archive" | "settings" } ;
 
 /** Overdue means a task past its due time, or an appointment on an earlier day still not ticked off. */
 export function isOverdue(i: Item, now: number): boolean {
@@ -44,8 +44,6 @@ export function itemsFor(view: View, items: Item[], now: number): Item[] {
       return open.filter((i) => i.kind === "appointment" && i.date !== null).sort(byDate);
     case "tasks":
       return open.filter((i) => i.kind === "task").sort(compareItems);
-    case "list":
-      return open.filter((i) => i.listId === view.id).sort(compareItems);
     case "archive":
       return items.filter((i) => i.done && i.kind === "appointment").sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
     default:
@@ -63,14 +61,13 @@ export function tasksFor(show: TaskShow, items: Item[], now: number): Item[] {
   return show === "pinned" ? open.filter((i) => i.pinned) : show === "today" ? open.filter((i) => i.date !== null && i.date < addDays(now, 1)) : open;
 }
 
-/** `kind` keeps the search to tasks, or to appointments. */
-export function searchItems(items: Item[], lists: List[], query: string, kind?: Item["kind"]): Item[] {
+/** `kind` keeps the search to tasks, or to appointments. `projectName` is the name of an item's project, which is searched too. */
+export function searchItems(items: Item[], projectName: (item: Item) => string | null | undefined, query: string, kind?: Item["kind"]): Item[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const names = new Map(lists.map((l) => [l.id, l.name]));
   return items
     .filter((i) => {
       if (kind && i.kind !== kind) return false;
-      const hay = `${i.title} ${i.notes} ${i.listId ? (names.get(i.listId) ?? "") : ""}`.toLowerCase();
+      const hay = `${i.title} ${i.notes} ${projectName(i) ?? ""}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     })
     .sort((a, b) => Number(a.done) - Number(b.done) || compareItems(a, b));
@@ -96,8 +93,9 @@ export function dueReminders(data: PlannerData, since: number, now: number): Ite
 /** Reads a saved or imported file. Throws if it is not planner data; repairs single bad fields. */
 export function readData(json: string): PlannerData {
   const raw = JSON.parse(json);
-  if (!raw || raw.version !== 1 || !Array.isArray(raw.items) || !Array.isArray(raw.lists)) throw new Error("This is not a planner backup file.");
-  const lists: List[] = raw.lists.filter((l: any) => l && typeof l.id === "string" && typeof l.name === "string").map((l: any) => ({ id: l.id, name: l.name }));
+  if (!raw || raw.version !== 1 || !Array.isArray(raw.items)) throw new Error("This is not a planner backup file.");
+  // A file of an app without lists has no `lists`; an older file's lists are read, and turned into projects by the caller.
+  const lists: List[] = (Array.isArray(raw.lists) ? raw.lists : []).filter((l: any) => l && typeof l.id === "string" && typeof l.name === "string").map((l: any) => ({ id: l.id, name: l.name }));
   const listIds = new Set(lists.map((l) => l.id));
   const seen = new Set<string>();
   const items: Item[] = [];
@@ -119,6 +117,7 @@ export function readData(json: string): PlannerData {
       createdAt,
       doneAt: Number.isFinite(i.doneAt) ? i.doneAt : null,
       ...(typeof i.projectId === "string" && i.projectId ? { projectId: i.projectId } : {}),
+      ...(typeof i.sample === "string" && i.sample ? { sample: i.sample } : {}),
     });
   }
   const s = raw.settings ?? {};

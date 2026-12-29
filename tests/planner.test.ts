@@ -42,13 +42,14 @@ describe("views", () => {
     expect(isOverdue(item("earlier today", { kind: "appointment", date: now - hour }), now)).toBe(false);
     expect(isOverdue(item("done", { date: now - hour, done: true }), now)).toBe(false);
   });
-  it("searches titles, notes and list names", () => {
-    const all = [item("a", { title: "Call Ben", listId: "l" }), item("b", { notes: "ask ben" }), item("c")];
-    expect(ids(searchItems(all, [{ id: "l", name: "Clients" }], "BEN"))).toEqual(["a", "b"]);
-    expect(ids(searchItems(all, [{ id: "l", name: "Clients" }], "clients ben"))).toEqual(["a"]);
+  it("searches titles, notes and project names", () => {
+    const all = [item("a", { title: "Call Ben", projectId: "p" }), item("b", { notes: "ask ben" }), item("c")];
+    const name = (i: Item) => (i.projectId === "p" ? "Clients" : null);
+    expect(ids(searchItems(all, name, "BEN"))).toEqual(["a", "b"]);
+    expect(ids(searchItems(all, name, "clients ben"))).toEqual(["a"]);
     const mixed = [item("t", { title: "Ben report" }), item("m", { title: "Meet Ben", kind: "appointment", date: now })];
-    expect(ids(searchItems(mixed, [], "ben", "task"))).toEqual(["t"]);
-    expect(ids(searchItems(mixed, [], "ben", "appointment"))).toEqual(["m"]);
+    expect(ids(searchItems(mixed, () => null, "ben", "task"))).toEqual(["t"]);
+    expect(ids(searchItems(mixed, () => null, "ben", "appointment"))).toEqual(["m"]);
   });
   it("keeps the project of a task, and leaves it out when there is none", () => {
     const data = { ...emptyData(), items: [item("a", { projectId: "p1" }), item("b")] };

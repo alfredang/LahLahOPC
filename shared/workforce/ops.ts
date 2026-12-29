@@ -3,10 +3,11 @@
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
+import { dropLoop } from "./goalLoop";
 import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
@@ -124,12 +125,13 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       return done(next);
     }
     case "team.start":
-      return team.members.length ? fail("A starter team is only offered when there are no members.") : done(companyTeam(team, model));
+      // A team that holds only its CEO (after "Clear sample data") is as new as one with no members.
+      return team.members.length && !isNewTeam(team) ? fail("A starter team is only offered when there are no members.") : done(companyTeam({ ...team, members: [] }, model));
     case "team.sample": {
       const sample = sampleInfo(op.sample);
       if (!sample) return fail("That sample company is not known.");
-      if (op.replace !== true && team.members.length) return fail("Your team already has members. Load a sample company from Settings ▸ Team file to replace them.");
-      return done(sampleCompany(team, sample, iso(), model));
+      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Settings ▸ Team file to replace them.");
+      return done(withSample(sampleCompany(team, sample, iso(), model), sample.id));
     }
     case "member.template": {
       const template = roleTemplate(op.template);
@@ -204,7 +206,8 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const gone = team.goals?.find((g) => g.id === op.id);
       if (!gone) return done(team);
       const projects = (team.projects ?? []).map((p) => (p.goal === gone.name ? { ...p, goal: undefined } : p));
-      return done(withLadders(withLevels(team, projects, team.teamMemory ?? {}), team.goals!.filter((g) => g.id !== op.id), team.ceoNotes ?? []));
+      // Its loop goes with it (spec section 36).
+      return done(dropLoop(withLadders(withLevels(team, projects, team.teamMemory ?? {}), team.goals!.filter((g) => g.id !== op.id), team.ceoNotes ?? []), op.id));
     }
     case "note.save": {
       const n = op.note;

@@ -252,13 +252,29 @@ if (!app.requestSingleInstanceLock()) {
       warning,
     });
     const wf = workforce;
+    // No Lists (spec section 36): the lists of an older planner become projects, once. The team is saved first.
+    const withoutLists = (next: PlannerData): PlannerData => {
+      const moved = wf.adoptLists(next);
+      return moved;
+    };
+    {
+      const moved = withoutLists(data);
+      if (moved !== data) {
+        try {
+          savePlanner(moved);
+          if (first) first = { ...first, data };
+        } catch {
+          // The lists stay in the file and are turned into projects when the app opens next.
+        }
+      }
+    }
 
     handle("load", () => {
       const w = first?.warning ?? null;
       first = null;
       return { data, warning: w };
     });
-    handle("save", (next: PlannerData) => { savePlanner(next); applyTheme(); });
+    handle("save", (next: PlannerData) => { savePlanner(withoutLists(readData(JSON.stringify(next)))); applyTheme(); });
     handle("export", async () => {
       const day = new Date().toLocaleDateString("en-CA");
       const r = await dialog.showSaveDialog(win!, { defaultPath: `LahLah OPC planner ${day}.json`, filters: [{ name: "Planner backup", extensions: ["json"] }] });
@@ -268,7 +284,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     handle("import", async () => {
       const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "Planner backup", extensions: ["json"] }] });
-      return r.canceled || !r.filePaths[0] ? null : readData(fs.readFileSync(r.filePaths[0], "utf8"));
+      // A backup of an older app may still have lists: they become projects before the window gets it.
+      return r.canceled || !r.filePaths[0] ? null : withoutLists(readData(fs.readFileSync(r.filePaths[0], "utf8")));
     });
     handle("open-link", (url: unknown) => (isHttps(url) ? shell.openExternal(url) : undefined));
 
@@ -288,6 +305,8 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:give-task", (task) => wf.giveTask(task));
     handle("wf:stop-run", (runId) => wf.stopRun(runId));
     handle("wf:onboard", (memberId) => wf.onboard(memberId));
+    handle("wf:goal", (action) => wf.goal(action));
+    handle("wf:clear-sample", () => wf.clearSample());
     handle("wf:ontology-save", async () => {
       const files = wf.ontologyFiles();
       if (files.length === 0) return { ok: false, error: "There is no page to save yet." };

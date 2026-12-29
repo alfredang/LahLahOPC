@@ -616,12 +616,13 @@ describe("model lists, connectors and outgoing webhooks in a run", () => {
     const steps = [toolCall("planner_add", { title: "Book venue", kind: "task", project: " launch " }), toolCall("planner_add", { title: "Kick-off", kind: "appointment", date: "2026-12-28 10:00", project: "Website" }), toolCall("planner_add", { title: "Loose", kind: "task", project: "  " }), toolCall("planner_list", {})];
     const stub = await provider((req) => ({ json: steps[toolMessages(req).length] ?? say("ok") }));
     const host = fakeHost(team, stub.url, { clock: new Date(2026, 11, 24, 10, 0) });
-    host.plannerData = { ...host.plannerData, lists: [{ id: "p1", name: "Launch" }] };
+    host.setTeam({ ...host.team(), projects: [{ id: "p1", name: "Launch" }] });
     await new Engine(host).start(atlas.id, "Plan", "task").done;
     const results = toolMessages(chats(stub).at(-1)!).map((m) => m.content);
-    expect(results.slice(0, 3)).toEqual(['Added the to-do "Book venue". Project: Launch.', 'Added the appointment "Kick-off" for 2026-12-28 10:00. New project: Website.', 'Added the to-do "Loose".']);
-    expect(host.plannerData.lists.map((l) => l.name)).toEqual(["Launch", "Website"]);
-    expect(JSON.parse(results[3])).toEqual({ todos: [{ title: "Book venue", project: "Launch" }, { title: "Loose" }], appointments: [{ title: "Kick-off", at: "2026-12-28 10:00", project: "Website" }], days: 7 });
+    // A to-do goes into a project of the team, which is made when there is none; an appointment has no project.
+    expect(results.slice(0, 3)).toEqual(['Added the to-do "Book venue". Project: Launch.', 'Added the appointment "Kick-off" for 2026-12-28 10:00.', 'Added the to-do "Loose".']);
+    expect([host.plannerData.lists, host.team().projects!.map((p) => p.name), host.plannerData.items.map((i) => i.projectId)]).toEqual([[], ["Launch"], ["p1", undefined, undefined]]);
+    expect(JSON.parse(results[3])).toEqual({ todos: [{ title: "Book venue", project: "Launch" }, { title: "Loose" }], appointments: [{ title: "Kick-off", at: "2026-12-28 10:00" }], days: 7 });
   });
 
   it("remember saves a cleaned note to the agent's own memory, and the next task starts with it", async () => {

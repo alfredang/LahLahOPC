@@ -1,6 +1,6 @@
-// Scheduled jobs as agentic workflows (spec section 27): every agent's schedules in one list, a form to add one
-// without opening the agent, and each job opened as a flow of boxes with its executions.
-import { ArrowLeft, CalendarClock, Check, Ellipsis, Pause, Pencil, Play, RefreshCw, Search, Square, X } from "lucide-react";
+// Every agent's schedules in one list, on two pages (spec sections 27 and 36). Schedules ▸ Scheduled jobs is where a
+// job is made and timed; Workflows ▸ Agentic workflows opens each job as a flow of boxes with its executions.
+import { ArrowLeft, CalendarClock, Check, Clock, Ellipsis, Pause, Pencil, Play, RefreshCw, Search, Square, X } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { nextRun, owedRun, scheduleProblem, scheduleSummary, scheduleWords } from "../../shared/workforce/schedule";
@@ -26,14 +26,23 @@ function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date |
 /** The first row of the list: agent onboarding (spec section 29), which is not a job with times. */
 const ONBOARDING_ROW = "onboarding";
 interface Job { agent: Member; schedule: Schedule; next: Date | null }
+/** "jobs": Schedules ▸ Scheduled jobs. "workflows": Workflows ▸ Agentic workflows. */
+export type JobsMode = "jobs" | "workflows";
+/** The job whose workflow opens when Agentic workflows is next shown: set by "Open the workflow" on Scheduled jobs. */
+let jobToOpen = "";
 
-export function Jobs({ state }: { state: WorkforceState }) {
+export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode }) {
   const { team, device } = state;
   const shell = useShell();
   const [editing, setEditing] = useState<{ memberId: string; schedule: Schedule; isNew: boolean } | null>(null);
   const [error, setError] = useState("");
   /** The workflow that is open, by the id of its job. */
-  const [openJob, setOpenJob] = useState("");
+  const [openJob, setOpenJob] = useState(() => {
+    const id = mode === "workflows" ? jobToOpen : "";
+    jobToOpen = "";
+    return id;
+  });
+  const flows = mode === "workflows";
   const [now, setNow] = useState(() => new Date());
   const [layout, setLayout] = useLayout("workflows.layout");
   useEffect(() => {
@@ -51,8 +60,8 @@ export function Jobs({ state }: { state: WorkforceState }) {
     if ((await attempt(window.workforce.run(job.agent.id, job.schedule.prompt, job.schedule.id), setError)) && !stay) shell.go("tasks", "live");
   };
 
-  if (openJob === ONBOARDING_ROW) return <Onboarding state={state} onBack={() => setOpenJob("")} />;
-  const opened = jobs.find((j) => j.schedule.id === openJob);
+  if (flows && openJob === ONBOARDING_ROW) return <Onboarding state={state} onBack={() => setOpenJob("")} />;
+  const opened = flows ? jobs.find((j) => j.schedule.id === openJob) : undefined;
   const editor = editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />;
   if (opened) return (
     <>
@@ -65,10 +74,13 @@ export function Jobs({ state }: { state: WorkforceState }) {
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>Agentic workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
+        {flows
+          ? <p>Agentic workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
+          : <p>Scheduled jobs: give an agent work to do at set times. Each job is an agentic workflow: its steps and executions are under Workflows.</p>}
         <Seg label="Show as" value={layout} options={LAYOUTS} onPick={setLayout} />
         {agents.length > 0
-          ? <button className="btn primary" onClick={() => setEditing({ memberId: (coordinator(team) ?? agents[0]).id, schedule: newSchedule(), isNew: true })}>New scheduled job</button>
+          ? flows ? <button className="btn" onClick={() => shell.go("jobs")}><Clock size={13} />Scheduled jobs</button>
+            : <button className="btn primary" onClick={() => setEditing({ memberId: (coordinator(team) ?? agents[0]).id, schedule: newSchedule(), isNew: true })}>New scheduled job</button>
           : team.members.length === 0 ? <StartTeam onError={setError} /> : <button className="btn" onClick={() => shell.go("agent")}>Add an agent first</button>}
       </div>
       {!device.runOnThisDevice && <p className="run-error" role="status">Agents are switched off on {thisComputer}, so no job starts here. Turn on “Run agents on {thisComputer}” in Settings.</p>}
@@ -76,17 +88,18 @@ export function Jobs({ state }: { state: WorkforceState }) {
         <div className="wf-bar"><p className="run-error" role="status">Jobs start after you agree to what agents send to your model provider.</p><button className="btn" onClick={() => void shell.consent()}>Review and agree</button></div>
       )}
       {error && <p className="run-error" role="alert">{error}</p>}
-      {jobs.length === 0 && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three tasks that matter most.”</p>}
-      {(jobs.length > 0 || agents.length > 0) && (
-        <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label="Agentic workflows" data-layout={layout}>
-          {agents.length > 0 && <OnboardingRow team={team} onOpen={() => setOpenJob(ONBOARDING_ROW)} />}
+      {jobs.length === 0 && flows && agents.length > 0 && <p className="empty">No scheduled job yet. Make one under Schedules ▸ Scheduled jobs, and it is drawn here as a workflow.</p>}
+      {jobs.length === 0 && !flows && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three tasks that matter most.”</p>}
+      {(jobs.length > 0 || (flows && agents.length > 0)) && (
+        <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label={flows ? "Agentic workflows" : "Scheduled jobs"} data-layout={layout}>
+          {flows && agents.length > 0 && <OnboardingRow team={team} onOpen={() => setOpenJob(ONBOARDING_ROW)} />}
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";
             return (
               <li key={s.id} className={`row member${next ? "" : " off"}`} data-job={name}>
-                <span className="avatar"><CalendarClock size={16} /></span>
-                <button type="button" className="body" title="Open the workflow" onClick={() => setOpenJob(s.id)}>
-                  <span className="title">{name}<span className="tag">{agent.name}</span></span>
+                <span className="avatar">{flows ? <CalendarClock size={16} /> : <Clock size={16} />}</span>
+                <button type="button" className="body" title={flows ? "Open the workflow" : "Edit the job"} onClick={() => (flows ? setOpenJob(s.id) : setEditing({ memberId: agent.id, schedule: s, isNew: false }))}>
+                  <span className="title">{name}<span className="tag">{agent.name}</span>{flows && <span className={`badge ${s.enabled ? "st-completed" : "st-stopped"}`} data-job-status>{s.enabled ? "Active" : "Paused"}</span>}</span>
                   <span className="meta">
                     <span>{scheduleSummary(s)}</span>
                     {projectById(team, s.projectId) && <span className="clip" data-job-project>Project {projectById(team, s.projectId)!.name}</span>}
@@ -94,10 +107,11 @@ export function Jobs({ state }: { state: WorkforceState }) {
                     {s.lastRunAt && <span className="clip">Last run {clock(s.lastRunAt)}</span>}
                   </span>
                 </button>
-                <Switch label={`${name} on`} checked={s.enabled} onChange={(enabled) => edit({ type: "schedule.save", memberId: agent.id, schedule: { ...s, enabled } })} />
+                {!flows && <Switch label={`${name} on`} checked={s.enabled} onChange={(enabled) => edit({ type: "schedule.save", memberId: agent.id, schedule: { ...s, enabled } })} />}
                 <button type="button" className="icon" aria-label={`Run ${name} now`} title="Run now" disabled={!enabledAgent(agent)} onClick={() => void runNow({ agent, schedule: s, next })}><Play size={15} /></button>
-                <button type="button" className="icon" aria-label={`Edit ${name}`} title="Edit" onClick={() => setEditing({ memberId: agent.id, schedule: s, isNew: false })}><Pencil size={15} /></button>
-                <ConfirmButton label="Delete" onConfirm={() => edit({ type: "schedule.delete", id: s.id })} />
+                {!flows && <button type="button" className="icon" aria-label={`Open the workflow of ${name}`} title="Open the workflow" onClick={() => { jobToOpen = s.id; shell.go("workflows"); }}><CalendarClock size={15} /></button>}
+                {!flows && <button type="button" className="icon" aria-label={`Edit ${name}`} title="Edit" onClick={() => setEditing({ memberId: agent.id, schedule: s, isNew: false })}><Pencil size={15} /></button>}
+                {!flows && <ConfirmButton label="Delete" onConfirm={() => edit({ type: "schedule.delete", id: s.id })} />}
               </li>
             );
           })}

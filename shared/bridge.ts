@@ -3,6 +3,7 @@
 import type { PlannerData } from "./types";
 import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/channels";
 import type { SkillText } from "./workforce/library";
+import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
@@ -76,6 +77,10 @@ export interface WorkforceBridge {
   stopRun(runId: string): Promise<Result>;
   /** Takes an agent through its onboarding (spec section 29). Answers with the run's id. */
   onboard(memberId: string): Promise<Result<string>>;
+  /** What the CEO does to a goal's loop (spec section 36): start, approve, comment, try again, reached, stop, or another agent. */
+  goal(action: GoalAction): Promise<Result>;
+  /** Clear sample data (spec section 37): the team becomes a new, empty one, the run history is emptied and the sample's planner items go. */
+  clearSample(): Promise<Result>;
   /** Asks for a folder and saves every page of the Company Ontology there as a Markdown file. The value is how many, or null when cancelled. */
   saveOntology(): Promise<Result<number | null>>;
   /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */

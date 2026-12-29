@@ -3,12 +3,14 @@ import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS, PROVIDERS, providerInfo, type ProviderInfo } from "../../shared/workforce/providers";
-import { agentsOffModel } from "../../shared/workforce/team";
+import { agentsOffModel, isNewTeam } from "../../shared/workforce/team";
 import { SAMPLES } from "../../shared/workforce/templates";
 import { defaultModel, modelChoices, modelName, newAgentModel, type DefaultModel, type ProviderId } from "../../shared/workforce/types";
 import { secureStorage, thisComputer, tray } from "../platform";
 import { Modal, SecretInput, Seg, StartTeam, Toggle, attempt, clock } from "./ui";
 
+/** What "Clear sample data" asks first (spec section 37), word for word. */
+export const CLEAR_SAMPLE_TEXT = "This removes the sample company: its profile, goals and their loops, projects, pages, memory, CEO notes, teams, members, cards, skills, connectors, scheduled jobs, the finished work and the sample's tasks and appointments. Your settings, API keys and default model stay.";
 export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -197,6 +199,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
   const [message, setMessage] = useState("");
   const [port, setPort] = useState(String(device.incoming.port));
   const [sampling, setSampling] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const device_ = (patch: Parameters<typeof window.workforce.setDevice>[0]) => void attempt(window.workforce.setDevice(patch), setMessage);
 
@@ -243,11 +246,33 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
             const picked = await attempt(window.workforce.importPick(), setMessage);
             if (picked && typeof picked === "object") setPreview(picked);
           }}>Import team file…</button>
-          {team.members.length === 0 ? <StartTeam onError={setMessage} /> : <button className="btn" onClick={() => setSampling(SAMPLES[0].id)}>Load a sample company…</button>}
+          {team.members.length === 0 || isNewTeam(team) ? <StartTeam onError={setMessage} /> : <button className="btn" onClick={() => setSampling(SAMPLES[0].id)}>Load a sample company…</button>}
         </div>
+        {team.sample && (
+          <div className="buttons" data-sample-loaded={team.sample}>
+            <span>Sample company loaded: {SAMPLES.find((x) => x.id === team.sample)?.title ?? team.sample}</span>
+            <button className="btn danger" onClick={() => setClearing(true)}>Clear sample data</button>
+          </div>
+        )}
         {message && <p role="status" data-team-message>{message}</p>}
       </div>
 
+      {clearing && (
+        <Modal title="Clear sample data" onClose={() => setClearing(false)}>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            if (await attempt(window.workforce.clearSample(), setMessage)) setMessage("The sample company was cleared.");
+            setClearing(false);
+          }}>
+            <p data-clear-warning>{CLEAR_SAMPLE_TEXT}</p>
+            <footer>
+              <span className="problem" />
+              <button type="button" className="btn" onClick={() => setClearing(false)}>Cancel</button>
+              <button className="btn primary">Clear sample data</button>
+            </footer>
+          </form>
+        </Modal>
+      )}
       {sampling && (
         <Modal title="Load a sample company" onClose={() => setSampling(null)}>
           <form onSubmit={async (e) => {

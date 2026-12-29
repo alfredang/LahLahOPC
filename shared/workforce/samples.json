@@ -30,7 +30,7 @@
           {
             "name": "Morning brief",
             "time": "08:00",
-            "prompt": "Look at the planner and the board, then give me today's three priorities and anything overdue."
+            "prompt": "Give the CEO the morning brief for today.\n\n1. Read the planner: list today's appointments and every task that is due or overdue.\n2. Read the board: note each card that waits for the CEO's review or is blocked, and who has it.\n3. Pick the three priorities for today: put first what keeps the Tampines opening on 30 June.\n4. Write the brief: the three priorities, what is overdue, and one decision the CEO must make today."
           }
         ]
       },
@@ -66,11 +66,14 @@
           {
             "name": "Weekly sales summary",
             "time": "09:00",
-            "prompt": "Write this week's sales summary for the CEO: cups sold, sales, mobile orders and cost of goods, with what changed and one decision to make."
+            "prompt": "Write this week's sales summary for the CEO.\n\n1. Collect the numbers: cups sold, sales, mobile orders and cost of goods for each outlet.\n2. Compare with last week: say what went up, what went down and why.\n3. Check the goals: mobile orders against 2,000 a month, and cups of Gula Melaka Coffee against 3,000.\n4. End with one decision: the one thing the CEO should decide this week."
           }
         ],
         "memory": [
           "The CEO compares every month with the same month last year, not with the month before."
+        ],
+        "connectors": [
+          "Outlet sales"
         ]
       },
       {
@@ -89,7 +92,7 @@
           {
             "name": "Stock check",
             "time": "17:00",
-            "prompt": "List what must be ordered tomorrow for both outlets, by supplier, and flag anything that will run out within three days."
+            "prompt": "List what must be ordered tomorrow for both outlets.\n\n1. Open the stock sheet: read today's count of beans, milk, bread, kaya and eggs.\n2. Work out the order: what each outlet needs for the next three days, by supplier.\n3. Flag the risks: anything that will run out within three days, and any price that went up.\n4. Write the list: one order for each supplier, ready for the CEO to approve."
           }
         ],
         "memory": [
@@ -142,7 +145,7 @@
         "soul": "# Arjun\n\nI am curious and exact. A number without a source is not a finding.\n\n- I separate what I confirmed from what I estimate.\n- I look for the evidence that would prove us wrong.",
         "systemPrompt": "You research customers, competitors and demand for kopi and specialty coffee in Singapore. Give each finding with where it came from and how sure you are, and end with what it means for Kopi Kakis. When something cannot be confirmed, say so plainly.",
         "connectors": [
-          "Firecrawl"
+          "Market notes"
         ]
       },
       {
@@ -223,31 +226,39 @@
     ],
     "connectors": [
       {
-        "name": "Firecrawl",
-        "url": "https://mcp.firecrawl.dev/v2/mcp"
+        "name": "Outlet sales",
+        "url": "https://sales.kopikakis.example/mcp"
+      },
+      {
+        "name": "Market notes",
+        "url": "https://research.kopikakis.example/mcp"
       }
     ],
     "cards": [
       {
-        "title": "Check the counter set-up for mobile order pick-up",
+        "title": "Set up the pick-up shelf for mobile orders",
         "status": "todo",
         "assignee": "Siti",
         "result": "",
-        "project": "Mobile ordering"
+        "project": "Mobile ordering",
+        "task": "Set up the pick-up shelf for mobile orders",
+        "detail": "One shelf at the counter, sorted by the first letter of the customer's name, as the Processes page says."
       },
       {
         "title": "Draft the Gula Melaka Coffee launch plan",
         "status": "review",
         "assignee": "Rachel",
         "result": "Proposed plan: a teaser week, a pre-order week in the app, then launch week at the outlets. Audience: office workers and students near our outlets. Message: the kopi you grew up with, made for today. Measure: pre-orders, first-time app orders and cups sold in launch week.",
-        "project": "Gula Melaka Coffee launch"
+        "project": "Gula Melaka Coffee launch",
+        "task": "Draft the Gula Melaka Coffee launch plan"
       },
       {
-        "title": "Reply template for late mobile orders",
+        "title": "Write the reply template for late mobile orders",
         "status": "done",
         "assignee": "Chloe",
         "result": "Template saved: apologise, say when the drink will be ready, offer to remake it if it has gone cold, and ask the CEO before any refund.",
-        "project": "Mobile ordering"
+        "project": "Mobile ordering",
+        "task": "Write the reply template for late mobile orders"
       },
       {
         "title": "Design the launch poster",
@@ -255,108 +266,192 @@
         "assignee": "Ethan",
         "result": "Waiting for the CEO to decide the launch offer: the poster shows the price.",
         "project": "Gula Melaka Coffee launch",
-        "detail": "A3 for the counter and a square version for social media. Show the price clearly."
+        "detail": "A3 for the counter and a square version for social media. Show the price clearly.",
+        "task": "Design the launch poster"
       },
       {
-        "title": "Fit-out budget for the Tampines outlet",
+        "title": "Set the fit-out budget for Tampines from two quotes",
         "status": "review",
         "assignee": "Daniel",
         "result": "Budget: counter and plumbing $18,000, machines $14,500, furniture $9,200, signboard $3,800, contingency $4,500. Total $50,000 before GST. Two quotes are attached for each item above $3,000.",
-        "project": "New outlet at Tampines"
+        "project": "New outlet at Tampines",
+        "task": "Set the fit-out budget for Tampines from two quotes"
       },
       {
         "title": "Compare three neighbourhood cafes on price",
         "status": "done",
         "assignee": "Arjun",
         "result": "Our Kopi C at $2.00 is 20 cents below the average of the three. Their signature drinks are $4.80 to $5.50, so Gula Melaka Coffee at $4.20 is the cheapest signature drink nearby.",
-        "project": "Gula Melaka Coffee launch"
+        "project": "Gula Melaka Coffee launch",
+        "task": "Compare three neighbourhood cafes on price"
       },
       {
         "title": "Hire two baristas for Tampines",
         "status": "todo",
         "assignee": "Nadia",
         "result": "",
-        "project": "New outlet at Tampines"
+        "project": "New outlet at Tampines",
+        "task": "Hire two baristas for Tampines",
+        "detail": "Post the job in April. Both must finish one week at Toa Payoh with Siti before Tampines opens."
+      },
+      {
+        "title": "Check the Tampines tenancy agreement and list the open points",
+        "status": "done",
+        "assignee": "Farid",
+        "result": "Two open points. The rent-free fit-out period: the landlord offers four weeks and we asked for six. The grease trap: the agreement does not say who pays, and it costs about $3,200. Everything else matches the offer letter.",
+        "project": "New outlet at Tampines",
+        "task": "Check the Tampines tenancy agreement and list the open points"
       }
     ],
     "planner": {
-      "lists": [
-        "Gula Melaka Coffee launch",
-        "New outlet"
-      ],
       "items": [
         {
-          "title": "Approve the launch poster",
+          "title": "Check the Tampines tenancy agreement and list the open points",
           "kind": "task",
-          "list": 0,
+          "project": "New outlet at Tampines",
+          "days": null,
+          "done": true
+        },
+        {
+          "title": "Set the fit-out budget for Tampines from two quotes",
+          "kind": "task",
+          "project": "New outlet at Tampines",
+          "days": 1
+        },
+        {
+          "title": "Hire two baristas for Tampines",
+          "kind": "task",
+          "project": "New outlet at Tampines",
+          "days": 21
+        },
+        {
+          "title": "Sign the Tampines tenancy agreement",
+          "kind": "task",
+          "project": "New outlet at Tampines",
+          "days": 5
+        },
+        {
+          "title": "Plan the opening week at Tampines",
+          "kind": "task",
+          "project": "New outlet at Tampines",
+          "days": 14
+        },
+        {
+          "title": "Write the reply template for late mobile orders",
+          "kind": "task",
+          "project": "Mobile ordering",
+          "days": null,
+          "done": true
+        },
+        {
+          "title": "Set up the pick-up shelf for mobile orders",
+          "kind": "task",
+          "project": "Mobile ordering",
+          "days": 7
+        },
+        {
+          "title": "Decide the offer for a first mobile order",
+          "kind": "task",
+          "project": "Mobile ordering",
+          "days": 4
+        },
+        {
+          "title": "Add mobile orders by hour to the Monday sales summary",
+          "kind": "task",
+          "project": "Mobile ordering",
+          "days": 6
+        },
+        {
+          "title": "Compare three neighbourhood cafes on price",
+          "kind": "task",
+          "project": "Gula Melaka Coffee launch",
+          "days": null,
+          "done": true
+        },
+        {
+          "title": "Draft the Gula Melaka Coffee launch plan",
+          "kind": "task",
+          "project": "Gula Melaka Coffee launch",
+          "days": 2
+        },
+        {
+          "title": "Design the launch poster",
+          "kind": "task",
+          "project": "Gula Melaka Coffee launch",
           "days": 3
         },
         {
           "title": "Decide the launch offer",
           "kind": "task",
-          "list": 0,
-          "days": null
+          "project": "Gula Melaka Coffee launch",
+          "days": 2
         },
         {
-          "title": "Confirm the opening checklist",
+          "title": "Order palm sugar for 3,000 cups from the supplier",
           "kind": "task",
-          "list": 1,
-          "days": 7
+          "project": "Gula Melaka Coffee launch",
+          "days": 9
         },
         {
           "title": "Tasting with the coffee bean supplier",
           "kind": "appointment",
-          "list": 0,
           "days": 2,
           "hour": 10
         },
         {
-          "title": "Sign the Tampines tenancy agreement",
-          "kind": "task",
-          "list": 1,
-          "days": 5
-        },
-        {
-          "title": "Review the fit-out budget",
-          "kind": "task",
-          "list": 1,
-          "days": 1
-        },
-        {
           "title": "Visit the Tampines unit with the contractor",
           "kind": "appointment",
-          "list": 1,
           "days": 4,
           "hour": 15
         },
         {
           "title": "Weekly meeting with the branch managers",
           "kind": "appointment",
-          "list": 0,
           "days": 1,
           "hour": 9
         }
       ]
     },
     "goals": [
-      "Open a second outlet by June",
-      "Reach 2,000 mobile orders a month",
-      "Launch Gula Melaka Coffee in every outlet"
+      "Open the Tampines outlet by 30 June and sell 350 cups a day there by 30 September",
+      "Reach 2,000 mobile orders a month by 31 December",
+      "Sell 3,000 cups of Gula Melaka Coffee by 30 April"
     ],
-    "projects": [
+    "loops": [
       {
-        "name": "Gula Melaka Coffee launch",
-        "goal": "Launch Gula Melaka Coffee in every outlet",
-        "about": "Our hero drink goes on sale at both counters and in the app, with a teaser week, a pre-order week and a launch week.",
-        "memory": [
-          "The launch price is $4.20 a cup, and $3.80 with a mobile order.",
-          "Posters use the cream and brown colours of the cup sleeve, never bright red."
+        "goal": "Open the Tampines outlet by 30 June and sell 350 cups a day there by 30 September",
+        "state": "review",
+        "steps": [
+          {
+            "kind": "plan",
+            "text": "## Evaluation\nThe goal is clear, has two dates and can be counted at the till. It is reachable if the tenancy is signed this month: the landlord hands over the unit on the first Monday of May and the fit-out takes four weeks. What is missing: a fit-out budget you have approved, and two trained baristas.\n\n## Where we stand\nThe unit near the bus interchange is chosen and Nadia will run it. The landlord has sent the tenancy agreement. Nothing is signed and nothing is ordered.\n\n## Recommended plan\n1. Farid checks the tenancy agreement and lists the open points, this week.\n2. Daniel sets the fit-out budget from two quotes for every item above $3,000, within two weeks.\n3. You sign the tenancy agreement once the open points are settled.\n4. Nadia hires two baristas in April; both spend a week with Siti at Toa Payoh.\n5. Rachel plans the opening week, one month before the opening.\n\n## What I need from the CEO\nA ceiling for the fit-out budget, and your yes to start hiring before the tenancy is signed.\n\n## How we will know the goal is reached\nThe Tampines outlet sells its first cup by 30 June, and the till shows 350 cups a day or more in September."
+          },
+          {
+            "kind": "approval",
+            "text": "Go ahead. Keep the fit-out under $55,000 before GST."
+          },
+          {
+            "kind": "report",
+            "text": "## What I did\nFarid checked the tenancy agreement (done). Daniel set the fit-out budget from two quotes (it waits for your review on the board). Nadia has the task to hire two baristas and has not started: the job goes out in April.\n\n## Results\nThe budget is $50,000 before GST, under your ceiling of $55,000: counter and plumbing $18,000, machines $14,500, furniture $9,200, signboard $3,800, contingency $4,500. The tenancy agreement has two open points: the landlord offers four rent-free weeks and we asked for six, and it does not say who pays for the grease trap, about $3,200.\n\n## What is left\nSign the tenancy agreement, hire the two baristas, and plan the opening week. None of these has started.\n\n## Is the goal reached\nNo. The outlet cannot open before the tenancy is signed and the fit-out is done.\n\n## What I need from the CEO\nYour yes to the $50,000 budget, and a decision on the grease trap: pay $3,200 ourselves, or ask the landlord once more and risk a week."
+          }
         ]
       },
       {
+        "goal": "Reach 2,000 mobile orders a month by 31 December",
+        "state": "plan",
+        "steps": [
+          {
+            "kind": "plan",
+            "text": "## Evaluation\nThe goal is clear, has a date and is counted by the app. Last week had 410 mobile orders, about 1,640 a month, so we need about 360 more a month. It is reachable at Toa Payoh alone, and easier once Tampines opens. What is missing: a reason for a first order, and a faster pick-up at lunch.\n\n## Where we stand\nMobile orders grew 15 percent last week. Chloe's reply template for late orders is done. Pick-up is slow on weekday lunches, when the queue reaches the door.\n\n## Recommended plan\n1. Siti sets up the pick-up shelf for mobile orders, sorted by the first letter of the name, within a week.\n2. You decide the offer for a first mobile order; Rachel proposes 50 cents off the first three cups.\n3. Marcus adds mobile orders by hour to the Monday sales summary, so we see the peak.\n4. Chloe answers every late-order complaint the same day with the template.\n\n## What I need from the CEO\nThe offer for a first mobile order, and whether it may run for one month.\n\n## How we will know the goal is reached\nThe app counts 2,000 mobile orders or more in one calendar month, by December."
+          }
+        ]
+      }
+    ],
+    "projects": [
+      {
         "name": "New outlet at Tampines",
-        "goal": "Open a second outlet by June",
-        "about": "Fit out, staff and open a 40-seat outlet near the bus interchange.",
+        "goal": "Open the Tampines outlet by 30 June and sell 350 cups a day there by 30 September",
+        "about": "Fit out, staff and open a 40-seat outlet near the bus interchange. Done when the tenancy is signed, the fit-out is paid within budget, two baristas are trained and the outlet sells its first cup by 30 June.",
         "memory": [
           "The landlord hands over the unit on the first Monday of May.",
           "Nadia will run the new outlet; Siti stays at Toa Payoh."
@@ -364,10 +459,19 @@
       },
       {
         "name": "Mobile ordering",
-        "goal": "Reach 2,000 mobile orders a month",
-        "about": "Make ordering in the app faster than queueing, and bring first-time users back for a second cup.",
+        "goal": "Reach 2,000 mobile orders a month by 31 December",
+        "about": "Make ordering in the app faster than queueing, and bring first-time users back for a second cup. Done when the app counts 2,000 orders in one calendar month and a mobile order is ready within 6 minutes at peak hours.",
         "memory": [
           "A mobile order must be ready within 6 minutes at peak hours."
+        ]
+      },
+      {
+        "name": "Gula Melaka Coffee launch",
+        "goal": "Sell 3,000 cups of Gula Melaka Coffee by 30 April",
+        "about": "Our hero drink goes on sale at the counter and in the app, with a teaser week, a pre-order week and a launch week. Done when the launch offer is decided, the posters are up and 3,000 cups are sold by 30 April.",
+        "memory": [
+          "The launch price is $4.20 a cup, and $3.80 with a mobile order.",
+          "Posters use the cream and brown colours of the cup sleeve, never bright red."
         ]
       }
     ],
@@ -456,27 +560,27 @@
     ],
     "ceoNotes": [
       {
-        "text": "Ask Heng Lee for a price if we order 20 percent more beans.",
+        "text": "Ask Heng Lee for the price per kilo if we order 20 percent more beans once Tampines opens.",
         "color": "yellow"
       },
       {
-        "text": "Idea: a loyalty stamp in the app. Ninth cup free?",
+        "text": "Idea: a stamp card in the app, ninth cup free. Ask Marcus what it costs us at 2,000 mobile orders a month.",
         "color": "green"
       },
       {
-        "text": "Call the Tampines landlord about the signboard size.",
+        "text": "Call the Tampines landlord about the grease trap ($3,200) and the signboard size before I sign.",
         "color": "pink"
       },
       {
-        "text": "Nadia: start hiring two baristas in April.",
+        "text": "Reminder: Nadia posts the barista job in April. Both new hires spend a week with Siti at Toa Payoh first.",
         "color": "blue"
       },
       {
-        "text": "Try oat milk as an option, with a 50 cent top-up.",
+        "text": "Worry: the Tuesday lunch queue reached the door. Is a second counter staff at $90 a day worth it? 22 more cups pays for it.",
         "color": "orange"
       },
       {
-        "text": "Thank Siti for the best month at Toa Payoh.",
+        "text": "Number to check: cost of goods is 31 percent of sales. Palm sugar for Gula Melaka Coffee must not push it over 32.",
         "color": "purple"
       }
     ],
@@ -486,18 +590,18 @@
         "job": "Morning brief",
         "hoursAgo": 3,
         "minutes": 2,
-        "input": "Look at the planner and the board, then give me today's three priorities and anything overdue.",
-        "output": "Today's three priorities:\n1. Review the fit-out budget for Tampines. Daniel's figure is $50,000 before GST and it waits for your yes.\n2. Approve the launch poster. Ethan has a draft and the printer needs it by Thursday.\n3. Decide the launch offer. Rachel proposes $3.80 with a mobile order in launch week.\n\nNothing is overdue. Tomorrow at 9am you meet the branch managers.",
+        "input": "Give the CEO the morning brief for today.\n\n1. Read the planner: list today's appointments and every task that is due or overdue.\n2. Read the board: note each card that waits for the CEO's review or is blocked, and who has it.\n3. Pick the three priorities for today: put first what keeps the Tampines opening on 30 June.\n4. Write the brief: the three priorities, what is overdue, and one decision the CEO must make today.",
+        "output": "Today's three priorities:\n1. Review the fit-out budget for Tampines. Daniel's figure is $50,000 before GST and it waits for your yes.\n2. Decide the launch offer for Gula Melaka Coffee. Rachel proposes $3.80 with a mobile order in launch week, and Ethan's poster waits for the price.\n3. Decide the grease trap at Tampines before you sign the tenancy: pay $3,200, or ask the landlord once more.\n\nNothing is overdue. Tomorrow at 9am you meet the branch managers.",
         "steps": [
           {
             "kind": "tool",
             "title": "Read the planner",
-            "detail": "8 open items, 2 appointments this week"
+            "detail": "11 open tasks, 3 appointments this week"
           },
           {
             "kind": "tool",
             "title": "Read the board",
-            "detail": "2 cards wait for review"
+            "detail": "2 cards wait for review, 1 is blocked"
           }
         ]
       },
@@ -506,7 +610,7 @@
         "job": "Weekly sales summary",
         "hoursAgo": 26,
         "minutes": 4,
-        "input": "Write this week's sales summary for the CEO: cups sold, sales, mobile orders and cost of goods, with what changed and one decision to make.",
+        "input": "Write this week's sales summary for the CEO.\n\n1. Collect the numbers: cups sold, sales, mobile orders and cost of goods for each outlet.\n2. Compare with last week: say what went up, what went down and why.\n3. Check the goals: mobile orders against 2,000 a month, and cups of Gula Melaka Coffee against 3,000.\n4. End with one decision: the one thing the CEO should decide this week.",
         "output": "Week in four numbers: 2,940 cups (up 6 percent), sales of $7,860 before GST (up 8 percent), 410 mobile orders (up 15 percent), cost of goods 31 percent of sales (unchanged).\n\nWent well: the student set after 3pm. Did not: Tuesday lunch, when the queue reached the door.\n\nDecision for you: add a second counter staff on weekday lunches for $90 a day. It pays for itself at 22 more cups.",
         "steps": [
           {
@@ -539,7 +643,8 @@
             "title": "Asked Ethan for a poster idea",
             "detail": "Cream and brown, price shown clearly"
           }
-        ]
+        ],
+        "task": "Draft the Gula Melaka Coffee launch plan"
       },
       {
         "member": "Arjun",
@@ -559,14 +664,15 @@
             "title": "Read the Products page",
             "detail": "Company Ontology"
           }
-        ]
+        ],
+        "task": "Compare three neighbourhood cafes on price"
       },
       {
         "member": "Farid",
         "job": "Stock check",
         "hoursAgo": 20,
         "minutes": 1,
-        "input": "List what must be ordered tomorrow for both outlets, by supplier, and flag anything that will run out within three days.",
+        "input": "List what must be ordered tomorrow for both outlets.\n\n1. Open the stock sheet: read today's count of beans, milk, bread, kaya and eggs.\n2. Work out the order: what each outlet needs for the next three days, by supplier.\n3. Flag the risks: anything that will run out within three days, and any price that went up.\n4. Write the list: one order for each supplier, ready for the CEO to approve.",
         "output": "",
         "error": "The stock sheet could not be opened. Connect Google Drive under Plugins, Connectors, or paste the stock count into the task."
       }
@@ -603,7 +709,7 @@
           {
             "name": "Morning brief",
             "time": "08:00",
-            "prompt": "Look at the planner and the board, then tell me which episode is at which stage, today's three priorities and anything overdue."
+            "prompt": "Give the CEO the morning brief for today.\n\n1. Read the planner: list today's appointments and every task that is due or overdue.\n2. Read the board: say which episode is at which stage, and what waits for the CEO.\n3. Pick the three priorities for today: put first what keeps the release date of 31 March.\n4. Write the brief: the three priorities, what is overdue, and one decision the CEO must make today."
           }
         ]
       },
@@ -722,8 +828,11 @@
           {
             "name": "Weekly numbers",
             "time": "09:00",
-            "prompt": "Report this week's views, completion rate, paid unlocks and income, with the best and worst episode and one decision for the CEO."
+            "prompt": "Report this week's numbers to the CEO.\n\n1. Collect the numbers: views, completion rate, paid unlocks and income for each platform.\n2. Name the best and the worst episode: say what the first three seconds of each did.\n3. Check the goals: episodes released against 30, and views against 1 million.\n4. End with one decision: the one thing the CEO should decide this week."
           }
+        ],
+        "connectors": [
+          "Platform numbers"
         ]
       },
       {
@@ -740,6 +849,9 @@
         ],
         "memory": [
           "Viewers liked the stories set in an office or a coffee shop most."
+        ],
+        "connectors": [
+          "Asset library"
         ]
       },
       {
@@ -752,7 +864,7 @@
         "soul": "# Ah Mei\n\nI check whether it could really happen.\n\n- I separate a fact from a rumour.\n- I look for the detail that makes a scene feel real.",
         "systemPrompt": "You research stories: what viewers watch, how a job or a place really works, and what has been done before. Give each finding with where it came from and how sure you are, and end with how the script can use it.",
         "connectors": [
-          "Firecrawl"
+          "Platform numbers"
         ]
       },
       {
@@ -778,7 +890,7 @@
           {
             "name": "Quality round",
             "time": "16:00",
-            "prompt": "List every episode waiting for a quality check, what each still fails, and which step must fix it."
+            "prompt": "List every episode that waits for a quality check.\n\n1. Read the board: find each episode in review, and the step that sent it.\n2. Check each one: the hook in the first three seconds, the cliffhanger, the sound and the rights checklist.\n3. Say what fails: for each episode, what it still fails and which step must fix it.\n4. Write the list: episodes ready for release first, then those that go back."
           }
         ]
       },
@@ -872,131 +984,237 @@
     ],
     "connectors": [
       {
-        "name": "Firecrawl",
-        "url": "https://mcp.firecrawl.dev/v2/mcp"
+        "name": "Platform numbers",
+        "url": "https://numbers.dramamama.example/mcp"
+      },
+      {
+        "name": "Asset library",
+        "url": "https://assets.dramamama.example/mcp"
       }
     ],
     "cards": [
-      {
-        "title": "Choose the title of the first series",
-        "status": "todo",
-        "assignee": "You",
-        "result": "",
-        "project": "Series 1: The New Teller"
-      },
       {
         "title": "Write episode 1: the new teller",
         "status": "review",
         "assignee": "Ah Beng",
         "result": "Hook: on the first morning at the bank, the new teller is handed a slip that says “Do not press the button”. Twist: the customer who wrote it is the branch manager's mother. Cliffhanger: the button has already been pressed. Runs about 90 seconds, two characters, one place.",
-        "project": "Series 1: The New Teller"
+        "project": "Series 1: The New Teller",
+        "task": "Write episode 1: the new teller"
       },
       {
-        "title": "Rights checklist for music and voices",
+        "title": "Write the rights checklist for music and voices",
         "status": "done",
         "assignee": "Ah An",
         "result": "Checklist saved: where each track and voice came from, the licence, the countries it covers, when it ends, and who approved it.",
-        "project": "Series 1: The New Teller"
+        "project": "Series 1: The New Teller",
+        "task": "Write the rights checklist for music and voices"
       },
       {
-        "title": "Character sheets for Mei Lin and Madam Goh",
+        "title": "Draw the character sheets for Mei Lin and Madam Goh",
         "status": "blocked",
         "assignee": "Ah Seng",
         "result": "Waiting for the CEO to pick the two lead characters.",
         "project": "Series 1: The New Teller",
-        "detail": "Front, side and three expressions each. Fix the uniform colours."
+        "detail": "Front, side and three expressions each. Fix the uniform colours.",
+        "task": "Draw the character sheets for Mei Lin and Madam Goh"
       },
       {
         "title": "Compare ReelBox and StoryLah for series 1",
         "status": "review",
         "assignee": "Ah Kiat",
         "result": "ReelBox pays 55 percent with no guarantee and has the larger audience in Singapore. StoryLah pays 50 percent with a minimum guarantee of $3,000 a series. Proposal: release on both, ReelBox one week earlier.",
-        "project": "Distribution"
+        "project": "Distribution",
+        "task": "Compare ReelBox and StoryLah for series 1"
       },
       {
-        "title": "One-page offer for brand partners",
+        "title": "Write the one-page offer for brand partners",
         "status": "done",
         "assignee": "Ah Fatt",
         "result": "The page is ready: what a partner gets (a place in the story, a sponsor card, a monthly report), what it costs per series, and the rule that a brand never changes the plot.",
-        "project": "Brand partners"
+        "project": "Brand partners",
+        "task": "Write the one-page offer for brand partners"
       },
       {
-        "title": "Trailer for series 1",
-        "status": "todo",
+        "title": "Cut the trailer for series 1",
+        "status": "blocked",
         "assignee": "Ah Wei",
+        "result": "Waiting for episode 1: the trailer uses its first 20 seconds.",
+        "project": "Distribution",
+        "task": "Cut the trailer for series 1",
+        "detail": "30 seconds, 9:16, ends on the slip that says “Do not press the button”."
+      },
+      {
+        "title": "List ten brands that fit a story set in a bank",
+        "status": "review",
+        "assignee": "Ah Chai",
+        "result": "Ten brands, the best fit first. 1. Lucky Bee Bubble Tea: the tellers' lunch order. 2. Sunny Kaya Bakery: the box on the manager's desk. 3. QuickHop bicycles: how Mei Lin gets to work. The other seven are in the list, each with the scene it fits and who to write to. All are made-up names for this sample.",
+        "project": "Brand partners",
+        "task": "List ten brands that fit a story set in a bank"
+      },
+      {
+        "title": "Pick the two lead characters",
+        "status": "todo",
+        "assignee": "You",
         "result": "",
-        "project": "Series 1: The New Teller"
+        "project": "Series 1: The New Teller",
+        "task": "Pick the two lead characters",
+        "detail": "Choose from the four character notes Ah Beng wrote. Ah Seng draws the sheets as soon as the two are picked."
       }
     ],
     "planner": {
-      "lists": [
-        "Series 1",
-        "Distribution"
-      ],
       "items": [
         {
-          "title": "Approve the script of episode 1",
+          "title": "Write the rights checklist for music and voices",
           "kind": "task",
-          "list": 0,
-          "days": 3
+          "project": "Series 1: The New Teller",
+          "days": null,
+          "done": true
+        },
+        {
+          "title": "Write episode 1: the new teller",
+          "kind": "task",
+          "project": "Series 1: The New Teller",
+          "days": 1
+        },
+        {
+          "title": "Draw the character sheets for Mei Lin and Madam Goh",
+          "kind": "task",
+          "project": "Series 1: The New Teller",
+          "days": 5
         },
         {
           "title": "Pick the two lead characters",
           "kind": "task",
-          "list": 0,
-          "days": null
+          "project": "Series 1: The New Teller",
+          "days": 2
         },
         {
-          "title": "Compare three platforms for the release",
+          "title": "Approve the script of episode 1",
           "kind": "task",
-          "list": 1,
-          "days": 7
-        },
-        {
-          "title": "Table read of episode 1",
-          "kind": "appointment",
-          "list": 0,
-          "days": 2,
-          "hour": 10
+          "project": "Series 1: The New Teller",
+          "days": 3
         },
         {
           "title": "Sign the voice consent forms",
           "kind": "task",
-          "list": 0,
+          "project": "Series 1: The New Teller",
           "days": 4
+        },
+        {
+          "title": "Compare ReelBox and StoryLah for series 1",
+          "kind": "task",
+          "project": "Distribution",
+          "days": 2
+        },
+        {
+          "title": "Cut the trailer for series 1",
+          "kind": "task",
+          "project": "Distribution",
+          "days": 12
         },
         {
           "title": "Decide the release date",
           "kind": "task",
-          "list": 1,
+          "project": "Distribution",
           "days": 6
+        },
+        {
+          "title": "Translate the subtitles of episodes 1 to 8 into Mandarin",
+          "kind": "task",
+          "project": "Distribution",
+          "days": 20
+        },
+        {
+          "title": "Write the one-page offer for brand partners",
+          "kind": "task",
+          "project": "Brand partners",
+          "days": null,
+          "done": true
+        },
+        {
+          "title": "List ten brands that fit a story set in a bank",
+          "kind": "task",
+          "project": "Brand partners",
+          "days": 3
+        },
+        {
+          "title": "Prepare the meeting with Lucky Bee Bubble Tea",
+          "kind": "task",
+          "project": "Brand partners",
+          "days": 5
+        },
+        {
+          "title": "Set the price of a place in the story",
+          "kind": "task",
+          "project": "Brand partners",
+          "days": 8
+        },
+        {
+          "title": "Table read of episode 1",
+          "kind": "appointment",
+          "days": 2,
+          "hour": 10
         },
         {
           "title": "Call with ReelBox",
           "kind": "appointment",
-          "list": 1,
           "days": 3,
           "hour": 14
         },
         {
+          "title": "Meeting with Lucky Bee Bubble Tea",
+          "kind": "appointment",
+          "days": 6,
+          "hour": 11
+        },
+        {
           "title": "Weekly production meeting",
           "kind": "appointment",
-          "list": 0,
           "days": 1,
           "hour": 9
         }
       ]
     },
     "goals": [
-      "Release the first full series by March",
-      "Reach 1 million views across platforms",
-      "Sign two brand partners this year"
+      "Release all 30 episodes of The New Teller by 31 March",
+      "Reach 1 million views across platforms by 30 September",
+      "Sign two brand partners worth $20,000 in total by 31 December"
+    ],
+    "loops": [
+      {
+        "goal": "Release all 30 episodes of The New Teller by 31 March",
+        "state": "review",
+        "steps": [
+          {
+            "kind": "plan",
+            "text": "## Evaluation\nThe goal is clear, dated and easy to count: 30 episodes released. It is reachable only if scripts are approved fast: 30 episodes by 31 March is about two and a half a week. What is missing: the two lead characters, signed voice consent forms, and a script calendar.\n\n## Where we stand\nThe series outline is written: 30 episodes, one line each. Episode 1 is being written. No video is made, because you approve episodes 1 to 3 first.\n\n## Recommended plan\n1. Ah An writes the rights checklist for music and voices, this week.\n2. Ah Beng writes episode 1, then episodes 2 and 3, for your approval.\n3. You pick the two lead characters, so that Ah Seng can draw the character sheets for Mei Lin and Madam Goh.\n4. You sign the voice consent forms, so that Ah Ling can record.\n5. After your approval of episodes 1 to 3, the Episode crew produces three episodes a week.\n\n## What I need from the CEO\nApproval of each script within two days, and the two lead characters this week.\n\n## How we will know the goal is reached\nAll 30 episodes have passed the quality round and are public on the chosen platforms by 31 March."
+          },
+          {
+            "kind": "approval",
+            "text": ""
+          },
+          {
+            "kind": "report",
+            "text": "## What I did\nAh An wrote the rights checklist for music and voices (done). Ah Beng wrote episode 1, which waits for your review on the board. Ah Seng started the character sheets and stopped: they are blocked until you pick the two lead characters.\n\n## Results\nEpisode 1 runs about 90 seconds with two characters in one place, and ends on the cliffhanger “the button has already been pressed”. The rights checklist shows two voices without a signed consent. One of 30 scripts is written.\n\n## What is left\nApprove the script of episode 1, pick the two lead characters, sign the voice consent forms, then episodes 2 to 30 and all production.\n\n## Is the goal reached\nNo. One script of 30 is written and no episode is produced.\n\n## What I need from the CEO\nYour approval of episode 1, the two lead characters, and the signed consent forms. With those by Friday, production of episodes 1 to 3 starts next week."
+          }
+        ]
+      },
+      {
+        "goal": "Reach 1 million views across platforms by 30 September",
+        "state": "plan",
+        "steps": [
+          {
+            "kind": "plan",
+            "text": "## Evaluation\nThe goal is clear and dated, and each platform counts views. It cannot move before the first release, so it depends on the goal for series 1. What is missing: the choice of platform, a release date and a trailer.\n\n## Where we stand\nNothing is released, so the count is zero. Ah Kiat has compared ReelBox and StoryLah and proposes both, ReelBox one week earlier. The trailer is blocked until episode 1 is approved.\n\n## Recommended plan\n1. You choose the platforms from Ah Kiat's comparison of ReelBox and StoryLah.\n2. You decide the release date; I suggest the first Friday after episode 8 passes the quality round, at 8pm.\n3. Ah Wei cuts the trailer for series 1, and Ah Chai posts it two weeks before the release.\n4. Ah Kiat has the subtitles of episodes 1 to 8 translated into Mandarin for the second release.\n5. Ah Bao reports the views of every platform each Monday in the weekly numbers.\n\n## What I need from the CEO\nThe choice of platform, the release date, and whether paid promotion of the trailer is allowed, up to what amount.\n\n## How we will know the goal is reached\nThe weekly numbers show 1 million views in total across the platforms by 30 September."
+          }
+        ]
+      }
     ],
     "projects": [
       {
         "name": "Series 1: The New Teller",
-        "goal": "Release the first full series by March",
-        "about": "Thirty episodes of about 90 seconds, set in a neighbourhood bank. Every episode ends on a cliffhanger.",
+        "goal": "Release all 30 episodes of The New Teller by 31 March",
+        "about": "Thirty episodes of about 90 seconds, set in a neighbourhood bank. Every episode ends on a cliffhanger. Done when all 30 episodes have passed the quality round and the rights check and are scheduled for release by 31 March.",
         "memory": [
           "The lead is Mei Lin, 24, on her first job. She never lies, and that causes most of her trouble.",
           "Every episode opens with the last five seconds of the one before."
@@ -1004,16 +1222,16 @@
       },
       {
         "name": "Distribution",
-        "goal": "Reach 1 million views across platforms",
-        "about": "Where the series is released, in which languages, and how each platform pays.",
+        "goal": "Reach 1 million views across platforms by 30 September",
+        "about": "Where the series is released, in which languages, and how each platform pays. Done when the series is live on two platforms, the trailer is out, and the weekly numbers count the views of both.",
         "memory": [
           "Episodes 1 to 8 are free everywhere. From episode 9 a viewer pays or watches an advertisement."
         ]
       },
       {
         "name": "Brand partners",
-        "goal": "Sign two brand partners this year",
-        "about": "Brands that appear in a story in a way the viewer does not mind.",
+        "goal": "Sign two brand partners worth $20,000 in total by 31 December",
+        "about": "Brands that appear in a story in a way the viewer does not mind. Done when two brands have signed for series 1 or series 2, for $20,000 in total.",
         "memory": [
           "A brand never changes the plot. It may appear as a place, a product on the table or a sponsor card."
         ]
@@ -1111,27 +1329,27 @@
     ],
     "ceoNotes": [
       {
-        "text": "Title idea: \"Do Not Press the Button\".",
+        "text": "Episode 1 title idea: “Do Not Press the Button”. Test it against “The New Teller” on the cover.",
         "color": "yellow"
       },
       {
-        "text": "Ask ReelBox about a minimum guarantee for series 2.",
+        "text": "Ask ReelBox on the call: a minimum guarantee for series 2 if series 1 passes 300,000 views?",
         "color": "pink"
       },
       {
-        "text": "Mei Lin needs a catchphrase.",
+        "text": "Mei Lin needs a catchphrase. Something she says each time she refuses to lie.",
         "color": "green"
       },
       {
-        "text": "Meet Lucky Bee Bubble Tea next week.",
+        "text": "Lucky Bee Bubble Tea meeting: bring the one-page offer. Do not go below $8,000 for a place in the story.",
         "color": "blue"
       },
       {
-        "text": "Could Uncle Tan be the real owner of the bank?",
+        "text": "Worry: 30 episodes by 31 March is two and a half a week. Only one is written. Ask Ah Lian for a script calendar.",
         "color": "orange"
       },
       {
-        "text": "Series 2: a hawker centre at night?",
+        "text": "Number to check: how many viewers pay at episode 9? Ah Bao says 4 percent is normal for a first series.",
         "color": "purple"
       }
     ],
@@ -1141,18 +1359,18 @@
         "job": "Morning brief",
         "hoursAgo": 3,
         "minutes": 2,
-        "input": "Look at the planner and the board, then tell me which episode is at which stage, today's three priorities and anything overdue.",
-        "output": "Today's three priorities:\n1. Approve the script of episode 1. Ah Beng's draft is in review and production waits for it.\n2. Choose between ReelBox and StoryLah. Ah Kiat proposes both, with ReelBox one week earlier.\n3. Sign the voice consent forms, or Ah Ling cannot record.\n\nNothing is overdue. Tomorrow at 9am is the production meeting.",
+        "input": "Give the CEO the morning brief for today.\n\n1. Read the planner: list today's appointments and every task that is due or overdue.\n2. Read the board: say which episode is at which stage, and what waits for the CEO.\n3. Pick the three priorities for today: put first what keeps the release date of 31 March.\n4. Write the brief: the three priorities, what is overdue, and one decision the CEO must make today.",
+        "output": "Today's three priorities:\n1. Approve the script of episode 1. Ah Beng's draft is in review, and the character sheets and the trailer wait for it.\n2. Choose between ReelBox and StoryLah. Ah Kiat proposes both, with ReelBox one week earlier.\n3. Sign the voice consent forms: two voices are unsigned, and Ah Ling cannot record without them.\n\nNothing is overdue. Tomorrow at 9am is the production meeting, and Lucky Bee Bubble Tea is in six days.",
         "steps": [
           {
             "kind": "tool",
             "title": "Read the planner",
-            "detail": "8 open items, 3 appointments this week"
+            "detail": "11 open tasks, 4 appointments this week"
           },
           {
             "kind": "tool",
             "title": "Read the board",
-            "detail": "2 cards wait for review"
+            "detail": "3 cards wait for review, 2 are blocked"
           }
         ]
       },
@@ -1174,7 +1392,8 @@
             "title": "Asked Ah Mei what viewers liked",
             "detail": "Office and coffee shop stories did best"
           }
-        ]
+        ],
+        "task": "Write episode 1: the new teller"
       },
       {
         "member": "Ah Kiat",
@@ -1194,14 +1413,15 @@
             "title": "Asked Ah Bao for the income per 1,000 views",
             "detail": "Both platforms"
           }
-        ]
+        ],
+        "task": "Compare ReelBox and StoryLah for series 1"
       },
       {
         "member": "Ah An",
         "project": "Series 1: The New Teller",
         "hoursAgo": 76,
         "minutes": 3,
-        "input": "Rights checklist for music and voices",
+        "input": "Write the rights checklist for music and voices",
         "output": "Checklist saved: where each track and voice came from, the licence, the countries it covers, when it ends, and who approved it. Two voices still need a signed consent before episode 1 is released.",
         "steps": [
           {
@@ -1209,14 +1429,15 @@
             "title": "Read the Policies page",
             "detail": "Company Ontology"
           }
-        ]
+        ],
+        "task": "Write the rights checklist for music and voices"
       },
       {
         "member": "Ah Bao",
         "job": "Weekly numbers",
         "hoursAgo": 22,
         "minutes": 1,
-        "input": "Report this week's views, completion rate, paid unlocks and income, with the best and worst episode and one decision for the CEO.",
+        "input": "Report this week's numbers to the CEO.\n\n1. Collect the numbers: views, completion rate, paid unlocks and income for each platform.\n2. Name the best and the worst episode: say what the first three seconds of each did.\n3. Check the goals: episodes released against 30, and views against 1 million.\n4. End with one decision: the one thing the CEO should decide this week.",
         "output": "",
         "error": "There are no numbers yet: no episode is released. This report starts working after the first release, or paste a platform report into the task."
       }

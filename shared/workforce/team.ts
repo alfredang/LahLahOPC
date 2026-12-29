@@ -7,6 +7,7 @@ import {
 import { cleanKnowledge } from "./knowledge";
 import { tidyCeoNote } from "./notes";
 import { readOntology, withOntology } from "./ontology";
+import { readGoalLoops, withGoalLoops } from "./goalLoop";
 import { scheduleProblem } from "./schedule";
 
 type Obj = Record<string, any>;
@@ -231,6 +232,21 @@ export function withLadders(team: Team, goals: Goal[], ceoNotes: CeoNote[]): Tea
   const { goals: _goals, ceoNotes: _notes, ...rest } = team;
   return { ...rest, ...(goals.length ? { goals: goals.slice(0, GOALS_MAX).map(tidyGoal) } : {}), ...(ceoNotes.length ? { ceoNotes: ceoNotes.slice(0, CEO_NOTES_MAX).map(tidyCeoNote) } : {}) };
 }
+/** Which sample company is loaded (spec section 37): its id, left out of the file when none is. */
+export function withSample<T extends { sample?: string }>(team: T, sample: unknown): T {
+  const { sample: _sample, ...rest } = team;
+  return { ...rest, ...(typeof sample === "string" && sample.trim() ? { sample: sample.trim().slice(0, 64) } : {}) } as T;
+}
+/**
+ * A team as it is before anything is made (spec section 37): at most one member, a person, and no company profile, goals,
+ * loops, projects, pages, notes, teams, groups, skills, connectors or cards. A sample or a starter team goes in without a warning.
+ */
+export const isNewTeam = (team: Team): boolean =>
+  team.members.length <= 1 && team.members.every((m) => m.kind === "human") && !team.cards.length && !team.skills.length && !team.connectors.length
+  && !team.projects?.length && !team.goals?.length && !team.goalLoops?.length && !team.ontology?.length && !team.ceoNotes?.length && !team.teams?.length && !team.groups?.length
+  && !team.company.name.trim() && !team.company.mission.trim() && !team.sample;
+/** What "Clear sample data" leaves: a new, empty team with one member, the CEO. */
+export const clearedTeam = (at: string = iso()): Team => ({ ...emptyTeam(), members: [newMember("human", { name: "You", role: "CEO", builtinTools: [], updatedAt: at })] });
 export const newGoal = (name = ""): Goal => ({ id: newId(), name });
 export const newCeoNote = (text = "", at: string = iso()): CeoNote => ({ id: newId(), text, at });
 /** The project with this id. None, or one that is gone, is no project. */
@@ -262,7 +278,7 @@ export function readTeam(raw: unknown): Team {
   unique("skill", rawSkills);
   unique("card", rawCards);
   const company = isObj(raw.company) ? raw.company : {};
-  const team: Team = withOntology(withLadders(withLevels(withTeams(withGroups({
+  const team: Team = withSample(withGoalLoops(withOntology(withLadders(withLevels(withTeams(withGroups({
     ...raw,
     schema: SCHEMA,
     company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
@@ -273,7 +289,7 @@ export function readTeam(raw: unknown): Team {
     connectors: rawConnectors.map((c) => ({ ...c, id: c.id, name: str(c.name), url: str(c.url), enabled: bool(c.enabled, true), updatedAt: str(c.updatedAt) || iso() })),
     skills: rawSkills.map(readSkill),
     cards: rawCards.map(readCard),
-  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes)), readOntology(raw.ontology));
+  }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes)), readOntology(raw.ontology)), readGoalLoops(raw.goalLoops)), raw.sample);
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   return team;
@@ -291,7 +307,7 @@ export const parseTeam = (json: string): Team => {
 
 /** The text of workforce.json. Secrets are never part of a team, so there is nothing to strip. */
 export const serializeTeam = (team: Team) =>
-  JSON.stringify({ ...withOntology(withLadders(withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), team.goals ?? [], team.ceoNotes ?? []), team.ontology ?? []), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
+  JSON.stringify({ ...withSample(withGoalLoops(withOntology(withLadders(withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), team.goals ?? [], team.ceoNotes ?? []), team.ontology ?? []), team.goalLoops ?? []), team.sample), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
 export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by">;
 /** The message when the 41st standing instruction is refused. */

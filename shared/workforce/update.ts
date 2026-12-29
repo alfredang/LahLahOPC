@@ -39,7 +39,8 @@ export function updateEntries(runs: Run[], jobName: (jobId: string) => string | 
     const task = oneLine(asked(run.input));
     entries.push({
       id: run.id, run, kind: run.origin === "schedule" || run.job ? "report" : "task", problem,
-      title: (run.job && (jobName(run.job) || run.jobName)) || (task.length > TITLE_MAX ? task.slice(0, TITLE_MAX) : task) || "Untitled task",
+      // A run of a goal's loop is titled by its goal (spec section 36).
+      title: run.origin === "goal" ? `Goal: ${run.goalName || /^Goal: (.*)$/m.exec(run.input)?.[1] || "Untitled goal"}` : (run.job && (jobName(run.job) || run.jobName)) || (task.length > TITLE_MAX ? task.slice(0, TITLE_MAX) : task) || "Untitled task",
       at: run.endedAt ?? run.startedAt, preview: firstLines(problem ? run.error || "It failed." : run.output),
     });
   }

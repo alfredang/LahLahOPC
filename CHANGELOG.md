@@ -1,5 +1,38 @@
 # Changelog
 
+## [4.12.0] — 2026-12-29
+
+A goal is work an agent does in rounds, and you decide after every round.
+
+### Added
+- CEO Goal, a new page. Open a goal to run it as a loop: Goal → Evaluate and plan → Approve → Act → Review. The agent
+  you choose evaluates the goal and recommends a plan, then waits. You approve the plan or ask for changes. It does the
+  next part, reports, and waits again. You continue with a comment, ask for a new plan, say the goal is reached, or stop
+  it. The page keeps every step, and a plan or a report opens its run in Tasks.
+- The sidebar's CEO Goal row counts the goals that wait for you: a plan to approve, a report to review, or a problem.
+- Each round of a goal is an entry of CEO Update, titled "Goal: <name>".
+- A new part of the sidebar, Workflows, with the page Agentic workflows: Agent onboarding first, then every scheduled
+  job, each opening to its Workflow and Execution tabs. A workflow's row says Active or Paused.
+- Clear sample data (Settings ▸ Team file). It removes a sample company and leaves a new, empty team, so you can try
+  the other sample. Your own tasks, settings, API keys and default model stay.
+- The sample companies have two goal loops that wait for you, three goals with a number and a date, projects with at
+  least four tasks each, two connectors (switched off, at made-up addresses) and three paused workflows written as
+  numbered steps. The first workflow has a finished run.
+
+### Changed
+- The sidebar has a CEO part: CEO Update, CEO Goal and CEO Notes. Company is Company Profile, Settings, Company Ontology
+  and Company Memory. The order of the parts is Company, CEO, Workforce, Work, Schedules, Workflows, Plugins.
+- Settings is the second row of Company. It no longer has a button at the foot of the sidebar.
+- Goals are added, renamed, ticked as reached and removed on CEO Goal, not on the Company Profile page.
+- Scheduled jobs (under Schedules) is where a job is made and timed. Its workflow opens under Workflows.
+- A sample company's tasks belong to its projects, and a board card of a sample is tied to its task.
+
+### Removed
+- Lists. Work is grouped by project and by nothing else. The first time this version opens, each list becomes a
+  project of the same name (or joins the project that already has that name), a task of the list that has no project
+  gets that project, and an appointment just leaves its list. The task and appointment forms no longer ask for a list.
+- An agent's planner tool no longer makes a list: a to-do it adds with a project goes into that project of the team.
+
 ## [4.11.1] — 2026-12-29
 
 ### Changed

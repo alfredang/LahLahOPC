@@ -59,7 +59,7 @@ export function ProjectRow({ project, team, state, open = false }: { project: Pr
           <select className="field" aria-label="Goal" value={project.goal ?? ""} onChange={(e) => save(e.target.value)}>
             <option value="">No goal</option>
             {project.goal && !goals.some((g) => g.name === project.goal) && <option value={project.goal}>{project.goal}</option>}
-            {goals.map((g) => <option key={g.id} value={g.name}>{g.name}{g.achieved ? " (achieved)" : ""}</option>)}
+            {goals.map((g) => <option key={g.id} value={g.name}>{g.name}{g.achieved ? " (reached)" : ""}</option>)}
           </select>
         </label>
       )}
@@ -74,7 +74,7 @@ export function ProjectRow({ project, team, state, open = false }: { project: Pr
         </label>
       )}
       {state && assigned.kind !== "none" && <p className="hint">Its tasks go to {assigned.kind === "team" ? `${assigned.crew.name} or one of its members: ${assigned.crew.members.map((m) => m.name).join(", ")}` : `${assigned.member.name} only`}.</p>}
-      {goals.length === 0 && !project.goal && state && <p className="hint">Add a goal on the Company page, and a project can say which one it serves.</p>}
+      {goals.length === 0 && !project.goal && state && <p className="hint">Add a goal on the CEO Goal page, and a project can say which one it serves.</p>}
       <label>About<textarea className="field" aria-label="About the project" rows={3} maxLength={PROJECT_ABOUT_MAX} placeholder="What the project is for. Agents read this in every task of the project."
         value={draft.about} onChange={(e) => setDraft({ ...draft, about: e.target.value })} onBlur={() => save()} /></label>
       {state && (

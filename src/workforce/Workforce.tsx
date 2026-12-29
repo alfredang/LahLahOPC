@@ -1,9 +1,10 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
-import { BookOpen, Bot, Brain, Building2, StickyNote, Cable, FolderKanban, Megaphone, CalendarClock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { BookOpen, Bot, Target, Brain, Building2, StickyNote, Cable, FolderKanban, Megaphone, CalendarClock, Clock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
 import { Asks } from "./Asks";
+import { CeoGoal } from "./CeoGoal";
 import { CeoNotes } from "./CeoNotes";
 import { CeoUpdate } from "./CeoUpdate";
 import { Ontology } from "./Ontology";
@@ -21,15 +22,19 @@ import { Teams } from "./Teams";
 import { CONSENT_TEXT } from "./WorkforceSettings";
 import { Modal, ShellContext, attempt, type Shell } from "./ui";
 
-/** The sidebar follows the two ladders (spec section 24). Company holds what is above both. */
+/** The sidebar follows the two ladders (spec section 24). Company holds what is above both; Settings is its second row, drawn by App.tsx. */
 export const COMPANY_VIEWS = [
   { id: "company", title: "Company Profile", icon: Building2 },
   { id: "ontology", title: "Company Ontology", icon: BookOpen },
   { id: "memory", title: "Company Memory", icon: Brain },
+] as const;
+/** What the CEO reads, wants and writes (spec section 36). */
+export const CEO_VIEWS = [
   { id: "update", title: "CEO Update", icon: Megaphone },
+  { id: "goal", title: "CEO Goal", icon: Target },
   { id: "notes", title: "CEO Notes", icon: StickyNote },
 ] as const;
-/** What is done: company goals (on the Company page), then projects, then tasks. */
+/** What is done: company goals (on CEO Goal), then projects, then tasks. */
 export const WORK_VIEWS = [
   { id: "projects", title: "Projects", icon: FolderKanban },
   { id: "tasks", title: "Tasks", icon: ListChecks },
@@ -47,8 +52,10 @@ export const PLUGIN_VIEWS = [
   { id: "channels", title: "Channels", icon: MessageCircle },
 ] as const;
 /** The top of Schedules; the planner's own views follow it. */
-export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled jobs", icon: CalendarClock }] as const;
-export const AREA_VIEWS = [...COMPANY_VIEWS, ...WORK_VIEWS, ...WORKFORCE_VIEWS, ...PLUGIN_VIEWS, ...SCHEDULE_VIEWS] as const;
+export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled jobs", icon: Clock }] as const;
+/** Every scheduled job as a flow of boxes, after Agent onboarding (spec sections 27 and 36). */
+export const WORKFLOW_VIEWS = [{ id: "workflows", title: "Agentic workflows", icon: CalendarClock }] as const;
+export const AREA_VIEWS = [...COMPANY_VIEWS, ...CEO_VIEWS, ...WORKFORCE_VIEWS, ...WORK_VIEWS, ...SCHEDULE_VIEWS, ...WORKFLOW_VIEWS, ...PLUGIN_VIEWS] as const;
 export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];
 
 export function WorkforceScreen({ view, group, state, tasks }: { view: WorkforceView; group: string | null; state: WorkforceState; tasks: { view: TasksView; run: string | null; onView(v: TasksView, run?: string | null): void } }) {
@@ -56,13 +63,15 @@ export function WorkforceScreen({ view, group, state, tasks }: { view: Workforce
     case "company": return <Company state={state} />;
     case "update": return <CeoUpdate state={state} />;
     case "memory": return <MemoryPage state={state} />;
+    case "goal": return <CeoGoal state={state} />;
     case "notes": return <CeoNotes state={state} />;
     case "ontology": return <Ontology state={state} />;
     case "projects": return <Projects state={state} />;
     case "tasks": return <Tasks state={state} {...tasks} />;
     case "human":
     case "agent": return <Members key={view} state={state} kind={view} group={group} />;
-    case "jobs": return <Jobs state={state} />;
+    case "jobs": return <Jobs key="jobs" state={state} mode="jobs" />;
+    case "workflows": return <Jobs key="workflows" state={state} mode="workflows" />;
     case "teams": return <Teams state={state} />;
     case "org": return <OrgChart state={state} />;
     case "connectors": return <Connectors state={state} />;

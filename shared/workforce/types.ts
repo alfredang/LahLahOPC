@@ -52,7 +52,7 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review", "onboarding"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "discord", "slack", "review", "onboarding", "goal"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
@@ -252,6 +252,16 @@ export interface Goal { id: string; name: string; achieved?: true }
 export type NoteColor = "yellow" | "pink" | "blue" | "green" | "orange" | "purple";
 /** A sticky note (spec section 25). `color` is left out for yellow; `x` and `y`, its top left corner on the board, until it is moved. */
 export interface CeoNote { id: string; text: string; at: string; color?: NoteColor; x?: number; y?: number }
+/** A goal that runs as a loop (spec section 36): an agent works on it in rounds, and the CEO decides after every round. */
+export const GOAL_STATES = ["evaluating", "plan", "acting", "review", "problem", "reached", "stopped"] as const;
+export type GoalState = (typeof GOAL_STATES)[number];
+export type GoalPhase = "evaluate" | "act";
+export const GOAL_STEP_KINDS = ["plan", "approval", "report", "comment", "problem", "reached", "stopped"] as const;
+export type GoalStepKind = (typeof GOAL_STEP_KINDS)[number];
+/** `run` is the id of the run that wrote a plan, a report or a problem. Left out otherwise. */
+export interface GoalStep { id: string; kind: GoalStepKind; at: string; text: string; run?: string }
+/** `goal` is the goal's id, `name` its name when the loop last started a run, `agent` the id of the agent that works on it. `phase` is left out before the first run. */
+export interface GoalLoop { goal: string; name: string; agent: string; state: GoalState; phase?: GoalPhase; steps: GoalStep[] }
 /** A page of the Company Ontology (spec section 26). `text` is Markdown. */
 export interface OntologyPage { id: string; title: string; text: string; updatedAt: string }
 
@@ -275,8 +285,12 @@ export interface Team {
   goals?: Goal[];
   /** Newest first. Left out of the file when there are none. */
   ceoNotes?: CeoNote[];
+  /** The loops of the goals, oldest step first in each. Left out of the file when there are none. */
+  goalLoops?: GoalLoop[];
   /** The Company Ontology. Left out of the file when there are no pages. */
   ontology?: OntologyPage[];
+  /** The id of the sample company that is loaded (spec section 37). Left out of the file when none is. */
+  sample?: string;
   connectors: Connector[];
   skills: Skill[];
   cards: Card[];
@@ -311,6 +325,9 @@ export interface Run {
   job?: string;
   /** The name that job had when the run started, for when the job is gone. */
   jobName?: string;
+  /** The id of the company goal whose loop started it (spec section 36), and the goal's name then. Kept on the device with the run. */
+  goal?: string;
+  goalName?: string;
   /** The structure it was given in, when one was named. Only on a top-level run; without it the team's own structure holds. */
   mode?: Mode;
   /** It was given to this agent, not to a team. */

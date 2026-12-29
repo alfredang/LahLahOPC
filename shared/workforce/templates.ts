@@ -4,7 +4,8 @@ import type { Item, PlannerData } from "../types";
 import samples from "./samples.json";
 import { newCard, newCeoNote, newConnector, newGoal, newGroup, newId, newMember, newProject, newSchedule, newSkill, withGroups, withLadders, withLevels, withTeams } from "./team";
 import { withOntology } from "./ontology";
-import { iso, newAgentModel, type CardStatus, type Member, type MemoryNote, type Mode, type ModelChoice, type NoteColor, type Run, type Team } from "./types";
+import { withGoalLoops } from "./goalLoop";
+import { iso, newAgentModel, type CardStatus, type GoalLoop, type GoalState, type GoalStepKind, type Member, type MemoryNote, type Mode, type ModelChoice, type NoteColor, type Run, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
 
@@ -99,7 +100,10 @@ export interface Sample {
   groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
-  cards: { title: string; status: string; assignee: string; result: string; detail?: string; project?: string }[];
+  /** `task` is the title of the planner task the card was made from. */
+  cards: { title: string; status: string; assignee: string; result: string; detail?: string; project?: string; task?: string }[];
+  /** The loops of two of the goals (spec section 37). `goal` is the name of a goal; the agent is the coordinator. */
+  loops?: { goal: string; state: string; steps: { kind: string; text: string }[] }[];
   /** Company goals, by name. */
   goals?: string[];
   /** `goal` is the name of a goal above. `memory` is what the project's agents should know. */
@@ -115,12 +119,18 @@ export interface Sample {
   /** Sticky notes on the CEO Notes board. */
   ceoNotes?: { text: string; color?: string }[];
   /** Finished work for the Executions and CEO Update pages. `job` is the name of a schedule of that member; with `error` the run failed. */
-  runs?: { member: string; job?: string; project?: string; hoursAgo: number; minutes: number; input: string; output: string; error?: string; steps?: { kind: string; title: string; detail: string }[] }[];
-  planner: { lists: string[]; items: { title: string; kind: string; list: number; days: number | null; hour?: number }[] };
+  runs?: { member: string; job?: string; project?: string; /** The title of the planner task it was given as. */ task?: string; hoursAgo: number; minutes: number; input: string; output: string; error?: string; steps?: { kind: string; title: string; detail: string }[] }[];
+  /** A task names its project; an appointment has none. A sample makes no lists (spec section 36). */
+  planner: { items: { title: string; kind: string; project?: string; days: number | null; hour?: number; done?: boolean }[] };
 }
 interface SampleNote { text: string; kind?: string; why?: string }
 export const SAMPLES: Sample[] = samples;
 export const sampleInfo = (id: unknown) => SAMPLES.find((s) => s.id === id);
+/** The id of a sample's planner item, by its title: the same in the planner, on its card and on its run. */
+export function sampleItemId(sample: Sample, title: string | undefined): string | undefined {
+  const i = title ? sample.planner.items.findIndex((x) => x.title === title) : -1;
+  return i < 0 ? undefined : `${sample.id}-item-${i + 1}`;
+}
 
 /**
  * A sample company to explore (spec sections 14 and 30): the whole team with a business profile, goals, projects,
@@ -129,7 +139,8 @@ export const sampleInfo = (id: unknown) => SAMPLES.find((s) => s.id === id);
  */
 export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: string = iso(), model: ModelChoice = newAgentModel(null)): Team {
   const skills = sample.skills.map((s) => ({ ...newSkill(), ...s }));
-  const connectors = sample.connectors.map((c) => ({ ...newConnector(), ...c }));
+  // A sample's connectors point at made-up addresses and are switched off (spec section 37).
+  const connectors = sample.connectors.map((c) => ({ ...newConnector(), ...c, enabled: false }));
   const idOf = (list: { id: string; name: string }[], name: string) => list.find((x) => x.name === name)!.id;
   const note = (n: SampleNote): MemoryNote => ({ at, text: n.text, ...(n.kind === "instruction" ? { kind: "instruction" as const } : {}), ...(n.why ? { why: n.why } : {}) });
   const members = sample.members.map((m) => newMember(m.kind === "human" ? "human" : "agent", {
@@ -158,9 +169,15 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
   const ontology = (sample.ontology ?? []).map((p) => ({ id: newId(), title: p.title, text: p.text, updatedAt: at }));
   const team: Team = {
     ...withTeams(base, teams), company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
-    cards: sample.cards.map((c) => newCard({ title: c.title, ...(c.detail ? { detail: c.detail } : {}), status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result, ...(c.project ? { projectId: idOf(projects, c.project) } : {}) })),
+    cards: sample.cards.map((c) => newCard({ title: c.title, ...(c.detail ? { detail: c.detail } : {}), status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result, ...(c.project ? { projectId: idOf(projects, c.project) } : {}), ...(sampleItemId(sample, c.task) ? { itemId: sampleItemId(sample, c.task) } : {}) })),
   };
-  return withGroups(withOntology(withLadders(withLevels(team, projects, teamMemory), goals, ceoNotes), ontology), groups);
+  // The loops were "run" before the learner arrived: no run belongs to a step, and no model is called.
+  const coordinatorId = idOf(members, sample.coordinator);
+  const loops = (sample.loops ?? []).map((l, n): GoalLoop => ({
+    goal: idOf(goals, l.goal), name: l.goal, agent: coordinatorId, state: l.state as GoalState, phase: l.state === "plan" || l.state === "evaluating" ? "evaluate" : "act",
+    steps: l.steps.map((st, i, all) => ({ id: newId(), kind: st.kind as GoalStepKind, at: iso(Date.parse(at) - (n + 1) * 86_400_000 - (all.length - i) * 3_600_000), text: st.text })),
+  }));
+  return withGroups(withGoalLoops(withOntology(withLadders(withLevels(team, projects, teamMemory), goals, ceoNotes), ontology), loops), groups);
 }
 
 /**
@@ -176,19 +193,31 @@ export function sampleRuns(team: Team, sample: Sample = SAMPLES[0], now: number 
     const steps = (r.steps ?? []).map((s, i, all) => ({ at: new Date(start + ((i + 1) * (end - start)) / (all.length + 1)).toISOString(), kind: s.kind as Run["steps"][number]["kind"], title: s.title, detail: s.detail }));
     return [{
       id: newId(), parentRunId: null, memberId: member.id, origin: job ? "schedule" : "task", input: r.input, output: r.output, status: r.error ? "failed" : "succeeded", error: r.error ?? "",
-      steps, startedAt: new Date(start).toISOString(), endedAt: new Date(end).toISOString(), ...(project ? { projectId: project.id } : {}), ...(job ? { job: job.id, jobName: job.name } : {}),
+      steps, startedAt: new Date(start).toISOString(), endedAt: new Date(end).toISOString(), ...(project ? { projectId: project.id } : {}), ...(job ? { job: job.id, jobName: job.name } : {}), ...(sampleItemId(sample, r.task) ? { itemId: sampleItemId(sample, r.task) } : {}),
     }];
   }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
-/** The sample projects and items. A planner that already has any item is returned exactly as it was. */
-export function samplePlanner(data: PlannerData, now: number, sample: Sample = SAMPLES[0]): PlannerData {
+/**
+ * The sample's tasks and appointments, each marked with the sample's id (spec section 37). A task belongs to the project
+ * of `team` that it names; an appointment has no project. A planner that already has any item is returned exactly as it was.
+ */
+export function samplePlanner(data: PlannerData, now: number, sample: Sample = SAMPLES[0], team?: Pick<Team, "projects">): PlannerData {
   if (data.items.length) return data;
-  const lists = sample.planner.lists.map((name) => ({ id: crypto.randomUUID(), name }));
   const day = startOfDay(now);
   const when = (days: number | null, hour?: number) => (days === null ? null : hour === undefined ? addDays(day, days + 1) - 60_000 : addDays(day, days) + hour * 3_600_000);
-  const items = sample.planner.items.map((i): Item => ({
-    id: crypto.randomUUID(), title: i.title, notes: "", kind: i.kind as Item["kind"], date: when(i.days, i.hour), done: false, pinned: false, priority: "none", listId: lists[i.list].id, createdAt: now, doneAt: null,
-  }));
-  return { ...data, lists: [...data.lists, ...lists], items };
+  const items = sample.planner.items.map((i, n, all): Item => {
+    const project = i.kind === "task" && i.project ? team?.projects?.find((p) => p.name === i.project) : undefined;
+    return {
+      id: sampleItemId(sample, i.title)!, title: i.title, notes: "", kind: i.kind as Item["kind"], date: when(i.days, i.hour), done: i.done === true, pinned: false, priority: "none", listId: null,
+      // Tasks are listed newest first: the first of the sample is the newest.
+      createdAt: now - n * 60_000 - (i.done ? all.length * 60_000 : 0), doneAt: i.done ? now - 86_400_000 : null, ...(project ? { projectId: project.id } : {}), sample: sample.id,
+    };
+  });
+  return { ...data, lists: [], items };
+}
+/** Without the items that carry this sample's mark. The same planner when there is none. */
+export function withoutSampleItems(data: PlannerData, sampleId: string | undefined): PlannerData {
+  if (!sampleId || !data.items.some((i) => i.sample === sampleId)) return data;
+  return { ...data, items: data.items.filter((i) => i.sample !== sampleId) };
 }
