@@ -1,7 +1,9 @@
 // The chat apps an agent can be reached on, behind one small interface. Each talks to the app's official
-// bot API and nothing else. A token is part of Telegram's addresses, so no address and no error of the
+// bot API and nothing else (Signal: to the program signal-cli, which the owner installs and registers). A token is part of Telegram's addresses, so no address and no error of the
 // network goes into a message.
-import { toSlack, toTelegram, type ChannelKind, type ChannelTokens } from "../shared/workforce/channels";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { CHANNELS, channelParse, toSlack, toTelegram, type ChannelKind, type ChannelTokens } from "../shared/workforce/channels";
 
 export interface Incoming { chat: string; user: string; name: string; text: string; /** What a pressed button carries. */ button?: string; /** Something else than text, such as a picture. */ other?: boolean }
 export interface Button { label: string; data: string }
@@ -27,17 +29,52 @@ export class Problem extends Error {
     super(message);
   }
 }
-export interface ChatDeps { fetch: typeof fetch; socket(url: string): WebSocket; /** Other addresses than the real ones, for tests. */ api?: Partial<Record<ChannelKind, string>> }
+export interface ChatDeps {
+  fetch: typeof fetch; socket(url: string): WebSocket;
+  /** Other addresses than the real ones, for tests. */
+  api?: Partial<Record<ChannelKind, string>>;
+  /** The command that starts signal-cli, when it is not `signal-cli`: tests run a stand-in. */
+  signalCli?: string[];
+  /** Milliseconds in a "second" of waiting: tests are in a hurry. */
+  second?: number;
+}
 
 const id = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 const REQUEST_MS = 30_000;
 
 export function chatApp(kind: ChannelKind, tokens: ChannelTokens, deps: ChatDeps): ChatApp {
-  return kind === "telegram" ? telegram(tokens.token, deps) : kind === "discord" ? discord(tokens.token, deps) : slack(tokens, deps);
+  const token = tokens.token ?? "";
+  return kind === "telegram" ? telegram(token, deps) : kind === "discord" ? discord(token, deps) : kind === "slack" ? slack(tokens, deps)
+    : kind === "matrix" ? matrix(serverOf(tokens.server), token, deps) : kind === "mattermost" ? mattermost(serverOf(tokens.server), token, deps) : signal(tokens.number ?? "", deps);
+}
+
+/** A server's address as the owner typed it, without the last slash, and with https:// when none was given. */
+function serverOf(typed = ""): string {
+  const address = typed.trim().replace(/\/+$/, "");
+  return !address || address.includes("://") ? address : `https://${address}`;
+}
+/** A server of the owner's own is reached over https only. A stand-in on this computer is the exception, for tests. */
+function checkServer(address: string) {
+  let url: URL | null = null;
+  try {
+    url = new URL(address);
+  } catch {
+    // Said below.
+  }
+  if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")))) throw new Problem("The address must start with https://.", { fatal: true });
+}
+/** One call to a server of the owner's own. A 401 or 403 is final: the token is wrong. */
+async function serverCall(service: string, fetch: ChatDeps["fetch"], method: string, address: string, token: string, body?: object, signal = AbortSignal.timeout(REQUEST_MS)): Promise<any> {
+  checkServer(address);
+  const r = await fetch(address, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal });
+  if (r.status === 401 || r.status === 403) throw new Problem(`${service} does not accept this token. Copy it again.`, { fatal: true, code: r.status });
+  if (r.status >= 500) throw new Error("No answer.");
+  if (!r.ok) throw new Problem(`${service} answered with an error (${r.status}).`, { code: r.status });
+  return r.json().catch(() => null);
 }
 
 /** One socket from open to close. Resolves when `on` returns true or the signal ends it; rejects when it breaks. */
-function socketSession(open: () => WebSocket, signal: AbortSignal, on: (message: any, send: (m: unknown) => void, end: (error: Error) => void) => boolean | void, ended: (code: number) => Error | null = () => null): Promise<void> {
+function socketSession(open: () => WebSocket, signal: AbortSignal, on: (message: any, send: (m: unknown) => void, end: (error: Error) => void) => boolean | void, ended: (code: number) => Error | null = () => null, opened?: (send: (m: unknown) => void) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return resolve();
     const ws = open();
@@ -52,11 +89,13 @@ function socketSession(open: () => WebSocket, signal: AbortSignal, on: (message:
     };
     const stop = () => finish();
     signal.addEventListener("abort", stop);
+    const send = (m: unknown) => ws.readyState === 1 && ws.send(JSON.stringify(m));
+    if (opened) ws.onopen = () => opened(send);
     ws.onmessage = (e) => {
       if (over) return;
       try {
         // 4000 keeps a Discord session, so that nothing is missed when it goes on.
-        if (on(JSON.parse(String(e.data)), (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)), (error) => finish(error, 4000))) finish(undefined, 4000);
+        if (on(JSON.parse(String(e.data)), send, (error) => finish(error, 4000))) finish(undefined, 4000);
       } catch (error) {
         finish(error as Error, 4000);
       }
@@ -83,7 +122,7 @@ function telegram(token: string, { fetch, api }: ChatDeps): ChatApp {
     throw new Problem(`Telegram: ${answer.description}`, { code, wait: answer.parameters?.retry_after });
   }
   return {
-    limit: 3500,
+    limit: CHANNELS.telegram.limit,
     async check() {
       const me = await call("getMe");
       if ((await call("getWebhookInfo")).url) throw new Problem("Another service receives this bot's messages. Make a new bot with BotFather.");
@@ -140,7 +179,7 @@ function discord(token: string, { fetch, socket, api }: ChatDeps): ChatApp {
     throw new Problem(`Discord: ${answer.message}`, { code: r.status, wait: answer.retry_after });
   }
   return {
-    limit: 1900,
+    limit: CHANNELS.discord.limit,
     async check() {
       const user = await call("GET", "/users/@me");
       return { bot: id(user.username), botId: id(user.id) };
@@ -170,8 +209,10 @@ function discord(token: string, { fetch, socket, api }: ChatDeps): ChatApp {
             me = id(d.user?.id);
             up();
           } else if (op === 0 && t === "RESUMED") up();
-          else if (op === 0 && t === "MESSAGE_CREATE" && !d.guild_id && !d.author?.bot && id(d.author?.id) !== me) {
-            take({ chat: id(d.channel_id), user: id(d.author.id), name: d.author.global_name || d.author.username || "", text: d.content ?? "", other: !d.content });
+          else if (op === 0 && t === "MESSAGE_CREATE") {
+            // Direct messages only: a server, a bot and the bot itself are nothing.
+            const m = channelParse.discord(d, me);
+            if (m) take({ chat: m.address, user: m.from, name: m.name, text: m.text, other: !m.text });
           } else if (op === 0 && t === "INTERACTION_CREATE" && d.type === 3 && !d.guild_id) {
             void call("POST", `/interactions/${d.id}/${d.token}/callback`, { type: 6 }).catch(() => {});
             take({ chat: id(d.channel_id), user: id(d.user?.id), name: "", text: "", button: id(d.data?.custom_id) });
@@ -199,7 +240,7 @@ function discord(token: string, { fetch, socket, api }: ChatDeps): ChatApp {
 /** A line that died without a word is noticed at the latest after this. Slack sends again what it could not deliver. */
 const SLACK_RENEW_MS = 20 * 60_000;
 const SLACK_QUESTION = "Allow this?";
-function slack({ token, appToken = "" }: ChannelTokens, { fetch, socket, api }: ChatDeps): ChatApp {
+function slack({ token = "", appToken = "" }: ChannelTokens, { fetch, socket, api }: ChatDeps): ChatApp {
   const events: string[] = [];
   async function call(method: string, body: object = {}, bearer = token): Promise<any> {
     const r = await fetch(`${api?.slack ?? "https://slack.com/api"}/${method}`, { method: "POST", headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(body), signal: AbortSignal.timeout(REQUEST_MS) });
@@ -216,7 +257,7 @@ function slack({ token, appToken = "" }: ChannelTokens, { fetch, socket, api }: 
   }
   const line = async () => String((await call("apps.connections.open", {}, appToken)).url);
   return {
-    limit: 3500,
+    limit: CHANNELS.slack.limit,
     async check() {
       if (!token.startsWith("xoxb-")) throw new Problem("The bot token starts with xoxb-. You find it under OAuth & Permissions.");
       if (!appToken.startsWith("xapp-")) throw new Problem("The app token starts with xapp-. You make it under Basic Information ▸ App-Level Tokens.");
@@ -238,9 +279,11 @@ function slack({ token, appToken = "" }: ChannelTokens, { fetch, socket, api }: 
           if (events.includes(payload?.event_id)) return;
           events.push(payload?.event_id);
           if (events.length > 200) events.shift();
-          if (e?.type !== "message" || e.channel_type !== "im" || e.bot_id || !e.user || (e.subtype && e.subtype !== "file_share")) return;
-          const text = id(e.text).replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-          take({ chat: id(e.channel), user: id(e.user), name: "", text, other: !text });
+          // Direct messages only: a channel, a bot and an edit (any subtype) are nothing.
+          const m = channelParse.slack(e);
+          if (!m) return;
+          const text = m.text.replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+          take({ chat: m.address, user: m.from, name: "", text, other: !text });
         } else if (type === "interactive" && payload?.type === "block_actions") {
           take({ chat: id(payload.channel?.id), user: id(payload.user?.id), name: "", text: "", button: id(payload.actions?.[0]?.value) });
         }
@@ -256,5 +299,149 @@ function slack({ token, appToken = "" }: ChannelTokens, { fetch, socket, api }: 
       ] })).ts);
     },
     settle: (chat, message) => call("chat.update", { channel: chat, ts: message, text: SLACK_QUESTION, blocks: [{ type: "section", text: { type: "plain_text", text: SLACK_QUESTION } }] }),
+  };
+}
+
+// ---- Matrix: https://spec.matrix.org/latest/client-server-api/ ----
+function matrix(server: string, token: string, { fetch }: ChatDeps): ChatApp {
+  const call = (method: string, path: string, body?: object, signal?: AbortSignal) => serverCall("Matrix", fetch, method, `${server}/_matrix/client/v3${path}`, token, body, signal);
+  let me = "", since: string | null = null, first = true;
+  const whoami = async () => {
+    const user = id((await call("GET", "/account/whoami"))?.user_id);
+    if (!user) throw new Problem("This is not a Matrix homeserver, or the token is not an account's.", { fatal: true });
+    return user;
+  };
+  return {
+    limit: CHANNELS.matrix.limit,
+    async check() {
+      me = await whoami();
+      return { bot: me, botId: me };
+    },
+    async listen({ signal, up, take }) {
+      if (!me) me = await whoami();
+      if (first) {
+        // What was said before now is not answered.
+        since = channelParse.matrix(await call("GET", "/sync?timeout=0"), me).next;
+        first = false;
+        return up();
+      }
+      const sync = channelParse.matrix(await call("GET", `/sync?timeout=30000&since=${encodeURIComponent(since ?? "")}`, undefined, AbortSignal.any([signal, AbortSignal.timeout(75_000)])), me);
+      since = sync.next ?? since;
+      up();
+      for (const room of sync.invites) await call("POST", `/join/${encodeURIComponent(room)}`, {}).catch(() => {});
+      for (const m of sync.messages) {
+        if (signal.aborted) return;
+        // A room of two: the bot and one other. In a larger room others would read the answers.
+        const members = await call("GET", `/rooms/${encodeURIComponent(m.address)}/joined_members`).catch(() => null);
+        if (Object.keys(members?.joined ?? {}).length === 2) take({ chat: m.address, user: m.from, name: "", text: m.text, other: !m.text });
+      }
+    },
+    send: async (chat, text) => id((await call("PUT", `/rooms/${encodeURIComponent(chat)}/send/m.room.message/${randomUUID()}`, { msgtype: "m.text", body: text }))?.event_id),
+    settle: async () => {},
+  };
+}
+
+// ---- Mattermost: https://developers.mattermost.com/api-documentation/ ----
+function mattermost(server: string, token: string, { fetch, socket }: ChatDeps): ChatApp {
+  const call = (method: string, path: string, body?: object) => serverCall("Mattermost", fetch, method, `${server}/api/v4${path}`, token, body);
+  let me = "";
+  const whoami = async () => {
+    const user = await call("GET", "/users/me"), mine = id(user?.id);
+    if (!mine) throw new Problem("This is not a Mattermost server, or the token is not a bot's.", { fatal: true });
+    return { bot: id(user.username), botId: mine };
+  };
+  return {
+    limit: CHANNELS.mattermost.limit,
+    async check() {
+      const bot = await whoami();
+      me = bot.botId;
+      return bot;
+    },
+    async listen({ signal, up, take }) {
+      if (!me) me = (await whoami()).botId;
+      // A program cannot send the token as a header here, so it is the first message on the line, as Mattermost's own apps do.
+      await socketSession(() => socket(`${server.replace(/^http/, "ws")}/api/v4/websocket`), signal, (event) => {
+        if (event?.event === "hello") return up();
+        const m = channelParse.mattermost(event, me);
+        if (m) take({ chat: m.address, user: m.from, name: m.name, text: m.text, other: !m.text });
+      }, undefined, (send) => send({ seq: 1, action: "authentication_challenge", data: { token } }));
+    },
+    send: async (chat, text) => id((await call("POST", "/posts", { channel_id: chat, message: text }))?.id),
+    settle: async () => {},
+  };
+}
+
+// ---- Signal, through signal-cli: https://github.com/AsamK/signal-cli ----
+function signal(number: string, { signalCli = ["signal-cli"], second = 1000 }: ChatDeps): ChatApp {
+  let program: ChildProcessWithoutNullStreams | null = null;
+  const checked = () => {
+    if (!/^\+\d{7,15}$/.test(number)) throw new Problem("Give the bot's number with its country code, such as +6591234567.", { fatal: true });
+  };
+  return {
+    limit: CHANNELS.signal.limit,
+    async check() {
+      checked();
+      return { bot: number, botId: number };
+    },
+    listen({ signal: stop, up, take }) {
+      return new Promise<void>((resolve, reject) => {
+        checked();
+        if (stop.aborted) return resolve();
+        const missing = () => new Problem("signal-cli did not start. Install it first (on a Mac: brew install signal-cli), and register the bot's number with it.", { fatal: true });
+        let child: ChildProcessWithoutNullStreams;
+        try {
+          // The number was checked above, so nothing the owner typed can be read as a command.
+          child = spawn(signalCli[0], [...signalCli.slice(1), "-a", number, "jsonRpc"], { shell: process.platform === "win32" && signalCli[0] === "signal-cli", windowsHide: true });
+        } catch {
+          return reject(missing());
+        }
+        program = child;
+        let buffer = "", said = "", over = false;
+        // It prints nothing when it starts well; a program that is still there after two seconds has signed in.
+        const started = setTimeout(() => { if (!over) up(); }, 2 * second);
+        const end = (error?: Error) => {
+          if (over) return;
+          over = true;
+          clearTimeout(started);
+          stop.removeEventListener("abort", quit);
+          if (program === child) program = null;
+          child.kill();
+          if (error) reject(error);
+          else resolve();
+        };
+        const quit = () => end();
+        stop.addEventListener("abort", quit);
+        child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+          buffer += chunk;
+          for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+            const line = buffer.slice(0, at);
+            buffer = buffer.slice(at + 1);
+            let value: unknown = null;
+            try {
+              value = JSON.parse(line);
+            } catch {
+              continue;
+            }
+            const m = channelParse.signal(value);
+            if (m && !over) take({ chat: m.address, user: m.from, name: m.name, text: m.text, other: !m.text });
+          }
+        });
+        child.stderr.setEncoding("utf8").on("data", (chunk: string) => { said = (said + chunk).slice(-300); });
+        child.stdin.on("error", () => {});
+        child.on("error", () => end(missing()));
+        child.on("close", (code) => {
+          const words = said.trim();
+          if (code === 127 || /not recognized|command not found|ENOENT/i.test(words)) return end(missing());
+          end(new Problem(words ? `signal-cli: ${words}` : `signal-cli ended. Is it installed, and is ${number} registered with it?`, { fatal: /not registered/i.test(words) }));
+        });
+      });
+    },
+    async send(chat, text) {
+      if (!program || program.exitCode !== null) throw new Problem("Signal is not connected.");
+      const call = randomUUID();
+      program.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "send", id: call, params: { recipient: [chat], message: text } })}\n`);
+      return call;
+    },
+    settle: async () => {},
   };
 }

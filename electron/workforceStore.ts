@@ -3,7 +3,7 @@
 //   device.json     settings that never leave this PC: base URLs, consent, listener port, default model…
 //   secrets.json    API keys, connector tokens and sign-ins, and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
-//   channels/       the last messages of each chat with an agent in Telegram, Discord or Slack.
+//   channels/       the last messages of each chat with an agent, in Telegram or through a shared bot.
 //   diary/          what each agent did, a file per agent (<member id>.json): the newest 2 000 finished tasks.
 //                   Never in the team file or an export.
 //   runs.json       run history, newest first.
@@ -11,7 +11,7 @@
 // This file has no Electron import, so it can be tested with a stand-in cipher.
 import fs from "node:fs";
 import path from "node:path";
-import { readChannelKey, readChannels } from "../shared/workforce/channels";
+import { SHARED, SHARED_KINDS, channelKey, readChannelKey, readChannels } from "../shared/workforce/channels";
 import { readGrant } from "../shared/workforce/mcpAuth";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
@@ -155,6 +155,8 @@ export class WorkforceStore {
       }
     }
 
+    this.shareBots();
+
     const r = readJson(this.runsFile).value;
     if (Array.isArray(r)) {
       this.runs = (r as Run[]).filter((x) => x && typeof x.id === "string" && Array.isArray(x.steps));
@@ -193,11 +195,12 @@ export class WorkforceStore {
     this.team = clean;
     const finished = personalTasks(clean).filter((t) => t.status === "succeeded" && open.has(t.id));
     if (finished.length) this.log(finished, finished);
-    // A bot goes with its agent.
+    // A bot goes with its agent. A shared bot stays, without the agents that are gone.
     const { channels } = this.device;
     const agents = new Set(clean.members.filter((m) => m.kind === "agent").map((m) => m.id));
-    const linked = Object.entries(channels).filter(([key]) => agents.has(readChannelKey(key)!.memberId));
-    if (linked.length < Object.keys(channels).length) this.setDevice({ channels: Object.fromEntries(linked) });
+    const linked = Object.entries(channels).filter(([key]) => readChannelKey(key)!.memberId === SHARED || agents.has(readChannelKey(key)!.memberId))
+      .map(([key, link]): [string, typeof link] => [key, link.agents?.some((id) => !agents.has(id)) ? { ...link, agents: link.agents.filter((id) => agents.has(id)) } : link]);
+    if (linked.length < Object.keys(channels).length || linked.some(([key, link]) => link !== channels[key])) this.setDevice({ channels: Object.fromEntries(linked) });
     this.pruneSecrets();
     // A command, and what may run without asking, belong to one connector at one address.
     const kept = new Set(clean.connectors.filter((c) => before.some((b) => b.id === c.id && b.url === c.url)).map((c) => c.id));
@@ -277,6 +280,45 @@ export class WorkforceStore {
     const items: Record<string, string> = {};
     for (const [name, value] of this.secrets) items[name] = this.cipher.encrypt(value).toString("base64");
     writeAtomic(this.secretsFile, JSON.stringify({ v: 1, items }, null, 1));
+  }
+
+  /**
+   * Before version 4.13 every agent had a bot of its own in Discord and in Slack. Now the agents share one (spec
+   * section 28): the first of those bots becomes the shared one, with its owner and every agent that had a bot there.
+   * The other bots are no longer listened to, and their tokens are forgotten.
+   */
+  private shareBots() {
+    const channels = { ...this.device.channels };
+    let changed = false;
+    for (const kind of SHARED_KINDS) {
+      const old = Object.keys(channels).filter((key) => readChannelKey(key)!.kind === kind && readChannelKey(key)!.memberId !== SHARED);
+      if (!old.length) continue;
+      const shared = channelKey(kind, SHARED), first = old.find((key) => channels[key].user) ?? old[0];
+      if (!channels[shared]) {
+        const tokens = this.getSecret(secretName.channel(first));
+        channels[shared] = { ...channels[first], sendsScheduled: old.some((key) => channels[key].sendsScheduled), agents: old.map((key) => readChannelKey(key)!.memberId), last: readChannelKey(first)!.memberId };
+        try {
+          if (tokens) this.setSecret(secretName.channel(shared), tokens);
+        } catch {
+          // Without the token the page says "Connect the bot again".
+        }
+        const turns = path.join(this.channelDir, `${first.replace(":", "-")}.json`);
+        try {
+          if (fs.existsSync(turns)) fs.renameSync(turns, path.join(this.channelDir, `${shared.replace(":", "-")}-${readChannelKey(first)!.memberId}.json`));
+        } catch {
+          // The chat starts anew.
+        }
+      }
+      for (const key of old) delete channels[key];
+      changed = true;
+    }
+    if (!changed) return;
+    try {
+      this.setDevice({ channels });
+      this.pruneSecrets();
+    } catch {
+      this.device = { ...this.device, channels };
+    }
   }
 
   /** Forgets tokens and secrets whose connector or webhook is gone, and a sign-in whose connector has a new address. */

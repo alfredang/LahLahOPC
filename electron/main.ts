@@ -231,6 +231,7 @@ if (!app.requestSingleInstanceLock()) {
       fetch: agentFetch,
       // Tests only: the app that people install talks to the real ones.
       chatApi: app.isPackaged ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CHAT_API ?? "{}") as object),
+      signalCli: app.isPackaged || !process.env.LAHLAH_OPC_SIGNAL_CLI ? undefined : (JSON.parse(process.env.LAHLAH_OPC_SIGNAL_CLI) as string[]),
       openBrowser: async (url) => {
         if (!allowedUrl(url)) throw new Error("Not a web address.");
         await shell.openExternal(url);

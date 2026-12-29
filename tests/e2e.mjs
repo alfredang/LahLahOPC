@@ -711,9 +711,13 @@ const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 check(await page.evaluate(() => { const top = [...document.querySelectorAll(".gallery.cards > li")].slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)); return top.length === 4 && top[0] === top[1] && top[1] === top[2] && top[3] > top[2]; }), "connectors ready to connect are cards, three in a row");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|REA|Notion with a token|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|Exa|LahLah Post|Neon|Supabase|Apify|REA|Notion with a token|own"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
+await gallery("Apify").scrollIntoViewIfNeeded();
+check(/^Connect$/m.test(await gallery("Neon").innerText()) && /Works without a key/.test(await gallery("Exa").innerText()), "the five connectors TIA LahLah OPC also offers are ready to connect: Exa, LahLah Post, Neon, Supabase, Apify");
+await shot("10-connectors-more.png");
+await gallery("Gmail").scrollIntoViewIfNeeded();
 await page.getByRole("button", { name: "Add your own" }).click();
 await dialog.getByLabel("Name").fill("Shop notes");
 await dialog.getByLabel("Server URL").fill(notesUrl);
@@ -2277,12 +2281,18 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await pictures("18-drama.png", 17);
 }
 
-// 19. Channels: an agent in Telegram and Discord, both stand-ins on this computer
+// 19. Channels: an agent in Telegram, and the agents' shared bot in Discord, both stand-ins on this computer.
+// Matrix, Mattermost and Signal are tried in tests/channels.test.ts; nothing here or there reaches a live service.
 {
   const box = page.locator("dialog[open]");
   await nav("Channels");
   await page.getByText("No chats yet.").waitFor();
   check(/only while LahLah OPC is open/.test(await page.locator(".wf-bar").innerText()) && !/WhatsApp/i.test(await page.content()), "the page says that it works only while the app is open");
+  check((await page.locator("[data-chat-app] > .body > b, [data-chat-app] b").evaluateAll((all) => [...new Set(all.map((x) => x.textContent))].join("|"))) === "Telegram|Discord|Slack|Matrix|Mattermost|Signal"
+    && (await page.locator("[data-chat-app]").evaluateAll((all) => all.map((x) => x.dataset.chatApp).join("|"))) === "telegram|discord|slack|matrix|mattermost|signal", "Channels offers Telegram and the five shared bots of spec section 28");
+  check((await page.locator("[data-not-possible]").innerText()).replace(/\s+/g, " ").trim() === `Not possible from a desk computer LINE, Microsoft Teams, Google Chat, Messenger, WeCom, Feishu, Zalo, SMS deliver messages only to a public web address, which ${process.platform === "darwin" ? "this Mac" : "this PC"} does not have. They would need a server of your own on the internet.`,
+    "a box names the services a desk computer cannot listen to, and why");
+  await shot("20-channels-empty.png");
   await page.getByRole("button", { name: "Connect Telegram" }).click();
   await box.getByRole("button", { name: "Agree" }).click();
   await box.getByLabel("Agent").waitFor();
@@ -2316,14 +2326,34 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   check(await until(() => { const r = readJson("runs.json").find((x) => x.origin === "telegram"); return r?.status === "succeeded" && r.output === told; }), "a message from the phone is a task, and its answer goes back to the chat");
   check(chats.calls.filter((c) => c.method === "sendMessage").every((c) => String(c.body.chat_id) === "7"), "nobody but the owner gets an answer");
   await page.getByRole("button", { name: "Connect Discord" }).click();
+  check((await box.getByLabel("Agent").count()) === 0 && /^Make an application at discord\.com\/developers/.test(await box.locator("[data-channel-setup]").innerText()), "a shared bot is connected for the team, not for one agent, and the window says how to make the bot");
+  await shot("20-channel-discord.png");
   await box.getByLabel("Bot token").fill(DISCORD_TOKEN);
   await box.getByRole("button", { name: "Connect", exact: true }).click();
   await box.waitFor({ state: "detached" });
-  const second = page.locator('[data-channel$=" Discord"]');
+  const second = page.locator('[data-channel="Discord"]');
   await second.getByText("Waiting for you").waitFor();
+  const everyone = await second.locator(".reach-list label").allInnerTexts();
+  check(/Send this code to the bot in a direct message:/.test(await second.locator("[data-pairing]").innerText()) && /The code works once, for 15 minutes\./.test(await second.locator("[data-pairing]").innerText())
+    && everyone.length >= 2 && (await second.locator(".reach-list input:checked").count()) === everyone.length, `the shared bot shows its code, and every agent can be reached at first: ${everyone.length}`);
+  chats.discord("MESSAGE_CREATE", { channel_id: "55", author: { id: "8", username: "eve" }, content: "Hello?" });
   chats.discord("MESSAGE_CREATE", { channel_id: "55", author: { id: "7", username: "sam" }, content: await second.locator("[data-pairing] code").innerText() });
   await second.getByText("Connected", { exact: true }).waitFor();
-  check(await until(() => /^Connected\. I am /.test(chats.sent("discord").at(-1) ?? "")), "Discord works over the app's own socket");
+  check(await until(() => /^Connected\. Start a message with a name to choose the agent/.test(chats.sent("discord").at(-1) ?? "")) && chats.sent("discord").length === 1, "Discord works over the app's own socket, and only the one who sent the code is answered");
+  {
+    // The name at the start chooses the agent, and the answer starts with that name in bold.
+    const name = everyone.at(-1).trim(), before = chats.sent("discord").length;
+    chats.discord("MESSAGE_CREATE", { channel_id: "55", author: { id: "7", username: "sam" }, content: `${name}, write a haiku` });
+    const said = await until(() => chats.sent("discord")[before], 15000);
+    const run = readJson("runs.json").find((x) => x.origin === "discord");
+    check(typeof said === "string" && said.startsWith(`**${name}**\n`) && run?.status === "succeeded" && readJson("workforce.json").members.find((m) => m.id === run.memberId)?.name === name, `a message that starts with an agent's name is that agent's task, and the answer starts with its name: ${name}`);
+    const card = page.locator('[data-chat-app="discord"]');
+    check((await card.locator("[data-chat-count]").innerText()) === "Connected" && /^(Connected: |\d+ agents connected\.)/.test(await card.locator("[data-chat-agents]").innerText()), "the card of a shared bot says that it is connected, and who");
+    await second.locator(".reach-list input").first().uncheck();
+    check(await until(() => readJson("device.json").channels["discord:shared"].agents.length === everyone.length - 1, 4000), "switching an agent off under “Who can be reached there” takes it off the bot");
+    await second.getByRole("switch", { name: "Send the results of their scheduled jobs here" }).click();
+    check(await until(() => readJson("device.json").channels["discord:shared"].sendsScheduled === true, 4000), "scheduled reports go to a shared bot only when the CEO switches them on");
+  }
   await shot("20-channels.png");
   await page.emulateMedia({ colorScheme: "dark" });
   await shot("20-channels-dark.png");
@@ -2331,6 +2361,16 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await page.getByRole("button", { name: "Connect Slack" }).click();
   await shot("20-channel-slack.png");
   await box.getByRole("button", { name: "Cancel" }).click();
+  for (const [app, fields, picture] of [["Matrix", ["Homeserver address", "Access token"], "20-channel-matrix.png"], ["Mattermost", ["Server address", "Bot access token"], "20-channel-mattermost.png"], ["Signal", ["The bot's phone number"], "20-channel-signal.png"]]) {
+    await page.getByRole("button", { name: `Connect ${app}` }).click();
+    await box.locator("[data-channel-setup]").waitFor();
+    const there = [];
+    for (const f of fields) there.push(await box.getByLabel(f).isVisible());
+    check(there.every(Boolean) && await box.getByRole("button", { name: "Connect", exact: true }).isDisabled(), `${app} asks for ${fields.join(" and ").toLowerCase()}, and connects only with all of it`);
+    await shot(picture);
+    await box.getByRole("button", { name: "Cancel" }).click();
+  }
+  await page.getByRole("button", { name: "Details of Discord", exact: true }).click().catch(() => {});
   check(Object.keys(readJson("device.json").channels).length === 2 && !fs.readdirSync(dataDir, { recursive: true }).some((f) => /\.(json|txt)$/.test(f) && [TELEGRAM_TOKEN, DISCORD_TOKEN].some((t) => fs.readFileSync(path.join(dataDir, String(f)), "utf8").includes(t))) && !/nova_test_bot/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")),
     "the settings are on this device, the tokens are in no file in the clear, and the team file knows nothing of it");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));

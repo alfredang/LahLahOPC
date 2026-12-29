@@ -1,5 +1,38 @@
 # Changelog
 
+## [4.13.0] — 2026-12-29
+
+The same Channels and Connectors as TIA LahLah OPC.
+
+### Added
+- **Channels: Matrix, Mattermost and Signal**, beside Telegram, Discord and Slack. Each is one bot that the agents you
+  choose share, text only (spec section 28). You give a homeserver address and an access token (Matrix), a server
+  address and a bot access token (Mattermost), or the bot's phone number (Signal, which needs `signal-cli` installed on
+  the computer). What you type is kept in secure storage, never in the team file or a log.
+- With a shared bot, start a message with a name to choose the agent ("Nova, what is on today?" or "@Nova …"). Without
+  a name the last one answers, then the team's lead. The answer starts with the agent's name in bold on its own line.
+  `/help` lists the agents, `/new` starts a new conversation, `/stop` stops the task.
+- Details of a shared bot shows its pairing code, **Who can be reached there** with a tick per agent, and "Send the
+  results of their scheduled jobs here", which is off until you switch it on.
+- A box on the Channels page, **Not possible from a desk computer**: LINE, Microsoft Teams, Google Chat, Messenger,
+  WeCom, Feishu, Zalo and SMS deliver messages only to a public web address, which a desk computer does not have.
+- **Connectors: Exa, LahLah Post, Neon, Supabase and Apify** are ready to connect. Exa works without a key; the other
+  four take a key or token of your own.
+
+### Changed
+- **Discord and Slack are now one shared bot each**, as in TIA LahLah OPC, and no longer one bot per agent. A bot you
+  connected in an earlier version is kept: the paired one becomes the shared bot, for every agent that had one, with
+  its token and its conversation. Other bots of the same service are disconnected here; they still exist in the service.
+- A question from an agent on a shared bot is answered with a word and a four-digit code (`YES 1234` or `NO 1234`),
+  not with buttons. Telegram keeps its buttons.
+- A long answer through a shared bot is cut at the ends of lines, in parts of at most 2 000 characters for Discord and
+  4 000 for the others.
+
+### Not included
+- **WhatsApp.** TIA LahLah OPC links WhatsApp through an unofficial library that it downloads when you link, and
+  WhatsApp can block a number that uses one. LahLah OPC does not offer it yet.
+- **Skills.** TIA LahLah OPC has no built-in skills to bring over; the 20 library skills here stay as they are.
+
 ## [4.12.1] — 2026-12-29
 
 The Kopi sample company follows the course's case.

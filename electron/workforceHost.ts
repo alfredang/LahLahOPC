@@ -48,6 +48,8 @@ export interface HostDeps {
   notify?(title: string, body: string): void;
   /** Other addresses for the chat apps, for tests. */
   chatApi?: ChatDeps["api"];
+  /** The command that starts signal-cli, for tests. */
+  signalCli?: string[];
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -133,6 +135,9 @@ export class WorkforceHost {
         this.sendSecrets();
       },
       agent: (id) => store.team.members.find((m) => m.id === id && m.kind === "agent"),
+      agents: () => store.team.members.filter((m) => m.kind === "agent"),
+      lead: () => store.team.coordinatorId ?? undefined,
+      signalCli: deps.signalCli,
       run: (memberId, input, kind, signal) => this.engine.start(memberId, input, kind, { direct: true, signal }),
       answer: (id, yes) => this.answerAsk(id, yes ? "once" : "no"),
       changed: () => deps.send({ channels: this.channels.status }),
@@ -460,7 +465,11 @@ export class WorkforceHost {
 
   connectChannel = (channel: ChannelInput, tokens: ChannelTokens) => this.channels.connect({ kind: channel?.kind, memberId: String(channel?.memberId) }, tokens);
   pairChannel = ({ kind, memberId }: ChannelInput) => this.channels.newCode(channelKey(kind, memberId));
-  setChannel = ({ kind, memberId }: ChannelInput, patch: { sendsScheduled: boolean }) => this.channels.setScheduled(channelKey(kind, memberId), patch?.sendsScheduled === true);
+  setChannel = ({ kind, memberId }: ChannelInput, patch: { sendsScheduled?: boolean; agents?: string[] }) => {
+    const key = channelKey(kind, memberId);
+    if (Array.isArray(patch?.agents)) return this.channels.setAgents(key, patch.agents.filter((id) => typeof id === "string"));
+    return this.channels.setScheduled(key, patch?.sendsScheduled === true);
+  };
   disconnectChannel = ({ kind, memberId }: ChannelInput) => this.channels.disconnect(channelKey(kind, memberId));
   /** The computer woke up. */
   wake() {

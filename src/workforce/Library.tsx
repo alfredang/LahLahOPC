@@ -1,5 +1,5 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { BookOpen, Cable, CalendarDays, Cpu, CreditCard, Flame, FolderGit2, HardDrive, ListChecks, Lock, LockOpen, Mail, NotebookText, Palette, Pencil, Search, Smile, Table2, type LucideIcon } from "lucide-react";
+import { BookOpen, Bug, Cable, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
@@ -98,7 +98,7 @@ export function Connectors({ state }: { state: WorkforceState }) {
   );
 }
 
-const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, rea: Cpu };
+const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
 
 /** Test, and what a service with a sign-in needs around it. */
 function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onSignOut(): void }) {

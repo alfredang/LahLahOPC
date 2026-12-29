@@ -193,16 +193,20 @@ it? Your earlier data is still on the Mac: install
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
 - **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, Firecrawl, Notion, Canva, Stripe,
-  Linear, Airtable, Hugging Face, Context7 and REA are ready to connect, and you can add any remote MCP server
-  (Streamable HTTP) or a program on your computer. Sign in in your browser where a service needs it; Firecrawl, Hugging
-  Face and Context7 work without a key. Google needs a client of your own, with the steps in the app. A tool that may
+  Linear, Airtable, Hugging Face, Context7, Exa, LahLah Post, Neon, Supabase, Apify and REA are ready to connect, and you
+  can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your browser where a service
+  needs it; Firecrawl, Hugging Face, Context7 and Exa work without a key. Google needs a client of your own, with the steps in the app. A tool that may
   send, change or delete something waits for your yes. Connected or ready to connect, every connector is a card, three
   in a row.
 - **Skills** (under Plugins). Reusable instructions you switch on per agent. Write your own, add one of the 20 from the
   library, or import a folder with a `SKILL.md`. Each skill is a card.
-- **Channels** (under Plugins). Chat with an agent from your phone through a bot of its own in Telegram, Discord or Slack.
-  Only the person who sends the one-time code is answered. It works while the app is open and the computer is awake.
-  Each chat app is a card with the number of agents connected; Details lists those agents.
+- **Channels** (under Plugins). Chat with your agents from your phone. In Telegram every agent has a bot of its own. In
+  Discord, Slack, Matrix, Mattermost and Signal the agents you choose share one bot, text only: start a message with a
+  name ("Nova, what is on today?") to choose the agent, and the answer starts with that agent's name. Only the person
+  who sends the one-time code is answered. It works while the app is open and the computer is awake. Each chat app is a
+  card; Details shows the agents connected and who can be reached there. Signal needs `signal-cli` installed on the
+  computer. Services that deliver messages only to a public web address (LINE, Microsoft Teams, Google Chat, Messenger,
+  WeCom, Feishu, Zalo, SMS) are not possible from a desk computer, and the page says so.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are on one page, as cards or as a list, where you make, edit, switch off or run one. They run while the
   app is open or in the tray.

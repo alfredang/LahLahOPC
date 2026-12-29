@@ -100,7 +100,8 @@ export interface WorkforceBridge {
   connectChannel(channel: ChannelInput, tokens: ChannelTokens): Promise<Result>;
   /** A new one-time code; whoever sends it to the bot first is the owner. */
   pairChannel(channel: ChannelInput): Promise<Result>;
-  setChannel(channel: ChannelInput, patch: { sendsScheduled: boolean }): Promise<Result>;
+  /** `agents` chooses who can be reached through a shared bot. */
+  setChannel(channel: ChannelInput, patch: { sendsScheduled?: boolean; agents?: string[] }): Promise<Result>;
   disconnectChannel(channel: ChannelInput): Promise<Result>;
   /** Folder dialog → the skill in its SKILL.md. Nothing is saved yet. Null when cancelled. */
   importSkill(): Promise<Result<SkillText | null>>;

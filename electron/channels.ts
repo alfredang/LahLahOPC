@@ -1,11 +1,13 @@
-// The owner's chats with the agents on their phone. Every agent has a bot of its own in a chat app, and
-// only the owner is ever answered: whoever first sends the one-time code shown in the app. Works while the
-// app is open. No Electron import here, as in workforceHost.ts.
+// The owner's chats with the agents on their phone. In Telegram every agent has a bot of its own; in every other
+// service the chosen agents share one bot (spec section 28). Only the owner is ever answered: whoever first sends
+// the one-time code shown in the app. Works while the app is open. No Electron import here, as in workforceHost.ts.
+//
+// A "chat" below is one conversation: the key of a Telegram bot, or the key of a shared bot, a slash and an agent's id.
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { ChannelInput, Result } from "../shared/bridge";
-import { CHANNELS, CHANNEL_KINDS, TURN_LIMIT, channelKey, parts, readChannelKey, withEarlier, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens, type Turn } from "../shared/workforce/channels";
+import { CHANNELS, CHANNEL_KINDS, SHARED, TURN_LIMIT, addressed, channelKey, isShared, lineParts, parts, readChannelKey, withEarlier, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens, type Turn } from "../shared/workforce/channels";
 import type { Ask, Member, Run } from "../shared/workforce/types";
 import { sameSecret } from "../shared/workforce/webhooks";
 import { Problem, chatApp, type Button, type ChatApp, type ChatDeps, type Incoming } from "./chatApps";
@@ -28,14 +30,20 @@ export interface ChannelsDeps extends ChatDeps {
   saveTokens(key: string, tokens: ChannelTokens | null): void;
   /** An agent of the team, on or off. */
   agent(id: string): Member | undefined;
+  /** The agents of the team, in its order, and the id of its lead. For a shared bot. */
+  agents?(): Member[];
+  lead?(): string | undefined;
   run(memberId: string, input: string, kind: ChannelKind, signal: AbortSignal): { runId: string; done: Promise<Run> };
   answer(askId: string, yes: boolean): void;
   changed(): void;
   /** Where the last messages of each chat are kept. */
   dir: string;
-  /** Milliseconds in a "second" of waiting: tests are in a hurry. */
-  second?: number;
 }
+
+const keyOf = (chat: string) => chat.split("/")[0];
+/** The agent of a chat: the one after the slash, or the one in a Telegram bot's key. */
+const agentOf = (chat: string) => chat.split("/")[1] ?? readChannelKey(chat)!.memberId;
+const kindOf = (chat: string) => readChannelKey(keyOf(chat))!.kind;
 
 export class Channels {
   readonly status: Record<string, ChannelStatus> = {};
@@ -45,7 +53,7 @@ export class Channels {
   private busy = new Map<string, AbortController>();
   /** The chat a running task came from, by its run. */
   private tasks = new Map<string, string>();
-  private questions = new Map<string, { key: string; fits: boolean; message?: string }>();
+  private questions = new Map<string, { key: string; fits: boolean; message?: string; /** A shared bot has no buttons: the owner answers with this code. */ code?: string }>();
   private outbox = new Map<string, Promise<unknown>>();
   private closed = false;
 
@@ -73,12 +81,13 @@ export class Channels {
   }
 
   async connect({ kind, memberId }: ChannelInput, given: ChannelTokens): Promise<Result> {
-    const info = CHANNELS[kind], key = channelKey(kind, memberId);
-    if (!CHANNEL_KINDS.includes(kind) || !readChannelKey(key) || !this.deps.agent(memberId)) return fail("Choose an agent first.");
-    const tokens: ChannelTokens = { token: String(given?.token ?? "").trim() };
-    if (kind === "slack") tokens.appToken = String(given?.appToken ?? "").trim();
+    if (!CHANNEL_KINDS.includes(kind)) return fail("Choose a chat app first.");
+    const info = CHANNELS[kind], key = channelKey(kind, memberId), shared = isShared(kind);
+    if (!readChannelKey(key) || (!shared && !this.deps.agent(memberId))) return fail("Choose an agent first.");
+    const tokens: ChannelTokens = Object.fromEntries(info.tokens.map((t) => [t.key, String(given?.[t.key] ?? "").trim()]));
     const missing = info.tokens.find((t) => !tokens[t.key]);
-    if (missing || Object.values(tokens).some((t) => t.length > 1000)) return fail(`Paste the ${(missing ?? info.tokens[0]).label.toLowerCase()} first.`);
+    const ask = missing ?? info.tokens[0];
+    if (missing || Object.values(tokens).some((t) => t.length > 1000)) return fail(`${ask.open ? "Give" : "Paste"} the ${ask.label.replace(/^The /, "").toLowerCase()} first.`);
     for (const other of Object.keys(this.deps.links())) {
       const at = readChannelKey(other)!;
       if (other !== key && at.kind === kind && this.deps.tokens(other)?.token === tokens.token) return fail(`${this.deps.agent(at.memberId)?.name ?? "Another agent"} already uses this bot. Each agent needs its own.`);
@@ -90,7 +99,9 @@ export class Channels {
       const bot = await chatApp(kind, tokens, this.deps).check();
       this.deps.saveTokens(key, tokens);
       // A new token of the same bot keeps the owner's chat.
-      this.deps.saveLinks({ ...this.deps.links(), [key]: before?.botId === bot.botId ? { ...before, ...bot } : { ...bot, chat: "", user: "", name: "", offset: 0, sendsScheduled: true } });
+      // A shared bot starts with every agent that is switched on, and keeps the choice when it is connected again.
+      const agents = shared ? { agents: before?.agents ?? (this.deps.agents?.() ?? []).filter((m) => m.enabled).map((m) => m.id) } : {};
+      this.deps.saveLinks({ ...this.deps.links(), [key]: before?.botId === bot.botId ? { ...before, ...bot } : { ...bot, chat: "", user: "", name: "", offset: 0, sendsScheduled: !shared, ...agents } });
       if (before && before.botId !== bot.botId) this.clear(key);
       delete this.status[key];
       if (!this.deps.links()[key].user) this.newCode(key);
@@ -123,6 +134,20 @@ export class Channels {
     return done;
   }
 
+  /** Who can be reached through a shared bot. */
+  setAgents(key: string, ids: string[]): Result {
+    if (!this.deps.links()[key] || !isShared(readChannelKey(key)!.kind)) return fail("Connect the bot first.");
+    const wanted = [...new Set(ids)].filter((id) => this.deps.agent(id));
+    for (const chat of this.chatsOf(key)) if (!wanted.includes(agentOf(chat))) this.stopTask(chat);
+    this.patch(key, { agents: wanted });
+    return done;
+  }
+
+  /** The chats of a bot that have something going on. */
+  private chatsOf(key: string): string[] {
+    return [...new Set([...this.busy.keys(), ...this.queues.keys(), ...[...this.questions.values()].map((q) => q.key)])].filter((chat) => keyOf(chat) === key);
+  }
+
   private patch(key: string, patch: Partial<ChannelLink>) {
     const links = this.deps.links();
     if (links[key]) this.deps.saveLinks({ ...links, [key]: { ...links[key], ...patch } });
@@ -141,8 +166,8 @@ export class Channels {
   /** The bot was taken away, or its agent is gone. */
   private forget(key: string) {
     this.hangUp(key);
-    this.stopTask(key);
-    this.clear(key);
+    for (const chat of [key, ...this.chatsOf(key)]) this.stopTask(chat);
+    this.clearAll(key);
     delete this.status[key];
     this.deps.changed();
   }
@@ -202,6 +227,7 @@ export class Channels {
   private take(key: string, m: Incoming) {
     const link = this.deps.links()[key], { kind, memberId } = readChannelKey(key)!;
     if (!link || !m.chat || !m.user) return;
+    if (isShared(kind)) return this.takeShared(key, m);
     const owner = link.user !== "" && m.user === link.user && m.chat === link.chat;
     const said = m.text.trim(), { code, until = 0 } = this.status[key] ?? {};
     if (code && until > Date.now() && m.button === undefined) {
@@ -243,6 +269,62 @@ export class Channels {
     void this.work(key);
   }
 
+  /** A message to a shared bot (spec section 28): the code, a yes or no to a question, a word for the bot, or a task for one of its agents. */
+  private takeShared(key: string, m: Incoming) {
+    const link = this.deps.links()[key], { kind } = readChannelKey(key)!, label = CHANNELS[kind].label;
+    const said = m.text.trim(), { code, until = 0 } = this.status[key] ?? {};
+    // The first to send the open code is the CEO. Everyone else gets no answer at all.
+    if (code && until > Date.now() && (m.user !== link.user || said.length === code.length)) {
+      if (sameSecret(said.toUpperCase(), code)) {
+        if (m.user !== link.user) {
+          for (const chat of this.chatsOf(key)) this.stopTask(chat);
+          this.clearAll(key);
+        }
+        this.patch(key, { chat: m.chat, user: m.user, name: m.name });
+        this.set(key, { code: undefined, until: undefined });
+        const first = this.reachable(key)[0]?.name;
+        this.say(key, `Connected. Start a message with a name to choose the agent${first ? `, such as “${first}, what is on today?”` : ""}. Without a name, the last one answers.\n\n/help lists the agents, /new starts a new conversation, /stop stops the task.`);
+        return;
+      }
+      if (m.user !== link.user) {
+        const misses = (this.misses.get(key) ?? 0) + 1;
+        this.misses.set(key, misses);
+        if (misses >= 5) this.set(key, { code: undefined, until: undefined });
+      }
+    }
+    if (link.user === "" || m.user !== link.user) return;
+    if (link.chat !== m.chat) this.patch(key, { chat: m.chat });
+    const words = said.split(/\s+/);
+    if (words.length === 2 && /^(yes|no)$/i.test(words[0]) && /^\d{4}$/.test(words[1])) {
+      const yes = words[0].toLowerCase() === "yes", found = [...this.questions].find(([, q]) => keyOf(q.key) === key && q.code === words[1]);
+      if (!found || (yes && !found[1].fits)) this.say(key, "That question was already answered.");
+      else this.deps.answer(found[0], yes);
+      return;
+    }
+    const members = this.reachable(key);
+    if (!members.length) return this.say(key, `No agent is chosen for ${label}. Choose who can be reached on the Channels page.`);
+    if (!said) return this.say(key, "I can only read text here.");
+    if (["/help", "/agents", "/start"].includes(said.toLowerCase())) {
+      return this.say(key, `Start with a name to choose the agent, such as “${members[0].name}, what is on today?”. Without a name, the last one answers.\n\nHere: ${members.map((a) => a.name).join(", ")}.\n\n/new starts a new conversation, /stop stops the task.`);
+    }
+    const called = addressed(said, members), lead = this.deps.lead?.();
+    const agent = called?.member ?? members.find((a) => a.id === link.last) ?? members.find((a) => a.id === lead) ?? members[0];
+    if (link.last !== agent.id) this.patch(key, { last: agent.id });
+    const chat = `${key}/${agent.id}`, text = called ? called.text : said;
+    if (!text) return this.say(chat, "I am here. What can I do?");
+    const word = text.toLowerCase();
+    if (word === "/new" || word === "/stop") return this.command(chat, word.slice(1));
+    if (word === "/help" || word === "/start") return this.say(chat, "Send me a task, and I answer here while LahLah OPC is open on your computer. I ask you before I send, change or delete something.\n\n/new starts a new conversation, /stop stops the task.");
+    this.queues.set(chat, [...(this.queues.get(chat) ?? []), text]);
+    void this.work(chat);
+  }
+
+  /** The agents the owner can reach through a shared bot now: chosen, still on the team, and switched on. */
+  private reachable(key: string): Member[] {
+    const chosen = this.deps.links()[key]?.agents ?? [];
+    return (this.deps.agents?.() ?? chosen.map((id) => this.deps.agent(id)).filter((a): a is Member => !!a)).filter((a) => chosen.includes(a.id) && a.enabled);
+  }
+
   private help(kind: ChannelKind) {
     const slash = kind === "telegram" ? "/" : "";
     return `${slash}new starts a new conversation, ${slash}stop stops the task, ${slash}help shows this.`;
@@ -254,7 +336,7 @@ export class Channels {
       this.clear(key);
       this.say(key, "New conversation. What I saved to memory stays.");
     } else if (word === "stop") this.say(key, this.stopTask(key) ? "Stopped." : "Nothing is running.");
-    else this.say(key, `Send me a task, and I answer here while LahLah OPC is open on your computer. I ask you before I send, change or delete something.\n\n${this.help(readChannelKey(key)!.kind)}`);
+    else this.say(key, `Send me a task, and I answer here while LahLah OPC is open on your computer. I ask you before I send, change or delete something.\n\n${this.help(kindOf(key))}`);
   }
 
   private stopTask(key: string): boolean {
@@ -273,14 +355,14 @@ export class Channels {
   /** One task at a time in a chat. Messages that arrive close together are one task. */
   private async work(key: string) {
     if (this.busy.has(key)) return;
-    const stop = new AbortController(), { signal } = stop, { kind, memberId } = readChannelKey(key)!;
+    const stop = new AbortController(), { signal } = stop, kind = kindOf(key), memberId = agentOf(key);
     this.busy.set(key, stop);
     await this.sleep(1.5, signal);
     while (!signal.aborted) {
       const text = this.queues.get(key)?.join("\n\n");
       this.queues.delete(key);
       if (!text) break;
-      const typing = () => void this.listeners.get(key)?.app.typing?.(this.deps.links()[key]?.chat ?? "").catch(() => {});
+      const typing = () => void this.listeners.get(keyOf(key))?.app.typing?.(this.deps.links()[keyOf(key)]?.chat ?? "").catch(() => {});
       typing();
       const timer = setInterval(typing, 4000);
       const { runId, done } = this.deps.run(memberId, withEarlier(text, this.turns(key)), kind, signal);
@@ -302,9 +384,11 @@ export class Channels {
     const text = run.status === "succeeded" ? run.output.trim() : `My scheduled task did not finish. ${run.error}`;
     if (!text) return;
     for (const [key, link] of Object.entries(this.deps.links())) {
-      if (readChannelKey(key)!.memberId !== run.memberId || !link.sendsScheduled || !link.user) continue;
-      this.keep(key, [{ owner: false, text }]);
-      this.say(key, text);
+      const { kind, memberId } = readChannelKey(key)!, shared = isShared(kind);
+      if (!(shared ? link.agents?.includes(run.memberId) : memberId === run.memberId) || !link.sendsScheduled || !link.user) continue;
+      const chat = shared ? `${key}/${run.memberId}` : key;
+      this.keep(chat, [{ owner: false, text }]);
+      this.say(chat, text);
     }
   }
 
@@ -315,12 +399,16 @@ export class Channels {
   }
 
   /** Sends in as many messages as it takes, in order, and tries again for a minute when the network is away. Returns the id of the last one. */
-  private send(key: string, text: string, buttons?: Button[]): Promise<string> {
+  private send(to: string, words: string, buttons?: Button[]): Promise<string> {
+    const key = keyOf(to), kind = kindOf(to);
     const { chat } = this.deps.links()[key] ?? { chat: "" }, app = this.listeners.get(key)?.app;
+    // What an agent says through a shared bot starts with its name in bold on its own line. Signal shows no Markdown.
+    const name = to === key ? "" : this.deps.agent(agentOf(to))?.name ?? "Agent";
+    const text = name ? `${kind === "signal" ? name : `**${name}**`}\n${words}` : words;
     const job = (this.outbox.get(key) ?? Promise.resolve()).then(async () => {
       let last = "";
       if (!app || !chat) return last;
-      const all = parts(text, app.limit);
+      const all = isShared(kind) ? lineParts(text, app.limit) : parts(text, app.limit);
       for (const [i, part] of all.entries()) {
         for (let n = 0; ; n++) {
           try {
@@ -345,10 +433,13 @@ export class Channels {
   ask(ask: Ask, topRun: string) {
     const key = this.tasks.get(topRun);
     if (!key) return;
+    const shared = isShared(kindOf(key)), code = shared ? String(randomInt(10_000)).padStart(4, "0") : undefined;
     let text = `**${ask.agent} wants to use ${ask.connector}**\n${ask.tool} may send, change or delete something.\n\n${ask.details.map((d) => `**${d.name}**\n${d.value}`).join("\n\n")}`;
     const fits = text.length <= QUESTION_MAX && ask.details.every((d) => d.value.length < VALUE_MAX);
     if (!fits) text = `${text.slice(0, 6000)}\n\n… This is too long to show in full here. To allow it, answer on your computer.`;
-    this.questions.set(ask.id, { key, fits });
+    this.questions.set(ask.id, { key, fits, ...(code ? { code } : {}) });
+    // A shared bot is text only: the owner answers with a word and the code.
+    if (code) return void this.say(key, `${text}\n\n${fits ? `Reply *YES ${code}* to allow it once, or *NO ${code}*.` : `Reply *NO ${code}* to refuse it.`}`);
     const buttons = [...(fits ? [{ label: "Allow once", data: `yes ${ask.id}` }] : []), { label: "Don't allow", data: `no ${ask.id}` }];
     this.send(key, text, buttons).then((message) => {
       const q = this.questions.get(ask.id);
@@ -370,14 +461,14 @@ export class Channels {
     return q?.key;
   }
 
-  private takeButtons(key: string, message: string) {
-    const chat = this.deps.links()[key]?.chat;
+  private takeButtons(to: string, message: string) {
+    const key = keyOf(to), chat = this.deps.links()[key]?.chat;
     if (chat && message) void this.listeners.get(key)?.app.settle(chat, message).catch(() => {});
   }
 
   // ---- the last messages of a chat, so that it goes on after a restart ----
 
-  private file = (key: string) => path.join(this.deps.dir, `${key.replace(":", "-")}.json`);
+  private file = (chat: string) => path.join(this.deps.dir, `${chat.replace(/[:/]/g, "-")}.json`);
 
   private turns(key: string): Turn[] {
     const all = readJson(this.file(key)).value;
@@ -396,5 +487,16 @@ export class Channels {
 
   private clear(key: string) {
     fs.rmSync(this.file(key), { force: true });
+  }
+
+  /** Forgets every conversation of a bot: its own, and for a shared bot that of each agent. */
+  private clearAll(key: string) {
+    this.clear(key);
+    const start = `${key.replace(":", "-")}-`;
+    try {
+      for (const name of fs.readdirSync(this.deps.dir)) if (readChannelKey(key)!.memberId === SHARED && name.startsWith(start) && name.endsWith(".json")) fs.rmSync(path.join(this.deps.dir, name), { force: true });
+    } catch {
+      // No chat was kept yet.
+    }
   }
 }

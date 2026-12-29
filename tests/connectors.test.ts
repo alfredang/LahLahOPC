@@ -52,7 +52,8 @@ function setUp(patch: { fetch?: typeof fetch; openBrowser?: (url: string) => Pro
 describe("the gallery", () => {
   it("offers the ready-made connectors in order, each with an address the app accepts, and no one's keys", () => {
     expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser",
-      "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none", "REA:program", "Notion with a token:program"]);
+      "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none",
+      "Exa:none", "LahLah Post:token", "Neon:token", "Supabase:token", "Apify:token", "REA:program", "Notion with a token:program"]);
     // Notion as a program: the command, the key to fill in without a value, and a line on making the token.
     const notion = galleryItem("mac://notion")!;
     expect(parseCommand(notion.command!)).toEqual({ env: {}, argv: ["npx", "-y", "@notionhq/notion-mcp-server"] });
@@ -69,6 +70,10 @@ describe("the gallery", () => {
     expect(Object.fromEntries(GALLERY.slice(5, 13).map((g) => [g.id, g.url]))).toEqual({
       firecrawl: "https://mcp.firecrawl.dev/v2/mcp", notion: "https://mcp.notion.com/mcp", canva: "https://mcp.canva.com/mcp", stripe: "https://mcp.stripe.com",
       linear: "https://mcp.linear.app/mcp", airtable: "https://mcp.airtable.com/mcp", huggingface: "https://huggingface.co/mcp", context7: "https://mcp.context7.com/mcp",
+    });
+    // The five TIA LahLah OPC also offers, added in 4.13.0, by the same addresses.
+    expect(Object.fromEntries(GALLERY.slice(13, 18).map((g) => [g.name, g.url]))).toEqual({
+      Exa: "https://mcp.exa.ai/mcp", "LahLah Post": "https://lahlahpost.tertiaryinfotech.com/api/mcp", Neon: "https://mcp.neon.tech/mcp", Supabase: "https://mcp.supabase.com/mcp", Apify: "https://mcp.apify.com",
     });
     expect(GALLERY.some((g) => /blender/i.test(JSON.stringify(g)))).toBe(false);
     // Firecrawl and Hugging Face work without a key, and say where an optional one comes from.

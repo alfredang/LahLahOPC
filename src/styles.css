@@ -837,3 +837,10 @@ button.flow:hover { background: var(--select); }
 .gallery.cards b + .tag { margin-left: 8px; }
 @media (max-width: 900px) { .rows.cards, .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 [data-projects-page] .seg { justify-self: start; width: fit-content; }
+.not-possible { margin-top: 14px; padding: 12px 14px; display: grid; gap: 4px; }
+.not-possible p { margin: 0; font-size: 13px; color: var(--muted); }
+.channel > .reach { flex: 1 0 100%; display: grid; gap: 6px; font-size: 13px; }
+.reach-list { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.reach-list label { display: inline-flex; align-items: center; gap: 6px; }
+.reach p { margin: 0; }
+[data-channel-details] > p { margin: 6px 0 0; font-size: 13px; }

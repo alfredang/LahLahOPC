@@ -1,5 +1,6 @@
-// Stand-ins for Telegram, Discord and Slack on this computer, with a small WebSocket server for the last
-// two. They check what the real ones check, as far as the app relies on it. Node runs this file as it is.
+// Stand-ins for Telegram, Discord, Slack, Matrix and Mattermost on this computer, with a small WebSocket server for
+// those that need one. They check what the real ones check, as far as the app relies on it. Node runs this file as it is.
+// Signal's stand-in is the program tests/signalStub.mjs.
 import { createHash, randomUUID } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo, Socket } from "node:net";
@@ -7,13 +8,17 @@ import type { AddressInfo, Socket } from "node:net";
 export const TELEGRAM_TOKEN = "123456:TEST-telegram_token";
 export const DISCORD_TOKEN = "TEST.discord-token.0123456789";
 export const SLACK_TOKENS = { token: "xoxb-test-bot", appToken: "xapp-test-app" };
+export const MATRIX_TOKEN = "syt_test_matrix_token";
+export const MATTERMOST_TOKEN = "test-mattermost-bot-token";
 export interface ChatCall { app: string; method: string; body: any }
 
 export async function chatServer() {
   const calls: ChatCall[] = [];
   const updates: any[] = [];
-  let nextUpdate = 100, nextMessage = 1, wake = () => {};
-  const state = { webhook: "", refuse: null as null | { status: number; json: object; times: number }, conflict: false, sockets: [] as ReturnType<typeof line>[], app: [] as any[] };
+  let nextUpdate = 100, nextMessage = 1, wake = () => {}, wakeMatrix = () => {}, batch = 0;
+  /** What Matrix has not handed out yet: messages by room, and rooms that invite the bot. */
+  const rooms: { join: Record<string, any>; invite: Record<string, any> }[] = [];
+  const state = { webhook: "", refuse: null as null | { status: number; json: object; times: number }, conflict: false, sockets: [] as ReturnType<typeof line>[], app: [] as any[], members: {} as Record<string, number> };
 
   /** One WebSocket: text frames up to 64 KB, which is all the tests need. */
   function line(socket: Socket, path: string) {
@@ -51,9 +56,9 @@ export async function chatServer() {
     req.on("end", async () => {
       const text = Buffer.concat(chunks).toString(), body = text ? JSON.parse(text) : {};
       const reply = (status: number, json: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(status === 204 ? "" : JSON.stringify(json)); };
-      const [, app, ...rest] = (req.url ?? "").split("/");
-      const method = app === "telegram" ? rest[1] : `${app === "discord" ? `${req.method} ` : ""}${rest.join("/")}`;
-      if (method !== "getUpdates") calls.push({ app, method, body });
+      const address = new URL(req.url ?? "", "http://127.0.0.1"), [, app, ...rest] = address.pathname.split("/");
+      const method = app === "telegram" ? rest[1] : `${app === "discord" || app === "matrix" || app === "mattermost" ? `${req.method} ` : ""}${rest.join("/").replace(/^_matrix\/client\/v3\/|^api\/v4\//, "")}`;
+      if (method !== "getUpdates" && method !== "GET sync") calls.push({ app, method, body });
       if (state.refuse && /sendMessage|\/messages$|postMessage/.test(method) && state.refuse.times-- > 0) return reply(state.refuse.status, state.refuse.json);
       if (app === "telegram") {
         if (rest[0] !== `bot${TELEGRAM_TOKEN}`) return reply(401, { ok: false, error_code: 401, description: "Unauthorized" });
@@ -81,6 +86,23 @@ export async function chatServer() {
         if (method === "apps.connections.open") return reply(200, { ok: true, url: `ws://127.0.0.1:${port()}/slack-socket` });
         return reply(200, { ok: true, ts: `1.${nextMessage++}` });
       }
+      if (app === "matrix") {
+        if (req.headers.authorization !== `Bearer ${MATRIX_TOKEN}`) return reply(401, { errcode: "M_UNKNOWN_TOKEN" });
+        if (method === "GET account/whoami") return reply(200, { user_id: "@bot:home.test" });
+        if (method === "GET sync") {
+          if (address.searchParams.get("timeout") !== "0" && !rooms.length) await Promise.race([new Promise<void>((r) => (wakeMatrix = r)), new Promise((r) => res.on("close", r))]);
+          if (res.destroyed) return;
+          const next = address.searchParams.get("since") === null ? {} : rooms.shift() ?? {};
+          return reply(200, { next_batch: `s${++batch}`, rooms: next });
+        }
+        if (method.endsWith("/joined_members")) return reply(200, { joined: Object.fromEntries(Array.from({ length: state.members[decodeURIComponent(rest[4])] ?? 2 }, (_, i) => [`@m${i}:home.test`, {}])) });
+        return reply(200, method.includes("/send/") ? { event_id: `$e${nextMessage++}` } : {});
+      }
+      if (app === "mattermost") {
+        if (req.headers.authorization !== `Bearer ${MATTERMOST_TOKEN}`) return reply(401, { id: "api.context.session_expired.app_error" });
+        if (method === "GET users/me") return reply(200, { id: "bot1", username: "lahlah-bot" });
+        return reply(200, { id: `p${nextMessage++}` });
+      }
       reply(404, {});
     });
   });
@@ -89,6 +111,10 @@ export async function chatServer() {
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     const ws = line(socket as Socket, req.url ?? "");
     if (ws.path.startsWith("/slack")) return ws.send({ type: "hello" });
+    if (ws.path.startsWith("/mattermost")) {
+      ws.on = (m) => (m.action === "authentication_challenge" && m.data?.token === MATTERMOST_TOKEN ? ws.send({ event: "hello" }) : ws.close(1008));
+      return;
+    }
     ws.on = (m) => {
       if (m.op === 2) ws.send({ op: 0, t: "READY", s: 1, d: { session_id: "s1", resume_gateway_url: `ws://127.0.0.1:${port()}/discord-resume`, user: { id: "900" } } });
       if (m.op === 6) ws.send({ op: 0, t: "RESUMED", s: 9, d: {} });
@@ -103,14 +129,19 @@ export async function chatServer() {
   const live = () => state.sockets.filter((s) => s.open).at(-1)!;
   return {
     api: { telegram: `${base}/telegram`, discord: `${base}/discord`, slack: `${base}/slack` }, calls, state,
+    /** The addresses a learner would type for a server of their own. */
+    servers: { matrix: `${base}/matrix`, mattermost: `${base}/mattermost` },
     /** Someone writes in a chat app. */
     telegram: (text: string, user = 7, more: object = {}) => push({ message: { chat: { id: user, type: "private" }, from: { id: user, first_name: "Sam" }, text, ...more } }),
     press: (data: string, user = 7) => push({ callback_query: { id: "q", data, from: { id: user, first_name: "Sam" }, message: { chat: { id: user, type: "private" } } } }),
     discord: (t: string, d: object) => live().send({ op: 0, t, s: 5, d }),
     slack: (type: string, payload: object) => live().send({ envelope_id: randomUUID(), type, payload }),
+    matrix: (text: string, room = "!dm:home.test", sender = "@sam:home.test", content: object = {}) => { rooms.push({ join: { [room]: { timeline: { events: [{ type: "m.room.message", sender, content: { msgtype: "m.text", body: text, ...content } }] } } }, invite: {} }); wakeMatrix(); },
+    matrixInvite: (room: string) => { rooms.push({ join: {}, invite: { [room]: {} } }); wakeMatrix(); },
+    mattermost: (text: string, user = "u7", data: object = {}) => live().send({ event: "posted", data: { channel_type: "D", sender_name: "@sam", post: JSON.stringify({ user_id: user, channel_id: "dm1", message: text }), ...data } }),
     live,
     /** What an app was asked to send, as text. */
-    sent: (app: string) => calls.filter((c) => c.app === app && /sendMessage$|\/messages$|postMessage$/.test(c.method)).map((c) => (c.body.text ?? c.body.content) as string),
+    sent: (app: string) => calls.filter((c) => c.app === app && /sendMessage$|\/messages$|postMessage$|\/send\/m\.room\.message\/|^POST posts$/.test(c.method)).map((c) => (c.body.text ?? c.body.content ?? c.body.body ?? c.body.message) as string),
     close: () => new Promise<void>((r) => { server.closeAllConnections(); for (const s of state.sockets) if (s.open) s.close(); server.close(() => r()); }),
   };
 }
