@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.16.0] — 2026-12-30
+
+A workflow is drawn as a flowchart, and its executions show the workflow's own steps, as in TIA LahLah OPC.
+
+### Added
+- **Workflow as a flowchart.** The steps run from top to bottom, joined by a line that moves where the last run went. Decisions
+  are diamonds; the other way out goes to a card at the right, and alerts are red and numbered. A sentence such as "If nobody
+  wrote, use the web." in a numbered step is drawn as a decision.
+- **The agent says which step it is at**, so an execution shows your own steps by name, with what came out of each. A step the agent
+  did not report is marked "Not reported", never as done. Executions from before this version show one step.
+
+### Changed
+- The Execution tab names each run, with the first lines of what it said, the date and time with seconds, and "In progress" and "so far"
+  while it runs. Stop is under the status. An open row has its steps as numbered boxes, four to a line.
+- The status and the buttons Edit, Pause and Run now are above both tabs.
+
 ## [4.15.0] — 2026-12-30
 
 CEO Update is about opportunities, risks and important schedules, as in TIA LahLah OPC.

@@ -598,21 +598,29 @@ button.flow:hover { background: var(--select); }
 .badge.st-stopped { background: var(--select); color: var(--muted); }
 :root[data-theme="dark"] .badge.st-running { color: #9db8ff; }
 .ex-progress { min-width: 150px; }
-.ex-marks { display: flex; gap: 3px; margin-bottom: 4px; }
-.ex-marks i { width: 9px; height: 9px; border-radius: 2.5px; background: var(--good); }
-.ex-marks i.failed { background: #b3261e; }
-.ex-marks i.running { background: #2f62c9; animation: slow-pulse 1.8s ease-in-out infinite; }
-.ex-marks i.unreached { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); border-radius: 50%; }
+.ex-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; max-width: 220px; }
+.ex-marks i, .ex-state i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--good); color: var(--panel); font: 700 11px/1 "Segoe UI", system-ui, sans-serif; }
+.ex-marks i.failed, .ex-box.failed .ex-state i { background: #b3261e; color: #fff; }
+.ex-marks i.running, .ex-box.running .ex-state i { background: #2f62c9; color: #fff; animation: slow-pulse 1.8s ease-in-out infinite; }
+.ex-marks i.stopped, .ex-box.stopped .ex-state i { background: #8a5a00; color: #fff; }
+.ex-marks i.skipped, .ex-marks i.unreported, .ex-box.skipped .ex-state i, .ex-box.unreported .ex-state i { background: var(--select); color: var(--muted); }
+.ex-marks i.unreached, .ex-box.unreached .ex-state i { background: none; border: 1.5px dashed var(--line-strong); }
 .ex-progress small { color: var(--muted); font-size: 12px; }
-.ex-task.failed .ex-progress small, .ex-task.stopped .ex-progress small { color: var(--danger); }
+.ex-progress small.now, .ex-now { color: #2f62c9; }
+.ex-progress small.halted { color: #8a5a00; }
+:root[data-theme="dark"] :is(.ex-progress small.now, .ex-now) { color: #9db8ff; }
+:root[data-theme="dark"] .ex-progress small.halted { color: #f0c36b; }
 .ex-table .ex-detail > td { white-space: normal; padding: 10px 12px 12px; background: var(--bg); }
-.ex-boxes { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: stretch; }
-.ex-boxes li { display: flex; align-items: center; gap: 4px; }
-.ex-arrow { color: var(--muted); flex: none; }
-.ex-box { display: grid; gap: 4px; align-content: start; justify-items: start; text-align: left; width: 178px; min-height: 112px; height: 100%; padding: 9px 11px 10px; border-radius: 10px; border: 1.5px solid rgb(46 125 79 / 0.55); background: rgb(46 125 79 / 0.08); }
+/* As many boxes on a line as fit, four at most; the arrow stands in the gap before a box. */
+.ex-boxes { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(176px, (100% - 84px) / 4), 1fr)); gap: 10px 28px; align-items: stretch; }
+.ex-boxes li { position: relative; display: grid; min-width: 0; }
+.ex-arrow { color: var(--muted); position: absolute; left: -22px; top: calc(50% - 8px); }
+.ex-box { display: grid; gap: 4px; align-content: start; justify-items: start; text-align: left; width: 100%; min-height: 104px; height: 100%; padding: 9px 11px 10px; border-radius: 10px; border: 1.5px solid rgb(46 125 79 / 0.55); background: rgb(46 125 79 / 0.08); }
 .ex-box[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ember); }
 .ex-box.failed { border-color: rgb(179 38 30 / 0.6); background: rgb(179 38 30 / 0.07); }
 .ex-box.running { border-color: rgb(47 98 201 / 0.6); background: rgb(47 98 201 / 0.1); }
+.ex-box.stopped { border-color: rgb(138 90 0 / 0.6); background: rgb(201 140 20 / 0.1); }
+.ex-box.skipped, .ex-box.unreported { border-color: var(--line-strong); background: var(--panel); }
 .ex-box.unreached { border-style: dashed; border-color: var(--line-strong); background: none; }
 .ex-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 .ex-n { font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -620,19 +628,34 @@ button.flow:hover { background: var(--select); }
 .ex-box b { overflow-wrap: anywhere; line-height: 1.25; }
 .ex-box time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ex-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--good); }
-.ex-state i { width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: var(--good); color: var(--panel); }
 .ex-box.failed .ex-state { color: var(--danger); }
-.ex-box.failed .ex-state i { background: #b3261e; color: #fff; }
 .ex-box.running .ex-state { color: #2f62c9; }
-.ex-box.running .ex-state i { background: #2f62c9; color: #fff; animation: slow-pulse 1.8s ease-in-out infinite; }
 :root[data-theme="dark"] .ex-box.running .ex-state { color: #9db8ff; }
-.ex-box.unreached .ex-state { color: var(--muted); font-weight: 600; }
-.ex-box.unreached .ex-state i { background: none; color: var(--muted); }
+.ex-box.stopped .ex-state { color: #8a5a00; }
+:root[data-theme="dark"] .ex-box.stopped .ex-state { color: #f0c36b; }
+.ex-box.unreached .ex-state, .ex-box.skipped .ex-state, .ex-box.unreported .ex-state { color: var(--muted); font-weight: 600; }
 .ex-box small { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: auto; }
 .ex-box small.bad, .output.bad, .ex-progress small.bad { color: var(--danger); }
 .ex-who { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ex-open > span:only-child { display: grid; gap: 2px; min-width: 0; width: 100%; }
 .ex-stop { margin-left: 8px; }
+.ex-task.wfl > td { vertical-align: top; padding-top: 10px; padding-bottom: 10px; }
+.ex-task.wfl > td:first-child { box-shadow: inset 4px 0 0 var(--good); padding-left: 16px; }
+.ex-task.wfl.failed > td:first-child { box-shadow: inset 4px 0 0 #b3261e; }
+.ex-task.wfl.running > td:first-child { box-shadow: inset 4px 0 0 #2f62c9; }
+.ex-task.wfl.stopped > td:first-child { box-shadow: inset 4px 0 0 #8a5a00; }
+.ex-task.wfl .ex-stop { display: flex; margin: 6px 0 0; }
+.ex-task.wfl .badge.st-stopped { background: rgb(201 140 20 / 0.18); color: #8a5a00; }
+:root[data-theme="dark"] .ex-task.wfl .badge.st-stopped { color: #f0c36b; }
+.ex-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; overflow-wrap: anywhere; }
+.ex-words.bad { color: var(--danger); }
+.ex-stamp { display: grid; }
+.ex-far { display: block; color: var(--muted); font-size: 12px; }
+.badge.dot::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 2px; }
+.pills { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pills button { padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--panel); border: 1px solid var(--line-strong); }
+.pills .count { color: inherit; font-weight: inherit; margin: 0; }
+.pills button[aria-checked="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .ex-bar .search { margin-left: 0; width: 260px; }
 .ex-said { display: grid; gap: 6px; justify-items: start; }
 .ex-said .output { user-select: text; max-height: 220px; }
@@ -786,6 +809,73 @@ button.flow:hover { background: var(--select); }
 .flow-join { height: 30px; display: grid; place-items: center; background: linear-gradient(var(--line-strong) 50%, transparent 50%) center / 1.5px 7px repeat-y; }
 .flow-join i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 3px var(--bg); }
 @media (prefers-reduced-motion: reduce) { .flow * { animation: none !important; } }
+
+/* A workflow as a flowchart (spec section 40). On a wide page the other ways stand in a second column; on a narrow one each is under its diamond. */
+.fc-wrap { container-type: inline-size; margin-top: 4px; --mid: 260px; }
+.fc-heads { display: grid; grid-template-columns: 520px minmax(0, 1fr); gap: 60px; margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--good); }
+.fc-heads span:last-child { color: var(--danger); }
+.fc { list-style: none; margin: 0; padding: 0; }
+.fc-row { position: relative; }
+.fc-box { width: 520px; max-width: 100%; display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; background: var(--panel); border: 1.5px solid var(--line-strong); border-radius: 12px; }
+.fc-row.trigger .fc-box { border-style: dashed; }
+.fc-row.done .fc-box { border-color: var(--good); }
+.fc-row.failed .fc-box { border-color: #b3261e; }
+.fc-row.running .fc-box { border-color: #2f62c9; }
+.fc-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.fc-text b { font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.fc-text ul { list-style: disc; margin: 0; padding-left: 18px; display: grid; gap: 2px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.fc-clock, .fc-mark { flex: none; width: 22px; height: 22px; display: grid; place-items: center; color: var(--muted); }
+.fc-mark { border-radius: 50%; border: 1.5px solid var(--line-strong); }
+.fc-row.done .fc-mark { background: var(--good); border-color: var(--good); color: var(--panel); }
+.fc-row.failed .fc-mark { background: #b3261e; border-color: #b3261e; color: #fff; }
+.fc-row.running .fc-mark { background: #2f62c9; border-color: #2f62c9; color: #fff; animation: slow-pulse 1.8s ease-in-out infinite; }
+.fc-tag { flex: none; max-width: 40%; display: flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--select); color: var(--muted); }
+.fc-row.step .fc-tag { background: var(--ember-soft); color: var(--ember-ink); }
+.fc-join { display: block; position: relative; height: 34px; }
+.fc-join::before, .fc-diamond::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--mid) - 1px); width: 2px; background: var(--line-strong); }
+.fc-join.moves::before, .fc-diamond.moves::before { background: repeating-linear-gradient(var(--good) 0 5px, transparent 5px 9px) 0 0 / 2px 9px; animation: fc-dash 0.7s linear infinite; }
+.fc-join i { position: absolute; left: calc(var(--mid) - 4px); top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: none; }
+.fc-join.moves i { display: block; animation: fc-dot 1.6s linear infinite; }
+.fc-join b { position: absolute; left: calc(var(--mid) + 13px); top: 8px; font-size: 12px; line-height: 18px; text-transform: uppercase; color: var(--good); }
+.fc-decide { --way: var(--muted); display: grid; grid-template-columns: 520px minmax(0, 380px); column-gap: 60px; align-items: center; position: relative; }
+.fc-decide.taken { --way: var(--ink); }
+.fc-decide.alert { --way: var(--danger); }
+/* The card can be higher than the diamond; the line goes on above and under it. */
+.fc-diamond { align-self: stretch; position: relative; display: grid; place-items: center; min-height: 124px; }
+.fc-diamond svg { position: relative; grid-area: 1 / 1; width: 270px; height: 124px; }
+.fc-diamond polygon { fill: var(--panel); stroke: var(--line-strong); stroke-width: 1.5; }
+.fc-row.done polygon { stroke: var(--good); stroke-width: 2; }
+.fc-row.failed polygon { stroke: #b3261e; stroke-width: 2; }
+.fc-diamond b { position: relative; grid-area: 1 / 1; max-width: 160px; text-align: center; font-size: 13.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.fc-way { position: absolute; left: 394px; width: 186px; top: calc(50% - 1px); border-top: 1.5px solid var(--way); }
+.fc-way::after { content: ""; position: absolute; right: -1px; top: -6px; border: 5px solid transparent; border-left: 8px solid var(--way); border-right: 0; }
+.fc-way b { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 12px; text-transform: uppercase; color: var(--way); }
+.fc-card { position: relative; display: grid; gap: 4px; padding: 10px 12px 10px 15px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: inset 4px 0 0 var(--way); border-radius: 10px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.fc-card > b { font-size: 13.5px; color: var(--ink); }
+.fc-card small { font-weight: 700; color: var(--way); }
+.fc-decide.alert .fc-card { background: color-mix(in srgb, #b3261e 10%, var(--panel)); border-color: color-mix(in srgb, var(--danger) 35%, transparent); color: var(--ink); }
+.fc-decide.alert .fc-card > b { color: var(--danger); }
+.fc-decide.taken .fc-card { border: 2px solid var(--way); }
+.fc-no { display: inline-block; margin-right: 7px; padding: 0 6px; border-radius: 5px; font-size: 12px; background: var(--danger); color: var(--panel); }
+@container (max-width: 829px) {
+  .fc, .fc-heads { max-width: 520px; }
+  .fc-heads { grid-template-columns: 1fr; }
+  .fc-heads span:last-child { display: none; }
+  .fc-box { width: auto; }
+  .fc-row { --mid: 50%; }
+  .fc-decide { grid-template-columns: minmax(0, 1fr); }
+  .fc-decide::before { content: ""; position: absolute; top: 124px; bottom: 0; left: calc(50% - 1px); width: 2px; background: var(--line-strong); }
+  .fc-row.done .fc-decide::before { background: repeating-linear-gradient(var(--good) 0 5px, transparent 5px 9px) 0 0 / 2px 9px; animation: fc-dash 0.7s linear infinite; }
+  .fc-diamond { min-height: 124px; height: 124px; }
+  /* The way out goes down from the right corner to a card beside the main line. */
+  .fc-way { left: calc(50% + 132px); width: 0; top: 63px; height: 72px; border-top: 0; border-left: 1.5px solid var(--way); }
+  .fc-way::after { right: auto; left: -6px; top: auto; bottom: -1px; border: 5px solid transparent; border-top: 8px solid var(--way); border-bottom: 0; }
+  .fc-way b { left: 9px; right: auto; top: 8px; bottom: auto; }
+  .fc-card { margin: 12px 0 0 calc(50% + 14px); }
+}
+@keyframes fc-dash { to { background-position-y: 9px; } }
+@keyframes fc-dot { from { top: -4px; } to { top: calc(100% - 4px); } }
+@media (prefers-reduced-motion: reduce) { .fc-wrap *, .fc-wrap *::before { animation: none !important; } }
 
 /* Work ▸ Tasks: the executions of one task, under its row (spec section 31). */
 .btn.execs { flex: none; gap: 6px; }

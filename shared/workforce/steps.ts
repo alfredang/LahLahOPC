@@ -8,8 +8,9 @@ export type ExecStatus = "running" | "completed" | "failed" | "stopped";
 export const EXEC_STATUS: Record<ExecStatus, string> = { running: "Running", completed: "Completed", failed: "Failed", stopped: "Stopped" };
 export const execStatus = (run: Run): ExecStatus => (run.status === "running" ? "running" : run.status === "succeeded" ? "completed" : run.error === STOPPED ? "stopped" : "failed");
 
-export type StepState = "done" | "failed" | "running" | "unreached";
-export const STEP_STATE: Record<StepState, string> = { done: "Completed", failed: "Failed", running: "Running", unreached: "Not reached" };
+/** The last three are of a workflow's own steps (spec section 40). */
+export type StepState = "done" | "failed" | "running" | "unreached" | "stopped" | "skipped" | "unreported";
+export const STEP_STATE: Record<StepState, string> = { done: "Completed", failed: "Failed", running: "Running", unreached: "Not reached", stopped: "Stopped", skipped: "Not needed", unreported: "Not reported" };
 export interface ExecStep {
   /** From 1. */
   n: number;
@@ -56,11 +57,11 @@ export function execSteps(runs: Run[], top: Run, boss: string | null, nameOf: (m
   });
 }
 
-/** The one line under a task's marks: the first step that failed, else the first that is running, else that all are done. */
-export function stepLine(steps: ExecStep[]): string {
-  const at = (state: StepState) => steps.find((s) => s.state === state);
-  const failed = at("failed"), running = at("running");
-  return failed ? `Issue at: ${failed.title}` : running ? `Now at: ${running.title}` : "All steps done";
+/** The one line under a task's marks: where it was stopped, else the first step that failed (`workflow`: every one, spec section 40), else the first that is running, else that all are done. */
+export function stepLine(steps: ExecStep[], workflow = false): string {
+  const at = (state: StepState) => steps.filter((s) => s.state === state).map((s) => s.title);
+  const [stopped] = at("stopped"), failed = at("failed"), [running] = at("running"), silent = at("unreported").length;
+  return stopped ? `Stopped at: ${stopped}` : failed.length ? `Issue at: ${workflow ? failed.join(", ") : failed[0]}` : running ? `Now at: ${running}` : silent ? `Done, ${silent} ${silent === 1 ? "step" : "steps"} not reported` : "All steps done";
 }
 
 export type ExecShow = "all" | ExecStatus;

@@ -63,9 +63,9 @@ export function Execution({ state, pick }: { state: WorkforceState; pick: string
   return (
     <>
       <div className="wf-bar ex-bar">
-        <div className="seg" role="radiogroup" aria-label="Show">
+        <div className="pills" role="radiogroup" aria-label="Show">
           {SHOWS.map(([id, label]) => (
-            <button key={id} type="button" role="radio" aria-checked={show === id} data-show={id} onClick={() => first<ExecShow>(setShow)(id)}>{label}<span className="count">{filterTasks(tasks, id, "", words).length}</span></button>
+            <button key={id} type="button" role="radio" aria-checked={show === id} data-show={id} onClick={() => first<ExecShow>(setShow)(id)}>{label} <span className="count">({filterTasks(tasks, id, "", words).length})</span></button>
           ))}
         </div>
         <label className="search">

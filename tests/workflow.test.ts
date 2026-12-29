@@ -1,25 +1,30 @@
-// Spec section 27: a scheduled job as a workflow, and its executions.
+// Spec sections 27 and 40: a scheduled job as a flowchart, and its executions with the workflow's own steps.
 import { describe, expect, it } from "vitest";
 import { applyOp } from "../shared/workforce/ops";
 import { cronWords, scheduleWords } from "../shared/workforce/schedule";
 import { emptyTeam, newMember, newSchedule } from "../shared/workforce/team";
 import { STOPPED, type Run, type Team } from "../shared/workforce/types";
 import { updateEntries } from "../shared/workforce/update";
-import { flowBoxes, flowSteps, flowSummary, jobRuns, jobShows, startedBy } from "../shared/workforce/workflow";
+import { stepLine } from "../shared/workforce/steps";
+import { flowChart, flowStart, flowSteps, flowSummary, jobRuns, jobShows, jobSteps, runLabel, runSaid, startedBy, stepPrompt, stepReport, type FlowNode } from "../shared/workforce/workflow";
 
 const run = (more: Partial<Run> = {}): Run => ({ id: crypto.randomUUID(), parentRunId: null, memberId: "m", origin: "schedule", input: "Do it", output: "", status: "running", error: "", steps: [], startedAt: "2026-12-28T01:00:00.000Z", endedAt: null, job: "j1", ...more });
 const done = { status: "succeeded" as const, endedAt: "2026-12-28T01:02:00.000Z" };
-const marks = (prompt: string, last?: Run) => flowBoxes({ prompt }, "Nova", "Every day at 07:00", "Next run tomorrow 07:00", last).map((b) => [b.title, b.mark]);
+const nova = () => "Nova";
+const FACTS = { agent: "Nova", times: "Every day at 07:00", next: "Next run tomorrow 07:00", device: "this PC" };
+const chart = (prompt: string, last?: Run, phone = false): FlowNode[] => flowChart({ ...FACTS, prompt, phone }, last ? jobSteps([last], last, nova) : []);
+/** The boxes without the decisions between them. */
+const marks = (prompt: string, last?: Run) => chart(prompt, last).filter((b) => b.kind !== "decision").map((b) => [b.title, b.mark]);
 
 describe("spec section 27: agentic workflows", () => {
   const WITH_STEPS = "Write the report.\n\nSteps:\n1. Read the data. Use the table.\n   - Not the web.\n2) Pick three: the best ones.\n";
   it("test vector: numbered lines are the steps, with their points, and the first sentence is the line under the title", () => {
-    expect(flowSteps(WITH_STEPS, "Nova")).toEqual([{ title: "Read the data", points: ["Use the table.", "Not the web."] }, { title: "Pick three", points: ["the best ones."] }]);
+    expect(flowSteps(WITH_STEPS, "Nova")).toEqual([{ title: "Read the data", points: ["Use the table.", "Not the web."], decisions: [] }, { title: "Pick three", points: ["the best ones."], decisions: [] }]);
     expect(flowSummary(WITH_STEPS)).toBe("Write the report.");
   });
 
   it("test vector: instructions without numbered lines give one box with their lines as points", () => {
-    expect(flowSteps("Check the inbox.\nTell me what is urgent.", "Nova")).toEqual([{ title: "Nova does the work", points: ["Check the inbox.", "Tell me what is urgent."] }]);
+    expect(flowSteps("Check the inbox.\nTell me what is urgent.", "Nova")).toEqual([{ title: "Nova does the work", points: ["Check the inbox.", "Tell me what is urgent."], decisions: [] }]);
     expect(flowSteps("a\n\nb\nc\nd", "Nova")[0].points).toEqual(["a", "b", "c"]);
     expect(flowSummary("Check the inbox and sort it\nThen stop.")).toBe("Check the inbox and sort it");
   });
@@ -29,15 +34,15 @@ describe("spec section 27: agentic workflows", () => {
     expect(s.title.length).toBe(60);
     expect(s.points.length).toBe(4);
     expect(s.points[0].length).toBe(140);
-    expect(flowSteps("10) Tenth step", "Nova")).toEqual([{ title: "Tenth step", points: [] }]);
+    expect(flowSteps("10) Tenth step", "Nova")).toEqual([{ title: "Tenth step", points: [], decisions: [] }]);
   });
 
   it("the boxes are Trigger, the steps with the agent as their tag, and Report to the CEO", () => {
-    const boxes = flowBoxes({ prompt: WITH_STEPS }, "Nova", "Every day at 07:00", "Next run tomorrow 07:00", undefined);
+    const boxes = chart(WITH_STEPS).filter((b) => b.kind !== "decision");
     expect(boxes.map((b) => [b.kind, b.title, b.tag])).toEqual([["trigger", "Trigger", "Schedule"], ["step", "Read the data", "Nova"], ["step", "Pick three", "Nova"], ["report", "Report to the CEO", "CEO Update"]]);
     expect(boxes[0].points).toEqual(["Every day at 07:00", "Next run tomorrow 07:00"]);
     expect(boxes[3].points).toEqual(["The answer appears in CEO Update"]);
-    expect(flowBoxes({ prompt: "x" }, "Nova", "", "", undefined, true).at(-1)!.points).toEqual(["The answer appears in CEO Update", "It is sent to the CEO's phone"]);
+    expect(chart("x", undefined, true).at(-1)!.points).toEqual(["The answer appears in CEO Update", "It is sent to the CEO's phone"]);
     expect(boxes.every((b) => b.mark === "none")).toBe(true);
   });
 
@@ -46,6 +51,89 @@ describe("spec section 27: agentic workflows", () => {
     expect(marks(WITH_STEPS, run({ ...done, output: "Three picks." }))).toEqual([["Trigger", "done"], ["Read the data", "done"], ["Pick three", "done"], ["Report to the CEO", "done"]]);
     expect(marks(WITH_STEPS, run({ ...done, output: "[SILENT] nothing new" })).at(-1)).toEqual(["Report to the CEO", "none"]);
     expect(marks(WITH_STEPS, run({ status: "failed", error: "No key" }))).toEqual([["Trigger", "done"], ["Read the data", "failed"], ["Pick three", "none"], ["Report to the CEO", "none"]]);
+  });
+
+  // ---- Spec section 40 ----
+  const at = (s: number) => new Date(Date.parse("2026-12-28T01:00:00.000Z") + s * 1000).toISOString();
+  const ABC = "1. A\n2. B\n3. C";
+  const reported = (...reports: [number, string, number, string?][]) => reports.reduce((flow, [step, status, time, note]) => stepReport(flow, step, status, note ?? "", at(time))!.flow, flowStart(ABC, "Nova"));
+  const states = (r: Run) => jobSteps([r], r, nova).map((s) => s.state);
+  const line = (r: Run) => stepLine(jobSteps([r], r, nova), true);
+  const end = { endedAt: at(90) }, ok = { ...end, status: "succeeded" as const, output: "Yes." };
+
+  it("test vector: a title ends at a full stop that ends a word, and an If sentence is a decision", () => {
+    expect(flowSteps("1. Run make.py now. If nothing waits, answer [SILENT]. Then go on.", "Nova")).toEqual([{ title: "Run make.py now", points: ["Then go on."], decisions: [{ question: "Nothing waits?", action: "Answer [SILENT]." }] }]);
+    expect(flowSteps("Check the inbox.\nIf access fails, say so once.", "Nova")).toEqual([{ title: "Nova does the work", points: ["Check the inbox."], decisions: [{ question: "Access fails?", action: "Say so once." }] }]);
+    const [three] = flowSteps("1. A. If a, b. If c, d. If e, f.", "Nova");
+    expect([three.decisions.length, three.points]).toEqual([2, ["If e, f."]]);
+    expect(flowSteps("1. Open `make.py` and **read** it", "Nova")[0].title).toBe("Open make.py and read it");
+  });
+
+  it("test vector: nothing reported", () => {
+    const flow = flowStart(ABC, "Nova");
+    expect(states(run({ flow }))).toEqual(["done", "running", "unreached", "unreached", "unreached"]);
+    const failed = run({ flow, ...end, status: "failed", error: "No key" });
+    expect(states(failed)).toEqual(["done", "failed", "unreached", "unreached", "unreached"]);
+    expect(jobSteps([failed], failed, nova)[1].detail).toBe("No key");
+    expect(states(run({ flow, ...ok }))).toEqual(["done", "unreported", "unreported", "unreported", "done"]);
+  });
+
+  it("test vector: A and C reported", () => {
+    const flow = reported([1, "", 1], [3, "started", 20]);
+    expect([flow.map((s) => s.state), flow[0].endedAt]).toEqual([["done", "waiting", "running"], at(20)]);
+    expect(states(run({ flow }))).toEqual(["done", "done", "unreported", "running", "unreached"]);
+    expect(line(run({ flow }))).toBe("Now at: C");
+    expect(line(run({ flow, ...end, status: "failed", error: "No network" }))).toBe("Issue at: C");
+    expect(line(run({ flow, ...end, status: "failed", error: STOPPED }))).toBe("Stopped at: C");
+    expect(states(run({ flow, ...ok }))).toEqual(["done", "done", "unreported", "done", "done"]);
+    expect(line(run({ flow: stepReport(flow, 1, "failed", "", at(21))!.flow, ...end, status: "failed", error: "No network" }))).toBe("Issue at: A, C");
+    expect(line(run({ flow, ...ok }))).toBe("Done, 1 step not reported");
+    expect([stepReport(flow, 4, "done", "", at(30)), stepReport(flow, 0, "", "", at(30)), stepReport(flow, NaN, "", "", at(30))]).toEqual([null, null, null]);
+    expect(stepReport(flow, 2, "", "", at(30))!.line).toBe("Step 2 started: B");
+  });
+
+  it("each step has the tools of its own time, and nothing to tell is no report", () => {
+    const tool = (s: number, title: string) => ({ at: at(s), kind: "tool" as const, title, detail: "x" });
+    const r = run({ flow: reported([1, "", 1], [2, "skipped", 10, "Nothing waits"], [3, "", 11]), ...ok, output: "[SILENT]", steps: [tool(2, "search"), tool(12, "write")] });
+    expect(states(r)).toEqual(["done", "done", "skipped", "done", "skipped"]);
+    expect(line(r)).toBe("All steps done");
+    expect(jobSteps([r], r, nova).map((s) => s.detail)).toEqual(["Started by: Schedule", "1 tool: search", "Nothing waits", "1 tool: write", "Nothing to tell"]);
+    expect(states(run({ flow: reported([1, "done", 40], [2, "done", 40], [3, "done", 40]) }))).toEqual(["done", "done", "done", "done", "running"]);
+  });
+
+  it("the CEO lines of a report are not what it said, and the setting of the job is in the flow (sections 23 and 39)", () => {
+    const flow = flowStart(ABC, "Nova");
+    const told = run({ flow, ...ok, output: "CEO: risk: The hall is not confirmed.\n\nThe hall has not answered." }), none = run({ flow, ...ok, output: "CEO: none\nTwelve newsletters were filed." });
+    expect([runSaid(told), runSaid(none), states(none).at(-1)]).toEqual(["The hall has not answered.", "", "skipped"]);
+    const points = (tells: "act" | "problems" | "execution") => { const all = flowChart({ ...FACTS, prompt: ABC, phone: true, tells }); return [all.at(-1)!.points, all.at(-3)!.branch!.lines.slice(1)]; };
+    expect(points("act")).toEqual([["Only what the CEO must act on or decide appears in CEO Update", "It is sent to the CEO's phone"], ["CEO Update shows it", "The CEO's phone gets a message"]]);
+    expect(points("problems")).toEqual([["Only a run that failed appears in CEO Update", "Every run is on the Execution tab", "A failure is sent to the CEO's phone"], ["CEO Update shows it", "The CEO's phone gets a message"]]);
+    expect(points("execution")[1]).toEqual(["The CEO's phone gets a message"]);
+  });
+
+  it("a run from before has three steps, and a run has a name", () => {
+    const old = run(ok);
+    expect(jobSteps([old], old, nova).map((s) => [s.title, s.state])).toEqual([["Trigger", "done"], ["Nova does the work", "done"], ["Report to the CEO", "done"]]);
+    expect(runLabel("4f2a9c1b-77")).toBe("RUN-4F2A9C");
+    expect(runSaid(run({ ...ok, output: "**New lead:** run `make.py`\nnow" }))).toBe("New lead: run make.py now");
+    expect([runSaid(run({ ...ok, output: "[SILENT]" })), runSaid(run({ ...end, status: "failed", error: "No key" }))]).toEqual(["", "No key"]);
+    expect(stepPrompt(flowStart(ABC, "Nova"))).toContain("these steps:\n1. A\n2. B\n3. C\nCall workflow_step");
+  });
+
+  it("the flowchart in order, with the other ways out", () => {
+    const X = "1. A. If x, y.\n2. B\n3. C", empty = chart(X);
+    expect(empty.map((n) => n.title)).toEqual(["Trigger", "Ready to start?", "A", "X?", "B", "C", "Finished?", "Anything to tell?", "Report to the CEO"]);
+    expect(empty.flatMap((n) => (n.branch ? [[n.branch.label, n.branch.alert]] : []))).toEqual([["No", true], ["Yes", false], ["No", true], ["No", false]]);
+    expect(empty.every((n) => n.mark === "none" && !n.branch?.taken)).toBe(true);
+    const flow = [1, 2].reduce((f, step) => stepReport(f, step, "", "", at(step))!.flow, flowStart(X, "Nova"));
+    expect(chart(X, run({ flow })).map((n) => n.mark)).toEqual(["done", "done", "done", "done", "running", "none", "none", "none", "none"]);
+    const failed = chart(X, run({ flow, ...end, status: "failed", error: "No key" }));
+    expect(failed.map((n) => n.mark)).toEqual(["done", "done", "done", "done", "failed", "none", "failed", "none", "none"]);
+    expect([failed[6].branch!.taken, failed[7].branch!.taken]).toEqual([true, false]);
+    const silent = chart(X, run({ flow, ...ok, output: "[SILENT]" }));
+    expect([silent[7].branch!.taken, silent[8].mark]).toEqual([true, "none"]);
+    // Other steps than the last run's carry the marks of section 27.
+    expect(chart("1. New\n2. Newer", run({ flow, ...end, status: "failed", error: "No key" })).slice(2, 4).map((n) => n.mark)).toEqual(["failed", "none"]);
   });
 
   it("the Trigger box says the times in words", () => {

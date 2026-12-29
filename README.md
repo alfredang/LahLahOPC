@@ -216,9 +216,9 @@ it? Your earlier data is still on the Mac: install
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are on one page, as cards or as a list, where you make, edit, switch off or run one. They run while the
   app is open or in the tray.
-- **Agentic workflows** (under Workflows). Every scheduled job opens as a workflow: its trigger, the numbered steps of
-  its instructions and its report as boxes with the mark of the last run, and an Execution tab with that job's runs,
-  where a running one can be stopped.
+- **Agentic workflows** (under Workflows). Every scheduled job opens as a flowchart: its trigger, the numbered steps of
+  its instructions, the decisions with the other ways it can go, and its report, with the marks of the last run. Its
+  Execution tab lists that job's runs with the same steps, where a running one can be stopped.
 - **Execution of all workflows** (Agentic workflows ▸ Execution). The runs of every scheduled job in one table, newest
   first, with a search and filters.
 - **Agent onboarding** (the first row of Agentic workflows). Each agent reads the company profile and goals, every page

@@ -1,6 +1,6 @@
 // Spec section 22: a task as numbered steps, its one line, and where a team stands in the live view.
 import { describe, expect, it } from "vitest";
-import { castOf, execStatus, execSteps, filterTasks, layoutOf, ringPlan, stepLine, toolsLine } from "../shared/workforce/steps";
+import { STEP_STATE, castOf, execStatus, execSteps, filterTasks, layoutOf, ringPlan, stepLine, toolsLine } from "../shared/workforce/steps";
 import { newCard, newMember, emptyTeam } from "../shared/workforce/team";
 import { STOPPED, type Run, type RunStep, type Team } from "../shared/workforce/types";
 
@@ -32,6 +32,8 @@ describe("spec section 22: executions as steps", () => {
     expect(steps[4].detail).toBe("No tools");
     expect(steps[5]).toMatchObject({ detail: "1 tool: planner_list", asked: "Plan the launch", answered: "The plan.", at: "2026-12-28T01:02:00.000Z" });
     expect(stepLine(steps)).toBe("All steps done");
+    // "Processing" is the word of a workflow's Execution tab alone.
+    expect(STEP_STATE.running).toBe("Running");
     expect(toolsLine(top)).toBe("1 tool: planner_list");
   });
 

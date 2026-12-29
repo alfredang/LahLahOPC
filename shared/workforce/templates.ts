@@ -5,6 +5,7 @@ import samples from "./samples.json";
 import { newCard, newCeoNote, newConnector, newGoal, newGroup, newId, newMember, newProject, newSchedule, newSkill, withGroups, withLadders, withLevels, withTeams } from "./team";
 import { withOntology } from "./ontology";
 import { withGoalLoops } from "./goalLoop";
+import { flowStart } from "./workflow";
 import { id8, iso, newAgentModel, type CardStatus, type GoalLoop, type GoalState, type GoalStepKind, type Member, type MemoryNote, type Mode, type ModelChoice, type NoteColor, type Run, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
@@ -227,7 +228,9 @@ export function sampleRuns(team: Team, sample: Sample = SAMPLES[0], now: number 
     const kids = (r.children ?? []).length;
     const steps = (r.steps ?? []).map((s, i, all) => ({ at: time(start + ((i + 1) * (end - start) * (kids ? 0.2 : 1)) / (all.length + 1)), kind: s.kind as Run["steps"][number]["kind"], title: s.title, detail: s.detail }));
     const top = work({ ...r, input: card ? `Card ${id8(card.id)}: ${r.input}` : r.input }, null, start, end, steps);
-    Object.assign(top, { status: r.error ? "failed" : "succeeded", error: r.error ?? "" }, job ? { job: job.id, jobName: job.name } : {}, itemId ? { itemId } : {}, mode && crew ? { mode } : {});
+    // The steps of a job share its time, one after the other, all reported.
+    const flow = job && !r.error ? flowStart(job.prompt, member.name).map((s, i, all) => ({ ...s, state: "done" as const, startedAt: time(start + (i * (end - start)) / all.length), endedAt: time(start + ((i + 1) * (end - start)) / all.length) })) : undefined;
+    Object.assign(top, { status: r.error ? "failed" : "succeeded", error: r.error ?? "" }, job ? { job: job.id, jobName: job.name, ...(flow ? { flow } : {}) } : {}, itemId ? { itemId } : {}, mode && crew ? { mode } : {});
     return out;
   }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }

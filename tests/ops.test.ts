@@ -7,7 +7,7 @@ import { SAMPLES, sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } fr
 import { updateEntries } from "../shared/workforce/update";
 import { layoutOf } from "../shared/workforce/steps";
 import { allCrews } from "../shared/workforce/teams";
-import { flowBoxes, flowSummary, jobRuns } from "../shared/workforce/workflow";
+import { flowChart, flowSummary, jobRuns, jobSteps } from "../shared/workforce/workflow";
 import { goalsWaiting } from "../shared/workforce/goalLoop";
 import type { Team } from "../shared/workforce/types";
 
@@ -135,7 +135,7 @@ describe("team operations", () => {
       const runs = sampleRuns(team, sample, now);
       for (const { agent, schedule } of jobs) {
         expect(schedule.enabled).toBe(false);
-        const boxes = flowBoxes(schedule, agent.name, "Every day", "Paused: no next run", jobRuns(runs, schedule.id)[0], false);
+        const boxes = flowChart({ agent: agent.name, prompt: schedule.prompt, times: "Every day", next: "Paused: no next run", device: "this PC" });
         expect(boxes.filter((b) => b.kind === "step").length, schedule.name).toBeGreaterThanOrEqual(3);
         expect([boxes[0].title, boxes.at(-1)!.title]).toEqual(["Trigger", "Report to the CEO"]);
         expect(flowSummary(schedule.prompt)).toMatch(/\.$/);
@@ -143,7 +143,9 @@ describe("team operations", () => {
       // The first one has a finished run: every box is ticked and Execution has one row.
       const first = jobs[0], history = jobRuns(runs, first.schedule.id);
       expect([first.schedule.name, history.length, history[0].status, history[0].input === first.schedule.prompt]).toEqual(["Morning brief", 1, "succeeded", true]);
-      expect(flowBoxes(first.schedule, first.agent.name, "Every day", "Paused: no next run", history[0], false).every((b) => b.mark === "done")).toBe(true);
+      const last = jobSteps(runs, history[0], (id) => team.members.find((m) => m.id === id)!.name);
+      expect(last.map((s) => s.state)).toEqual(last.map(() => "done"));
+      expect(flowChart({ agent: first.agent.name, prompt: first.schedule.prompt, times: "Every day", next: "Paused: no next run", device: "this PC" }, last).every((b) => b.mark === "done")).toBe(true);
     }
   });
 

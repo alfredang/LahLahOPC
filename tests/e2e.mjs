@@ -78,6 +78,8 @@ function answer(req) {
       if (!results.length) return call("delegate_task", { to: "Nova", task: "Find one fact about sea otters." });
       return say(`Summary from the team: ${results.at(-1).content}`);
     }
+    // A workflow (spec section 40): the agent says which step it is at.
+    if (user.startsWith("Write the otter report") && results.length < 2) return call("workflow_step", { step: results.length + 1, ...(results.length ? { note: "Holding hands won." } : {}) });
     if (system.startsWith("You are Nova")) return say((system.includes("## Your report") && /otters/.test(user) ? "CEO: opportunity: An aquarium asks for otter facts; answer by Friday.\n\n" : "") + "Sea otters hold hands while they sleep so they do not drift apart.");
     return say("Done.");
   }
@@ -664,7 +666,7 @@ await shot("25-execution-steps.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("25-execution-steps-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
-const showCount = async (id) => Number((await page.locator(`[role="radiogroup"][aria-label="Show"] [data-show="${id}"] .count`).innerText()).trim());
+const showCount = async (id) => Number((await page.locator(`[role="radiogroup"][aria-label="Show"] [data-show="${id}"] .count`).innerText()).replace(/[()]/g, ""));
 check((await showCount("all")) === (await page.locator(".ex-task").count()) && (await showCount("all")) === (await showCount("running")) + (await showCount("completed")) + (await showCount("failed")), "above the table are All, Running, Completed and Failed with their counts");
 await page.getByLabel("Search executions").fill("zebra crossing");
 check(await until(async () => (await page.locator(".ex-task").count()) === 1 && (await page.locator(".ex-task.open").count()) === 1, 4000), "the search narrows the table, and keeps the task that is open");
@@ -1701,7 +1703,7 @@ check((await page.locator("h1").innerText()) === "Scheduled jobs" && (await page
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Otter report");
-await dialog.getByLabel("What the agent should do").fill("Write the otter report.\n\nSteps:\n1. Read the notes. Use the handbook.\n   - Not the web.\n2) Pick one fact: the best one.\n");
+await dialog.getByLabel("What the agent should do").fill("Write the otter report.\n\nSteps:\n1. Read the notes. Use the handbook.\n   - Not the web.\n   If nobody wrote, use the web.\n2) Pick one fact: the best one.\n");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await page.getByRole("button", { name: "Open the workflow of Otter report" }).click();
@@ -1715,9 +1717,11 @@ await page.getByRole("radio", { name: "Workflows" }).click();
 check((await page.locator('[data-job="Otter report"] [data-job-status]').innerText()) === "Active" && (await page.getByRole("list", { name: "Agentic workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
 await page.locator('[data-job="Otter report"] .body').click();
 const flow = page.locator('[data-workflow="Otter report"]');
-const flowBoxes = () => flow.locator("[data-box]").evaluateAll((all) => all.map((b) => `${b.dataset.box} [${b.querySelector("[data-tag]").textContent}] ${b.dataset.mark}`).join("|"));
-check((await flowBoxes()) === "Trigger [Schedule] none|Read the notes [Nova] none|Pick one fact [Nova] none|Report to the CEO [CEO Update] none" && (await flow.locator("[data-flow-summary]").innerText()) === "Write the otter report."
-  && (await flow.locator(".flow-join").count()) === 3, "a workflow is drawn as boxes from top to bottom: the trigger, the numbered steps with the agent as their tag, and the report");
+const flowBoxes = () => flow.locator("[data-box]").evaluateAll((all) => all.map((b) => `${b.dataset.box}${b.dataset.kind === "decision" ? "" : ` [${b.querySelector("[data-tag]").textContent}]`} ${b.dataset.mark}`).join("|"));
+check((await flowBoxes()) === "Trigger [Schedule] none|Ready to start? none|Read the notes [Nova] none|Nobody wrote? none|Pick one fact [Nova] none|Finished? none|Anything to tell? none|Report to the CEO [CEO Update] none" && (await flow.locator("[data-flow-summary]").innerText()) === "Write the otter report."
+  && (await flow.locator(".fc-join").count()) === 7, `a workflow is drawn as a flowchart: the trigger, the numbered steps with the agent as their tag, the decisions and the report: ${await flowBoxes()}`);
+const ways = () => flow.locator("[data-way]").evaluateAll((all) => all.map((w) => `${w.querySelector(".fc-no")?.textContent ?? "-"} ${w.dataset.way} ${w.dataset.taken}`).join("|"));
+check((await ways()) === "E1 It does not start false|- Use the web. false|E2 The run failed false|- It ends quietly false", `the other ways out are cards, the alerts numbered from the top: ${await ways()}`);
 check((await flow.locator('[data-box="Read the notes"] li').allInnerTexts()).join("|") === "Use the handbook.|Not the web." && /Every day at 7:00/.test(await flow.locator('[data-box="Trigger"]').innerText()) && /Next run/.test(await flow.locator('[data-box="Trigger"]').innerText())
   && (await faceIn(flow.locator('[data-box="Pick one fact"]'))) === autoRobot("Nova") && (await flow.locator('[data-box="Report to the CEO"] li').innerText()) === "The answer appears in CEO Update",
   "each box has its points: the times and the next run, the rest of each step, and where the answer appears");
@@ -1725,33 +1729,50 @@ check((await flow.locator("[data-flow-status]").innerText()) === "Active" && /^W
 await flow.getByRole("button", { name: "Run now" }).click();
 const otterJob = () => member("Nova").schedules.find((x) => x.name === "Otter report");
 const flowRun = await until(() => { const x = readJson("runs.json").find((x) => x.job === otterJob().id); return x?.status === "succeeded" && x; }, 8000);
-check(!!flowRun && await until(async () => (await flowBoxes()) === "Trigger [Schedule] done|Read the notes [Nova] done|Pick one fact [Nova] done|Report to the CEO [CEO Update] done", 4000), "after Run now every box carries the tick of the last run");
+check(!!flowRun && await until(async () => (await flowBoxes()) === "Trigger [Schedule] done|Ready to start? done|Read the notes [Nova] done|Nobody wrote? done|Pick one fact [Nova] done|Finished? done|Anything to tell? done|Report to the CEO [CEO Update] done", 4000), "after Run now every box carries the tick of the last run");
 await shot("31-workflow.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("31-workflow-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
+// Beside the assistant the page is narrow: each card is under its diamond, and nothing is cut off.
+const cardBelow = () => flow.locator(".fc-decide").evaluateAll((all) => all.every((d) => d.querySelector(".fc-card").getBoundingClientRect().top >= d.querySelector("svg").getBoundingClientRect().bottom));
+check(!(await cardBelow()), "on a wide page the other ways stand at the right of the flow");
+await page.getByRole("button", { name: "AI assistant" }).first().click();
+check(await until(cardBelow, 4000) && await flow.evaluate((e) => e.scrollWidth <= e.clientWidth), "on a narrow page each other way is under its diamond, inside the page");
+await flow.locator("[data-box=\"Finished?\"]").scrollIntoViewIfNeeded();
+await shot("31-workflow-narrow.png");
+await page.getByRole("button", { name: "AI assistant" }).first().click();
+await until(async () => !(await cardBelow()), 4000);
 await flow.getByRole("button", { name: "Pause" }).click();
 await until(async () => otterJob().enabled === false && (await flow.locator("[data-flow-status]").innerText()) === "Paused", 8000);
 check(await until(() => otterJob().enabled === false, 4000) && (await flow.locator("[data-flow-status]").innerText()) === "Paused" && await flow.getByRole("button", { name: "Resume" }).isVisible(), `Pause stops its times, and the status says Paused: ${JSON.stringify(otterJob())} ${await flow.locator("[data-flow-status]").innerText()}`);
 await flow.getByRole("button", { name: "Resume" }).click();
 await until(() => otterJob().enabled === true, 4000);
 await flow.getByRole("radio", { name: "Execution" }).click();
-const jobCount = async (id) => Number((await flow.locator(`[data-show="${id}"] .count`).innerText()).trim());
+const jobCount = async (id) => Number((await flow.locator(`[data-show="${id}"] .count`).innerText()).replace(/[()]/g, ""));
 check((await flow.locator(".ex-table thead th").allInnerTexts()).join("|") === "Status|Execution|Start time|End time|Duration|Steps" && (await flow.locator(".ex-task").count()) === 1 && (await jobCount("all")) === 1 && (await jobCount("completed")) === 1 && (await jobCount("processing")) === 0
-  && (await flow.locator("[data-show]").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "")).join("|") === "All|Completed|Processing|Failed|Stopped",
+  && (await flow.locator("[data-show]").allInnerTexts()).map((t) => t.replace(/\s*\(\d+\)$/, "")).join("|") === "All|Completed|Processing|Failed|Stopped",
   "the Execution tab lists this job's runs alone, with the counts of each state");
 const jobRow = flow.locator(".ex-task").first();
-check(/^Today, \d\d:\d\d/.test(await jobRow.locator(".ex-open b").innerText()) && (await jobRow.locator("[data-who]").innerText()) === "Nova · Started by: Run now" && (await jobRow.locator("[data-pill]").innerText()) === "Completed" && (await jobRow.locator("[data-step-line]").innerText()) === "All steps done",
-  "an execution is named by its date and time, with the agent and how it was started");
+check(/^RUN-[0-9A-F]{6}$/.test(await jobRow.locator("[data-run]").innerText()) && /^Sea otters hold hands/.test(await jobRow.locator("[data-words]").innerText()) && /^\d{1,2} [A-Z][a-z]{2} \d{4}\s+\d\d:\d\d:\d\d$/.test(await jobRow.locator("[data-started]").innerText()) && (await jobRow.locator("[data-who]").innerText()) === "Nova · Started by: Run now" && (await jobRow.locator("[data-pill]").innerText()) === "Completed" && (await jobRow.locator("[data-step-line]").innerText()) === "All steps done",
+  "an execution has a name, what it said, the agent, how it was started and the full times");
 await jobRow.locator(".ex-open").click();
-check((await flow.locator(".ex-box").evaluateAll((all) => all.map((b) => b.dataset.step).join("|"))) === "Task comes in|Final answer", "and it opens to its step boxes");
+check((await flow.locator(".ex-box").evaluateAll((all) => all.map((b) => b.dataset.step).join("|"))) === "Trigger|Read the notes|Pick one fact|Report to the CEO" && /Holding hands won/.test(await flow.locator('.ex-box[data-step="Pick one fact"]').innerText()), "and it opens to the steps of the workflow, with what the agent said of them");
+await shot("31-execution.png");
+await page.emulateMedia({ colorScheme: "dark" });
+await shot("31-execution-dark.png");
+await page.emulateMedia({ colorScheme: "light" });
 // A running execution can be stopped.
 delay = 4000;
 await flow.getByRole("radio", { name: "Workflow", exact: true }).click();
 await flow.getByRole("button", { name: "Run now" }).click();
-check(await until(async () => /Read the notes \[Nova\] running\|Pick one fact \[Nova\] running/.test(await flowBoxes()), 4000), "while it runs, the steps of the agent show three dots");
+check(await until(async () => /Read the notes \[Nova\] running\|Nobody wrote\? none\|Pick one fact \[Nova\] none/.test(await flowBoxes()), 4000), "while it runs, the step the agent is at shows three dots");
+await shot("31-workflow-running.png");
 await flow.getByRole("radio", { name: "Execution" }).click();
+check((await flow.locator(".ex-task").first().locator("[data-pill]").innerText()) === "Processing" && (await flow.locator(".ex-task").first().locator("[data-ended]").innerText()) === "In progress" && /so far/.test(await flow.locator(".ex-task").first().locator("[data-duration]").innerText())
+  && (await flow.locator(".ex-task").first().locator("[data-step-line]").innerText()) === "Now at: Read the notes", "a running execution says how long it has run and where it is");
 await flow.getByRole("button", { name: "Stop this execution" }).click();
+check((await until(async () => (await flow.locator(".ex-task").first().locator("[data-step-line]").innerText()) === "Stopped at: Read the notes", 6000)), "a stopped execution says at which step");
 check(await until(async () => (await flow.locator(".ex-task").first().locator("[data-pill]").innerText()) === "Stopped", 6000) && (await jobCount("stopped")) === 1 && (await jobCount("failed")) === 0 && (await flow.getByRole("button", { name: "Stop this execution" }).count()) === 0,
   "Stop ends a running execution, and it is listed as Stopped");
 delay = 0;

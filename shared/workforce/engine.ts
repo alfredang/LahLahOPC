@@ -18,6 +18,7 @@ import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, clea
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { outgoingBody, sendOutgoing } from "./webhooks";
+import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
 import type { PlannerData } from "../types";
 
 export const MAX_MODEL_CALLS = 12;
@@ -190,9 +191,10 @@ export class Engine {
   }
 
   private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, goal, goalName, direct, mode, alone }: Work): Run {
+    const worker = job && parentRunId === null ? this.host.team().members.find((m) => m.id === memberId) : undefined;
     const run: Run = {
       id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
-      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(goal && parentRunId === null ? { goal, ...(goalName ? { goalName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
+      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(worker ? { flow: flowStart(input, worker.name) } : {}), ...(goal && parentRunId === null ? { goal, ...(goalName ? { goalName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
     };
     this.host.addRun(run);
     return run;
@@ -231,16 +233,18 @@ export class Engine {
       if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
 
       const tools = await this.tools(run, member, team, depth, tree);
+      const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
         effort: info.id === "anthropic" ? member.model.effort : "",
-        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : ""),
+        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : ""),
         tools: [...tools.values()].map((t) => t.def),
         input: run.input,
       });
 
-      let calls = 0;
+      // A turn that only says which step the job is at is not one of the calls the agent has for its work.
+      let calls = 0, free = reports ? 2 * run.flow!.length : 0;
       let lastText = "";
       for (;;) {
         const turn = await Promise.race([conversation.next(), stopped]);
@@ -251,13 +255,15 @@ export class Engine {
           break;
         }
         if (turn.text.trim()) lastText = turn.text;
+        const said = reports ? turn.calls.filter((c) => c.name === STEP_TOOL).length : 0;
+        if (free > 0 && said === turn.calls.length) calls--, free--;
         if (calls >= MAX_MODEL_CALLS) {
           // The limit: no further model call, so the tools asked for in this last turn are not run either.
           run.output = `${lastText}${lastText ? "\n\n" : ""}(stopped after ${MAX_MODEL_CALLS} steps)`;
           break;
         }
         const answers: ToolAnswer[] = [];
-        toolCalls += turn.calls.length;
+        toolCalls += turn.calls.length - said;
         for (const call of turn.calls) {
           if (signal?.aborted) break;
           answers.push(await this.call(run, tools, call));
@@ -384,6 +390,13 @@ export class Engine {
       });
     }
     this.memoryTools(add, member, depth, tree);
+    // The agent says where it is only when there is more than one step to be at (spec section 40).
+    if ((run.flow?.length ?? 0) > 1) add(stepTool(run.flow!.length), "note", (i) => {
+      const note = text(i.note), done = stepReport(run.flow!, Number(i.step), text(i.status), note, iso(this.host.now()));
+      if (!done) return err(`There is no step ${i.step}. This job has ${run.flow!.length} steps.`);
+      run.flow = done.flow;
+      return { text: done.line, isError: false, title: done.line, detail: note };
+    });
     // The company ontology, for every agent when there is a page (spec section 26). Read only: the CEO alone writes it.
     const pages = team.ontology ?? [];
     if (pages.length) {

@@ -305,6 +305,9 @@ export interface RunStep {
   detail: string;
 }
 
+/** One step of a workflow as its agent reported it during a run (spec section 40). */
+export interface FlowState { title: string; state: "waiting" | "running" | "done" | "skipped" | "failed"; startedAt: string | null; endedAt: string | null; note: string }
+
 export interface Run {
   id: string;
   parentRunId: string | null;
@@ -327,6 +330,8 @@ export interface Run {
   job?: string;
   /** The name that job had when the run started, for when the job is gone. */
   jobName?: string;
+  /** The steps of that job as they were when it started, and what the agent reported. Kept on the device with the run. */
+  flow?: FlowState[];
   /** The id of the company goal whose loop started it (spec section 36), and the goal's name then. Kept on the device with the run. */
   goal?: string;
   goalName?: string;

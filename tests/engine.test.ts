@@ -2,7 +2,7 @@
 // format and in Claude's format (through the real Anthropic SDK). No real API, no real key.
 import { afterEach, describe, expect, it } from "vitest";
 import { Dispatcher, NEEDS_HUMAN, TIMED_OUT, TRIAGE_PROMPT } from "../shared/workforce/dispatcher";
-import { CONSENT_NEEDED, Engine, HUMAN_APPROVES, TOO_DEEP } from "../shared/workforce/engine";
+import { CONSENT_NEEDED, Engine, HUMAN_APPROVES, MAX_MODEL_CALLS, TOO_DEEP } from "../shared/workforce/engine";
 import { listModels } from "../shared/workforce/models";
 import { COLLABORATION, KNOWLEDGE_INTRO, MEMORY_INTRO, REMEMBER_HINT, ceoText, systemPrompt } from "../shared/workforce/prompt";
 import { providerInfo } from "../shared/workforce/providers";
@@ -640,5 +640,42 @@ describe("model lists, connectors and outgoing webhooks in a run", () => {
     expect(run.steps[0]).toMatchObject({ kind: "note", title: "Saved to memory", detail: "The owner prefers short reports" });
     await new Engine(host).start(atlas.id, "Again", "task").done;
     expect(systemOf(chats(stub).at(-1)!)).toContain(`## Your memory\n${MEMORY_INTRO}\n- 2026-12-24: The owner prefers short reports`);
+  });
+});
+
+describe("spec section 40: the agent says which step of its job it is at", () => {
+  const JOB = "Write the report.\n1. Read the data.\n2. Write it down.";
+  it("a job with two steps has the tool, and its run keeps what was reported", async () => {
+    const { team, nova } = trio();
+    const steps = [toolCall("workflow_step", { step: 1 }), toolCall("workflow_step", { step: 2, note: "Halfway" }), toolCall("workflow_step", { step: 9 })];
+    const stub = await provider((req) => ({ json: steps[toolMessages(req).length] ?? say("Done.") }));
+    const host = fakeHost(team, stub.url);
+    const run = await new Engine(host).start(nova.id, JOB, "jobnow", { job: "j1", jobName: "Report" }).done;
+    expect([run.status, run.output, run.flow!.map((s) => [s.title, s.state, s.note])]).toEqual(["succeeded", "Done.", [["Read the data", "done", ""], ["Write it down", "running", "Halfway"]]]);
+    const seen = chats(stub);
+    expect(systemOf(seen[0]).endsWith("Say nothing about it in your answer.")).toBe(true);
+    expect(systemOf(seen[0])).toContain("## The steps of this job\n");
+    expect(toolMessages(seen.at(-1)!).map((m) => m.content)).toEqual(["Step 1 started: Read the data", "Step 2 started: Write it down", "There is no step 9. This job has 2 steps."]);
+    // Notes of the run, not tool calls.
+    expect(run.steps.slice(0, 2).map((s) => [s.kind, s.title])).toEqual([["note", "Step 1 started: Read the data"], ["note", "Step 2 started: Write it down"]]);
+  });
+
+  it("turns with nothing but reports do not use up the limit of model calls", async () => {
+    const { team, nova } = trio();
+    const stub = await provider(() => ({ json: toolCall("workflow_step", { step: 1 }) }));
+    await new Engine(fakeHost(team, stub.url)).start(nova.id, JOB, "schedule", { job: "j1" }).done;
+    expect(chats(stub)).toHaveLength(MAX_MODEL_CALLS + 4);
+  });
+
+  it("a job with one step, a task and a hand-over have no such tool", async () => {
+    const { team, atlas, nova } = trio();
+    const stub = await provider((req) => ({ json: isAgent(req, "Atlas") && !toolMessages(req).length ? toolCall("delegate_task", { to: "nova", task: JOB }) : say("ok") }));
+    const engine = new Engine(fakeHost(team, stub.url));
+    const one = await engine.start(nova.id, "Say hello.", "schedule", { job: "j1" }).done;
+    const task = await engine.start(nova.id, JOB, "task").done;
+    await engine.start(atlas.id, JOB, "schedule", { job: "j2" }).done;
+    expect([one.flow!.map((s) => s.title), task.flow]).toEqual([["Nova does the work"], undefined]);
+    const has = chats(stub).map((r) => [isAgent(r, "Atlas"), r.body.tools.some((t: any) => t.function.name === "workflow_step")]);
+    expect(has).toEqual([[false, false], [false, false], [true, true], [false, false], [true, true]]);
   });
 });
