@@ -5,6 +5,7 @@
 The app is a company, not a to-do list: work is Projects and Tasks, and time is Schedules.
 
 ### Added
+- Connectors, Skills and Channels are cards, three in a row. A chat app's card has Details, which shows the agents connected to it. Projects and Agentic workflows have a Cards or List switch.
 - Executions of a task. Each task row has "Executions" with their count. Open, it lists every time the task was run in
   the same table as a workflow (status, start, end, duration, steps), and an open row shows its steps as boxes.
 - A task belongs to a project: the task form has Project, the row shows it, and the team's work on the task carries it.

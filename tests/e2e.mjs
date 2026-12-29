@@ -704,6 +704,7 @@ const notes = http.createServer((req, res) => {
 await new Promise((r) => notes.listen(0, "127.0.0.1", r));
 const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
+check(await page.evaluate(() => { const top = [...document.querySelectorAll(".gallery.cards > li")].slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)); return top.length === 4 && top[0] === top[1] && top[1] === top[2] && top[3] > top[2]; }), "connectors ready to connect are cards, three in a row");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
 check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|REA|Notion with a token|own"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
@@ -1496,8 +1497,12 @@ await goalsBox.getByLabel("Achieved: Sell online").click();
 check(await until(() => team().goals[1].achieved === true && !("achieved" in team().goals[0]), 4000), "a goal is ticked as achieved");
 await shot("26-goals.png");
 await nav("Projects");
+check((await page.locator('[data-projects-page] .rows.cards > li').count()) >= 1 && (await page.locator('[data-projects-page] [role="radio"][aria-checked="true"]').innerText()) === "Cards" && (await page.locator("[data-projects-page] details[data-project]").count()) === 0, "projects are cards first, and none is open");
+await page.locator("[data-projects-page]").getByRole("radio", { name: "List" }).click();
+check(await until(async () => (await page.locator("[data-projects-page] details[data-project]").count()) >= 1 && (await page.locator("[data-projects-page] .rows.cards").count()) === 0, 4000) && (await page.evaluate(() => localStorage.getItem("projects.layout"))) === "list", "the switch shows the projects as a list, and the choice is kept on this device");
+await page.locator("[data-projects-page]").getByRole("radio", { name: "Cards" }).click();
 const proj = page.locator('[data-projects-page] [data-project="Otter launch"]');
-await proj.locator("> summary").click();
+await page.locator('[data-project-card="Otter launch"]').getByRole("button", { name: "Details" }).click();
 await proj.getByRole("button", { name: "Open again" }).click();
 await until(() => !project().archived, 4000);
 check(!("goal" in project()) && (await proj.getByLabel("Goal", { exact: true }).locator("option").allInnerTexts()).join("|") === "No goal|Open a second shop|Sell online (achieved)", "the Projects page is under Work, and a project has a menu of the company's goals");
@@ -1513,7 +1518,7 @@ await goalsBox.getByRole("button", { name: "Remove goal: Sell online" }).click()
 check(await until(() => team().goals.length === 1, 4000), "a goal is removed");
 // New task on a project: the composer opens with the project chosen, and the agent is told the goal.
 await nav("Projects");
-await proj.locator("> summary").click();
+await page.locator('[data-project-card="Otter launch"]').getByRole("button", { name: "Details" }).click();
 await proj.getByRole("button", { name: "New task" }).click();
 check(await until(async () => (await page.getByLabel("Project", { exact: true }).locator("option:checked").innerText().catch(() => "")) === "Otter launch", 4000), "New task on a project opens the new-task box with the project chosen");
 await page.getByLabel("Assign to").selectOption({ label: "Nova, Market Researcher" });
@@ -1525,7 +1530,7 @@ const goalPrompt = seen.slice(goalCalls).find((r) => r.body?.messages)?.body.mes
 check(mascot?.projectId === project().id && goalPrompt.includes("## The Otter launch project\nIt serves the goal: Open a second kite shop.\nThe otter exhibit opens in March."), "and the project's part of the prompt starts with the goal it serves");
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
 await nav("Projects");
-await proj.locator("> summary").click();
+await page.locator('[data-project-card="Otter launch"]').getByRole("button", { name: "Details" }).click();
 check(await until(async () => (await proj.locator("[data-project-task]").first().getAttribute("data-project-task")) === "Name the otter mascot", 4000) && /2 tasks/.test(await proj.locator("> summary").innerText()), `the new task is first on the project's list: ${await proj.locator("[data-project-task]").evaluateAll((a) => a.map((e) => e.dataset.projectTask).join("|"))} ${await proj.locator("> summary").innerText()}`);
 // A project has an assignee, and its tasks go to its members (spec section 34).
 check((await proj.locator("[data-project-assignee]").innerText()) === "Not assigned", "a project with no assignee says so");
@@ -1537,7 +1542,7 @@ check(await until(async () => (await page.getByLabel("Assign to").locator("optio
 const outsider = await page.evaluate(([projectId, to]) => window.workforce.giveTask({ text: "Count the kites", projectId, to }), [project().id, member("Atlas").id]);
 check(outsider.ok === false && outsider.error === "This task belongs to the project Otter launch. Give it to one of the project's members.", "given to someone outside the project, the app refuses with the project's name");
 await nav("Projects");
-await proj.locator("> summary").click();
+await page.locator('[data-project-card="Otter launch"]').getByRole("button", { name: "Details" }).click();
 await proj.getByLabel("Assigned to").selectOption({ index: 0 });
 check(await until(() => !("memberId" in project()) && !("teamId" in project()), 4000), "and to no one again");
 await shot("27-projects.png");
@@ -1666,6 +1671,13 @@ check(await until(() => !("ontology" in team()), 4000), "with the last page dele
 
 // 15j. Agentic workflows (spec section 27): a scheduled job as a flow, and its executions
 await nav("Scheduled jobs");
+{
+  const list = page.locator('ul[aria-label="Agentic workflows"]');
+  check((await list.getAttribute("data-layout")) === "cards" && await page.evaluate(() => getComputedStyle(document.querySelector('ul[aria-label="Agentic workflows"]')).display === "grid"), "agentic workflows are cards first");
+  await page.getByRole("radiogroup", { name: "Show as" }).getByRole("radio", { name: "List" }).click();
+  check(await until(async () => (await list.getAttribute("data-layout")) === "list", 4000) && (await page.evaluate(() => localStorage.getItem("workflows.layout"))) === "list", "the switch shows the workflows as a list, and the choice is kept");
+  await page.getByRole("radiogroup", { name: "Show as" }).getByRole("radio", { name: "Cards" }).click();
+}
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Otter report");
@@ -1939,6 +1951,14 @@ for (const [name, members, file] of [["Drama Mama", 17, "18-drama.png"], ["Kopi 
   chats.telegram("let me in", 8);
   chats.telegram(`/start ${code}`);
   await row.getByText("Connected", { exact: true }).waitFor();
+  {
+    const card = page.locator('[data-chat-app="telegram"]');
+    check((await card.locator("[data-chat-count]").innerText()) === "1 connected" && (await card.locator("[data-chat-agents]").innerText()) === `Connected: ${agent}`, "a chat app's card says which agents are connected");
+    await card.getByRole("button", { name: "Hide details of Telegram" }).click();
+    const hidden = await until(async () => (await row.count()) === 0, 4000);
+    await card.getByRole("button", { name: "Details of Telegram", exact: true }).click();
+    check(hidden && await until(() => row.isVisible(), 4000), "Details opens the agents connected to that app, and closes them");
+  }
   chats.telegram("Write a haiku");
   const told = await until(() => chats.sent("telegram")[1]);
   check(await until(() => { const r = readJson("runs.json").find((x) => x.origin === "telegram"); return r?.status === "succeeded" && r.output === told; }), "a message from the phone is a task, and its answer goes back to the chat");

@@ -86,6 +86,14 @@ export function Toggle({ label, hint, checked, disabled, onChange }: { label: st
   );
 }
 
+/** Cards, three in a row, or a list (spec section 35): the choice of one page, kept on this device. */
+export type Layout = "cards" | "list";
+export const LAYOUTS: [Layout, string][] = [["cards", "Cards"], ["list", "List"]];
+export function useLayout(key: string): [Layout, (next: Layout) => void] {
+  const [layout, set] = useState<Layout>(() => (localStorage.getItem(key) === "list" ? "list" : "cards"));
+  return [layout, (next) => { localStorage.setItem(key, next); set(next); }];
+}
+
 export function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick(v: T): void }) {
   return (
     <div className="seg" role="radiogroup" aria-label={label}>

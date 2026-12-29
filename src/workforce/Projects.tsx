@@ -1,6 +1,6 @@
 // Projects, under Work (spec sections 20 and 24): each project with the goal it serves, what it is about, its memory
 // and its tasks, newest first. The same row, without the tasks, is the project level of the Memory page.
-import { Archive, ArchiveRestore, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, FolderKanban, Plus } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { allTasks } from "../../shared/workforce/log";
@@ -13,7 +13,7 @@ import { STATUS_NAME } from "./Board";
 import { ConfirmButton } from "./ConfirmButton";
 import { Memory } from "./Memory";
 import { topRuns } from "./Runs";
-import { assignee, attempt, clock, draftTask, nameOf, useShell } from "./ui";
+import { LAYOUTS, Seg, assignee, attempt, clock, draftTask, nameOf, useLayout, useShell } from "./ui";
 
 export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "2 instructions, 5 notes", or "Nothing saved yet". */
@@ -35,7 +35,7 @@ export function projectWork(state: WorkforceState, projectId: string): Work[] {
 }
 
 /** One project. `state` adds its tasks and "New task": the Projects page has them, the Memory page does not. */
-export function ProjectRow({ project, team, state }: { project: Project; team: Team; state?: WorkforceState }) {
+export function ProjectRow({ project, team, state, open = false }: { project: Project; team: Team; state?: WorkforceState; open?: boolean }) {
   const shell = useShell();
   const [draft, setDraft] = useState({ name: project.name, about: project.about ?? "" });
   const [error, setError] = useState("");
@@ -51,7 +51,7 @@ export function ProjectRow({ project, team, state }: { project: Project; team: T
     void attempt(window.workforce.edit({ type: "project.assign", id: project.id, ...(to && "teamId" in to ? { teamId: to.teamId } : to ? { memberId: to.to } : {}) }), setError);
   };
   return (
-    <details className="sub" data-project={project.name}>
+    <details className="sub" data-project={project.name} open={open || undefined}>
       <summary><b className="clip">{project.name}</b>{project.archived && <span className="tag">Archived</span>}{project.goal && <span className="tag good clip" data-project-goal>{project.goal}</span>}{state && <span className="tag" data-project-assignee>{assigneeName(assigned)}</span>} <small>{state ? `${many(work.length, "task")} · ` : ""}{counts(team, { project: project.id })}</small></summary>
       <label>Name<input className="field" aria-label="Project name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onBlur={() => save()} /></label>
       {(goals.length > 0 || project.goal) && (
@@ -128,13 +128,41 @@ export function AddProject() {
 
 export function Projects({ state }: { state: WorkforceState }) {
   const { team } = state;
+  const shell = useShell();
   const projects = team.projects ?? [];
+  const [layout, setLayout] = useLayout("projects.layout");
+  const [open, setOpen] = useState("");
+  const opened = projects.find((p) => p.id === open);
   return (
     <div className="settings wide" data-projects-page>
       <div className="card">
         <p>A project is a piece of work that serves one company goal. Pick it when you give a task, and the agents on it read what it is about and what it remembers.</p>
         <AddProject />
-        {projects.map((p) => <ProjectRow key={p.id} project={p} team={team} state={state} />)}
+        <Seg label="Show as" value={layout} options={LAYOUTS} onPick={setLayout} />
+        {layout === "list" ? projects.map((p) => <ProjectRow key={p.id} project={p} team={team} state={state} />) : (
+          <>
+            {projects.length > 0 && (
+              <ul className="rows cards" aria-label="Projects">
+                {projects.map((p) => {
+                  const tasks = projectWork(state, p.id).length;
+                  return (
+                    <li key={p.id} className={`row member${p.id === open ? " picked" : ""}`} data-project-card={p.name}>
+                      <div className="body">
+                        <span className="title"><FolderKanban size={16} />{p.name}</span>
+                        <span className="tags"><span className="tag">{assigneeName(projectAssignee(team, p))}</span><span className="tag">{many(tasks, "task")}</span>{p.archived && <span className="tag">Archived</span>}</span>
+                        {p.goal && <span className="meta"><span className="clip">Goal: {p.goal}</span></span>}
+                        {p.about && <span className="about">{p.about}</span>}
+                      </div>
+                      <button type="button" className="btn" aria-expanded={p.id === open} onClick={() => setOpen(p.id === open ? "" : p.id)}>{p.id === open ? "Hide details" : "Details"}</button>
+                      {!p.archived && <button type="button" className="btn" aria-label={`New task in ${p.name}`} onClick={() => { draftTask({ projectId: p.id }); shell.go("tasks", "live"); }}><Plus size={13} />New task</button>}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {opened && <ProjectRow key={opened.id} project={opened} team={team} state={state} open />}
+          </>
+        )}
         {projects.length === 0 && <p className="hint">No projects yet.</p>}
       </div>
     </div>

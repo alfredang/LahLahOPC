@@ -1,6 +1,6 @@
 // Channels: chatting with the agents from the owner's phone. A bot of its own for each agent, in Telegram, Discord or Slack.
 import { Hash, MessagesSquare, Send, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChannelInput, WorkforceState } from "../../shared/bridge";
 import { CHANNELS, CHANNEL_KINDS, botLink, channelKey, discordInvite, readChannelKey, slackSetup, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens } from "../../shared/workforce/channels";
 import { thisComputer } from "../platform";
@@ -15,11 +15,21 @@ export function Channels({ state }: { state: WorkforceState }) {
   const agents = state.team.members.filter((m) => m.kind === "agent");
   const [open, setOpen] = useState<{ kind: ChannelKind; memberId?: string } | null>(null);
   const [error, setError] = useState("");
+  /** The chat app whose connected agents are shown under the cards. */
+  const [detail, setDetail] = useState<ChannelKind | "">(() => { const first = Object.keys(state.device.channels).map(readChannelKey).find(Boolean); return first ? first.kind : ""; });
   const now = useNow(Object.values(state.channels).some((s) => s.code));
   const linked = Object.entries(state.device.channels).flatMap(([key, link]) => {
     const at = readChannelKey(key), agent = agents.find((m) => m.id === at?.memberId);
     return at && agent ? [{ key, link, agent, ...at, status: state.channels[key] ?? ({ state: "connecting" } as ChannelStatus) }] : [];
   });
+  // A chat that has just been connected opens its app's details, so its code is in view.
+  const keys = linked.map((l) => l.key).join("|");
+  const known = useRef(keys);
+  useEffect(() => {
+    const before = known.current.split("|"), added = linked.find((l) => !before.includes(l.key));
+    known.current = keys;
+    if (added) setDetail(added.kind);
+  }, [keys]); // eslint-disable-line react-hooks/exhaustive-deps
   // The first message is a task, so the question about what agents send comes before it.
   const connect = async (kind: ChannelKind, memberId?: string) => {
     if (await shell.consent()) setOpen({ kind, memberId });
@@ -30,9 +40,33 @@ export function Channels({ state }: { state: WorkforceState }) {
         <p>Chat with your agents from your phone. They answer only you, with the same memory and tools as here, and ask in the chat before they send, change or delete something. It works only while LahLah OPC is open and {thisComputer} is awake.</p>
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
-      {linked.length === 0 ? <p data-no-channels>{agents.length ? "No chats yet. Pick an app below." : "No agents yet. Add one on the Agent page first."}</p> : (
+      {linked.length === 0 && <p data-no-channels>{agents.length ? "No chats yet. Pick an app below." : "No agents yet. Add one on the Agent page first."}</p>}
+      <ul className="gallery cards" aria-label="Chat apps">
+        {CHANNEL_KINDS.map((kind) => {
+          const Icon = ICONS[kind];
+          const on = linked.filter((l) => l.kind === kind);
+          return (
+            <li key={kind} data-chat-app={kind} className={detail === kind ? "picked" : undefined}>
+              <Icon size={18} />
+              <div>
+                <b>{CHANNELS[kind].label}</b><span className={`tag${on.length ? " good" : ""}`} data-chat-count>{on.length ? `${on.length} connected` : "Not connected"}</span>
+                <p>{CHANNELS[kind].about}</p>
+                <p data-chat-agents>{on.length ? `Connected: ${on.map((l) => l.agent.name).join(", ")}` : "No agent connected."}</p>
+              </div>
+              <span className="buttons">
+                <button type="button" className="btn" aria-label={`Connect ${CHANNELS[kind].label}`} disabled={!agents.length} onClick={() => void connect(kind)}>Connect</button>
+                <button type="button" className="btn" aria-label={`${detail === kind ? "Hide details of" : "Details of"} ${CHANNELS[kind].label}`} aria-expanded={detail === kind} onClick={() => setDetail(detail === kind ? "" : kind)}>{detail === kind ? "Hide details" : "Details"}</button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {detail && (
+        <section data-channel-details={detail}>
+          <h2>{CHANNELS[detail].label}: agents connected</h2>
+          {linked.every((l) => l.kind !== detail) ? <p className="hint">No agent is connected to {CHANNELS[detail].label} yet. Connect one on its card.</p> : (
         <ul className="rows" aria-label="Channels">
-          {linked.map(({ key, kind, memberId, agent, link, status }) => {
+          {linked.filter((l) => l.kind === detail).map(({ key, kind, memberId, agent, link, status }) => {
             const { label } = CHANNELS[kind], channel = { kind, memberId };
             return (
               <li key={key} className="row member channel" data-channel={`${agent.name} ${label}`}>
@@ -54,20 +88,9 @@ export function Channels({ state }: { state: WorkforceState }) {
             );
           })}
         </ul>
+          )}
+        </section>
       )}
-      <h2>Chat apps</h2>
-      <ul className="gallery" aria-label="Chat apps">
-        {CHANNEL_KINDS.map((kind) => {
-          const Icon = ICONS[kind];
-          return (
-            <li key={kind} data-chat-app={kind}>
-              <Icon size={18} />
-              <div><b>{CHANNELS[kind].label}</b><p>{CHANNELS[kind].about}</p></div>
-              <button type="button" className="btn" aria-label={`Connect ${CHANNELS[kind].label}`} disabled={!agents.length} onClick={() => void connect(kind)}>Connect</button>
-            </li>
-          );
-        })}
-      </ul>
       {open && <Connector {...open} state={state} onClose={() => setOpen(null)} />}
     </div>
   );

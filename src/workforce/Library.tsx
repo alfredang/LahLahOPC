@@ -54,7 +54,7 @@ export function Connectors({ state }: { state: WorkforceState }) {
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
       {team.connectors.length === 0 ? <p data-no-connectors>No connectors yet. Pick one below, or add your own.</p> : (
-        <ul className="rows" aria-label="Connectors">
+        <ul className="rows cards" aria-label="Connectors">
           {team.connectors.map((c) => (
             <li key={c.id} className={`row member${c.enabled ? "" : " off"}`} data-connector={c.name}>
               <button type="button" className="body" onClick={() => open(c, false)}>
@@ -71,7 +71,7 @@ export function Connectors({ state }: { state: WorkforceState }) {
         </ul>
       )}
       <h2>Ready to connect</h2>
-      <ul className="gallery" aria-label="Ready to connect">
+      <ul className="gallery cards" aria-label="Ready to connect">
         {GALLERY.map((item) => {
           const Icon = ICONS[item.id] ?? Cable;
           const c = team.connectors.find((x) => x.url === item.url);
@@ -254,7 +254,7 @@ export function Skills({ state }: { state: WorkforceState }) {
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
       {team.skills.length === 0 ? <p className="empty">No skills yet. Add one from the library, or write your own: your house style is a good first one.</p> : (
-        <ul className="rows" aria-label="Skills">
+        <ul className="rows cards" aria-label="Skills">
           {team.skills.map((s) => {
             const users = team.members.filter((m) => m.skillIds.includes(s.id)).length;
             return (

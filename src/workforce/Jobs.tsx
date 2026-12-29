@@ -15,7 +15,7 @@ import { Onboarding, OnboardingRow } from "./Onboarding";
 import { thisComputer, tray } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
-import { Modal, Seg, StartTeam, Switch, attempt, clock, useNow, useShell } from "./ui";
+import { LAYOUTS, Modal, Seg, StartTeam, Switch, attempt, clock, useLayout, useNow, useShell } from "./ui";
 
 /** The next run as this computer will start it: an interval counts from its last run, or from when the job was first seen. */
 function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date | null {
@@ -35,6 +35,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
   /** The workflow that is open, by the id of its job. */
   const [openJob, setOpenJob] = useState("");
   const [now, setNow] = useState(() => new Date());
+  const [layout, setLayout] = useLayout("workflows.layout");
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(t);
@@ -65,6 +66,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
     <div className="wf">
       <div className="wf-bar">
         <p>Agentic workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
+        <Seg label="Show as" value={layout} options={LAYOUTS} onPick={setLayout} />
         {agents.length > 0
           ? <button className="btn primary" onClick={() => setEditing({ memberId: (coordinator(team) ?? agents[0]).id, schedule: newSchedule(), isNew: true })}>New scheduled job</button>
           : team.members.length === 0 ? <StartTeam onError={setError} /> : <button className="btn" onClick={() => shell.go("agent")}>Add an agent first</button>}
@@ -76,7 +78,7 @@ export function Jobs({ state }: { state: WorkforceState }) {
       {error && <p className="run-error" role="alert">{error}</p>}
       {jobs.length === 0 && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three tasks that matter most.”</p>}
       {(jobs.length > 0 || agents.length > 0) && (
-        <ul className="rows members" aria-label="Agentic workflows">
+        <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label="Agentic workflows" data-layout={layout}>
           {agents.length > 0 && <OnboardingRow team={team} onOpen={() => setOpenJob(ONBOARDING_ROW)} />}
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";

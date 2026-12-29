@@ -741,3 +741,29 @@ button.flow:hover { background: var(--select); }
 .task-facts dt { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 .task-facts dd { margin: 2px 0 0; font-weight: 500; }
 .task-card { grid-template-columns: auto 1fr auto; align-items: center; }
+
+/* Cards, three in a row (spec section 35): connectors, skills, chat apps, and projects and workflows shown as cards. */
+.rows.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; background: none; border: 0; border-radius: 0; overflow: visible; }
+.rows.cards > .row { flex-wrap: wrap; justify-content: flex-end; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.rows.cards > .row:hover { background: var(--panel); border-color: var(--line-strong); }
+.rows.cards > .row.picked, .gallery.cards > li.picked { border-color: var(--ember); }
+.rows.cards > .row > .body { flex: 1 0 100%; padding: 0; align-self: flex-start; }
+.rows.cards > .row > .avatar { display: none; }
+.rows.cards > .row > .switch, .rows.cards > .row > .body + .btn { margin-right: auto; }
+.rows.cards .title { font-weight: 600; }
+.rows.cards .title > svg { color: var(--ember-ink); vertical-align: -3px; margin-right: 7px; }
+.rows.cards .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rows.cards .tags .tag { margin-left: 0; }
+.rows.cards .meta { flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; }
+.rows.cards .meta > span { flex: 0 1 auto; }
+.rows.cards .meta > .clip, .rows.cards .about { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rows.cards .about { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+.rows.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; }
+.rows.cards > [data-job="Agent onboarding"] > .avatar { display: grid; }
+.rows.cards > [data-job="Agent onboarding"] > .body { flex: 1; }
+.gallery.cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }
+.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons { grid-column: 1 / -1; justify-self: start; }
+.gallery.cards b + .tag { margin-left: 8px; }
+@media (max-width: 900px) { .rows.cards, .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
+[data-projects-page] .seg { justify-self: start; width: fit-content; }
