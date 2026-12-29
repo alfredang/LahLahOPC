@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, type IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, utilityProcess, type IpcMainInvokeEvent } from "electron";
 import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import { readSkillFile } from "../shared/workforce/library";
@@ -23,6 +23,35 @@ const NAME = "LahLah OPC";
 const isMac = process.platform === "darwin";
 const ORIGIN = "app://lahlah/";
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Starts the process that holds the WhatsApp link: app-dist/whatsapp.mjs, with its library inside, in a utility
+ * process. The folder of the sign-in goes in its environment. Tests only: a stand-in that never reaches WhatsApp.
+ */
+function whatsAppLine(folder: string) {
+  const script = (!app.isPackaged && process.env.LAHLAH_OPC_WHATSAPP_BRIDGE) || path.join(here, "whatsapp.mjs");
+  const child = utilityProcess.fork(script, [], { env: { ...process.env, LAHLAH_OPC_WHATSAPP_DIR: folder }, stdio: ["ignore", "ignore", "pipe"], serviceName: "LahLah OPC WhatsApp" });
+  let words = "", up = false, gone = false;
+  const early: object[] = [];
+  child.stderr?.on("data", (chunk: Buffer) => { words = (words + chunk.toString()).slice(-300); });
+  child.once("spawn", () => {
+    up = true;
+    for (const message of early.splice(0)) child.postMessage(message);
+  });
+  child.once("exit", () => { gone = true; });
+  return {
+    post: (message: object) => {
+      if (gone) return;
+      if (up) child.postMessage(message);
+      else early.push(message);
+    },
+    on: (listener: (message: unknown) => void) => void child.on("message", listener),
+    onExit: (listener: (lastWords: string) => void) => void child.once("exit", () => listener(words.trim().split("\n").at(-1) ?? "")),
+    kill: () => {
+      if (!gone) child.kill();
+    },
+  };
+}
 const distDir = path.resolve(here, "..", "dist");
 
 app.setName(NAME);
@@ -232,6 +261,7 @@ if (!app.requestSingleInstanceLock()) {
       // Tests only: the app that people install talks to the real ones.
       chatApi: app.isPackaged ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CHAT_API ?? "{}") as object),
       signalCli: app.isPackaged || !process.env.LAHLAH_OPC_SIGNAL_CLI ? undefined : (JSON.parse(process.env.LAHLAH_OPC_SIGNAL_CLI) as string[]),
+      whatsApp: whatsAppLine,
       openBrowser: async (url) => {
         if (!allowedUrl(url)) throw new Error("Not a web address.");
         await shell.openExternal(url);

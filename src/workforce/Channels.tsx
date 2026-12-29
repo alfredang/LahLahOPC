@@ -1,7 +1,8 @@
 // Channels: chatting with the agents from the owner's phone. In Telegram every agent has a bot of its own; in Discord,
-// Slack, Matrix, Mattermost and Signal the chosen agents share one bot (spec section 28).
-import { AtSign, Hash, MessageCircle, MessagesSquare, Network, Send, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+// Slack, Matrix, Mattermost and Signal the chosen agents share one bot (spec section 28), and in WhatsApp one linked number.
+import { AtSign, Hash, MessageCircle, MessagesSquare, Network, Phone, Send, type LucideIcon } from "lucide-react";
+import qrcode from "qrcode-generator";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChannelInput, WorkforceState } from "../../shared/bridge";
 import { CHANNELS, CHANNEL_KINDS, SHARED, WEBHOOK_ONLY, botLink, channelKey, discordInvite, isShared, readChannelKey, slackSetup, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens, type SharedKind } from "../../shared/workforce/channels";
 import { secureStorage, thisComputer } from "../platform";
@@ -9,8 +10,8 @@ import { ConfirmButton } from "./ConfirmButton";
 import { Link } from "./Library";
 import { Modal, SecretInput, Toggle, attempt, useNow, useShell } from "./ui";
 
-const ICONS: Record<ChannelKind, LucideIcon> = { telegram: Send, discord: MessagesSquare, slack: Hash, matrix: Network, mattermost: AtSign, signal: MessageCircle };
-const stateWord = (status: ChannelStatus, link: ChannelLink) => (status.state === "failed" ? "Not working" : status.state === "connecting" ? "Connecting…" : link.user ? "Connected" : "Waiting for you");
+const ICONS: Record<ChannelKind, LucideIcon> = { telegram: Send, whatsapp: Phone, discord: MessagesSquare, slack: Hash, matrix: Network, mattermost: AtSign, signal: MessageCircle };
+const stateWord = (status: ChannelStatus, link: ChannelLink) => (status.qr ? "Scan the code" : status.state === "failed" ? "Not working" : status.state === "connecting" ? "Connecting…" : link.user ? "Connected" : "Waiting for you");
 
 export function Channels({ state }: { state: WorkforceState }) {
   const shell = useShell();
@@ -39,7 +40,7 @@ export function Channels({ state }: { state: WorkforceState }) {
   return (
     <div className="wf">
       <div className="wf-bar">
-        <p>Chat with your agents from your phone. In Telegram every agent has a bot of its own; in the other services the agents you choose share one. They answer only you, with the same memory and tools as here, and ask in the chat before they send, change or delete something. It works only while LahLah OPC is open and {thisComputer} is awake.</p>
+        <p>Chat with your agents from your phone. In Telegram every agent has a bot of its own; in the other services the agents you choose share one chat. They answer only you, with the same memory and tools as here, and ask in the chat before they send, change or delete something. It works only while LahLah OPC is open and {thisComputer} is awake.</p>
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
       {Object.keys(state.device.channels).length === 0 && <p data-no-channels>{agents.length ? "No chats yet. Pick an app below." : "No agents yet. Add one on the Agent page first."}</p>}
@@ -101,7 +102,7 @@ export function Channels({ state }: { state: WorkforceState }) {
         <b>Not possible from a desk computer</b>
         <p>{WEBHOOK_ONLY.join(", ")} deliver messages only to a public web address, which {thisComputer} does not have. They would need a server of your own on the internet.</p>
       </section>
-      {open && <Connector {...open} state={state} onClose={() => setOpen(null)} />}
+      {open && (open.kind === "whatsapp" ? <WhatsAppConnector state={state} onClose={() => setOpen(null)} /> : <Connector {...open} state={state} onClose={() => setOpen(null)} />)}
     </div>
   );
 }
@@ -133,6 +134,7 @@ function SharedDetails({ kind, state, now, onConnect, onError }: { kind: SharedK
   const code = status.code && (status.until ?? 0) > now ? status.code : "";
   const chosen = link?.agents ?? [];
   const reached = agents.filter((m) => chosen.includes(m.id));
+  const whatsApp = kind === "whatsapp";
   return (
     <section data-channel-details={kind}>
       <h2>{label}: agents connected</h2>
@@ -148,15 +150,15 @@ function SharedDetails({ kind, state, now, onConnect, onError }: { kind: SharedK
               <span className="title">{label}
                 <span className={`tag${status.state === "on" && link.user ? " good" : ""}`}>{stateWord(status, link)}</span>
               </span>
-              <span className="meta"><span className="clip">{link.bot}{link.user && link.name ? `, with ${link.name}` : ""}</span></span>
+              <span className="meta"><span className="clip">{whatsApp ? (link.bot ? `Linked number: +${link.bot}` : status.note ?? "Not linked yet") : link.bot}{link.user && link.name ? `, with ${link.name}` : ""}</span></span>
             </div>
             <span className="buttons">
               {status.state === "failed" && <button type="button" className="btn" onClick={onConnect}>Connect again</button>}
-              {link.user && !code && <button type="button" className="btn" onClick={() => void attempt(window.workforce.pairChannel(channel), onError)}>Pair another account</button>}
+              {!whatsApp && link.user && !code && <button type="button" className="btn" onClick={() => void attempt(window.workforce.pairChannel(channel), onError)}>Pair another account</button>}
               <ConfirmButton label="Disconnect" onConfirm={() => void attempt(window.workforce.disconnectChannel(channel), onError)} />
             </span>
             {status.problem && <p className="run-error" role="status">{status.problem}</p>}
-            {code ? (
+            {whatsApp ? <WhatsAppLink link={link} status={status} onError={onError} /> : code ? (
               <div className="pairing" data-pairing>
                 <code>{code}</code>
                 <div>
@@ -175,13 +177,145 @@ function SharedDetails({ kind, state, now, onConnect, onError }: { kind: SharedK
                   <label key={m.id}><input type="checkbox" checked={chosen.includes(m.id)} onChange={(e) => void attempt(window.workforce.setChannel(channel, { agents: e.target.checked ? [...chosen, m.id] : chosen.filter((id) => id !== m.id) }), onError)} />{m.name}</label>
                 ))}
               </span>
-              <p className="hint" data-reach-hint>{reached.length ? `Start a message with a name to choose the agent, such as “${reached[0].name}, what is on today?”. Without a name, the last one answers.` : "Start a message with a name to choose the agent."}</p>
+              <p className="hint" data-reach-hint>{whatsApp ? "They share one chat. " : ""}{reached.length ? `Start a message with a name to choose the agent, such as “${reached[0].name}, what is on today?”. Without a name, the last one answers.` : "Start a message with a name to choose the agent."}{whatsApp ? " Text only." : ""}</p>
             </div>
             <Toggle label="Send the results of their scheduled jobs here" checked={link.sendsScheduled} onChange={(sendsScheduled) => void attempt(window.workforce.setChannel(channel, { sendsScheduled }), onError)} />
           </li>
         </ul>
       )}
     </section>
+  );
+}
+
+/** What the phone scans, drawn here from the text of the code. Dark on white in both looks, so a camera reads it. */
+function QrCode({ text }: { text: string }) {
+  const { size, path } = useMemo(() => {
+    const code = qrcode(0, "L");
+    code.addData(text);
+    code.make();
+    const n = code.getModuleCount();
+    let d = "";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (code.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    return { size: n, path: d };
+  }, [text]);
+  return (
+    <svg className="qr" data-qr={size} viewBox={`-4 -4 ${size + 8} ${size + 8}`} width="208" height="208" role="img" aria-label="The code to scan with WhatsApp on your phone" shapeRendering="crispEdges">
+      <rect x="-4" y="-4" width={size + 8} height={size + 8} fill="#fff" />
+      <path d={path} fill="#000" />
+    </svg>
+  );
+}
+
+const WHATSAPP_RISK = "WhatsApp has no official way to do this for a personal account. LahLah OPC signs in as a linked device, like WhatsApp Web, through an unofficial library. WhatsApp may restrict or block a number that uses one. A spare number is safer than your main one. Telegram has no such risk.";
+const WHATSAPP_STEPS = "On your phone: WhatsApp, Settings, Linked devices, Link a device. Then scan this code.";
+
+/** The code to scan while the link is made, then where the owner writes from. Only that chat is answered. */
+function WhatsAppLink({ link, status, onError }: { link: ChannelLink; status: ChannelStatus; onError(e: string): void }) {
+  const channel = { kind: "whatsapp" as const, memberId: SHARED }, own = link.ownChat !== false, numbers = link.numbers ?? [];
+  const [number, setNumber] = useState("");
+  const typed = number.replace(/\D/g, "");
+  const add = () => {
+    if (typed.length < 8) return;
+    void attempt(window.workforce.setChannel(channel, { numbers: [...numbers, typed] }), onError);
+    setNumber("");
+  };
+  return (
+    <>
+      {status.qr && (
+        <div className="pairing" data-pairing>
+          <QrCode text={status.qr} />
+          <div>
+            <p><b>Scan this code with your phone.</b></p>
+            <p>{WHATSAPP_STEPS}</p>
+          </div>
+        </div>
+      )}
+      {!status.qr && status.note && status.state !== "on" && <p role="status">{status.note}</p>}
+      <p className="hint" data-whatsapp-risk>{WHATSAPP_RISK}</p>
+      <fieldset className="reach write-from">
+        <legend><b>I write from</b></legend>
+        <label><input type="radio" name="whatsapp-from" checked={own} onChange={() => void attempt(window.workforce.setChannel(channel, { ownChat: true }), onError)} />My own chat with myself, on the linked number</label>
+        <label><input type="radio" name="whatsapp-from" checked={!own} onChange={() => void attempt(window.workforce.setChannel(channel, { ownChat: false }), onError)} />Another number, to the linked number</label>
+        {!own && (
+          <>
+            <span className="number-row">
+              <input className="field" type="text" inputMode="tel" autoComplete="off" aria-label="Your number" placeholder="Country code and number, such as 6591234567" value={number} onChange={(e) => setNumber(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+              <button type="button" className="btn" disabled={typed.length < 8} onClick={add}>Allow</button>
+            </span>
+            {numbers.map((one) => (
+              <span key={one} className="number-row" data-whatsapp-number={one}>+{one}
+                <button type="button" className="link" aria-label={`Remove +${one}`} onClick={() => void attempt(window.workforce.setChannel(channel, { numbers: numbers.filter((n) => n !== one) }), onError)}>Remove</button>
+              </span>
+            ))}
+            {numbers.length === 0 && <p className="hint">Nobody is answered until you allow a number here.</p>}
+          </>
+        )}
+      </fieldset>
+      <p className="hint">Disconnect takes {thisComputer} off the linked devices of your WhatsApp account and removes its sign-in from {thisComputer}.</p>
+    </>
+  );
+}
+
+/** Links a WhatsApp number: first what it means and the risk, then the code to scan. */
+function WhatsAppConnector({ state, onClose }: { state: WorkforceState; onClose(): void }) {
+  const key = channelKey("whatsapp", SHARED), link = state.device.channels[key], status = state.channels[key];
+  const [own, setOwn] = useState(link?.ownChat !== false);
+  const [number, setNumber] = useState("");
+  const [read, setRead] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [error, setError] = useState("");
+  const typed = number.replace(/\D/g, "");
+  const linked = linking && status?.state === "on";
+  const connect = async () => {
+    setBusy(true);
+    const r = await window.workforce.connectChannel({ kind: "whatsapp", memberId: SHARED }, own ? {} : { number: typed });
+    if (r.ok && own && link?.ownChat === false) await window.workforce.setChannel({ kind: "whatsapp", memberId: SHARED }, { ownChat: true });
+    setBusy(false);
+    if (r.ok) setLinking(true);
+    else setError(r.error);
+  };
+  return (
+    <Modal title="Connect WhatsApp" onClose={onClose}>
+      {linking ? (
+        <div className="whatsapp-link" data-whatsapp-linking>
+          {linked ? <p role="status"><b>Connected{link?.bot ? ` as +${link.bot}` : ""}.</b> {own ? "Write to yourself in WhatsApp (your own name at the top of your chats) to reach your agents." : "Write to the linked number from the number you allowed to reach your agents."}</p>
+            : status?.qr ? (
+              <>
+                <QrCode text={status.qr} />
+                <p><b>Scan this code with your phone.</b></p>
+                <p>{WHATSAPP_STEPS}</p>
+                <p className="hint">The code changes every few seconds until it is scanned. This window follows it.</p>
+              </>
+            ) : status?.state === "failed" ? <p className="problem" role="alert">{status.problem}</p> : <p role="status">{status?.note ?? "Starting…"}</p>}
+          <footer>
+            <span className="problem" />
+            <button type="button" className="btn primary" onClick={onClose}>{linked ? "Done" : "Close"}</button>
+          </footer>
+        </div>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); if (!busy && read) void connect(); }}>
+          <p data-channel-setup>One WhatsApp number that the agents you choose share. You link it as you link WhatsApp Web: {CHANNELS.whatsapp.setup}</p>
+          <div className="risk" role="note" data-whatsapp-risk>
+            <b>Read this first</b>
+            <p>{WHATSAPP_RISK}</p>
+          </div>
+          <fieldset className="reach write-from">
+            <legend><b>I write from</b></legend>
+            <label><input type="radio" name="whatsapp-connect-from" checked={own} onChange={() => setOwn(true)} />My own chat with myself, on the linked number</label>
+            <label><input type="radio" name="whatsapp-connect-from" checked={!own} onChange={() => setOwn(false)} />Another number, to the linked number</label>
+            {!own && <input className="field" type="text" inputMode="tel" autoComplete="off" aria-label="Your number" placeholder="Country code and number, such as 6591234567" value={number} onChange={(e) => setNumber(e.target.value)} />}
+          </fieldset>
+          <p className="hint">Only that chat is answered. The sign-in of the linked device is kept in a folder on {thisComputer}, never in the team file; Disconnect removes it.</p>
+          <label className="inline"><input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} />I have read this, and I want to link a number.</label>
+          <footer>
+            <span className="problem" role="alert">{error}</span>
+            <button type="button" className="btn" onClick={onClose}>Cancel</button>
+            <button className="btn primary" disabled={busy || !read || (!own && typed.length < 8)}>{busy ? "Starting…" : "Show the code"}</button>
+          </footer>
+        </form>
+      )}
+    </Modal>
   );
 }
 

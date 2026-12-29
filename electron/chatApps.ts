@@ -1,14 +1,22 @@
 // The chat apps an agent can be reached on, behind one small interface. Each talks to the app's official
-// bot API and nothing else (Signal: to the program signal-cli, which the owner installs and registers). A token is part of Telegram's addresses, so no address and no error of the
+// bot API and nothing else (Signal: to the program signal-cli, which the owner installs and registers; WhatsApp: as a
+// linked device through an unofficial library, in a process of its own, see whatsappBridge.ts). A token is part of Telegram's addresses, so no address and no error of the
 // network goes into a message.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { CHANNELS, channelParse, toSlack, toTelegram, type ChannelKind, type ChannelTokens } from "../shared/workforce/channels";
+import fs from "node:fs";
+import path from "node:path";
+import { CHANNELS, channelParse, toSlack, toTelegram, toWhatsApp, type ChannelKind, type ChannelStatus, type ChannelTokens } from "../shared/workforce/channels";
 
-export interface Incoming { chat: string; user: string; name: string; text: string; /** What a pressed button carries. */ button?: string; /** Something else than text, such as a picture. */ other?: boolean }
+export interface Incoming { chat: string; user: string; name: string; text: string; /** What a pressed button carries. */ button?: string; /** Something else than text, such as a picture. */ other?: boolean; /** WhatsApp: written by the owner of the linked number, in their chat with themselves. */ self?: boolean }
 export interface Button { label: string; data: string }
 export interface Bot { bot: string; botId: string }
-export interface Session { signal: AbortSignal; offset: number; up(): void; seen(offset: number): void; take(message: Incoming): void }
+export interface Session {
+  signal: AbortSignal; offset: number; up(): void; seen(offset: number): void; take(message: Incoming): void;
+  /** WhatsApp: what the page shows while the link is made, and the number that was linked. */
+  note?(patch: Partial<ChannelStatus>): void;
+  linked?(number: string): void;
+}
 export interface ChatApp {
   /** The longest text one message holds. */
   limit: number;
@@ -21,7 +29,15 @@ export interface ChatApp {
   /** Takes the buttons off a message that was answered. */
   settle(chat: string, message: string): Promise<unknown>;
   typing?(chat: string): Promise<unknown>;
+  /** WhatsApp: who may write to the agents. `own`: the owner, in their chat with themselves. */
+  allow?(own: boolean, numbers: string[]): void;
+  /** WhatsApp: whether this computer holds a sign-in, so the link can go on without a new code. */
+  signedIn?(): boolean;
+  /** WhatsApp: ends the link at the service too, and removes the sign-in from this computer. */
+  signOut?(): Promise<void>;
 }
+/** The process that holds the WhatsApp link, as the chat app sees it. */
+export interface WhatsAppLine { post(message: object): void; on(listener: (message: any) => void): void; onExit(listener: (lastWords: string) => void): void; kill(): void }
 /** What the chat app itself said no to. */
 export class Problem extends Error {
   /** `fatal`: trying again is of no use. `wait`: seconds the app asks for. */
@@ -35,6 +51,8 @@ export interface ChatDeps {
   api?: Partial<Record<ChannelKind, string>>;
   /** The command that starts signal-cli, when it is not `signal-cli`: tests run a stand-in. */
   signalCli?: string[];
+  /** WhatsApp: the folder of this computer's sign-in, and what starts the process that holds the link. Tests start a stand-in. */
+  whatsApp?: { dir: string; start(folder: string): WhatsAppLine };
   /** Milliseconds in a "second" of waiting: tests are in a hurry. */
   second?: number;
 }
@@ -44,7 +62,7 @@ const REQUEST_MS = 30_000;
 
 export function chatApp(kind: ChannelKind, tokens: ChannelTokens, deps: ChatDeps): ChatApp {
   const token = tokens.token ?? "";
-  return kind === "telegram" ? telegram(token, deps) : kind === "discord" ? discord(token, deps) : kind === "slack" ? slack(tokens, deps)
+  return kind === "telegram" ? telegram(token, deps) : kind === "whatsapp" ? whatsapp(deps) : kind === "discord" ? discord(token, deps) : kind === "slack" ? slack(tokens, deps)
     : kind === "matrix" ? matrix(serverOf(tokens.server), token, deps) : kind === "mattermost" ? mattermost(serverOf(tokens.server), token, deps) : signal(tokens.number ?? "", deps);
 }
 
@@ -443,5 +461,126 @@ function signal(number: string, { signalCli = ["signal-cli"], second = 1000 }: C
       return call;
     },
     settle: async () => {},
+  };
+}
+
+// ---- WhatsApp, as a linked device: electron/whatsappBridge.ts ----
+const numberOf = (v: unknown) => (typeof v === "string" && /^\d{6,20}$/.test(v) ? v : "");
+function whatsapp({ whatsApp, second = 1000 }: ChatDeps): ChatApp {
+  const folder = whatsApp ? path.join(whatsApp.dir, "auth") : "";
+  let line: WhatsAppLine | null = null, linked = false, next = 1, leaving = false;
+  let allowed: { op: "allow"; own: boolean; numbers: string[] } = { op: "allow", own: true, numbers: [] };
+  const waiting = new Map<number, (problem?: string) => void>();
+  const missing = () => new Problem("WhatsApp is not part of this copy of LahLah OPC.", { fatal: true });
+  /** A phone has scanned a code: the sign-in names the account. Nothing of the file is kept or shown. */
+  const signedIn = () => {
+    try {
+      return typeof JSON.parse(fs.readFileSync(path.join(folder, "creds.json"), "utf8"))?.me?.id === "string";
+    } catch {
+      return false;
+    }
+  };
+  const forget = () => {
+    try {
+      if (folder) fs.rmSync(folder, { recursive: true, force: true });
+    } catch {
+      // The next link writes over it.
+    }
+  };
+  return {
+    limit: CHANNELS.whatsapp.limit,
+    async check() {
+      if (!whatsApp) throw missing();
+      return { bot: "", botId: "whatsapp" };
+    },
+    signedIn,
+    allow(own, numbers) {
+      allowed = { op: "allow", own, numbers };
+      line?.post(allowed);
+    },
+    listen({ signal, up, take, note, linked: number }) {
+      return new Promise<void>((resolve, reject) => {
+        if (!whatsApp) return reject(missing());
+        if (signal.aborted) return resolve();
+        note?.({ note: "Starting…" });
+        const mine = whatsApp.start(folder);
+        let over = false, unscanned = 0;
+        line = mine;
+        linked = false;
+        const end = (error?: Error) => {
+          if (over) return;
+          over = true;
+          signal.removeEventListener("abort", quit);
+          if (line === mine) {
+            line = null;
+            linked = false;
+          }
+          for (const answer of [...waiting.values()]) answer("WhatsApp is not connected.");
+          // When the owner disconnects, the process first tells WhatsApp, then signOut ends it.
+          if (!leaving) mine.kill();
+          if (error) reject(error);
+          else resolve();
+        };
+        const quit = () => end();
+        signal.addEventListener("abort", quit);
+        mine.on((m) => {
+          if (over || !m || typeof m !== "object") return;
+          if (typeof m.id === "number") return waiting.get(m.id)?.(typeof m.problem === "string" ? m.problem : undefined);
+          if (m.event === "qr" && typeof m.qr === "string" && m.qr.length <= 2000) note?.({ state: "connecting", qr: m.qr, note: "Scan the code with your phone" });
+          else if (m.event === "open") {
+            linked = true;
+            number?.(numberOf(m.number));
+            up();
+          } else if (m.event === "waiting") {
+            linked = false;
+            // A code that nobody scans runs out. After three of them this stops asking WhatsApp for more.
+            if (!signedIn() && ++unscanned >= 3) return end(new Problem("The code was not scanned in time. Connect again for a new code.", { fatal: true }));
+            note?.({ state: "connecting", qr: undefined, note: "Waiting for the network…" });
+          } else if (m.event === "loggedOut") {
+            forget();
+            end(new Problem("WhatsApp ended the link. Connect again to scan a new code.", { fatal: true }));
+          } else if (m.event === "message" && linked) {
+            const from = numberOf(m.from), text = typeof m.text === "string" ? m.text : "";
+            if (from) take({ chat: from, user: from, name: "", text, other: !text, self: m.self === true });
+          }
+        });
+        mine.onExit((words) => end(new Problem(`The WhatsApp link stopped.${words ? ` ${words.slice(-200)}` : ""}`)));
+        mine.post(allowed);
+      });
+    },
+    send(chat, text) {
+      const to = line;
+      if (!to || !linked) return Promise.reject(new Problem("WhatsApp is not connected."));
+      const id = next++;
+      return new Promise<string>((resolve, reject) => {
+        const answer = (problem?: string) => {
+          clearTimeout(timer);
+          waiting.delete(id);
+          if (problem === undefined) resolve(String(id));
+          else reject(new Problem(problem));
+        };
+        const timer = setTimeout(() => answer("WhatsApp did not answer."), 60 * second);
+        waiting.set(id, answer);
+        to.post({ op: "send", id, to: chat, text: toWhatsApp(text) });
+      });
+    },
+    settle: async () => {},
+    async typing(chat) {
+      if (linked) line?.post({ op: "typing", to: chat });
+    },
+    async signOut() {
+      const mine = line;
+      if (mine) {
+        leaving = true;
+        mine.post({ op: "logout" });
+        await new Promise<void>((done) => {
+          mine.onExit(() => done());
+          setTimeout(done, 2 * second);
+        });
+        mine.kill();
+        leaving = false;
+      }
+      forget();
+    },
   };
 }

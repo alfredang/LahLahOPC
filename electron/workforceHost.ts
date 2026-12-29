@@ -25,7 +25,8 @@ import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../sh
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
-import { Problem, type ChatDeps } from "./chatApps";
+import path from "node:path";
+import { Problem, type ChatDeps, type WhatsAppLine } from "./chatApps";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
 import { signIn } from "./signIn";
@@ -50,6 +51,8 @@ export interface HostDeps {
   chatApi?: ChatDeps["api"];
   /** The command that starts signal-cli, for tests. */
   signalCli?: string[];
+  /** Starts the process that holds the WhatsApp link, with the folder of its sign-in. Without it WhatsApp cannot be connected. */
+  whatsApp?(folder: string): WhatsAppLine;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -138,6 +141,8 @@ export class WorkforceHost {
       agents: () => store.team.members.filter((m) => m.kind === "agent"),
       lead: () => store.team.coordinatorId ?? undefined,
       signalCli: deps.signalCli,
+      // The sign-in of the linked device: files in the user data folder, beside the chats. Never in the team file.
+      whatsApp: deps.whatsApp && { dir: path.join(path.dirname(store.channelDir), "whatsapp"), start: deps.whatsApp },
       run: (memberId, input, kind, signal) => this.engine.start(memberId, input, kind, { direct: true, signal }),
       answer: (id, yes) => this.answerAsk(id, yes ? "once" : "no"),
       changed: () => deps.send({ channels: this.channels.status }),
@@ -465,8 +470,9 @@ export class WorkforceHost {
 
   connectChannel = (channel: ChannelInput, tokens: ChannelTokens) => this.channels.connect({ kind: channel?.kind, memberId: String(channel?.memberId) }, tokens);
   pairChannel = ({ kind, memberId }: ChannelInput) => this.channels.newCode(channelKey(kind, memberId));
-  setChannel = ({ kind, memberId }: ChannelInput, patch: { sendsScheduled?: boolean; agents?: string[] }) => {
+  setChannel = ({ kind, memberId }: ChannelInput, patch: { sendsScheduled?: boolean; agents?: string[]; ownChat?: boolean; numbers?: string[] }) => {
     const key = channelKey(kind, memberId);
+    if (typeof patch?.ownChat === "boolean" || Array.isArray(patch?.numbers)) return this.channels.setWhatsApp(key, { ownChat: patch.ownChat, numbers: Array.isArray(patch.numbers) ? patch.numbers.filter((n) => typeof n === "string") : undefined });
     if (Array.isArray(patch?.agents)) return this.channels.setAgents(key, patch.agents.filter((id) => typeof id === "string"));
     return this.channels.setScheduled(key, patch?.sendsScheduled === true);
   };

@@ -1,13 +1,14 @@
 // The owner's chats with the agents on their phone. In Telegram every agent has a bot of its own; in every other
-// service the chosen agents share one bot (spec section 28). Only the owner is ever answered: whoever first sends
-// the one-time code shown in the app. Works while the app is open. No Electron import here, as in workforceHost.ts.
+// service the chosen agents share one bot (spec section 28), and in WhatsApp one linked number. Only the owner is ever
+// answered: whoever first sends the one-time code shown in the app; in WhatsApp, the owner of the linked number in
+// their chat with themselves, or the numbers the owner allowed. Works while the app is open. No Electron import here, as in workforceHost.ts.
 //
 // A "chat" below is one conversation: the key of a Telegram bot, or the key of a shared bot, a slash and an agent's id.
 import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { ChannelInput, Result } from "../shared/bridge";
-import { CHANNELS, CHANNEL_KINDS, SHARED, TURN_LIMIT, addressed, channelKey, isShared, lineParts, parts, readChannelKey, withEarlier, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens, type Turn } from "../shared/workforce/channels";
+import { CHANNELS, CHANNEL_KINDS, SHARED, TURN_LIMIT, addressed, channelKey, isShared, lineParts, parts, phoneNumbers, readChannelKey, withEarlier, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens, type Turn } from "../shared/workforce/channels";
 import type { Ask, Member, Run } from "../shared/workforce/types";
 import { sameSecret } from "../shared/workforce/webhooks";
 import { Problem, chatApp, type Button, type ChatApp, type ChatDeps, type Incoming } from "./chatApps";
@@ -44,6 +45,8 @@ const keyOf = (chat: string) => chat.split("/")[0];
 /** The agent of a chat: the one after the slash, or the one in a Telegram bot's key. */
 const agentOf = (chat: string) => chat.split("/")[1] ?? readChannelKey(chat)!.memberId;
 const kindOf = (chat: string) => readChannelKey(keyOf(chat))!.kind;
+/** WhatsApp: where the owner writes from. Their own number when they write to themselves, else the first number they allowed. */
+const whatsAppOwner = (link: ChannelLink) => (link.ownChat !== false ? link.bot : link.numbers?.[0] ?? "");
 
 export class Channels {
   readonly status: Record<string, ChannelStatus> = {};
@@ -55,6 +58,8 @@ export class Channels {
   private tasks = new Map<string, string>();
   private questions = new Map<string, { key: string; fits: boolean; message?: string; /** A shared bot has no buttons: the owner answers with this code. */ code?: string }>();
   private outbox = new Map<string, Promise<unknown>>();
+  /** WhatsApp: the owner has just pressed Connect, so a code to scan is wanted. */
+  private linking = new Set<string>();
   private closed = false;
 
   constructor(private deps: ChannelsDeps) {}
@@ -97,14 +102,19 @@ export class Channels {
     this.hangUp(key);
     try {
       const bot = await chatApp(kind, tokens, this.deps).check();
-      this.deps.saveTokens(key, tokens);
+      if (info.tokens.length) this.deps.saveTokens(key, tokens);
+      // WhatsApp has no token and no code: the owner writes to themselves, or from a number they give here.
+      const other = phoneNumbers([given?.number]), numbers = kind === "whatsapp" ? { ownChat: !other.length, numbers: other.length ? [...new Set([...other, ...(before?.numbers ?? [])])] : before?.numbers ?? [] } : {};
       // A new token of the same bot keeps the owner's chat.
       // A shared bot starts with every agent that is switched on, and keeps the choice when it is connected again.
       const agents = shared ? { agents: before?.agents ?? (this.deps.agents?.() ?? []).filter((m) => m.enabled).map((m) => m.id) } : {};
-      this.deps.saveLinks({ ...this.deps.links(), [key]: before?.botId === bot.botId ? { ...before, ...bot } : { ...bot, chat: "", user: "", name: "", offset: 0, sendsScheduled: !shared, ...agents } });
+      this.deps.saveLinks({ ...this.deps.links(), [key]: before?.botId === bot.botId ? { ...before, ...(kind === "whatsapp" ? {} : bot), ...numbers } : { ...bot, chat: "", user: "", name: "", offset: 0, sendsScheduled: !shared, ...agents, ...numbers } });
       if (before && before.botId !== bot.botId) this.clear(key);
       delete this.status[key];
-      if (!this.deps.links()[key].user) this.newCode(key);
+      if (kind === "whatsapp") {
+        this.linking.add(key);
+        this.owner(key);
+      } else if (!this.deps.links()[key].user) this.newCode(key);
       return done;
     } catch (e) {
       return fail(e instanceof Problem ? e.message : `No connection to ${info.label}. Check your internet connection and try again.`);
@@ -114,13 +124,15 @@ export class Channels {
   }
 
   newCode(key: string): Result {
-    if (!this.deps.links()[key]) return fail("Connect the bot first.");
+    if (!this.deps.links()[key] || readChannelKey(key)!.kind === "whatsapp") return fail("Connect the bot first.");
     this.misses.delete(key);
     this.set(key, { code: Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join(""), until: Date.now() + CODE_MS });
     return done;
   }
 
   disconnect(key: string): Result {
+    // WhatsApp: this computer is taken off the account's linked devices, and its sign-in is removed here.
+    if (this.deps.links()[key] && readChannelKey(key)?.kind === "whatsapp") void (this.listeners.get(key)?.app ?? chatApp("whatsapp", {}, this.deps)).signOut?.().catch(() => {});
     const { [key]: _, ...links } = this.deps.links();
     this.deps.saveLinks(links);
     this.deps.saveTokens(key, null);
@@ -141,6 +153,24 @@ export class Channels {
     for (const chat of this.chatsOf(key)) if (!wanted.includes(agentOf(chat))) this.stopTask(chat);
     this.patch(key, { agents: wanted });
     return done;
+  }
+
+  /** WhatsApp: where the owner writes from. */
+  setWhatsApp(key: string, change: { ownChat?: boolean; numbers?: string[] }): Result {
+    const link = this.deps.links()[key];
+    if (!link || readChannelKey(key)!.kind !== "whatsapp") return fail("Connect WhatsApp first.");
+    this.patch(key, { ...(typeof change.ownChat === "boolean" ? { ownChat: change.ownChat } : {}), ...(Array.isArray(change.numbers) ? { numbers: phoneNumbers(change.numbers).slice(0, 10) } : {}) });
+    this.owner(key);
+    return done;
+  }
+
+  /** WhatsApp: who the link answers, kept on the link and told to the process that holds it. */
+  private owner(key: string) {
+    const link = this.deps.links()[key];
+    if (!link) return;
+    const user = whatsAppOwner(link);
+    if (link.user !== user) this.patch(key, { user, chat: user });
+    this.listeners.get(key)?.app.allow?.(link.ownChat !== false, link.ownChat !== false ? [] : link.numbers ?? []);
   }
 
   /** The chats of a bot that have something going on. */
@@ -178,8 +208,13 @@ export class Channels {
     const stop = new AbortController(), { signal } = stop;
     const app = chatApp(kind, tokens ?? { token: "" }, this.deps);
     this.listeners.set(key, { app, stop });
-    if (!tokens) return this.set(key, { state: "failed", problem: "The token is not on this computer any more. Connect the bot again." });
-    this.set(key, { state: "connecting", problem: undefined });
+    if (!tokens && CHANNELS[kind].tokens.length) return this.set(key, { state: "failed", problem: "The token is not on this computer any more. Connect the bot again." });
+    this.set(key, { state: "connecting", problem: undefined, qr: undefined, note: undefined });
+    if (kind === "whatsapp") {
+      this.owner(key);
+      // Without a sign-in the link needs a code, and a code is shown only when the owner asks for one.
+      if (!this.linking.delete(key) && !app.signedIn?.()) return this.set(key, { state: "failed", problem: "WhatsApp is not linked on this computer. Connect again to scan the code." });
+    }
     void (async () => {
       let wait = 1;
       while (!signal.aborted) {
@@ -188,7 +223,18 @@ export class Channels {
           await app.listen({
             signal, offset: this.deps.links()[key]?.offset ?? 0,
             up: () => {
-              if (!signal.aborted && this.status[key]?.state !== "on") this.set(key, { state: "on", problem: undefined });
+              if (!signal.aborted && (this.status[key]?.state !== "on" || this.status[key]?.qr || this.status[key]?.note)) this.set(key, { state: "on", problem: undefined, qr: undefined, note: undefined });
+            },
+            note: (patch) => {
+              if (!signal.aborted) this.set(key, patch);
+            },
+            linked: (number) => {
+              if (signal.aborted) return;
+              // Another number than before is another account: its conversations start anew.
+              const before = this.deps.links()[key]?.bot;
+              if (before && before !== number) this.clearAll(key);
+              this.patch(key, { bot: number });
+              this.owner(key);
             },
             seen: (offset) => this.patch(key, { offset }),
             take: (m) => {
@@ -201,7 +247,7 @@ export class Channels {
           const more = e instanceof Problem ? e.more : {};
           if (Date.now() - since > 60_000) wait = 1;
           // A line that drops now and then is nothing to tell.
-          if (e instanceof Problem || wait > 2) this.set(key, { state: "failed", problem: e instanceof Problem ? e.message : `No connection to ${label}. Trying again.` });
+          if (e instanceof Problem || wait > 2) this.set(key, { state: "failed", qr: undefined, note: undefined, problem: e instanceof Problem ? e.message : `No connection to ${label}. Trying again.` });
           if (more.fatal) return;
           wait = Math.min(wait * 2, 60);
           await this.sleep(more.wait ?? wait, signal);
@@ -273,8 +319,12 @@ export class Channels {
   private takeShared(key: string, m: Incoming) {
     const link = this.deps.links()[key], { kind } = readChannelKey(key)!, label = CHANNELS[kind].label;
     const said = m.text.trim(), { code, until = 0 } = this.status[key] ?? {};
-    // The first to send the open code is the CEO. Everyone else gets no answer at all.
-    if (code && until > Date.now() && (m.user !== link.user || said.length === code.length)) {
+    if (kind === "whatsapp") {
+      // No code here: the owner is whoever holds the linked number, or a number the owner allowed. The process that
+      // holds the link lets nobody else through; this is the same check again.
+      if (!(link.ownChat !== false ? m.self === true && m.user === link.bot : m.self !== true && (link.numbers ?? []).includes(m.user))) return;
+      if (link.user !== m.user) this.patch(key, { user: m.user });
+    } else if (code && until > Date.now() && (m.user !== link.user || said.length === code.length)) {
       if (sameSecret(said.toUpperCase(), code)) {
         if (m.user !== link.user) {
           for (const chat of this.chatsOf(key)) this.stopTask(chat);
@@ -292,7 +342,7 @@ export class Channels {
         if (misses >= 5) this.set(key, { code: undefined, until: undefined });
       }
     }
-    if (link.user === "" || m.user !== link.user) return;
+    if (kind !== "whatsapp" && (link.user === "" || m.user !== link.user)) return;
     if (link.chat !== m.chat) this.patch(key, { chat: m.chat });
     const words = said.split(/\s+/);
     if (words.length === 2 && /^(yes|no)$/i.test(words[0]) && /^\d{4}$/.test(words[1])) {

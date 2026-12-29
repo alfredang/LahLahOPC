@@ -831,11 +831,12 @@ button.flow:hover { background: var(--select); }
 .rows.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; }
 .rows.cards > [data-job="Agent onboarding"] > .avatar { display: grid; }
 .rows.cards > [data-job="Agent onboarding"] > .body { flex: 1; }
-.gallery.cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */
+.gallery.cards { grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 20px) / 3), 1fr)); }
 .gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }
 .gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons { grid-column: 1 / -1; justify-self: start; }
 .gallery.cards b + .tag { margin-left: 8px; }
-@media (max-width: 900px) { .rows.cards, .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
+@media (max-width: 900px) { .rows.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 [data-projects-page] .seg { justify-self: start; width: fit-content; }
 .not-possible { margin-top: 14px; padding: 12px 14px; display: grid; gap: 4px; }
 .not-possible p { margin: 0; font-size: 13px; color: var(--muted); }
@@ -844,3 +845,15 @@ button.flow:hover { background: var(--select); }
 .reach-list label { display: inline-flex; align-items: center; gap: 6px; }
 .reach p { margin: 0; }
 [data-channel-details] > p { margin: 6px 0 0; font-size: 13px; }
+.qr { flex: none; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.risk { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 10px; font-size: 13px; }
+.risk b { color: var(--danger); }
+.risk p { margin: 0; }
+fieldset.write-from { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 6px; font-size: 13px; }
+fieldset.write-from legend { padding: 0; margin-bottom: 4px; }
+fieldset.write-from label { display: flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 400; }
+.channel > fieldset.write-from { flex: 1 0 100%; }
+.number-row { display: flex; align-items: center; gap: 8px; max-width: 420px; }
+.whatsapp-link { display: grid; gap: 8px; justify-items: start; }
+.whatsapp-link p { margin: 0; }
+.whatsapp-link footer { justify-self: stretch; }

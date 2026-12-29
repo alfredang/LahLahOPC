@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.14.0] — 2026-12-29
+
+WhatsApp on the Channels page, as in TIA LahLah OPC.
+
+### Added
+- **Channels: WhatsApp**, the second card after Telegram: one linked number that the agents you choose share. Press
+  Connect, read the note, and scan the QR code with your phone (WhatsApp, Settings, Linked devices, Link a device).
+- You write in your own chat with yourself on the linked number, or from another number that you allow. Nobody else
+  who writes to the number is answered, and no other chat on the account is read.
+- As with the shared bots: start a message with a name to choose the agent, the answer starts with that agent's name
+  in bold, `/help`, `/new` and `/stop` work, a question is answered with `YES 1234` or `NO 1234`, and "Send the results
+  of their scheduled jobs here" is off until you switch it on. Text only.
+- **Read this before you link.** WhatsApp has no official way to do this for a personal account. LahLah OPC signs in
+  as a linked device, like WhatsApp Web, through an unofficial library (Baileys 7.0.0-rc13). WhatsApp may restrict or
+  block a number that uses one, so a spare number is safer than your main one. The connect window says so, and links
+  nothing until you tick that you have read it.
+- The library is built into the app, so nothing is downloaded when you link. The sign-in of the linked device is a
+  folder in the app's data on your computer (`whatsapp/auth`), never in the team file or an export. Disconnect takes
+  the computer off your account's linked devices and removes that folder.
+
+### Changed
+- The cards of Channels, Connectors and the skill library are three in a row in a wide window and two in a row when the
+  page is narrow, for example with the AI assistant open. Before, three cards were squeezed and a status could drop
+  under its name.
+
 ## [4.13.0] — 2026-12-29
 
 The same Channels and Connectors as TIA LahLah OPC.

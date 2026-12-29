@@ -203,7 +203,12 @@ it? Your earlier data is still on the Mac: install
 - **Channels** (under Plugins). Chat with your agents from your phone. In Telegram every agent has a bot of its own. In
   Discord, Slack, Matrix, Mattermost and Signal the agents you choose share one bot, text only: start a message with a
   name ("Nova, what is on today?") to choose the agent, and the answer starts with that agent's name. Only the person
-  who sends the one-time code is answered. It works while the app is open and the computer is awake. Each chat app is a
+  who sends the one-time code is answered. In **WhatsApp** the agents share one linked number: you scan a QR code under
+  Linked devices on your phone, and write in your own chat with yourself (or from another number you allow). WhatsApp
+  has no official way to do this for a personal account, so the app links like WhatsApp Web through an unofficial
+  library (Baileys, built into the app). WhatsApp may restrict or block a number that uses one, so a spare number is
+  safer; the app says this before you link. The sign-in is a folder in the app's data on your computer, and Disconnect
+  removes it. It works while the app is open and the computer is awake. Each chat app is a
   card; Details shows the agents connected and who can be reached there. Signal needs `signal-cli` installed on the
   computer. Services that deliver messages only to a public web address (LINE, Microsoft Teams, Google Chat, Messenger,
   WeCom, Feishu, Zalo, SMS) are not possible from a desk computer, and the page says so.

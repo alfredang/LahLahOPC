@@ -1,9 +1,12 @@
 // Chatting with an agent from the owner's phone: what the window and the main process share, and how an
 // agent's Markdown looks in each chat app. The chats themselves run in electron/channels.ts.
-export const CHANNEL_KINDS = ["telegram", "discord", "slack", "matrix", "mattermost", "signal"] as const;
+export const CHANNEL_KINDS = ["telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal"] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
-/** The chat services the agents share one bot on (spec section 28). Every one connects outwards from this computer. */
-export const SHARED_KINDS = ["discord", "slack", "matrix", "mattermost", "signal"] as const;
+/**
+ * The chat services where the chosen agents share one chat: WhatsApp (this computer as a linked device of one number)
+ * and the bots of spec section 28. Every one connects outwards from this computer.
+ */
+export const SHARED_KINDS = ["whatsapp", "discord", "slack", "matrix", "mattermost", "signal"] as const;
 export type SharedKind = (typeof SHARED_KINDS)[number];
 export const isShared = (kind: string): kind is SharedKind => (SHARED_KINDS as readonly string[]).includes(kind);
 /** What stands in the place of an agent's id in the key of a shared bot. */
@@ -28,9 +31,12 @@ export interface ChannelLink {
   /** A shared bot: the agents that can be reached there, and the one that answered last. */
   agents?: string[];
   last?: string;
+  /** WhatsApp: the owner writes in their own chat with themselves (the default), or from one of `numbers` to the linked number. */
+  ownChat?: boolean;
+  numbers?: string[];
 }
 /** How a bot is doing now. `code` is the open pairing: whoever sends it first is the owner. */
-export interface ChannelStatus { state: "connecting" | "on" | "failed"; problem?: string; code?: string; until?: number }
+export interface ChannelStatus { state: "connecting" | "on" | "failed"; problem?: string; code?: string; until?: number; /** WhatsApp: what the phone scans to link this computer, and what is going on. */ qr?: string; note?: string }
 
 export type TokenKey = "token" | "appToken" | "server" | "number";
 export interface ChannelField { key: TokenKey; label: string; hint: string; /** Shown as it is typed: an address or a phone number. */ open?: boolean }
@@ -38,6 +44,10 @@ const SHARED_ABOUT = "One bot that the agents you choose share. Text only.";
 /** `limit` is the longest message the service takes. `setup` says how the CEO makes a shared bot, in one paragraph. */
 export const CHANNELS: Record<ChannelKind, { label: string; about: string; limit: number; tokens: ChannelField[]; setup?: string }> = {
   telegram: { label: "Telegram", about: "Every agent gets its own bot, so each one is a separate chat.", limit: 3500, tokens: [{ key: "token", label: "Token", hint: "123456789:AA…" }] },
+  whatsapp: {
+    label: "WhatsApp", about: "One linked number that the agents you choose share.", limit: 3500, tokens: [],
+    setup: "On your phone: WhatsApp, Settings, Linked devices, Link a device. Then scan the code that LahLah OPC shows.",
+  },
   discord: {
     label: "Discord", about: SHARED_ABOUT, limit: 2000, tokens: [{ key: "token", label: "Bot token", hint: "From the Bot page of your application" }],
     setup: "Make an application at discord.com/developers, add a bot to it and copy its token. Invite the bot to a server you are in, so that you can write to it directly. It answers direct messages only.",
@@ -68,12 +78,16 @@ export function readChannelKey(key: string): { kind: ChannelKind; memberId: stri
   return CHANNEL_KINDS.includes(kind as ChannelKind) && /^[0-9A-Za-z-]{1,64}$/.test(memberId ?? "") && more === undefined ? { kind: kind as ChannelKind, memberId } : null;
 }
 
+/** Phone numbers as WhatsApp knows them: digits only, with the country code, each once. */
+export const phoneNumbers = (typed: unknown[]): string[] => [...new Set(typed.map((n) => (typeof n === "string" ? n.replace(/\D/g, "") : "")).filter((n) => n.length >= 8 && n.length <= 15))];
+
 /** The links in device.json, checked. */
 export function readChannels(raw: unknown): Record<string, ChannelLink> {
   if (!raw || typeof raw !== "object") return {};
   const text = (v: unknown) => (typeof v === "string" ? v : "");
   return Object.fromEntries(Object.entries(raw as Record<string, Partial<ChannelLink>>).filter(([key, v]) => readChannelKey(key) && v && typeof v === "object").map(([key, v]) => [key, {
     bot: text(v.bot), botId: text(v.botId), chat: text(v.chat), user: text(v.user), name: text(v.name), offset: Number.isSafeInteger(v.offset) ? v.offset! : 0, sendsScheduled: v.sendsScheduled !== false,
+    ...(typeof v.ownChat === "boolean" ? { ownChat: v.ownChat } : {}), ...(Array.isArray(v.numbers) ? { numbers: phoneNumbers(v.numbers) } : {}),
     ...(Array.isArray(v.agents) ? { agents: [...new Set(v.agents.filter((id) => typeof id === "string"))] } : {}), ...(typeof v.last === "string" && v.last ? { last: v.last } : {}),
   }]));
 }
@@ -142,6 +156,11 @@ export const toTelegram = (text: string) => around(escape(text), (s) => headings
   .replace(/\*\*+([^*\n]+?)\*\*+/g, "<b>$1</b>"), (s) => `<pre>${s}</pre>`);
 export const toSlack = (text: string) => around(escape(text), (s) => headingsAndBullets(s)
   .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s|]+)\)/g, "<$2|$1>")
+  .replace(/\*\*+([^*\n]+?)\*\*+/g, "*$1*"), (s) => `\`\`\`${s}\`\`\``);
+
+/** WhatsApp's own marks: *bold*, and a link written out. Code blocks stay as they are. */
+export const toWhatsApp = (text: string) => around(text, (s) => headingsAndBullets(s)
+  .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, "$1 ($2)")
   .replace(/\*\*+([^*\n]+?)\*\*+/g, "*$1*"), (s) => `\`\`\`${s}\`\`\``);
 
 // ---- what each shared service sends, read into a message (spec section 28). Nothing here touches the network. ----

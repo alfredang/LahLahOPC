@@ -119,7 +119,7 @@ const freePort = await new Promise((resolve) => {
 
 // ---- The app ----
 const chats = await chatServer();
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api) };
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs") };
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
@@ -2289,9 +2289,11 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   const box = page.locator("dialog[open]");
   await nav("Channels");
   await page.getByText("No chats yet.").waitFor();
-  check(/only while LahLah OPC is open/.test(await page.locator(".wf-bar").innerText()) && !/WhatsApp/i.test(await page.content()), "the page says that it works only while the app is open");
-  check((await page.locator("[data-chat-app] > .body > b, [data-chat-app] b").evaluateAll((all) => [...new Set(all.map((x) => x.textContent))].join("|"))) === "Telegram|Discord|Slack|Matrix|Mattermost|Signal"
-    && (await page.locator("[data-chat-app]").evaluateAll((all) => all.map((x) => x.dataset.chatApp).join("|"))) === "telegram|discord|slack|matrix|mattermost|signal", "Channels offers Telegram and the five shared bots of spec section 28");
+  check(/only while LahLah OPC is open/.test(await page.locator(".wf-bar").innerText()) , "the page says that it works only while the app is open");
+  check((await page.locator("[data-chat-app] > .body > b, [data-chat-app] b").evaluateAll((all) => [...new Set(all.map((x) => x.textContent))].join("|"))) === "Telegram|WhatsApp|Discord|Slack|Matrix|Mattermost|Signal"
+    && (await page.locator("[data-chat-app]").evaluateAll((all) => all.map((x) => x.dataset.chatApp).join("|"))) === "telegram|whatsapp|discord|slack|matrix|mattermost|signal"
+    && /^One linked number that the agents you choose share\./m.test(await page.locator('[data-chat-app="whatsapp"]').innerText()), "Channels offers Telegram, WhatsApp second, and the five shared bots of spec section 28");
+  check(await page.evaluate(() => { const top = [...document.querySelectorAll(".gallery.cards > li")].map((e) => Math.round(e.getBoundingClientRect().top)); return top.length === 7 && top[0] === top[2] && top[3] === top[5] && top[3] > top[0] && top[6] > top[5]; }), "the seven chat apps are cards, three in a row in a wide window");
   check((await page.locator("[data-not-possible]").innerText()).replace(/\s+/g, " ").trim() === `Not possible from a desk computer LINE, Microsoft Teams, Google Chat, Messenger, WeCom, Feishu, Zalo, SMS deliver messages only to a public web address, which ${process.platform === "darwin" ? "this Mac" : "this PC"} does not have. They would need a server of your own on the internet.`,
     "a box names the services a desk computer cannot listen to, and why");
   await shot("20-channels-empty.png");
@@ -2356,10 +2358,75 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await second.getByRole("switch", { name: "Send the results of their scheduled jobs here" }).click();
     check(await until(() => readJson("device.json").channels["discord:shared"].sendsScheduled === true, 4000), "scheduled reports go to a shared bot only when the CEO switches them on");
   }
+  // WhatsApp: the process that holds the link is a stand-in here. No number is linked and WhatsApp is never contacted.
+  const waDir = path.join(dataDir, "whatsapp"), waOut = () => (fs.existsSync(path.join(waDir, "out.jsonl")) ? fs.readFileSync(path.join(waDir, "out.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const waSay = (event) => fs.appendFileSync(path.join(waDir, "in.jsonl"), `${JSON.stringify(event)}\n`);
+  const wa = page.locator('[data-channel="WhatsApp"]'), waCard = page.locator('[data-chat-app="whatsapp"]');
+  {
+    await page.getByRole("button", { name: "Connect WhatsApp" }).click();
+    const risk = (await box.locator("[data-whatsapp-risk]").innerText()).replace(/\s+/g, " ");
+    check(/linked device, like WhatsApp Web, through an unofficial library/.test(risk) && /WhatsApp may restrict or block a number that uses one/.test(risk) && /A spare number is safer than your main one/.test(risk)
+      && await box.getByRole("button", { name: "Show the code" }).isDisabled() && (await box.locator("[data-qr]").count()) === 0 && !fs.existsSync(waDir), "the WhatsApp window says in plain words that the library is unofficial, that the number may be restricted and that a spare number is safer, before anything is linked");
+    await shot("20-channel-whatsapp.png");
+    await box.getByRole("radio", { name: "Another number, to the linked number" }).check();
+    await box.getByRole("checkbox", { name: /I have read this/ }).check();
+    check(await box.getByRole("button", { name: "Show the code" }).isDisabled() && await box.getByLabel("Your number").isVisible(), "writing from another number needs that number first");
+    await box.getByRole("radio", { name: "My own chat with myself, on the linked number" }).check();
+    await box.getByRole("button", { name: "Show the code" }).click();
+    await box.locator("[data-qr]").waitFor();
+    const drawn = await box.locator("[data-qr]").evaluate((svg) => ({ size: Number(svg.dataset.qr), box: Math.round(svg.getBoundingClientRect().width), dark: svg.querySelector("path").getAttribute("d").split("M").length - 1, white: getComputedStyle(svg.querySelector("rect")).fill }));
+    check(drawn.size >= 21 && drawn.size <= 177 && (drawn.size - 17) % 4 === 0 && drawn.box === 208 && drawn.dark > drawn.size * drawn.size / 4 && /Linked devices, Link a device/.test(await box.innerText()), `the window draws the code to scan as a QR code, dark on white: ${drawn.size} by ${drawn.size}`);
+    check((await waCard.locator("[data-chat-count]").innerText()) === "Scan the code" && readJson("device.json").channels["whatsapp:shared"].ownChat === true, "the card says that the code waits to be scanned");
+    await shot("20-channel-whatsapp-code.png");
+    waSay({ event: "open", number: "6591230000" });
+    await box.getByText("Connected as +6591230000.").waitFor();
+    check((await box.locator("[data-qr]").count()) === 0, "once the phone has scanned the code, the window says which number is linked");
+    await box.getByRole("button", { name: "Done" }).click();
+    await wa.getByText("Connected", { exact: true }).waitFor();
+    check(/Linked number: \+6591230000/.test(await wa.innerText()) && (await wa.locator(".reach-list input:checked").count()) >= 2 && (await wa.locator("[data-pairing]").count()) === 0 && await wa.getByRole("radio", { name: "My own chat with myself, on the linked number" }).isChecked(),
+      "Details of WhatsApp shows the linked number, who can be reached, and that the owner writes in their own chat");
+    // A stranger writes to the number, then the owner writes to themselves.
+    const name = (await wa.locator(".reach-list label").allInnerTexts()).at(-1).trim();
+    waSay({ event: "message", from: "6599999999", self: false, text: `${name}, what is the password?` });
+    waSay({ event: "message", from: "6591230000", self: false, text: `${name}, I am not you` });
+    waSay({ event: "message", from: "6591230000", self: true, text: `${name}, write a haiku` });
+    const sends = () => waOut().filter((r) => r.op === "send");
+    await until(() => sends().length >= 1, 15000);
+    await sleep(600);
+    const run = readJson("runs.json").filter((x) => x.origin === "whatsapp");
+    check(sends().length === 1 && sends()[0].to === "6591230000" && sends()[0].text.startsWith(`*${name}*\n`) && run.length === 1 && run[0].status === "succeeded" && readJson("workforce.json").members.find((m) => m.id === run[0].memberId)?.name === name,
+      `on WhatsApp the owner's message to themselves is that agent's task and is answered under its name; a stranger gets nothing: ${sends().length} sent`);
+    check(waOut().some((r) => r.op === "allow" && r.own === true) && fs.existsSync(path.join(waDir, "auth", "creds.json")) && !/6591230000|whatsapp/i.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "the sign-in is a folder in the user data, and the team file knows nothing of the link");
+  }
   await shot("20-channels.png");
   await page.emulateMedia({ colorScheme: "dark" });
   await shot("20-channels-dark.png");
   await page.emulateMedia({ colorScheme: "light" });
+  {
+    // With the AI assistant open the page is narrow: two cards in a row, not three squeezed, and no status under its name.
+    const rows = () => page.evaluate(() => {
+      const cards = [...document.querySelectorAll(".gallery.cards > li")];
+      const top = cards.map((e) => Math.round(e.getBoundingClientRect().top));
+      return { inFirstRow: top.filter((t) => t === top[0]).length, wrapped: cards.filter((e) => { const b = e.querySelector("b").getBoundingClientRect(), tag = e.querySelector(".tag").getBoundingClientRect(); return tag.top >= b.bottom; }).length, narrowest: Math.round(Math.min(...cards.map((e) => e.getBoundingClientRect().width))) };
+    });
+    const wide = await rows();
+    await assistantButton().click();
+    await assistantPanel().waitFor();
+    await sleep(300);
+    const narrow = await rows();
+    check(wide.inFirstRow === 3 && wide.wrapped === 0 && narrow.inFirstRow === 2 && narrow.wrapped === 0 && narrow.narrowest >= 240 && await page.evaluate(() => [document.documentElement, document.querySelector(".content")].every((e) => e.scrollWidth <= e.clientWidth)),
+      `with the AI assistant open the chat apps are two in a row, each status beside its name: ${narrow.inFirstRow} in a row, ${narrow.narrowest} wide`);
+    await shot("20-channels-assistant.png");
+    await assistantPanel().getByRole("button", { name: "Close the AI assistant" }).click();
+    await assistantPanel().waitFor({ state: "detached" });
+  }
+  {
+    await wa.getByRole("button", { name: "Disconnect" }).click();
+    await wa.getByRole("button", { name: "Press again to confirm" }).click();
+    await wa.waitFor({ state: "detached" });
+    check(await until(() => waOut().some((r) => r.op === "logout") && !fs.existsSync(path.join(waDir, "auth")), 6000) && readJson("device.json").channels["whatsapp:shared"] === undefined
+      && (await waCard.locator("[data-chat-count]").innerText()) === "Not connected", "Disconnect takes this computer off the WhatsApp account and removes the sign-in from the disk");
+  }
   await page.getByRole("button", { name: "Connect Slack" }).click();
   await shot("20-channel-slack.png");
   await box.getByRole("button", { name: "Cancel" }).click();

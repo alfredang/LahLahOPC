@@ -13,6 +13,7 @@ import { newConnector } from "../shared/workforce/team";
 import type { Ask, Run, Team } from "../shared/workforce/types";
 import { DISCORD_TOKEN, MATRIX_TOKEN, MATTERMOST_TOKEN, SLACK_TOKENS, TELEGRAM_TOKEN, chatServer } from "./chatStub";
 import { say, serve, toolCall, toolMessages, trio } from "./stub";
+import { LINKED, fakeLine, fakeWhatsApp, jid } from "./whatsappStub";
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -34,13 +35,14 @@ async function setup(answer: (input: string, signal: AbortSignal) => Promise<str
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "channels-"));
   let links: Record<string, ChannelLink> = {};
   const tokens = new Map<string, ChannelTokens>(), inputs: string[] = [], answers: [string, boolean][] = [], ran: string[] = [];
-  const agents = [...team.members];
+  const agents = [...team.members], whatsApp = fakeWhatsApp();
   const deps: ChannelsDeps = {
     fetch, socket: (url) => new WebSocket(url), api: server.api, dir, second: 5, changed: () => {},
     links: () => links, saveLinks: (l) => void (links = l),
     tokens: (key) => tokens.get(key) ?? null, saveTokens: (key, t) => void (t ? tokens.set(key, t) : tokens.delete(key)),
     agent: (id) => agents.find((m) => m.id === id),
     agents: () => agents, lead: () => atlas.id, signalCli: [process.execPath, path.join(__dirname, "signalStub.mjs"), dir],
+    whatsApp: { dir: path.join(dir, "whatsapp"), start: fakeLine(whatsApp) },
     answer: (id, yes) => { answers.push([id, yes]); channels.answered(id, yes ? "yes" : "no"); },
     run: (id, input, _kind, signal) => {
       inputs.push(input);
@@ -51,7 +53,7 @@ async function setup(answer: (input: string, signal: AbortSignal) => Promise<str
   const channels = new Channels(deps);
   cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }), () => server.close(), () => channels.close());
   const key = `telegram:${nova.id}`;
-  return { server, channels, deps, dir, tokens, inputs, answers, ran, nova, atlas, agents, key, link: (k = key) => links[k], code: (k = key) => channels.status[k]?.code ?? "" };
+  return { server, channels, deps, dir, tokens, inputs, answers, ran, nova, atlas, agents, whatsApp, key, link: (k = key) => links[k], code: (k = key) => channels.status[k]?.code ?? "" };
 }
 async function paired(answer?: Parameters<typeof setup>[0]) {
   const t = await setup(answer);
@@ -496,6 +498,167 @@ describe("Signal", () => {
   });
 });
 
+describe("WhatsApp, one linked number for the agents", () => {
+  const key = "whatsapp:shared", at = { kind: "whatsapp" as const, memberId: "shared" };
+  async function link(answer?: Parameters<typeof setup>[0], given: ChannelTokens = {}) {
+    const t = await setup(answer), wa = t.whatsApp;
+    expect(await t.channels.connect(at, given)).toEqual({ ok: true, value: undefined });
+    await until(() => wa.sockets.length === 1, "the library to start");
+    return { ...t, wa, sent: () => wa.state.sent.map((m) => m.text) };
+  }
+
+  it("shows the code to scan, and answers only the owner in their chat with themselves", async () => {
+    const t = await link(() => "Hello **there**.");
+    // No token and no code: the link is the sign-in. Every agent that is on can be reached, scheduled reports are off.
+    expect(t.link(key)).toMatchObject({ bot: "", user: "", agents: t.agents.map((m) => m.id), ownChat: true, numbers: [], sendsScheduled: false });
+    expect([t.tokens.size, t.code(key), t.channels.newCode(key).ok]).toEqual([0, "", false]);
+    t.wa.qr("2@first");
+    await until(() => t.channels.status[key]?.qr === "2@first");
+    expect(t.channels.status[key]).toMatchObject({ state: "connecting", note: "Scan the code with your phone" });
+    t.wa.qr("2@second");
+    await until(() => t.channels.status[key]?.qr === "2@second");
+    t.wa.open();
+    await until(() => t.channels.status[key]?.state === "on");
+    expect(t.channels.status[key]).toEqual({ state: "on" });
+    expect(t.link(key)).toMatchObject({ bot: LINKED, user: LINKED, chat: LINKED });
+    expect(t.wa.state.folders).toEqual([path.join(t.dir, "whatsapp", "auth")]);
+    // Others who write to the number get no answer, and are not even passed on.
+    t.wa.message("Nova, what is the password?", { remoteJid: jid("6599999999") });
+    t.wa.message("YES 1234", { remoteJid: jid("6599999999") });
+    t.wa.message("Nova, a group", { remoteJid: "123-456@g.us", fromMe: true });
+    await rest();
+    expect([t.ran, t.sent()]).toEqual([[], []]);
+    t.wa.self("Nova, hello");
+    await until(() => t.sent().length === 1);
+    expect([t.ran, t.inputs, t.sent()]).toEqual([["Nova"], ["hello"], ["*Nova*\nHello *there*."]]);
+    expect(t.wa.state.sent[0].to).toBe(jid(LINKED));
+    expect(t.wa.state.typing).toContain(jid(LINKED));
+    // Its own answer comes back as a message of the owner to themselves, and is not a new task.
+    t.wa.message("*Nova*\nHello *there*.", { remoteJid: jid(LINKED), fromMe: true, id: t.wa.state.sent[0].id }, { type: "append" });
+    await rest();
+    expect(t.ran.length).toBe(1);
+    t.wa.self("and again");
+    await until(() => t.sent().length === 2);
+    expect([t.ran[1], t.inputs[1]]).toEqual(["Nova", `and again${EARLIER}Owner: hello\n\nYou: Hello **there**.`]);
+    expect(fs.existsSync(path.join(t.dir, `whatsapp-shared-${t.nova.id}.json`))).toBe(true);
+    t.wa.self("/help");
+    await until(() => t.sent().length === 3);
+    expect(t.sent()[2]).toContain("Here: Atlas, Nova, Quill.");
+    t.wa.self("Quill");
+    await until(() => t.sent().at(-1) === "*Quill*\nI am here. What can I do?");
+    t.wa.message(null, { remoteJid: jid(LINKED), fromMe: true });
+    await until(() => t.sent().at(-1) === "I can only read text here.");
+  });
+
+  it("asks with a four-digit code, sends scheduled results only when switched on, and takes another number when the owner says so", async () => {
+    const t = await link((input) => (input.startsWith("send") ? new Promise(() => {}) : "Done."));
+    t.wa.open();
+    await until(() => t.channels.status[key]?.state === "on");
+    t.wa.self("Nova, send it");
+    await until(() => t.inputs.length === 1);
+    await rest(10);
+    const q: Ask = { id: crypto.randomUUID(), runId: "run1", agent: "Nova", connectorId: "c", connector: "Mail", tool: "send", details: [{ name: "to", value: "sam@example.com" }], at: "" };
+    t.channels.ask(q, "run1");
+    await until(() => t.sent().length === 1);
+    const code = /Reply \*YES (\d{4})\* to allow it once, or \*NO \1\*\.$/.exec(t.sent()[0])?.[1] ?? "";
+    expect(t.sent()[0].startsWith("*Nova*\n*Nova wants to use Mail*")).toBe(true);
+    t.wa.self(`no ${code}`);
+    await until(() => t.answers.length === 1);
+    expect(t.answers).toEqual([[q.id, false]]);
+    const run = { origin: "schedule", memberId: t.nova.id, status: "succeeded", output: "Good morning", error: "" } as Run;
+    t.channels.finished(run);
+    await rest();
+    expect(t.sent().some((s) => s.includes("Good morning"))).toBe(false);
+    t.channels.setScheduled(key, true);
+    t.channels.finished(run);
+    await until(() => t.sent().at(-1) === "*Nova*\nGood morning");
+    // Another number: the owner's chat with themselves no longer counts, and only the allowed number does.
+    expect(t.channels.setWhatsApp(key, { ownChat: false, numbers: ["+65 9000 0007", "12"] }).ok).toBe(true);
+    expect(t.link(key)).toMatchObject({ ownChat: false, numbers: ["6590000007"], user: "6590000007", chat: "6590000007" });
+    const before = t.ran.length;
+    t.wa.self("Quill, me again");
+    t.wa.message("Quill, hi", { remoteJid: jid("6588888888") });
+    await rest();
+    expect(t.ran.length).toBe(before);
+    t.wa.message("Quill, hi", { remoteJid: jid("6590000007") });
+    await until(() => t.sent().at(-1) === "*Quill*\nDone.");
+    expect(t.wa.state.sent.at(-1)!.to).toBe(jid("6590000007"));
+    expect(t.channels.setWhatsApp("discord:shared", { ownChat: true }).ok).toBe(false);
+  });
+
+  it("can start with another number, and Disconnect removes this computer from the account and the sign-in from the disk", async () => {
+    const t = await link(undefined, { number: "+65 9000 0007" });
+    expect(t.link(key)).toMatchObject({ ownChat: false, numbers: ["6590000007"], user: "6590000007" });
+    t.wa.open();
+    await until(() => t.channels.status[key]?.state === "on");
+    const folder = path.join(t.dir, "whatsapp", "auth");
+    expect(fs.existsSync(path.join(folder, "creds.json"))).toBe(true);
+    expect(t.channels.disconnect(key)).toEqual({ ok: true, value: undefined });
+    expect([t.link(key), t.channels.status[key]]).toEqual([undefined, undefined]);
+    await until(() => !fs.existsSync(folder), "the sign-in to be removed");
+    expect([t.wa.state.loggedOut, t.wa.state.exits]).toEqual([1, [0]]);
+    // Nothing of the sign-in is in the links, and no token was ever kept for it.
+    expect([t.tokens.size, fs.existsSync(path.join(t.dir, "whatsapp", "auth"))]).toEqual([0, false]);
+  });
+
+  it("says so when the phone removes this computer, and forgets the sign-in", async () => {
+    const t = await link();
+    t.wa.open();
+    await until(() => t.channels.status[key]?.state === "on");
+    t.wa.close(401);
+    await until(() => t.channels.status[key]?.state === "failed");
+    expect(t.channels.status[key]).toEqual({ state: "failed", problem: "WhatsApp ended the link. Connect again to scan a new code." });
+    expect(fs.existsSync(path.join(t.dir, "whatsapp", "auth"))).toBe(false);
+    t.wa.self("Nova, hello?");
+    await rest();
+    expect(t.ran).toEqual([]);
+    // Connect again starts a new link with a new code.
+    expect((await t.channels.connect(at, {})).ok).toBe(true);
+    await until(() => t.wa.sockets.length === 2);
+    t.wa.qr("2@again");
+    await until(() => t.channels.status[key]?.qr === "2@again");
+  });
+
+  it("asks WhatsApp for a code only when the owner presses Connect, and stops when nobody scans it", async () => {
+    const t = await link();
+    t.wa.qr("2@one");
+    await until(() => t.channels.status[key]?.qr === "2@one");
+    // Nobody scans: WhatsApp closes the line, three times.
+    for (let i = 1; i <= 3; i++) {
+      t.wa.close(408);
+      if (i < 3) await until(() => t.wa.sockets.length === i + 1, `try ${i + 1}`);
+    }
+    await until(() => t.channels.status[key]?.state === "failed");
+    expect(t.channels.status[key]).toEqual({ state: "failed", problem: "The code was not scanned in time. Connect again for a new code." });
+    await rest();
+    expect([t.wa.sockets.length, t.wa.state.killed]).toEqual([3, 1]);
+    // The app starts again with the link still listed, and no sign-in: nothing is started.
+    t.channels.wake();
+    await rest();
+    expect(t.wa.sockets.length).toBe(3);
+    expect(t.channels.status[key]).toEqual({ state: "failed", problem: "WhatsApp is not linked on this computer. Connect again to scan the code." });
+    // With a sign-in it goes on by itself, and the network being away is no reason to stop.
+    await t.channels.connect(at, {});
+    await until(() => t.wa.sockets.length === 4);
+    t.wa.open();
+    await until(() => t.channels.status[key]?.state === "on");
+    t.channels.wake();
+    await until(() => t.wa.sockets.length === 5, "the link to go on after sleep");
+    for (let i = 0; i < 4; i++) {
+      t.wa.close(408);
+      await until(() => t.wa.sockets.length === 6 + i, "another try");
+    }
+    expect(t.channels.status[key]).toMatchObject({ state: "connecting", note: "Waiting for the network…" });
+  });
+
+  it("is refused where the app was built without it", async () => {
+    const t = await setup();
+    delete t.deps.whatsApp;
+    expect(await t.channels.connect(at, {})).toEqual({ ok: false, error: "WhatsApp is not part of this copy of LahLah OPC." });
+    expect(t.link(key)).toBeUndefined();
+  });
+});
+
 // The same vectors as TIA LahLah OPC's scripts/test-channels.swift (spec section 28).
 describe("what counts as a message to the bot", () => {
   it("Discord: a direct message of a person", () => {
@@ -548,10 +711,11 @@ describe("what counts as a message to the bot", () => {
     expect(addressed("Quill", members)).toEqual({ member: members[2], text: "" });
     expect(addressed("Ask Quill", members)).toBeNull();
   });
-  it("offers the seven services of section 28 less WhatsApp, and names those a desk computer cannot reach", () => {
-    expect(CHANNEL_KINDS.map((k) => CHANNELS[k].label)).toEqual(["Telegram", "Discord", "Slack", "Matrix", "Mattermost", "Signal"]);
-    expect(SHARED_KINDS.map((k) => CHANNELS[k].limit)).toEqual([2000, 4000, 4000, 4000, 4000]);
-    expect(SHARED_KINDS.every((k) => CHANNELS[k].setup && CHANNELS[k].about === "One bot that the agents you choose share. Text only.")).toBe(true);
+  it("offers the seven services of section 28, and names those a desk computer cannot reach", () => {
+    expect(CHANNEL_KINDS.map((k) => CHANNELS[k].label)).toEqual(["Telegram", "WhatsApp", "Discord", "Slack", "Matrix", "Mattermost", "Signal"]);
+    expect(SHARED_KINDS.map((k) => CHANNELS[k].limit)).toEqual([3500, 2000, 4000, 4000, 4000, 4000]);
+    expect(CHANNELS.whatsapp).toMatchObject({ about: "One linked number that the agents you choose share.", tokens: [] });
+    expect(SHARED_KINDS.slice(1).every((k) => CHANNELS[k].setup && CHANNELS[k].about === "One bot that the agents you choose share. Text only.")).toBe(true);
     expect(WEBHOOK_ONLY).toEqual(["LINE", "Microsoft Teams", "Google Chat", "Messenger", "WeCom", "Feishu", "Zalo", "SMS"]);
   });
 });
