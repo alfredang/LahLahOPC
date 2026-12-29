@@ -119,7 +119,7 @@ it? Your earlier data is still on the Mac: install
 - **Projects** (under Work). A project has a name, the goal it serves, what it is about and a memory of its own. The
   page lists each project's tasks, newest first, with their state, and "New task" starts one with the project chosen.
   Pick a project for a task, a card or a scheduled job from the Project menu. An archived project keeps its memory and
-  is off the menus.
+  is off the menus. Projects are shown as cards, three in a row, or as a list: the Cards or List switch is remembered.
 - **Memory** (under Company). One page with the four levels: the company's handbook, each project, each team and each
   agent. An agent reads them in that order before a task, and what you say in the task still wins. In a task you gave
   yourself, an agent can save to the project or the team with `remember`; text from a webhook, a card or a scheduled
@@ -177,13 +177,16 @@ it? Your earlier data is still on the Mac: install
   Linear, Airtable, Hugging Face, Context7 and REA are ready to connect, and you can add any remote MCP server
   (Streamable HTTP) or a program on your computer. Sign in in your browser where a service needs it; Firecrawl, Hugging
   Face and Context7 work without a key. Google needs a client of your own, with the steps in the app. A tool that may
-  send, change or delete something waits for your yes.
+  send, change or delete something waits for your yes. Connected or ready to connect, every connector is a card, three
+  in a row.
 - **Skills** (under Plugins). Reusable instructions you switch on per agent. Write your own, add one of the 20 from the
-  library, or import a folder with a `SKILL.md`.
+  library, or import a folder with a `SKILL.md`. Each skill is a card.
 - **Channels** (under Plugins). Chat with an agent from your phone through a bot of its own in Telegram, Discord or Slack.
   Only the person who sends the one-time code is answered. It works while the app is open and the computer is awake.
+  Each chat app is a card with the number of agents connected; Details lists those agents.
 - **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
-  cron. All jobs are in one list, where you can switch one off or run it now. They run while the app is open or in the tray.
+  cron. All jobs are on one page, as cards or as a list, where you can switch one off or run it now. They run while the
+  app is open or in the tray.
   Each job opens as an **agentic workflow**: its trigger, the numbered steps of its instructions and its report as
   boxes with the mark of the last run, and an Execution tab with that job's runs, where a running one can be stopped.
 - **Agent onboarding** (the first row under Scheduled jobs). Each agent reads the company profile and goals, every page
