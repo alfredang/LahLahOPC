@@ -3,14 +3,16 @@ import { Bot } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { givenState } from "../../shared/workforce/given";
+import { projectById } from "../../shared/workforce/team";
 import { routeTask } from "../../shared/workforce/teams";
 import { AssignOptions, assignee, attempt, useShell } from "./ui";
 
-export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; title: string; state: WorkforceState; onError(message: string): void }) {
+export function GiveToTeam({ itemId, title, projectId, state, onError }: { itemId: string; title: string; /** The task's project: with an assignee, only its team and members are offered. */ projectId?: string; state: WorkforceState; onError(message: string): void }) {
   const shell = useShell();
   const [busy, setBusy] = useState(false);
   const { team, runs, device } = state;
   const given = givenState(itemId, { team, runs });
+  const own = projectById(team, projectId), project = own && !own.archived ? own : null;
   const give = async (value: string) => {
     const task = assignee(value);
     setBusy(true);
@@ -35,7 +37,7 @@ export function GiveToTeam({ itemId, title, state, onError }: { itemId: string; 
       {(!given || given.kind === "failed") && (
         <select className="field pick give" aria-label={`Assign to a team, an agent or a person: ${title}`} disabled={busy} value="" onChange={(e) => void give(e.target.value)}>
           <option value="">Assign to…</option>
-          <AssignOptions team={team} />
+          <AssignOptions team={team} project={project} />
         </select>
       )}
     </>

@@ -9,6 +9,11 @@ The app is a company, not a to-do list: work is Projects and Tasks, and time is 
   the same table as a workflow (status, start, end, duration, steps), and an open row shows its steps as boxes.
 - A task belongs to a project: the task form has Project, the row shows it, and the team's work on the task carries it.
 - Tasks has the filters All tasks, Due today, Pinned tasks and Done.
+- The Tasks list is newest first, and each task shows its status (To do, In progress, Failed, To review, Done), its
+  assignee and its project. A click on a task opens its own page: the task as you gave it, the team that works on it
+  drawn in its own shape, and the execution history. Edit is a button on the row and on the page.
+- A project is assigned to a team, to one agent or to one person (Projects ▸ Assigned to). A task of that project can
+  only be given to that team or its members; the Assign menus offer no one else.
 - The sample companies fill every page: three goals, three projects with memory, six Company Ontology pages (Customers,
   Suppliers, Processes, Policies and two more), company and team memory, a Kanban team made by hand, six CEO notes in
   six colours, a connector, switched-off scheduled jobs, and five finished runs so CEO Update and Execution are not

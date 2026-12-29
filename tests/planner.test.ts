@@ -27,7 +27,10 @@ describe("views", () => {
     // Schedules lists appointments only, Tasks tasks only (spec section 31).
     expect(ids(itemsFor({ type: "today" }, items, now))).toEqual(["lunch"]);
     expect(ids(tasksFor("today", items, now))).toEqual(["late"]);
-    expect(ids(tasksFor("all", items, now))).toEqual(["pin", "urgent", "late", "next", "undated"]);
+    // Newest first by the time each was made (spec section 33); made at the same time, they keep their order.
+    expect(ids(tasksFor("all", items, now))).toEqual(["undated", "late", "next", "urgent", "pin"]);
+    const nine = now - 3 * hour;
+    expect(ids(tasksFor("all", [item("a", { createdAt: nine, pinned: true, priority: "critical" }), item("b", { createdAt: nine + hour }), item("c", { createdAt: nine + 2 * hour })], now))).toEqual(["c", "b", "a"]);
     expect(ids(tasksFor("pinned", items, now))).toEqual(["pin"]);
     expect(ids(tasksFor("done", items, now))).toEqual(["gone"]);
     expect(ids(itemsFor({ type: "archive" }, [...items, item("met", { kind: "appointment", date: now - hour, done: true, doneAt: now })], now))).toEqual(["met"]);

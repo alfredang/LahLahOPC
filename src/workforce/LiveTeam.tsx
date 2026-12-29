@@ -27,8 +27,8 @@ const plain = (title: string) => TOOL[title] ?? title;
 
 interface Packet { key: string; from: string; to: string; label: string; bad?: boolean }
 
-/** `show` is a run picked in History, to open on it. */
-export function LiveTeam({ state, show = null }: { state: WorkforceState; show?: string | null }) {
+/** `show` is a run picked in History, to open on it. With `only` it stays on that task: no picker, and a newer task does not take the floor (a task's own page, spec section 33). */
+export function LiveTeam({ state, show = null, only = false }: { state: WorkforceState; show?: string | null; only?: boolean }) {
   const { team, runs } = state;
   const [picked, setPicked] = useState<string | null>(show);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -40,9 +40,12 @@ export function LiveTeam({ state, show = null }: { state: WorkforceState; show?:
   useEffect(() => {
     if (last.current === newest) return;
     last.current = newest;
+    if (only) return;
     setPicked(null);
     setChosen(null);
-  }, [newest]);
+  }, [newest, only]);
+  // A task's page follows the task: given again, its newest execution is shown.
+  useEffect(() => { if (only) { setPicked(show); setChosen(null); } }, [only, show]);
   const top = tops.find((r) => r.id === picked) ?? tops[0];
   const tree = top ? runTree(runs, top) : [];
   const name = (id: string) => nameOf(team, id) || "A removed member";
@@ -63,7 +66,7 @@ export function LiveTeam({ state, show = null }: { state: WorkforceState; show?:
       <div className="stage-head">
         <span className={`live-dot${live.length ? " on" : ""}`} />
         <b role="status" data-headline>{headline}</b>
-        {tops.length > 1 && (
+        {tops.length > 1 && !only && (
           <select className="field pick" aria-label="Task shown" value={top!.id} onChange={(e) => { setPicked(e.target.value); setChosen(null); }}>
             {tops.map((r) => <option key={r.id} value={r.id}>{time(r.startedAt)} · {short(r.input, 48)}</option>)}
           </select>

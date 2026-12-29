@@ -1000,8 +1000,21 @@ check((await page.locator(".preview").innerText()).startsWith("Task Lunch with S
 await page.getByLabel("Add a task").fill("");
 await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("button", { name: "Executions of Buy printer paper" }).click();
 check(/has not been run yet/.test(await page.locator(".row-exec").innerText()), "a task that was never given says it has no executions");
-await page.locator(".row", { hasText: "Buy printer paper" }).locator(".body").click();
+const paperRow = page.locator(".row", { hasText: "Buy printer paper" });
+check((await paperRow.locator("[data-task-status]").innerText()) === "To do" && (await paperRow.locator("[data-task-assignee]").innerText()).trim() === "Not assigned" && (await paperRow.locator("[data-project]").innerText()) === "No project",
+  "a task's row shows its status, its assignee and its project (spec section 33)");
+await paperRow.locator(".body").click();
+const taskPage = page.locator("[data-task-page]");
+check((await taskPage.getAttribute("data-task-page")) === "Buy printer paper" && (await taskPage.locator(".task-head [data-task-status]").innerText()) === "To do" && (await taskPage.locator("dd[data-task-assignee]").innerText()) === "Not assigned"
+  && (await taskPage.locator("[data-task-project]").innerText()) === "No project" && (await taskPage.locator("[data-no-one]").count()) === 1 && (await taskPage.locator("[data-no-executions]").count()) === 1,
+  "a click on a task opens its own page: the task as given, no one on it yet, and no execution");
+await taskPage.getByRole("button", { name: "Edit", exact: true }).click();
 check((await dialog.locator("h2").innerText()) === "Edit task" && (await dialog.getByRole("radiogroup").count()) === 0, "the form of a task is for a task only: it cannot become an appointment");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await dialog.waitFor({ state: "detached" });
+await taskPage.getByRole("button", { name: "Tasks", exact: true }).click();
+await paperRow.getByRole("button", { name: "Edit: Buy printer paper" }).click();
+check((await dialog.locator("h2").innerText()) === "Edit task", "editing a task is a button on its row");
 await dialog.getByRole("button", { name: "Cancel" }).click();
 await dialog.waitFor({ state: "detached" });
 await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("checkbox").click();
@@ -1055,6 +1068,14 @@ check((await execTable.locator("tr[data-task]").count()) === 1 && (await execTab
   && (await execTable.locator("thead").innerText()).replace(/\s+/g, " ").trim() === "Status Execution Start time End time Duration Steps", "open, it shows the executions of the task in the same table as a workflow");
 await shot("15-task-executions.png");
 await execs.click();
+check((await todoRow("Ask about").locator("[data-task-status]").innerText()) === "To review" && (await todoRow("Ask about").locator("[data-task-assignee]").innerText()).trim() === "Atlas"
+  && (await page.locator(".row .title").allInnerTexts()).join("|") === "Look into the otter market|Ask about sea otters", "run by the team, the task is To review with the agent who took it; the list is newest first");
+await todoRow("Ask about").locator(".body").click();
+check((await taskPage.locator(".live").getAttribute("data-live")) === "succeeded" && (await taskPage.getByLabel("Task shown").count()) === 0 && (await taskPage.locator(".live [data-bot]").count()) > 0
+  && (await taskPage.locator("table.ex-table tr[data-task]").count()) === 1 && (await taskPage.locator("dd[data-task-assignee]").innerText()) === "Atlas",
+  "its page draws the team that worked on it and lists its executions");
+await shot("15-task-page.png");
+await taskPage.getByRole("button", { name: "Tasks", exact: true }).click();
 await todoRow("Ask about").locator("[data-given]").click();
 check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true" && /^Ask about sea otters/.test(await page.getByLabel("Task").locator("option:checked").innerText()) && (await logLines()).length === 5, "a click on it opens the log of that task");
 await page.getByRole("radio", { name: "Kanban" }).click();
@@ -1506,6 +1527,19 @@ await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
 await nav("Projects");
 await proj.locator("> summary").click();
 check(await until(async () => (await proj.locator("[data-project-task]").first().getAttribute("data-project-task")) === "Name the otter mascot", 4000) && /2 tasks/.test(await proj.locator("> summary").innerText()), `the new task is first on the project's list: ${await proj.locator("[data-project-task]").evaluateAll((a) => a.map((e) => e.dataset.projectTask).join("|"))} ${await proj.locator("> summary").innerText()}`);
+// A project has an assignee, and its tasks go to its members (spec section 34).
+check((await proj.locator("[data-project-assignee]").innerText()) === "Not assigned", "a project with no assignee says so");
+await proj.getByLabel("Assigned to").selectOption({ label: "Nova, Market Researcher" });
+check(await until(async () => project().memberId === member("Nova").id && !("teamId" in project()) && (await proj.locator("[data-project-assignee]").innerText()) === "Nova", 4000), "a project is assigned to one agent");
+await shot("27-project-assignee.png");
+await proj.getByRole("button", { name: "New task" }).click();
+check(await until(async () => (await page.getByLabel("Assign to").locator("option").allInnerTexts()).join("|") === "Nova, Market Researcher", 4000) && (await page.getByLabel("What should Nova do?").count()) === 1, "a new task of that project can only go to its member");
+const outsider = await page.evaluate(([projectId, to]) => window.workforce.giveTask({ text: "Count the kites", projectId, to }), [project().id, member("Atlas").id]);
+check(outsider.ok === false && outsider.error === "This task belongs to the project Otter launch. Give it to one of the project's members.", "given to someone outside the project, the app refuses with the project's name");
+await nav("Projects");
+await proj.locator("> summary").click();
+await proj.getByLabel("Assigned to").selectOption({ index: 0 });
+check(await until(() => !("memberId" in project()) && !("teamId" in project()), 4000), "and to no one again");
 await shot("27-projects.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("27-projects-dark.png");

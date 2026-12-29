@@ -2,6 +2,8 @@
 // watch it, and look back at every task.
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
+import { assigneeValue, projectAssignee, projectTakesMember, projectTakesTeam } from "../../shared/workforce/project";
+import { projectById } from "../../shared/workforce/team";
 import { EVERYONE, routeTask } from "../../shared/workforce/teams";
 import type { Mode } from "../../shared/workforce/types";
 import { Board } from "./Board";
@@ -64,7 +66,10 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
   if (team.members.length === 0) return <div className="wf"><BuildTeam /></div>;
   const projectId = team.projects?.some((p) => p.id === project && !p.archived) ? project : undefined;
 
-  const chosen = assignee(assigned);
+  // A task of a project goes to the project's team or members: a choice outside it becomes the project's own assignee.
+  const bound = projectById(team, projectId), boundTo = projectAssignee(team, bound);
+  const fits = (value: string) => { const a = assignee(value); return "to" in a ? projectTakesMember(team, bound, a.to) : projectTakesTeam(team, bound, a.teamId); };
+  const chosen = assignee(fits(assigned) ? assigned : assigneeValue(boundTo) || assigned);
   /** One agent alone, or a person. Switched off or removed meanwhile, it is Everyone again. */
   const one = "to" in chosen ? team.members.find((m) => m.enabled && m.id === chosen.to) : undefined;
   const person = one?.kind === "human";
@@ -118,7 +123,7 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
         <div className="composer-row">
           <label className="to">Assign to
             <select className="field" aria-label="Assign to" value={one ? `member:${one.id}` : `team:${crew.id}`} onChange={(e) => assign(e.target.value)}>
-              <AssignOptions team={team} />
+              <AssignOptions team={team} project={bound} />
             </select>
           </label>
           {one ? null : !board && mode === "hub" ? <span className="to">Goes to <b>{to?.name ?? "no one yet"}</b></span> : (

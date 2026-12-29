@@ -14,6 +14,7 @@ import { NEEDS_TOKEN, SignInEnded, discover, readGrant, renew, type Grant } from
 import { listModels } from "../shared/workforce/models";
 import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
+import { outsideProject, projectTakesMember, projectTakesTeam } from "../shared/workforce/project";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl, newCard, projectById } from "../shared/workforce/team";
@@ -648,14 +649,17 @@ export class WorkforceHost {
     const project = projectId ? projectById(store.team, projectId) : own && !own.archived ? own : undefined;
     if (projectId && (!project || project.archived)) return fail("That project is no longer open for new work.");
     const link = { ...(item ? { itemId: item.id } : {}), ...(project ? { projectId: project.id } : {}) };
+    // A task of a project goes to the project's team or to one of its members, and to no one else (spec section 34).
     if (only) {
       const member = store.team.members.find((m) => m.id === only && m.enabled);
       if (!member) return fail("That member is no longer on the team, or is switched off.");
+      if (project && !projectTakesMember(store.team, project, only)) return fail(outsideProject(project));
       if (member.kind === "agent") return ok(this.engine.start(only, task, "task", { ...link, direct: true, alone: true }).runId);
       const saved = this.edit({ type: "card.save", card: newCard({ title, detail, status: "todo", assigneeId: only, ...link }) });
       return saved.ok ? ok(null) : saved;
     }
     if (teamId && crewById(store.team, teamId).id !== teamId) return fail("That team no longer exists.");
+    if (project && !projectTakesTeam(store.team, project, teamId ?? EVERYONE)) return fail(outsideProject(project));
     if (mode !== undefined && !MODES.includes(mode)) return fail("That structure is not known.");
     const { crew, board, to, problem } = routeTask(store.team, { teamId, mode, memberId });
     if (problem) return fail(problem);

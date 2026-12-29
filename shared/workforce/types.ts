@@ -124,6 +124,10 @@ export interface Project {
   memory?: MemoryNote[];
   /** Not offered for new work. Left out when not archived. */
   archived?: true;
+  /** The team it is assigned to (spec section 34). Left out when there is none, and never with `memberId`. */
+  teamId?: string;
+  /** The one agent or person it is assigned to. Left out when there is none. */
+  memberId?: string;
 }
 /** Where an entry of memory is kept: a member (the id as text; the CEO's is the handbook), a project or a team. */
 export type Keeper = string | { project: string } | { team: string };

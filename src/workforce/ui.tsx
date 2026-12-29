@@ -2,10 +2,11 @@
 import { X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
+import { projectTakesMember, projectTakesTeam } from "../../shared/workforce/project";
 import { coordinator } from "../../shared/workforce/team";
 import { allCrews } from "../../shared/workforce/teams";
 import { SAMPLES } from "../../shared/workforce/templates";
-import type { Member, Mode, Team } from "../../shared/workforce/types";
+import type { Member, Mode, Project, Team } from "../../shared/workforce/types";
 import { secureStorage, systemName, thisComputer } from "../platform";
 
 declare global {
@@ -94,14 +95,16 @@ export function Seg<T extends string>({ label, value, options, onPick }: { label
 }
 
 /** Whom a task can go to: a team, or one agent or person. The value goes through `assignee`. */
-export function AssignOptions({ team }: { team: Team }) {
+/** With a project that has an assignee, only its team and its members are offered (spec section 34). */
+export function AssignOptions({ team, project = null }: { team: Team; project?: Project | null }) {
+  const crews = allCrews(team).filter((c) => projectTakesTeam(team, project, c.id));
   const group = (label: string, kind: Member["kind"]) => {
-    const members = team.members.filter((m) => m.enabled && m.kind === kind);
+    const members = team.members.filter((m) => m.enabled && m.kind === kind && projectTakesMember(team, project, m.id));
     return members.length > 0 && <optgroup label={label}>{members.map((m) => <option key={m.id} value={`member:${m.id}`}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}</optgroup>;
   };
   return (
     <>
-      <optgroup label="Teams">{allCrews(team).map((c) => <option key={c.id} value={`team:${c.id}`}>{c.name}</option>)}</optgroup>
+      {crews.length > 0 && <optgroup label="Teams">{crews.map((c) => <option key={c.id} value={`team:${c.id}`}>{c.name}</option>)}</optgroup>}
       {group("Agents", "agent")}
       {group("People", "human")}
     </>

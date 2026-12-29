@@ -723,3 +723,21 @@ button.flow:hover { background: var(--select); }
 .row-exec { padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--bg); }
 .row-exec .empty { margin: 4px 0; text-align: left; }
 .row-exec .ex-wrap { border-radius: 10px; }
+
+/* Tasks: status, assignee and a task's own page (spec section 33) */
+.task-marks { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.tag.status { margin-left: 0; }
+.tag.status.working { background: var(--ember-soft); color: var(--ember-ink); }
+.tag.status.failed { color: var(--danger); }
+.tag.status.review { color: var(--ember-ink); }
+.tag.status.done { color: var(--good); }
+.task-who { display: inline-flex; align-items: center; gap: 4px; max-width: 150px; color: var(--muted); font-size: 12px; }
+.task-page > h2 { margin: 18px 0 8px; font-size: 15px; }
+.task-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.task-head h2 { margin: 0; font-size: 19px; }
+.task-head .grow { flex: 1; }
+.task-notes { white-space: pre-wrap; color: var(--muted); }
+.task-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px 18px; margin: 0; }
+.task-facts dt { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.task-facts dd { margin: 2px 0 0; font-weight: 500; }
+.task-card { grid-template-columns: auto 1fr auto; align-items: center; }

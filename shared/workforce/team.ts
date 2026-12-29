@@ -187,10 +187,11 @@ export function withTeams(team: Team, teams: TeamRecord[]): Team {
 }
 
 export const cleanGoal = (text: unknown) => cut(str(text).replace(/\s+/g, " ").trim(), GOAL_NAME_MAX);
-/** A project in the file. `goal`, `about`, `memory` and `archived` are left out when they say nothing. */
-export function tidyProject({ goal, about, memory, archived, ...p }: Project): Project {
+/** A project in the file. `goal`, `about`, `memory`, `archived` and its assignee are left out when they say nothing. Saved with a team and a member, the team is kept (spec section 34). */
+export function tidyProject({ goal, about, memory, archived, teamId, memberId, ...p }: Project): Project {
   const text = cut(str(about).replace(/\s+/g, " ").trim(), PROJECT_ABOUT_MAX);
-  return { ...p, name: cleanName(p.name), ...(cleanGoal(goal) ? { goal: cleanGoal(goal) } : {}), ...(text ? { about: text } : {}), ...(memory?.length ? { memory } : {}), ...(archived === true ? { archived } : {}) };
+  const assigned = str(teamId) ? { teamId } : str(memberId) ? { memberId } : {};
+  return { ...p, name: cleanName(p.name), ...(cleanGoal(goal) ? { goal: cleanGoal(goal) } : {}), ...(text ? { about: text } : {}), ...(memory?.length ? { memory } : {}), ...(archived === true ? { archived } : {}), ...assigned };
 }
 /** Projects are for sorting work and its memory, so a bad one is skipped instead of refusing the file. */
 function readProjects(raw: unknown): Project[] {

@@ -5,13 +5,15 @@ import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { allTasks } from "../../shared/workforce/log";
 import { EXEC_STATUS, execStatus } from "../../shared/workforce/steps";
+import { assigneeName, assigneeValue, projectAssignee } from "../../shared/workforce/project";
 import { memoryOf, newProject } from "../../shared/workforce/team";
+import { EVERYONE, allCrews } from "../../shared/workforce/teams";
 import { PROJECT_ABOUT_MAX, type Card, type Keeper, type Project, type Run, type Team } from "../../shared/workforce/types";
 import { STATUS_NAME } from "./Board";
 import { ConfirmButton } from "./ConfirmButton";
 import { Memory } from "./Memory";
 import { topRuns } from "./Runs";
-import { attempt, clock, draftTask, nameOf, useShell } from "./ui";
+import { assignee, attempt, clock, draftTask, nameOf, useShell } from "./ui";
 
 export const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "2 instructions, 5 notes", or "Nothing saved yet". */
@@ -43,9 +45,14 @@ export function ProjectRow({ project, team, state }: { project: Project; team: T
   };
   const goals = team.goals ?? [];
   const work = state ? projectWork(state, project.id) : [];
+  const assigned = projectAssignee(team, project);
+  const assign = (value: string) => {
+    const to = value ? assignee(value) : null;
+    void attempt(window.workforce.edit({ type: "project.assign", id: project.id, ...(to && "teamId" in to ? { teamId: to.teamId } : to ? { memberId: to.to } : {}) }), setError);
+  };
   return (
     <details className="sub" data-project={project.name}>
-      <summary><b className="clip">{project.name}</b>{project.archived && <span className="tag">Archived</span>}{project.goal && <span className="tag good clip" data-project-goal>{project.goal}</span>} <small>{state ? `${many(work.length, "task")} · ` : ""}{counts(team, { project: project.id })}</small></summary>
+      <summary><b className="clip">{project.name}</b>{project.archived && <span className="tag">Archived</span>}{project.goal && <span className="tag good clip" data-project-goal>{project.goal}</span>}{state && <span className="tag" data-project-assignee>{assigneeName(assigned)}</span>} <small>{state ? `${many(work.length, "task")} · ` : ""}{counts(team, { project: project.id })}</small></summary>
       <label>Name<input className="field" aria-label="Project name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onBlur={() => save()} /></label>
       {(goals.length > 0 || project.goal) && (
         <label>Goal it serves
@@ -56,6 +63,17 @@ export function ProjectRow({ project, team, state }: { project: Project; team: T
           </select>
         </label>
       )}
+      {state && (
+        <label>Assigned to
+          <select className="field" aria-label="Assigned to" value={assigneeValue(assigned)} onChange={(e) => assign(e.target.value)}>
+            <option value="">No one: any team or agent can take its tasks</option>
+            <optgroup label="Teams">{allCrews(team).filter((c) => c.id !== EVERYONE).map((c) => <option key={c.id} value={`team:${c.id}`}>{c.name}</option>)}</optgroup>
+            <optgroup label="Agents">{team.members.filter((m) => m.kind === "agent").map((m) => <option key={m.id} value={`member:${m.id}`}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}</optgroup>
+            <optgroup label="People">{team.members.filter((m) => m.kind === "human").map((m) => <option key={m.id} value={`member:${m.id}`}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}</optgroup>
+          </select>
+        </label>
+      )}
+      {state && assigned.kind !== "none" && <p className="hint">Its tasks go to {assigned.kind === "team" ? `${assigned.crew.name} or one of its members: ${assigned.crew.members.map((m) => m.name).join(", ")}` : `${assigned.member.name} only`}.</p>}
       {goals.length === 0 && !project.goal && state && <p className="hint">Add a goal on the Company page, and a project can say which one it serves.</p>}
       <label>About<textarea className="field" aria-label="About the project" rows={3} maxLength={PROJECT_ABOUT_MAX} placeholder="What the project is for. Agents read this in every task of the project."
         value={draft.about} onChange={(e) => setDraft({ ...draft, about: e.target.value })} onBlur={() => save()} /></label>

@@ -48,6 +48,8 @@ export type TeamOp =
   | { type: "ontology.delete"; id: string }
   /** An archived project is not offered for new work. */
   | { type: "project.archive"; id: string; archived: boolean }
+  /** Who the project is assigned to (spec section 34): one team, or one agent or person, or with neither no one. */
+  | { type: "project.assign"; id: string; teamId?: string; memberId?: string }
   /** Its cards, runs and jobs stay, without a project. */
   | { type: "project.delete"; id: string }
   | { type: "member.save"; member: Member }
@@ -169,6 +171,16 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     case "project.archive": {
       if (!projectById(team, op.id)) return fail("That project no longer exists.");
       return done(withLevels(team, (team.projects ?? []).map((p) => (p.id === op.id ? tidyProject({ ...p, archived: op.archived === true ? true : undefined }) : p)), team.teamMemory ?? {}));
+    }
+    case "project.assign": {
+      const old = projectById(team, op.id);
+      if (!old) return fail("That project no longer exists.");
+      const teamId = typeof op.teamId === "string" ? op.teamId : "", memberId = teamId || typeof op.memberId !== "string" ? "" : op.memberId;
+      if (teamId && !allCrews(team).some((c) => c.id === teamId && c.id !== EVERYONE)) return fail("That team no longer exists.");
+      if (memberId && !team.members.some((m) => m.id === memberId)) return fail("That member is no longer on the team.");
+      const { teamId: _team, memberId: _member, ...rest } = old;
+      const next = tidyProject({ ...rest, ...(teamId ? { teamId } : memberId ? { memberId } : {}) });
+      return done(withLevels(team, (team.projects ?? []).map((p) => (p.id === op.id ? next : p)), team.teamMemory ?? {}));
     }
     case "project.delete":
       return done(withLevels(team, (team.projects ?? []).filter((p) => p.id !== op.id), team.teamMemory ?? {}));

@@ -53,13 +53,13 @@ export function itemsFor(view: View, items: Item[], now: number): Item[] {
   }
 }
 
-/** The filters of Work ▸ Tasks (spec section 31). Appointments are never among them. */
+/** The filters of Work ▸ Tasks (spec section 31). Appointments are never among them. Newest first by the time each was made: a pin or a priority does not move a task (spec section 33). */
 export type TaskShow = "all" | "today" | "pinned" | "done";
 export const TASK_SHOWS: [TaskShow, string][] = [["all", "All tasks"], ["today", "Due today"], ["pinned", "Pinned tasks"], ["done", "Done"]];
 export function tasksFor(show: TaskShow, items: Item[], now: number): Item[] {
   const tasks = items.filter((i) => i.kind === "task");
   if (show === "done") return tasks.filter((i) => i.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
-  const open = tasks.filter((i) => !i.done).sort(compareItems);
+  const open = tasks.filter((i) => !i.done).sort((a, b) => b.createdAt - a.createdAt);
   return show === "pinned" ? open.filter((i) => i.pinned) : show === "today" ? open.filter((i) => i.date !== null && i.date < addDays(now, 1)) : open;
 }
 

@@ -12,8 +12,9 @@ import { AREA_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFORCE_VIEW
 import { groupsOf } from "../shared/workforce/team";
 import { versionLabel } from "./platform";
 import { GiveToTeam } from "./workforce/GiveToTeam";
+import { TaskMarks, TaskPage } from "./workforce/TaskPage";
 import { TaskExecutions } from "./workforce/TaskExecutions";
-import { taskRuns } from "../shared/workforce/given";
+import { taskFacts, taskRuns } from "../shared/workforce/given";
 import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
 import { useOpenedUpdates } from "./workforce/CeoUpdate";
@@ -47,6 +48,8 @@ export function App() {
   const [tasksRun, setTasksRun] = useState<string | null>(null);
   const [show, setShow] = useState<TaskShow>("all");
   const [execOf, setExecOf] = useState("");
+  /** The task whose own page is open (spec section 33). */
+  const [openTask, setOpenTask] = useState("");
   // On the Human and Agent pages: the one group to show, or null for all of them.
   const [group, setGroup] = useState<string | null>(null);
   // What is folded in the sidebar: headings ("head:…"), Human and Agent. Kept on this computer.
@@ -138,6 +141,10 @@ export function App() {
     setFolded(next);
   };
 
+  // Leaving the Tasks list closes the task's page.
+  const onTasks = area === "tasks" && pickedView === "todo";
+  useEffect(() => { if (!onTasks) setOpenTask(""); }, [onTasks]);
+
   if (!data || !workforce) return null;
 
   const change = (item: Item, patch: Partial<Item>, text?: string) =>
@@ -190,7 +197,8 @@ export function App() {
   const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : currentList?.name ?? views.find((v) => v.type === view.type)?.title ?? "";
   const todos = tasksFor("all", data.items, now);
   const projects = (workforce.team.projects ?? []).filter((p) => !p.archived);
-  const projectName = (i: Item) => (i.kind === "task" ? (workforce.team.projects ?? []).find((p) => p.id === i.projectId)?.name : undefined);
+  const projectName = (i: Item) => (i.kind === "task" ? taskFacts(i, workforce).project ?? "No project" : undefined);
+  const pageTask = todo ? data.items.find((i) => i.id === openTask && i.kind === "task") : undefined;
   const shown = query ? searchItems(data.items, data.lists, query, kindHere ?? undefined) : todo ? tasksFor(show, data.items, now) : itemsFor(view, data.items, now);
   const rows = (items: Item[]) => (
     <ul className="rows">
@@ -199,12 +207,14 @@ export function App() {
         return (
           <Fragment key={i.id}>
             <ItemRow item={i} now={now} list={data.lists.find((l) => l.id === i.listId)?.name} project={projectName(i)}
+              marks={i.kind === "task" && <TaskMarks item={i} state={workforce} />}
+              onEdit={i.kind === "task" ? () => setEditing({ item: i, isNew: false }) : undefined}
               team={i.kind === "task" && <>
                 <button type="button" className="btn slim execs" data-executions aria-expanded={open} aria-label={`Executions of ${i.title}`} title={open ? "Hide the executions" : "Show every time this task was run"}
                   onClick={() => setExecOf(open ? "" : i.id)}>Executions<span className="count">{taskRuns(workforce.runs, i.id).length}</span></button>
-                {!i.done && <GiveToTeam itemId={i.id} title={i.title} state={workforce} onError={(text) => setToast({ text })} />}
+                {!i.done && <GiveToTeam itemId={i.id} title={i.title} projectId={i.projectId} state={workforce} onError={(text) => setToast({ text })} />}
               </>}
-              onToggle={() => toggle(i)} onPin={() => change(i, { pinned: !i.pinned })} onOpen={() => setEditing({ item: i, isNew: false })} />
+              onToggle={() => toggle(i)} onPin={() => change(i, { pinned: !i.pinned })} onOpen={() => (i.kind === "task" ? setOpenTask(i.id) : setEditing({ item: i, isNew: false }))} />
             {open && i.kind === "task" && <li className="row-exec" data-executions-of={i.title}><TaskExecutions state={workforce} itemId={i.id} title={i.title} /></li>}
           </Fragment>
         );
@@ -317,7 +327,9 @@ export function App() {
         {error && <div className="notice" role="alert">{error}<button className="icon" aria-label="Dismiss" onClick={() => setError(null)}><X size={14} /></button></div>}
 
         <section className="content">
-          {todo ? (
+          {pageTask ? (
+            <TaskPage item={pageTask} state={workforce} now={now} onBack={() => setOpenTask("")} onEdit={() => setEditing({ item: pageTask, isNew: false })} onError={(text) => setToast({ text })} />
+          ) : todo ? (
             <div className="wf">
               {workforce.team.members.length === 0 && <BuildTeam />}
               <div className="wf-bar">
