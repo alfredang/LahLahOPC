@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { EARLIER } from "../shared/workforce/channels";
 import { STOPPED, type Origin, type Run } from "../shared/workforce/types";
-import { byDay, dayOf, filterUpdates, saysNothing, unopenedToday, updateEntries } from "../shared/workforce/update";
+import { headline, phonesReport, readReport, reportRules, showsUpdate, tellingOf, topicsByName } from "../shared/workforce/telling";
+import { byDay, dayOf, filterUpdates, saysNothing, toldBefore, unopenedToday, updateEntries } from "../shared/workforce/update";
 
 let n = 0;
 const run = (patch: Partial<Run> = {}): Run => ({
@@ -17,7 +18,7 @@ describe("spec section 23: CEO Update", () => {
     const child = run({ parentRunId: task.id, origin: "delegate" }), going = run({ status: "running", output: "", endedAt: null });
     const entries = updateEntries([going, child, failed, report, task]);
     expect(entries.map((e) => [e.id, e.kind, e.problem])).toEqual([[failed.id, "task", true], [report.id, "report", false], [task.id, "task", false]]);
-    expect(entries[1]).toMatchObject({ title: "Morning brief", at: "2026-12-28T01:01:00.000Z", preview: "Two meetings.\nOne at nine." });
+    expect(entries[1]).toMatchObject({ title: "Two meetings.", source: "Morning brief", topics: ["schedule"], at: "2026-12-28T01:01:00.000Z", preview: "" });
     expect(entries[0].preview).toBe("OpenAI 500: upstream is down");
     expect(entries[2].title).toBe("Count the otters");
   });
@@ -40,7 +41,7 @@ describe("spec section 23: CEO Update", () => {
     const [e] = updateEntries([run({ input: `${long}${EARLIER}You: hello` })]);
     expect(e.title).toHaveLength(80);
     expect(e.title.startsWith("Write the launch plan for the otter exhibit the otter")).toBe(true);
-    expect(updateEntries([run({ job: "j2", jobName: "Run now", origin: "task" })])[0]).toMatchObject({ kind: "report", title: "Run now" });
+    expect(updateEntries([run({ job: "j2", jobName: "Run now", origin: "task" })])[0]).toMatchObject({ kind: "report", source: "Run now" });
   });
 
   it("is newest first by when the run ended, filtered by kind and searched by every word", () => {
@@ -50,12 +51,12 @@ describe("spec section 23: CEO Update", () => {
     const all = updateEntries([a, b, c]);
     const name = (id: string) => (id === "atlas" ? "Atlas" : "Nova");
     expect(all.map((e) => e.id)).toEqual([b.id, c.id, a.id]);
-    expect(filterUpdates(all, "reports", "", name).map((e) => e.id)).toEqual([b.id]);
+    expect(filterUpdates(all, "schedule", "", name)).toEqual([]);
     expect(filterUpdates(all, "tasks", "", name).map((e) => e.id)).toEqual([c.id, a.id]);
-    expect(filterUpdates(all, "problems", "", name).map((e) => e.id)).toEqual([c.id]);
+    expect(filterUpdates(all, "risk", "", name).map((e) => e.id)).toEqual([c.id]);
     expect(filterUpdates(all, "all", "  HANDS otters ", name).map((e) => e.id)).toEqual([a.id]);
     expect(filterUpdates(all, "all", "atlas refused", name).map((e) => e.id)).toEqual([c.id]);
-    expect(filterUpdates(all, "reports", "otters", name)).toEqual([]);
+    expect(filterUpdates(all, "opportunity", "otters", name)).toEqual([]);
   });
 
   it("groups by local day and counts today's entries that were not opened", () => {
@@ -68,5 +69,60 @@ describe("spec section 23: CEO Update", () => {
     expect(unopenedToday(all, new Set(), now)).toBe(2);
     expect(unopenedToday(all, new Set([today[0].id, before.id]), now)).toBe(1);
     expect(unopenedToday(all, new Set(), new Date(2026, 11, 29, 8))).toBe(0);
+  });
+});
+
+describe("spec sections 23 and 39: what a job tells the CEO", () => {
+  const job = (output: string, patch: Partial<Run> = {}) => run({ origin: "schedule", job: "j1", jobName: "Alerts", output, ...patch });
+  const TWO = "CEO: risk: The hall is not confirmed; call [the venue](https://example.com) today.\n- **CEO: opportunity** \u2014 Quote GASCA_RFQ_1 is due on Friday.\n\n**Report**\n1. The hall.";
+  const OLD = "Checks done.\n\n**New since the 12:00 run**\n\n1. **The [hall](https://example.com/a) is not confirmed.** ([Gmail](https://example.com/#all/1))\n   - Asked twice.\n2. **An invoice is late.**\n\n**Still open:**\n- One more.";
+
+  it("reads the lines and takes them off the report", () => {
+    expect(readReport(TWO)).toEqual({ points: [{ topics: ["risk"], text: "The hall is not confirmed; call the venue today." }, { topics: ["opportunity"], text: "Quote GASCA_RFQ_1 is due on Friday." }], text: "**Report**\n1. The hall." });
+    expect(readReport("**CEO: Schedule, risk**\n\nTwo classes clash.")).toEqual({ points: [{ topics: ["risk", "schedule"], text: "" }], text: "Two classes clash." });
+    expect(readReport("CEO: none\r\nAll went well.")).toEqual({ points: [], text: "All went well." });
+    expect(readReport("CEO: none.\nCEO: risk: Late.\nMore.").points).toEqual([{ topics: ["risk"], text: "Late." }]);
+    expect(readReport("CEO: risk of rain\nTake care.")).toEqual({ points: null, text: "CEO: risk of rain\nTake care." });
+    expect(readReport("CEO: schedule: Two classes clash.").text).toBe("Two classes clash.");
+  });
+
+  it("makes an entry of each line, and none of CEO: none", () => {
+    const r = job(TWO), entries = updateEntries([r]);
+    expect(entries.map((e) => [e.id, e.title, e.topics.join(), e.source, e.preview])).toEqual([[r.id, "The hall is not confirmed; call the venue today.", "risk", "Alerts", ""], [`${r.id}#2`, "Quote GASCA_RFQ_1 is due on Friday.", "opportunity", "Alerts", ""]]);
+    expect(entries.every((e) => e.text.startsWith("**Report**"))).toBe(true);
+    expect(updateEntries([job("CEO: none\nAll went well."), job("CEO: risk\n[SILENT]")])).toEqual([]);
+    expect(updateEntries([run({ output: "CEO: none\nHi" })])[0].text).toBe("CEO: none\nHi");
+  });
+
+  it("tells the same sentence once in two days, and the next run what was told", () => {
+    const first = job(TWO, { endedAt: "2026-12-28T01:00:00.000Z" }), again = job(TWO, { endedAt: "2026-12-28T03:00:00.000Z" }), later = job(TWO, { endedAt: "2026-12-30T03:00:00.000Z" });
+    const moved = job("CEO: opportunity: Quote GASCA_RFQ_1 is due on Monday.\nx", { endedAt: "2026-12-28T03:30:00.000Z" });
+    expect(updateEntries([again, first, later, moved]).map((e) => e.id)).toEqual([later.id, `${later.id}#2`, moved.id, first.id, `${first.id}#2`]);
+    const told = toldBefore([first], "j1", Date.parse("2026-12-28T05:00:00.000Z"));
+    expect(told).toEqual(["The hall is not confirmed; call the venue today.", "Quote GASCA_RFQ_1 is due on Friday."]);
+    expect(toldBefore([first], "j1", Date.parse("2026-12-31T05:00:00.000Z"))).toEqual([]);
+    expect(reportRules({}, told)).toContain("\n- Quote GASCA_RFQ_1 is due on Friday.");
+  });
+
+  it("titles an older report with its first finding", () => {
+    expect(headline(OLD)).toEqual({ text: "The hall is not confirmed.", more: 1 });
+    expect(headline("## Today\n\u{1F9ED} Sales, Tue 29 Dec\n**Summary**\nSales were flat.\nMore.")).toEqual({ text: "Sales were flat.", more: 0 });
+    expect(headline("**Nothing**")).toBeNull();
+    expect(updateEntries([job(OLD)])[0]).toMatchObject({ title: "The hall is not confirmed.", source: "Alerts", more: 1, topics: [] });
+    expect(updateEntries([job("**Nothing**")])[0]).toMatchObject({ title: "Alerts", source: "" });
+    expect(updateEntries([run({ output: OLD })])[0]).toMatchObject({ title: "Count the otters", source: "" });
+    expect([topicsByName("Daily opportunity brief"), topicsByName("Morning Brief"), topicsByName("Email and calendar alerts")]).toEqual([["opportunity"], ["schedule"], []]);
+  });
+
+  it("follows the setting of the job", () => {
+    expect([tellingOf(undefined), tellingOf({ tells: "odd" }), tellingOf({ tells: "act" })]).toEqual(["everything", "everything", "act"]);
+    expect([showsUpdate("execution", true), showsUpdate("problems", true), showsUpdate("problems", false), showsUpdate("phone", false), showsUpdate("act", false)]).toEqual([false, true, false, false, true]);
+    expect([phonesReport("phone"), phonesReport("problems"), phonesReport("execution")]).toEqual([true, false, false]);
+    const good = job("Done."), bad = job("", { status: "failed", error: "No key" });
+    const ids = (telling: "problems" | "execution" | "act") => updateEntries([good, bad], () => ({ name: "Alerts", telling })).map((e) => e.id);
+    expect([ids("problems"), ids("execution"), ids("act")]).toEqual([[bad.id], [], [good.id, bad.id]]);
+    expect(reportRules({ tells: "execution" }, ["x"])).toBe("");
+    expect(reportRules({ tells: "phone" }, ["x"])).not.toContain("CEO: none");
+    expect(reportRules({ tells: "act" }, [])).toMatch(/^## Your report\n\nThe CEO wants.*\n\nBegin the report/s);
   });
 });

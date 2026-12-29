@@ -19,7 +19,7 @@ import { AssistantButton, AssistantPanel, useAssistantOpen } from "./workforce/A
 import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
 import { useOpenedUpdates } from "./workforce/CeoUpdate";
-import { unopenedToday, updateEntries } from "../shared/workforce/update";
+import { jobsNow, unopenedToday, updateEntries } from "../shared/workforce/update";
 import { goalsWaiting } from "../shared/workforce/goalLoop";
 
 const views = [
@@ -220,7 +220,7 @@ export function App() {
       {id === "update" && unread > 0 && <span className="count" data-unopened title="Today's entries you have not opened yet">{unread}</span>}
     </button>
   );
-  const unread = unopenedToday(updateEntries(workforce.runs), openedUpdates, now);
+  const unread = unopenedToday(updateEntries(workforce.runs, jobsNow(workforce.team)), openedUpdates, now);
   const waiting = goalsWaiting(workforce.team.goalLoops, workforce.team.goals ?? []);
   const onSettings = !area && !query && view.type === "settings";
   const mac = window.planner.platform === "darwin";

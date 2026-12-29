@@ -23,6 +23,8 @@ import { TeamFileError, allowedUrl, clearedTeam, newCard, projectById } from "..
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
+import { reportRules, tellingOf } from "../shared/workforce/telling";
+import { toldBefore } from "../shared/workforce/update";
 import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
 import path from "node:path";
@@ -140,6 +142,7 @@ export class WorkforceHost {
       agent: (id) => store.team.members.find((m) => m.id === id && m.kind === "agent"),
       agents: () => store.team.members.filter((m) => m.kind === "agent"),
       lead: () => store.team.coordinatorId ?? undefined,
+      telling: (jobId) => tellingOf(store.team.members.flatMap((m) => m.schedules).find((s) => s.id === jobId)),
       signalCli: deps.signalCli,
       // The sign-in of the linked device: files in the user data folder, beside the chats. Never in the team file.
       whatsApp: deps.whatsApp && { dir: path.join(path.dirname(store.channelDir), "whatsapp"), start: deps.whatsApp },
@@ -735,7 +738,8 @@ export class WorkforceHost {
   /** A run of a scheduled job records the id of its job, and its name as it is now. */
   private startJob(memberId: string, text: string, origin: "schedule" | "jobnow", job: Schedule): string {
     const stop = new AbortController();
-    const { runId, done } = this.engine.start(memberId, text, origin, { ...(origin === "jobnow" ? { direct: true } : {}), projectId: job.projectId, job: job.id, jobName: job.name.trim() || "Untitled job", signal: stop.signal });
+    const { runs } = this.deps.store, rules = reportRules(job, toldBefore(runs, job.id, Date.now(), job.name.trim()));
+    const { runId, done } = this.engine.start(memberId, text, origin, { rules, ...(origin === "jobnow" ? { direct: true } : {}), projectId: job.projectId, job: job.id, jobName: job.name.trim() || "Untitled job", signal: stop.signal });
     this.stops.set(runId, stop);
     void done.finally(() => this.stops.delete(runId));
     return runId;

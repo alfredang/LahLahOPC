@@ -9,6 +9,7 @@ import { readChannelKey } from "../../shared/workforce/channels";
 import { logDay, logTime } from "../../shared/workforce/log";
 import { JOB_SHOWS, flowBoxes, flowSummary, jobRuns, jobShows, startedBy, type FlowBox, type JobShow } from "../../shared/workforce/workflow";
 import type { Member, Run, Schedule, Team } from "../../shared/workforce/types";
+import { AllRuns } from "./AllRuns";
 import { Avatar } from "./Avatar";
 import { ExecRow } from "./ExecRow";
 import { Onboarding, OnboardingRow } from "./Onboarding";
@@ -43,6 +44,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
     return id;
   });
   const flows = mode === "workflows";
+  const [list, setList] = useState<"workflows" | "runs">("workflows");
   const [now, setNow] = useState(() => new Date());
   const [layout, setLayout] = useLayout("workflows.layout");
   useEffect(() => {
@@ -71,12 +73,20 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
     </>
   );
 
+  const views = flows && agents.length > 0 && <Seg<"workflows" | "runs"> label="Workflows or the executions of all" value={list} options={[["workflows", "Workflows"], ["runs", "Execution"]]} onPick={setList} />;
+  if (flows && list === "runs") return (
+    <div className="wf">
+      <div className="wf-bar"><p>The executions of every workflow, the newest first. What matters to you is also in CEO Update.</p>{views}</div>
+      <AllRuns state={state} />
+    </div>
+  );
   return (
     <div className="wf">
       <div className="wf-bar">
         {flows
           ? <p>Agentic workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
           : <p>Scheduled jobs: give an agent work to do at set times. Each job is an agentic workflow: its steps and executions are under Workflows.</p>}
+        {views}
         <Seg label="Show as" value={layout} options={LAYOUTS} onPick={setLayout} />
         {agents.length > 0
           ? flows ? <button className="btn" onClick={() => shell.go("jobs")}><Clock size={13} />Scheduled jobs</button>

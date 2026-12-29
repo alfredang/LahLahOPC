@@ -98,7 +98,7 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** Ends the task, with everything under it. */ signal?: AbortSignal }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -235,7 +235,7 @@ export class Engine {
       const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
         effort: info.id === "anthropic" ? member.model.effort : "",
-        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }),
+        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : ""),
         tools: [...tools.values()].map((t) => t.def),
         input: run.input,
       });

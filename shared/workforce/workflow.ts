@@ -1,5 +1,6 @@
 // Agentic workflows (spec section 27): a scheduled job drawn as boxes from top to bottom, and the mark its last run left on each.
 import { cut, STOPPED, type Run } from "./types";
+import { TELLING_POINT, tellingOf } from "./telling";
 import { saysNothing } from "./update";
 
 export const STEP_TITLE_MAX = 60, POINT_MAX = 140, POINTS_MAX = 4;
@@ -41,13 +42,13 @@ export interface FlowBox { kind: BoxKind; title: string; tag: string; points: st
  * Trigger is ticked once the agent started; the steps are all running while it runs, all ticked when it succeeded, and the
  * first is crossed when it failed; Report is ticked when the run succeeded and said something.
  */
-export function flowBoxes(job: { prompt: string }, agent: string, times: string, next: string, last: Run | undefined, phone = false): FlowBox[] {
+export function flowBoxes(job: { prompt: string; tells?: string }, agent: string, times: string, next: string, last: Run | undefined, phone = false): FlowBox[] {
   const failed = last?.status === "failed", ok = last?.status === "succeeded", running = last?.status === "running";
   const steps = flowSteps(job.prompt, agent);
   return [
     { kind: "trigger", title: "Trigger", tag: "Schedule", points: [times, next].filter(Boolean), mark: last ? "done" : "none" },
     ...steps.map((s, i): FlowBox => ({ kind: "step", title: s.title, tag: agent, points: s.points, mark: running ? "running" : ok ? "done" : failed && i === 0 ? "failed" : "none" })),
-    { kind: "report", title: "Report to the CEO", tag: "CEO Update", points: ["The answer appears in CEO Update", ...(phone ? ["It is sent to the CEO's phone"] : [])], mark: ok && !saysNothing(last!.output) ? "done" : "none" },
+    { kind: "report", title: "Report to the CEO", tag: "CEO Update", points: [TELLING_POINT[tellingOf(job)], ...(phone ? ["It is sent to the CEO's phone"] : [])], mark: ok && !saysNothing(last!.output) ? "done" : "none" },
   ];
 }
 

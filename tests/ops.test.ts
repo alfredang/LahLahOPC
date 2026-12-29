@@ -463,6 +463,9 @@ describe("scheduled jobs (spec section 15)", () => {
     team = apply(team, { type: "schedule.save", memberId: atlas, schedule: job });
     expect(named(team, "Atlas").schedules.map((s) => s.name)).toEqual(["Brief"]);
     team = { ...team, members: team.members.map((m) => (m.id === atlas ? { ...m, schedules: [{ ...m.schedules[0], lastRunAt: "2026-12-24T01:00:00Z" }] } : m)) };
+    // What the job tells the CEO is kept, and left out when it is everything (spec section 23).
+    const tells = (value?: string) => apply(team, { type: "schedule.save", memberId: atlas, schedule: { ...job, tells: value } }).members.find((m) => m.id === atlas)!.schedules.find((x) => x.id === job.id)!;
+    expect([tells("execution").tells, "tells" in tells("everything"), "tells" in tells("odd")]).toEqual(["execution", false, false]);
     team = apply(team, { type: "schedule.save", memberId: nova, schedule: { ...job, time: "08:00" } });
     expect(named(team, "Atlas").schedules).toEqual([]);
     expect(named(team, "Nova").schedules.map((s) => [s.time, s.lastRunAt])).toEqual([["08:00", "2026-12-24T01:00:00Z"]]);

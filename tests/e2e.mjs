@@ -78,7 +78,7 @@ function answer(req) {
       if (!results.length) return call("delegate_task", { to: "Nova", task: "Find one fact about sea otters." });
       return say(`Summary from the team: ${results.at(-1).content}`);
     }
-    if (system.startsWith("You are Nova")) return say("Sea otters hold hands while they sleep so they do not drift apart.");
+    if (system.startsWith("You are Nova")) return say((system.includes("## Your report") && /otters/.test(user) ? "CEO: opportunity: An aquarium asks for otter facts; answer by Friday.\n\n" : "") + "Sea otters hold hands while they sleep so they do not drift apart.");
     return say("Done.");
   }
   if (req.method === "GET" && req.path.startsWith("/anthropic/v1/models")) {
@@ -1446,6 +1446,8 @@ await nav("Scheduled jobs");
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Otter brief");
+check((await dialog.getByLabel("What it tells me").locator("option").allInnerTexts()).join("|") === "Everything it reports|Only what I must act on|On my phone only, when I must act|Only problems|Nothing: Execution only", "a job says what it tells the CEO");
+await dialog.getByLabel("What it tells me").selectOption("act");
 await dialog.getByLabel("What the agent should do").fill("Say one thing about otters.");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
@@ -1458,17 +1460,20 @@ const pillCount = async (id) => Number((await page.locator(`[data-ceo-update] [d
 await nav("CEO Update");
 const updates = page.locator("[data-update]");
 // The run reaches the window a moment after it reaches the file.
-await until(async () => (await updates.first().getAttribute("data-update")) === "Otter brief" && (await unopened()) === await page.locator('[data-update][data-new="true"]').count(), 4000);
+await until(async () => (await updates.first().getAttribute("data-update")) === "An aquarium asks for otter facts; answer by Friday." && (await unopened()) === await page.locator('[data-update][data-new="true"]').count(), 4000);
 const unopenedBefore = await unopened();
 check(unopenedBefore > 0 && unopenedBefore === await page.locator('[data-update][data-new="true"]').count() && (await pillCount("all")) === await updates.count() && (await page.locator("[data-day]").first().locator("> summary h2").innerText()) === "Today"
   && await page.locator("[data-day]").first().evaluate((d) => d.open), `CEO Update lists what the agents reported, today open, and the sidebar counts what was not opened: ${unopenedBefore}`);
-check((await updates.first().getAttribute("data-update")) === "Otter brief" && (await updates.first().getAttribute("data-kind")) === "report" && /Nova · /.test(await updates.first().innerText()) && (await faceIn(updates.first())) === autoRobot("Nova")
-  && /Sea otters hold hands/.test(await updates.first().locator(".up-preview").innerText()), "the newest is first: the job's name as its title, the agent with its avatar, and the start of the answer");
-check((await page.locator("[data-update]", { hasText: "Looking back at this task" }).count()) === 0 && (await pillCount("all")) === (await pillCount("reports")) + (await pillCount("tasks")), "a look back is not an entry, and every entry is a report or a task");
-await page.locator('[data-show="reports"]').click();
-check((await updates.count()) === 1 && (await pillCount("reports")) === 1, "Reports shows what schedules and jobs reported");
-await page.locator('[data-show="problems"]').click();
-check((await updates.count()) === (await pillCount("problems")) && (await page.locator("[data-update]:not(.problem)").count()) === 0, `Problems shows the tasks that failed: ${await pillCount("problems")}`);
+check((await updates.first().getAttribute("data-update")) === "An aquarium asks for otter facts; answer by Friday." && (await updates.first().getAttribute("data-kind")) === "report" && /Nova · Otter brief/.test(await updates.first().innerText()) && (await faceIn(updates.first())) === autoRobot("Nova")
+  && (await updates.first().locator("[data-topic]").innerText()) === "Opportunity" && (await updates.first().locator(".up-preview").count()) === 0, "the newest is first: what the report found as its title, with its topic, the agent with its avatar and the name of the job");
+check((await page.locator("[data-update]", { hasText: "Looking back at this task" }).count()) === 0 && (await pillCount("all")) === (await pillCount("tasks")) + 1, "a look back is not an entry, and every entry but the report is a task");
+await page.locator('[data-show="opportunity"]').click();
+check((await updates.count()) === 1 && (await pillCount("opportunity")) === 1 && (await pillCount("schedule")) === 0, "Opportunities shows what a report said is one");
+await updates.first().locator(".up-head").click();
+check(/^Sea otters hold hands/.test(await page.locator("aside[data-update-panel] .output").innerText()) && !/CEO:/.test(await page.locator("aside[data-update-panel]").innerText()), "it opens to the report without its lines for CEO Update");
+await page.getByRole("button", { name: "Close the update" }).click();
+await page.locator('[data-show="risk"]').click();
+check((await updates.count()) === (await pillCount("risk")) && (await page.locator("[data-update]:not(.problem)").count()) === 0, `Risks shows the tasks that failed: ${await pillCount("risk")}`);
 await page.locator('[data-show="all"]').click();
 await page.getByLabel("Search CEO Update").fill("launch poster");
 check(await until(async () => (await updates.count()) === 1, 4000) && (await updates.first().getAttribute("data-update")) === "Draft the launch poster", "the search finds an entry by its words");
@@ -1476,7 +1481,7 @@ await updates.first().locator(".up-head").click();
 const panel = page.locator("aside[data-update-panel]");
 check((await panel.getAttribute("data-update-panel")) === "Draft the launch poster" && (await updates.count()) === 1 && (await page.locator("dialog[open]").count()) === 0
   && (await panel.boundingBox()).x > (await updates.first().boundingBox()).x + 100, "an update opens in a panel docked beside the list, not in a window of its own (spec section 32)");
-check((await panel.locator(".output").innerText()) === poster.output && (await unopened()) === unopenedBefore - 1 && (await updates.first().getAttribute("data-new")) === null
+check((await panel.locator(".output").innerText()) === poster.output && (await unopened()) === unopenedBefore - 2 && (await updates.first().getAttribute("data-new")) === null
   && !/opened/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "an entry opens to the whole answer, and is then no longer counted, on this computer only");
 await shot("24-ceo-update.png");
 await page.emulateMedia({ colorScheme: "dark" });
@@ -1702,6 +1707,11 @@ await dialog.waitFor({ state: "detached" });
 await page.getByRole("button", { name: "Open the workflow of Otter report" }).click();
 check(await page.locator('[data-workflow="Otter report"]').waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.locator("h1").innerText()) === "Agentic workflows", "a scheduled job opens its workflow under Workflows");
 await page.locator('[data-workflow="Otter report"]').getByRole("button", { name: "All workflows" }).click();
+// Every workflow's executions in one list (spec section 39).
+await page.getByRole("radio", { name: "Execution" }).click();
+const every = page.locator("[data-all-runs]");
+check((await every.locator(".ex-task").count()) > 0 && /Otter brief/.test(await every.innerText()) && !(await every.locator("tbody").innerText()).includes("CEO:"), "Execution beside the list has the runs of every workflow");
+await page.getByRole("radio", { name: "Workflows" }).click();
 check((await page.locator('[data-job="Otter report"] [data-job-status]').innerText()) === "Active" && (await page.getByRole("list", { name: "Agentic workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
 await page.locator('[data-job="Otter report"] .body').click();
 const flow = page.locator('[data-workflow="Otter report"]');
@@ -2141,6 +2151,8 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check((await page.locator("[data-loop] [data-step]").evaluateAll((all) => all.map((x) => x.dataset.step).join("|"))) === "report|approval|plan" && (await page.locator('[data-loop] [data-box="Review"]').getAttribute("data-mark")) === "present"
       && (await page.locator("[data-loop]").getByRole("button", { name: "Open the run in Tasks" }).count()) === 0, "its first loop opens on the review box, with a plan, an approval and a report that no run wrote");
     await nav("CEO Update");
+    await page.locator(".up-day").evaluateAll((days) => days.forEach((d) => { d.open = true; }));
+    await shot(`${team().sample}-ceo-update.png`);
     check((await page.locator("[data-update]").count()) === 5, `${name}'s finished work is in CEO Update: ${await page.locator("[data-update]").count()}`);
     await nav("Channels");
     check(await page.getByText("No chats yet.").isVisible(), "Channels stay empty: a chat link needs the user's own account");
@@ -2172,7 +2184,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), "loading Kopi Kaki Co. over a team says what it replaces");
   await box2.getByRole("button", { name: "Replace team" }).click();
   check(await until(() => team().company.name === "Kopi Kaki Co." && team().members.length === 19 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kaki Co. is loaded with 19 members, and the team file says which sample is loaded");
-  await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled jobs": "Weekly social posts", "CEO Update": "Morning brief",
+  await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled jobs": "Weekly social posts", "CEO Update": '[data-update^="Approve the"]',
     "CEO Goal": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 4);
   await pictures("19-kopi.png", 19);
 
@@ -2278,7 +2290,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await page.getByRole("button", { name: "Sample company: Drama Mama" }).click();
   check(await until(() => team().company.name === "Drama Mama" && team().members.length === 17 && team().sample === "drama-mama" && planner().items.length > 0, 4000) && (await page.locator("[data-sample-warning]").count()) === 0 && (await box2.count()) === 0,
     "after clearing, Drama Mama loads with its 17 members without a warning about replacing a team");
-  await filled("Drama Mama", 17, { Projects: "Series 1: The New Teller", Tasks: "Pick the two lead characters", Human: "You", Agent: "Ah Long", Teams: "Episode crew", "Org Chart": "Ah Long", "Scheduled jobs": "Quality round", "CEO Update": "Morning brief",
+  await filled("Drama Mama", 17, { Projects: "Series 1: The New Teller", Tasks: "Pick the two lead characters", Human: "You", Agent: "Ah Long", Teams: "Episode crew", "Org Chart": "Ah Long", "Scheduled jobs": "Quality round", "CEO Update": '[data-update^="Approve the"]',
     "CEO Goal": '[data-goal="Reach 1 million views across platforms by 30 September"]', "CEO Notes": "[data-note]", Connectors: "Platform numbers", Skills: "Cliffhanger check" });
   await pictures("18-drama.png", 17);
 }

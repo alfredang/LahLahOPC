@@ -89,6 +89,8 @@ export interface Schedule {
   projectId?: string;
   /** When its instructions or its times last changed. Left out until they do. */
   changedAt?: string;
+  /** What it tells the CEO, a `Telling` (spec section 23). Left out for everything. */
+  tells?: string;
 }
 
 export interface Webhook {

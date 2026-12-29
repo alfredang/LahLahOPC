@@ -1,6 +1,7 @@
 // Every change the admin can make to the team from the window, as one checked operation.
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
+import { tellingOf } from "./telling";
 import { isProgram } from "./program";
 import {
   INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
@@ -315,11 +316,11 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       // It may have fired while the editor was open: keep the later "last run".
       const was = team.members.flatMap((m) => m.schedules).find((x) => x.id === s.id);
       const before = was?.lastRunAt ?? null;
-      const { projectId, changedAt: _changed, ...job } = s;
+      const { projectId, changedAt: _changed, tells, ...job } = s;
       // "Workflow updated" is when its instructions or its times last changed (spec section 27).
       const same = was && was.prompt === s.prompt && was.kind === s.kind && was.everyMinutes === s.everyMinutes && was.time === s.time && was.cron === s.cron && was.weekdays.join() === s.weekdays.join();
       const changedAt = same ? was.changedAt : iso();
-      const saved: Schedule = { ...job, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt, ...projectField(team, projectId), ...(changedAt ? { changedAt } : {}) };
+      const saved: Schedule = { ...job, name: s.name.trim(), lastRunAt: before && (!s.lastRunAt || before > s.lastRunAt) ? before : s.lastRunAt, ...projectField(team, projectId), ...(changedAt ? { changedAt } : {}), ...(tellingOf({ tells }) !== "everything" ? { tells } : {}) };
       return done({
         ...team,
         members: team.members.map((m) => {

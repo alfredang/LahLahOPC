@@ -137,10 +137,11 @@ it? Your earlier data is still on the Mac: install
   agent. An agent reads them in that order before a task, and what you say in the task still wins. In a task you gave
   yourself, an agent can save to the project or the team with `remember`; text from a webhook, a card or a scheduled
   job can only become a note of the agent's own. `memory_read` lets an agent open a level in full.
-- **CEO Update** (under Company). Every finished task and every report from a scheduled job, grouped by day with today
-  open. Show all, reports, tasks or problems, search by words, and open an entry for the whole answer and a link to
-  its task. The sidebar counts today's entries you have not opened; that is kept on this computer only. A report that
-  starts with `[SILENT]` is not listed.
+- **CEO Update** (under CEO). What matters to you, grouped by day with today open. The agent of a scheduled job names
+  each opportunity, risk and important schedule in its report in one sentence, and each is a row of its own; the answers to
+  your tasks are there too. Show all, opportunities, risks, schedules or tasks, search by words, and open a row for the
+  whole report and a link to its task. **What it tells me**, in the job's editor, says how much of a job appears here, down
+  to nothing. The sidebar counts today's entries you have not opened; that is kept on this computer only.
 - **CEO Notes** (under Company). A board of sticky notes in six colours: add, drag, edit in place, search, and delete
   with one Undo. "Make it a task" opens the new-task box with the note as its text. Notes are saved in the team file,
   are never put in a prompt, and no agent has a tool that reads them.
@@ -218,6 +219,8 @@ it? Your earlier data is still on the Mac: install
 - **Agentic workflows** (under Workflows). Every scheduled job opens as a workflow: its trigger, the numbered steps of
   its instructions and its report as boxes with the mark of the last run, and an Execution tab with that job's runs,
   where a running one can be stopped.
+- **Execution of all workflows** (Agentic workflows ▸ Execution). The runs of every scheduled job in one table, newest
+  first, with a search and filters.
 - **Agent onboarding** (the first row of Agentic workflows). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
   The page shows where each agent stands (Not onboarded, Onboarding…, Confirmed, or Pages changed when a page was

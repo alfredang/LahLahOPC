@@ -1,9 +1,10 @@
-// CEO Update, under Company (spec section 23): what the agents report to the CEO, newest first and by day.
+// CEO Update (spec sections 23 and 39): what the agents report to the CEO, newest first and by day.
 // An entry opens in a panel docked at the side of the list, never in a window of its own (spec section 32).
 import { ArrowRight, Search, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { byDay, dayOf, filterUpdates, showsIn, updateEntries, type UpdateEntry, type UpdateShow } from "../../shared/workforce/update";
+import { TOPICS } from "../../shared/workforce/telling";
+import { byDay, dayOf, filterUpdates, jobsNow, showsIn, updateEntries, type UpdateEntry, type UpdateShow } from "../../shared/workforce/update";
 import { Avatar } from "./Avatar";
 import { nameOf, useShell } from "./ui";
 
@@ -28,7 +29,7 @@ export function useOpenedUpdates(): ReadonlySet<string> {
   return opened;
 }
 
-const SHOWS: [UpdateShow, string][] = [["all", "All"], ["reports", "Reports"], ["tasks", "Tasks"], ["problems", "Problems"]];
+const SHOWS: [UpdateShow, string][] = [["all", "All"], ["opportunity", "Opportunities"], ["risk", "Risks"], ["schedule", "Schedules"], ["tasks", "Tasks"]];
 const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 function dayName(day: string, now: number): string {
   if (day === dayOf(now)) return "Today";
@@ -45,8 +46,7 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const now = Date.now();
-  const jobs = team.members.flatMap((m) => m.schedules);
-  const entries = updateEntries(runs, (id) => jobs.find((s) => s.id === id)?.name.trim() || undefined);
+  const entries = updateEntries(runs, jobsNow(team));
   const name = (id: string) => nameOf(team, id) || "A removed member";
   const shown = filterUpdates(entries, show, query, name);
   /** The entry in the side panel. One that is filtered away or cleared closes the panel. */
@@ -58,7 +58,7 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
   return (
     <div className={`wf up-page${reading ? " reading" : ""}`} data-ceo-update>
       <div className="up-main">
-      <p className="lede">What your agents report to you: the answer when a task is done, and the report of every scheduled job.</p>
+      <p className="lede">Opportunities, risks and important schedules from your agents, and the answers to your tasks. The other runs of your jobs are under Agentic workflows ▸ Execution.</p>
       <div className="wf-bar ex-bar">
         <div className="seg" role="radiogroup" aria-label="Show">
           {SHOWS.map(([id, label]) => (
@@ -84,13 +84,14 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
                   <button type="button" className="up-head" aria-expanded={isOpen} onClick={() => toggle(e)}>
                     <Avatar team={team} member={member ?? null} size={34} />
                     <span className="up-text">
-                      <span className="up-top">
-                        <b className="clip">{e.title}</b>
+                      <b className="up-title">{e.title}</b>
+                      {e.preview && <span className="up-preview">{e.preview}</span>}
+                      <span className="up-meta">
                         {e.problem && <span className="tag bad"><TriangleAlert size={11} />Problem</span>}
-                        {e.kind === "report" && <span className="tag">Report</span>}
-                        <small>{name(e.run.memberId)} · {time(e.at)}</small>
+                        {TOPICS.filter(([id]) => e.topics.includes(id) && !(e.problem && id === "risk")).map(([id, label]) => <span key={id} className="tag" data-topic={id}>{label}</span>)}
+                        <small className="clip">{name(e.run.memberId)} · {e.source || (e.kind === "report" ? "Scheduled report" : "Task")}</small>
+                        <small>{time(e.at)}{e.more > 0 && ` · +${e.more} more`}</small>
                       </span>
-                      <span className="up-preview">{e.preview}</span>
                     </span>
                     {!opened.has(e.id) && <span className="up-dot" title="Not opened yet" />}
                   </button>
@@ -107,14 +108,14 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
             <Avatar team={team} member={team.members.find((m) => m.id === reading.run.memberId) ?? null} size={34} />
             <span className="up-text">
               <b>{reading.title}</b>
-              <small>{name(reading.run.memberId)} · {dayName(dayOf(reading.at), now)}, {time(reading.at)}{reading.kind === "report" ? " · Report" : ""}</small>
+              <small>{name(reading.run.memberId)} · {dayName(dayOf(reading.at), now)}, {time(reading.at)}{reading.source && ` · ${reading.source}`}</small>
             </span>
             <button type="button" className="icon" aria-label="Close the update" title="Close" onClick={() => setOpen(null)}><X size={16} /></button>
           </header>
           <div className="up-body">
             {reading.problem && <p className="run-error" role="alert">{reading.run.error || "It failed."}</p>}
-            {reading.run.output.trim() && <div className="output">{reading.run.output}</div>}
-            <button type="button" className="link" onClick={() => shell.go("tasks", "log", reading.id)}>Open the task in Tasks<ArrowRight size={12} /></button>
+            {reading.text && <div className="output">{reading.text}</div>}
+            <button type="button" className="link" onClick={() => shell.go("tasks", "log", reading.run.id)}>Open the task in Tasks<ArrowRight size={12} /></button>
           </div>
         </aside>
       )}

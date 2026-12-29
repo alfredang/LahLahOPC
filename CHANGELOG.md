@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.15.0] — 2026-12-30
+
+CEO Update is about opportunities, risks and important schedules, as in TIA LahLah OPC.
+
+### Added
+- **Each thing is its own row.** The agent of a scheduled job names what in its report is for you, in one sentence each, and
+  that sentence is the title of the row, with the tag Opportunity, Risk or Schedule. Before, every row had the name of the job as
+  its title. A row opens to the whole report. Earlier reports are titled with their first finding.
+- **What it tells me**, a setting of every scheduled job: everything it reports, only what you must act on, on your phone only,
+  only problems, or nothing. A job set to "Nothing: Execution only" never appears in CEO Update.
+- **Agentic workflows has an Execution view** beside the list: the runs of every workflow in one table, with a search and the
+  filters With a result, All, Running and Failed.
+
+### Changed
+- The filters of CEO Update are All, Opportunities, Risks, Schedules and Tasks. A run that failed is under Risks.
+- The same sentence from the same job is shown once in two days, and an agent is told what it has already reported.
+- A scheduled job with nothing new no longer sends `[SILENT]` to your phone.
+
 ## [4.14.0] — 2026-12-29
 
 WhatsApp on the Channels page, as in TIA LahLah OPC.

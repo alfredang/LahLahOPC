@@ -9,7 +9,9 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ChannelInput, Result } from "../shared/bridge";
 import { CHANNELS, CHANNEL_KINDS, SHARED, TURN_LIMIT, addressed, channelKey, isShared, lineParts, parts, phoneNumbers, readChannelKey, withEarlier, type ChannelKind, type ChannelLink, type ChannelStatus, type ChannelTokens, type Turn } from "../shared/workforce/channels";
+import { phonesReport, readReport, type Telling } from "../shared/workforce/telling";
 import type { Ask, Member, Run } from "../shared/workforce/types";
+import { saysNothing } from "../shared/workforce/update";
 import { sameSecret } from "../shared/workforce/webhooks";
 import { Problem, chatApp, type Button, type ChatApp, type ChatDeps, type Incoming } from "./chatApps";
 import { readJson, writeAtomic } from "./files";
@@ -34,6 +36,8 @@ export interface ChannelsDeps extends ChatDeps {
   /** The agents of the team, in its order, and the id of its lead. For a shared bot. */
   agents?(): Member[];
   lead?(): string | undefined;
+  /** What a scheduled job tells the CEO now (spec section 23). */
+  telling?(jobId: string): Telling;
   run(memberId: string, input: string, kind: ChannelKind, signal: AbortSignal): { runId: string; done: Promise<Run> };
   answer(askId: string, yes: boolean): void;
   changed(): void;
@@ -431,8 +435,11 @@ export class Channels {
   /** The result of a scheduled job goes to the chats of its agent. */
   finished(run: Run) {
     if (run.origin !== "schedule") return;
-    const text = run.status === "succeeded" ? run.output.trim() : `My scheduled task did not finish. ${run.error}`;
-    if (!text) return;
+    const ok = run.status === "succeeded";
+    if (ok && !phonesReport(this.deps.telling?.(run.job ?? "") ?? "everything")) return;
+    // The lines for CEO Update are not part of the report, and nothing new is not a message.
+    const text = ok ? readReport(run.output).text : `My scheduled task did not finish. ${run.error}`;
+    if (ok && saysNothing(text)) return;
     for (const [key, link] of Object.entries(this.deps.links())) {
       const { kind, memberId } = readChannelKey(key)!, shared = isShared(kind);
       if (!(shared ? link.agents?.includes(run.memberId) : memberId === run.memberId) || !link.sendsScheduled || !link.user) continue;

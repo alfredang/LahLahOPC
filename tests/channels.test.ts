@@ -192,6 +192,16 @@ describe("a chat", () => {
     await rest();
     expect(t.server.sent("telegram").at(-1)).toBe("Good morning");
   });
+
+  it("a result goes without its lines for CEO Update, and one with nothing new does not go", async () => {
+    const t = await paired();
+    const run = { origin: "schedule", memberId: t.nova.id, status: "succeeded", output: "CEO: risk: The hall is not confirmed.\n\nThe hall has not answered.", error: "" } as Run;
+    t.channels.finished({ ...run, output: "[SILENT]" });
+    t.channels.finished(run);
+    await until(() => t.server.sent("telegram").at(-1) === "The hall has not answered.");
+    await rest();
+    expect(t.server.sent("telegram").some((s) => /SILENT|CEO:/.test(s))).toBe(false);
+  });
 });
 
 describe("questions", () => {

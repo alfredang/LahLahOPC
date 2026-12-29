@@ -1,6 +1,7 @@
 // One schedule's fields: its name, what the agent should do and when. Used by the member editor and by Scheduled jobs.
 import { Trash2 } from "lucide-react";
 import { nextRun, scheduleProblem } from "../../shared/workforce/schedule";
+import { TELLINGS, tellingOf } from "../../shared/workforce/telling";
 import type { Schedule, Team } from "../../shared/workforce/types";
 import { ProjectPick, Seg, Toggle } from "./ui";
 
@@ -26,6 +27,11 @@ export function ScheduleFields({ schedule: s, team, onChange, onRemove }: { sche
         {(s.kind === "daily" || s.kind === "weekly") && <label className="inline">at<input className="field narrow" type="time" value={s.time} onChange={(e) => onChange({ time: e.target.value })} /></label>}
         {s.kind === "cron" && <input className="field" aria-label="Cron line" spellCheck={false} placeholder="m h dom mon dow, e.g. 0 7 * * 1-5" value={s.cron} onChange={(e) => onChange({ cron: e.target.value })} />}
       </div>
+      <label className="to">What it tells me
+        <select className="field" aria-label="What it tells me" value={tellingOf(s)} onChange={(e) => onChange({ tells: e.target.value })}>
+          {TELLINGS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
       <ProjectPick team={team} value={s.projectId} onPick={(projectId) => onChange({ projectId })} />
       {s.kind === "weekly" && (
         <div className="days" role="group" aria-label="Weekdays">

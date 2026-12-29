@@ -68,8 +68,8 @@ describe("spec section 27: agentic workflows", () => {
     const count = (show: Parameters<typeof jobShows>[1]) => [a, b, failed, stopped].filter((r) => jobShows(r, show)).length;
     expect([count("all"), count("completed"), count("processing"), count("failed"), count("stopped")]).toEqual([4, 1, 1, 1, 1]);
     // CEO Update names the job as it is called now, else as it was called when it ran.
-    expect(updateEntries([{ ...a, jobName: "Old name" }], (id) => (id === "j1" ? "Morning brief" : undefined))[0]).toMatchObject({ kind: "report", title: "Morning brief" });
-    expect(updateEntries([{ ...a, jobName: "Old name" }])[0].title).toBe("Old name");
+    expect(updateEntries([{ ...a, jobName: "Old name" }], (id) => (id === "j1" ? { name: "Morning brief" } : undefined))[0]).toMatchObject({ kind: "report", source: "Morning brief" });
+    expect(updateEntries([{ ...a, jobName: "Old name" }])[0].source).toBe("Old name");
   });
 
   it("Workflow updated is when the instructions or the times last changed", () => {
