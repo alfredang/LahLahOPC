@@ -1721,6 +1721,7 @@ await page.emulateMedia({ colorScheme: "dark" });
 await shot("31-workflow-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
 await flow.getByRole("button", { name: "Pause" }).click();
+await until(async () => otterJob().enabled === false && (await flow.locator("[data-flow-status]").innerText()) === "Paused", 8000);
 check(await until(() => otterJob().enabled === false, 4000) && (await flow.locator("[data-flow-status]").innerText()) === "Paused" && await flow.getByRole("button", { name: "Resume" }).isVisible(), `Pause stops its times, and the status says Paused: ${JSON.stringify(otterJob())} ${await flow.locator("[data-flow-status]").innerText()}`);
 await flow.getByRole("button", { name: "Resume" }).click();
 await until(() => otterJob().enabled === true, 4000);
@@ -1955,6 +1956,7 @@ check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLine
   await card.getByRole("button", { name: `Open the loop of ${goalName}` }).click();
   await shot("27-goal-review.png");
   await card.getByRole("button", { name: "Goal reached" }).click();
+  await until(async () => loop().state === "reached" && (await words()) === "Reached" && (await card.getByRole("button", { name: "Start again" }).count()) === 1 && (await waitingCount.count()) === 0, 8000);
   check(await until(() => loop().state === "reached" && team().goals[0].achieved === true, 4000) && (await words()) === "Reached" && (await marks()).split("|").every((m) => m.endsWith(":done"))
     && (await card.getByLabel(`Reached: ${goalName}`).isChecked()) && (await waitingCount.count()) === 0 && (await card.getByRole("button", { name: "Start again" }).count()) === 1,
     "Goal reached ticks the goal, marks all five boxes done and offers Start again");
