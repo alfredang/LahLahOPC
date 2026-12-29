@@ -1,5 +1,25 @@
 # Changelog
 
+## [4.12.1] — 2026-12-29
+
+The Kopi sample company follows the course's case.
+
+### Changed
+- The first sample company is now **Kopi Kaki Co.**, the kopi startup of the course: the flagship at Tiong Bahru opens
+  and Gula Melaka Cold Brew launches on 1 February 2027, with a campaign from 15 January to 14 February 2027.
+- Its org chart has the CEO on top, two baristas who are people (Hui Min, Head Barista, and Faizal, Pop-up Barista) and
+  Mia, the Chief of Staff, under the CEO, and three team leads under Mia: 19 members, 16 of them AI agents.
+- It has three teams, each working in another way: **Social media marketing** (Hub & Spoke: Sasha with a researcher,
+  three writers and an image creator), **Video production** (Kanban: Paco with a researcher, a scriptwriter, a
+  voice-over artist and a reviewer, and Hui Min on camera) and **Business development** (A2A: Bella with corporate
+  orders, pop-ups and customer care, and Faizal).
+- Each team has a finished task, so you can see the three structures at once: under **Tasks ▸ Live team**, choose the
+  task under "Task shown" to see a ring around the lead, the team's board with its cards, or a circle of peers. The page
+  of that task (click it under **Tasks**) draws the same under "Who works on it".
+- Its goals, four projects, tasks, ontology pages (with the ten compliance rules and the brand voice), memory, CEO
+  notes, four skills, two connectors and three paused workflows (Morning brief, Weekly launch video, Weekly social
+  posts) tell the same story. Drama Mama is as it was.
+
 ## [4.12.0] — 2026-12-29
 
 A goal is work an agent does in rounds, and you decide after every round.

@@ -334,7 +334,7 @@ describe("device-local store", () => {
 
     // The sample company and a template take it; "use for all" goes through the same edit path.
     expect(host.edit({ type: "team.sample", sample: "kopi-kakis" }).ok).toBe(true);
-    expect(store.team.members.filter((m) => m.kind === "agent").map((m) => `${m.model.provider}/${m.model.model}`)).toEqual(Array(8).fill("openai/gpt-6.3-astra"));
+    expect(store.team.members.filter((m) => m.kind === "agent").map((m) => `${m.model.provider}/${m.model.model}`)).toEqual(Array(16).fill("openai/gpt-6.3-astra"));
     await host.setDevice({ defaultModel: { provider: "deepseek", model: "deepseek-flash" } });
     expect(host.edit({ type: "member.template", template: "finance" }).ok).toBe(true);
     expect(store.team.members.at(-1)!.model).toEqual({ provider: "deepseek", model: "deepseek-flash", effort: "" });

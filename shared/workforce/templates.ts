@@ -5,7 +5,7 @@ import samples from "./samples.json";
 import { newCard, newCeoNote, newConnector, newGoal, newGroup, newId, newMember, newProject, newSchedule, newSkill, withGroups, withLadders, withLevels, withTeams } from "./team";
 import { withOntology } from "./ontology";
 import { withGoalLoops } from "./goalLoop";
-import { iso, newAgentModel, type CardStatus, type GoalLoop, type GoalState, type GoalStepKind, type Member, type MemoryNote, type Mode, type ModelChoice, type NoteColor, type Run, type Team } from "./types";
+import { id8, iso, newAgentModel, type CardStatus, type GoalLoop, type GoalState, type GoalStepKind, type Member, type MemoryNote, type Mode, type ModelChoice, type NoteColor, type Run, type Team } from "./types";
 
 export interface RoleTemplate { id: string; title: string; name: string; role: string; summary: string; soul: string; systemPrompt: string }
 
@@ -100,8 +100,8 @@ export interface Sample {
   groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
-  /** `task` is the title of the planner task the card was made from. */
-  cards: { title: string; status: string; assignee: string; result: string; detail?: string; project?: string; task?: string }[];
+  /** `task` is the title of the planner task the card was made from. `team` is the name of a department: the card is on that team's board. */
+  cards: { title: string; status: string; assignee: string; result: string; detail?: string; project?: string; task?: string; team?: string }[];
   /** The loops of two of the goals (spec section 37). `goal` is the name of a goal; the agent is the coordinator. */
   loops?: { goal: string; state: string; steps: { kind: string; text: string }[] }[];
   /** Company goals, by name. */
@@ -116,17 +116,26 @@ export interface Sample {
   teamMemory?: { team: string; notes: string[] }[];
   /** Teams the CEO made beside the departments. `members` and `lead` are names. */
   teams?: { name: string; mode: string; members: string[]; lead?: string }[];
+  /** How a department of the org chart works on a task, and which of its agents leads it. Without an entry it is hub and spoke. */
+  departments?: { name: string; mode: string; lead?: string }[];
   /** Sticky notes on the CEO Notes board. */
   ceoNotes?: { text: string; color?: string }[];
-  /** Finished work for the Executions and CEO Update pages. `job` is the name of a schedule of that member; with `error` the run failed. */
-  runs?: { member: string; job?: string; project?: string; /** The title of the planner task it was given as. */ task?: string; hoursAgo: number; minutes: number; input: string; output: string; error?: string; steps?: { kind: string; title: string; detail: string }[] }[];
+  /**
+   * Finished work for the Executions and CEO Update pages. `job` is the name of a schedule of that member; with `error` the run failed.
+   * `team` is the name of a department: the run is a task of that team, drawn in the team's structure. `card` is the title of a
+   * card: the run is the work on that card, on its team's board. `children` are the hand-overs inside the task, in order.
+   */
+  runs?: (SampleWork & { job?: string; project?: string; /** The title of the planner task it was given as. */ task?: string; team?: string; card?: string; hoursAgo: number; minutes: number; error?: string; steps?: { kind: string; title: string; detail: string }[] })[];
   /** A task names its project; an appointment has none. A sample makes no lists (spec section 36). */
   planner: { items: { title: string; kind: string; project?: string; days: number | null; hour?: number; done?: boolean }[] };
 }
 interface SampleNote { text: string; kind?: string; why?: string }
+/** One piece of work: who did it, what was asked and the answer. */
+interface SampleWork { member: string; input: string; output: string; children?: SampleWork[] }
 export const SAMPLES: Sample[] = samples;
 export const sampleInfo = (id: unknown) => SAMPLES.find((s) => s.id === id);
 /** The id of a sample's planner item, by its title: the same in the planner, on its card and on its run. */
+const deptId = (name: string) => `dept:${name.toLowerCase()}`;
 export function sampleItemId(sample: Sample, title: string | undefined): string | undefined {
   const i = title ? sample.planner.items.findIndex((x) => x.title === title) : -1;
   return i < 0 ? undefined : `${sample.id}-item-${i + 1}`;
@@ -162,14 +171,17 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
   });
   const goals = (sample.goals ?? []).map((name) => newGoal(name));
   const projects = (sample.projects ?? []).map((p) => ({ ...newProject(p.name), ...(p.goal ? { goal: p.goal } : {}), ...(p.about ? { about: p.about } : {}), ...(p.memory?.length ? { memory: p.memory.map((text) => ({ at, text })) } : {}) }));
-  const teams = (sample.teams ?? []).map((t) => ({ id: newId(), name: t.name, memberIds: t.members.map((n) => idOf(members, n)), ...(t.lead ? { leadId: idOf(members, t.lead) } : {}), mode: t.mode as Mode }));
-  // A department's team has the id "dept:" and its name in small letters (spec section 17).
-  const teamMemory = Object.fromEntries((sample.teamMemory ?? []).map((t) => [`dept:${t.team.toLowerCase()}`, t.notes.map((text) => ({ at, text }))]));
+  // A department's team has the id "dept:" and its name in small letters (spec section 17). Its record holds only its lead and structure.
+  const teams = [
+    ...(sample.teams ?? []).map((t) => ({ id: newId(), name: t.name, memberIds: t.members.map((n) => idOf(members, n)), ...(t.lead ? { leadId: idOf(members, t.lead) } : {}), mode: t.mode as Mode })),
+    ...(sample.departments ?? []).map((d) => ({ id: deptId(d.name), name: d.name, memberIds: [], ...(d.lead ? { leadId: idOf(members, d.lead) } : {}), mode: d.mode as Mode })),
+  ];
+  const teamMemory = Object.fromEntries((sample.teamMemory ?? []).map((t) => [deptId(t.team), t.notes.map((text) => ({ at, text }))]));
   const ceoNotes = (sample.ceoNotes ?? []).map((n, i) => ({ ...newCeoNote(n.text, new Date(Date.parse(at) - i * 60_000).toISOString()), ...(n.color && n.color !== "yellow" ? { color: n.color as NoteColor } : {}) }));
   const ontology = (sample.ontology ?? []).map((p) => ({ id: newId(), title: p.title, text: p.text, updatedAt: at }));
   const team: Team = {
     ...withTeams(base, teams), company: { ...base.company, ...sample.company }, coordinatorId: idOf(members, sample.coordinator), members, skills, connectors,
-    cards: sample.cards.map((c) => newCard({ title: c.title, ...(c.detail ? { detail: c.detail } : {}), status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result, ...(c.project ? { projectId: idOf(projects, c.project) } : {}), ...(sampleItemId(sample, c.task) ? { itemId: sampleItemId(sample, c.task) } : {}) })),
+    cards: sample.cards.map((c) => newCard({ title: c.title, ...(c.detail ? { detail: c.detail } : {}), status: c.status as CardStatus, assigneeId: idOf(members, c.assignee), result: c.result, ...(c.project ? { projectId: idOf(projects, c.project) } : {}), ...(sampleItemId(sample, c.task) ? { itemId: sampleItemId(sample, c.task) } : {}), ...(c.team ? { teamId: deptId(c.team) } : {}) })),
   };
   // The loops were "run" before the learner arrived: no run belongs to a step, and no model is called.
   const coordinatorId = idOf(members, sample.coordinator);
@@ -185,16 +197,38 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
  * agents "gave" before the learner arrived, so Executions and CEO Update are not empty. No model wrote them.
  */
 export function sampleRuns(team: Team, sample: Sample = SAMPLES[0], now: number = Date.now()): Run[] {
+  const who = (name: string) => team.members.find((m) => m.name === name);
   return (sample.runs ?? []).flatMap((r): Run[] => {
-    const member = team.members.find((m) => m.name === r.member);
+    const member = who(r.member);
     if (!member) return [];
     const job = r.job ? member.schedules.find((s) => s.name === r.job) : undefined, project = team.projects?.find((p) => p.name === r.project);
+    const card = r.card ? team.cards.find((c) => c.title === r.card) : undefined;
+    const crew = card?.teamId ?? (r.team ? deptId(r.team) : undefined), mode = card ? "kanban" : team.teams?.find((t) => t.id === crew)?.mode;
+    const itemId = card?.itemId ?? sampleItemId(sample, r.task);
     const start = now - r.hoursAgo * 3_600_000, end = start + r.minutes * 60_000;
-    const steps = (r.steps ?? []).map((s, i, all) => ({ at: new Date(start + ((i + 1) * (end - start)) / (all.length + 1)).toISOString(), kind: s.kind as Run["steps"][number]["kind"], title: s.title, detail: s.detail }));
-    return [{
-      id: newId(), parentRunId: null, memberId: member.id, origin: job ? "schedule" : "task", input: r.input, output: r.output, status: r.error ? "failed" : "succeeded", error: r.error ?? "",
-      steps, startedAt: new Date(start).toISOString(), endedAt: new Date(end).toISOString(), ...(project ? { projectId: project.id } : {}), ...(job ? { job: job.id, jobName: job.name } : {}), ...(sampleItemId(sample, r.task) ? { itemId: sampleItemId(sample, r.task) } : {}),
-    }];
+    const time = (t: number) => new Date(t).toISOString();
+    const where = { ...(crew ? { teamId: crew } : {}), ...(project ? { projectId: project.id } : {}) };
+    const out: Run[] = [];
+    // The hand-overs share the middle of the task's time, one after the other; each leaves a step in the run that asked.
+    const work = (w: SampleWork, parent: Run | null, from: number, to: number, own: Run["steps"]): Run => {
+      const run: Run = {
+        id: newId(), parentRunId: parent?.id ?? null, memberId: who(w.member)!.id, origin: parent ? (mode === "a2a" ? "message" : "delegate") : card ? "card" : job ? "schedule" : "task",
+        input: w.input, output: w.output, status: "succeeded", error: "", steps: own, startedAt: time(from), endedAt: time(to), ...where,
+      };
+      out.push(run);
+      const kids = (w.children ?? []).filter((c) => who(c.member)), slot = ((to - from) * 0.7) / Math.max(1, kids.length);
+      kids.forEach((c, i) => {
+        const a = from + (to - from) * 0.2 + i * slot, b = a + slot * 0.9;
+        work(c, run, a, b, []);
+        run.steps.push({ at: time(b), kind: "handoff", title: `${mode === "a2a" ? "Message to" : "Delegated to"} ${c.member}`, detail: c.output });
+      });
+      return run;
+    };
+    const kids = (r.children ?? []).length;
+    const steps = (r.steps ?? []).map((s, i, all) => ({ at: time(start + ((i + 1) * (end - start) * (kids ? 0.2 : 1)) / (all.length + 1)), kind: s.kind as Run["steps"][number]["kind"], title: s.title, detail: s.detail }));
+    const top = work({ ...r, input: card ? `Card ${id8(card.id)}: ${r.input}` : r.input }, null, start, end, steps);
+    Object.assign(top, { status: r.error ? "failed" : "succeeded", error: r.error ?? "" }, job ? { job: job.id, jobName: job.name } : {}, itemId ? { itemId } : {}, mode && crew ? { mode } : {});
+    return out;
   }).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 

@@ -2106,7 +2106,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await nav("Teams");
     await page.locator('[data-team="Everyone"]').waitFor();
     const all = (await page.locator("[data-team]").evaluateAll((e) => e.map((x) => x.dataset.team))).join("|");
-    check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Marketing|Finance & Strategy|Operations|Launch squad"), `${team().company.name} has its departments, and one team made by hand, as teams from the start: ${all}`);
+    check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Social media marketing|Video production|Business development"), `${team().company.name} has its teams from the start: ${all}`);
     await shot(file.replace(".png", "-teams.png"));
     await page.emulateMedia({ colorScheme: "dark" });
     await shot(file.replace(".png", "-teams-dark.png"));
@@ -2117,9 +2117,9 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await shot(file);
   };
   /** What both samples must show (spec sections 30 and 37). */
-  const filled = async (name, members, texts) => {
+  const filled = async (name, members, texts, projects = 3) => {
     check(team().ontology.slice(0, 4).map((p) => p.title).join("|") === "Customers|Suppliers|Processes|Policies" && team().ontology.length === 6
-      && new Set(team().ceoNotes.map((n) => n.color)).size === 6 && team().projects.length === 3 && team().goals.length === 3, `${name} comes with ontology pages, six CEO notes, three projects and three goals`);
+      && new Set(team().ceoNotes.map((n) => n.color)).size === 6 && team().projects.length === projects && team().goals.length === 3, `${name} comes with ontology pages, six CEO notes, ${projects} projects and three goals`);
     check(team().goalLoops.map((l) => `${l.state}:${l.steps.map((x) => x.kind).join(",")}`).join("|") === "review:plan,approval,report|plan:plan" && team().goalLoops.every((l) => l.agent === team().coordinatorId && l.steps.every((x) => !("run" in x)))
       && (await page.locator(".side [data-goals-waiting]").innerText()) === "2", `${name} has two goal loops, one that waits for review and one for approval, and the sidebar counts 2`);
     const items = planner().items;
@@ -2159,16 +2159,84 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   };
   const calls = seen.length;
 
-  // Kopi Kakis takes the place of a team that is in use, after a clear warning.
+  // Kopi Kaki Co. takes the place of a team that is in use, after a clear warning.
   await nav("Settings");
   await page.getByRole("button", { name: "Load a sample company…" }).click();
-  await box2.getByRole("radio", { name: "Kopi Kakis" }).click();
-  check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), "loading Kopi Kakis over a team says what it replaces");
+  await box2.getByRole("radio", { name: "Kopi Kaki Co." }).click();
+  check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), "loading Kopi Kaki Co. over a team says what it replaces");
   await box2.getByRole("button", { name: "Replace team" }).click();
-  check(await until(() => team().company.name === "Kopi Kakis" && team().members.length === 11 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kakis is loaded with 11 members, and the team file says which sample is loaded");
-  await filled("Kopi Kakis", 11, { Projects: "New outlet at Tampines", Tasks: "Sign the Tampines tenancy agreement", Human: "Siti", Agent: "Denise", Teams: "Launch squad", "Org Chart": "Denise", "Scheduled jobs": "Weekly sales summary", "CEO Update": "Morning brief",
-    "CEO Goal": '[data-goal="Reach 2,000 mobile orders a month by 31 December"]', "CEO Notes": "[data-note]", Connectors: "Outlet sales", Skills: "Supplier order" });
-  await pictures("19-kopi.png", 11);
+  check(await until(() => team().company.name === "Kopi Kaki Co." && team().members.length === 19 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kaki Co. is loaded with 19 members, and the team file says which sample is loaded");
+  await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled jobs": "Weekly social posts", "CEO Update": "Morning brief",
+    "CEO Goal": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 4);
+  await pictures("19-kopi.png", 19);
+
+  // The course's case: two baristas under the CEO, and three teams that each work in their own structure (spec sections 24 and 30).
+  {
+    const who = (id) => team().members.find((m) => m.id === id)?.name;
+    const boss = (name) => who(team().members.find((m) => m.name === name).managerId);
+    await nav("Org Chart");
+    await page.locator('[data-node="Hui Min"]').waitFor();
+    check((await page.locator("[data-node]").count()) === 19 && ["Hui Min", "Faizal", "Mia"].every((n) => boss(n) === "You") && ["Sasha", "Paco", "Bella"].every((n) => boss(n) === "Mia")
+      && (await page.locator('[data-node].human').evaluateAll((all) => all.map((n) => n.dataset.node).sort().join("|"))) === "Faizal|Hui Min|You" && /Head Barista/.test(await page.locator('[data-node="Hui Min"]').innerText()) && /Pop-up Barista/.test(await page.locator('[data-node="Faizal"]').innerText()),
+      "the org chart of Kopi Kaki Co. has the CEO on top, the two baristas and Mia under the CEO, and the three team leads under Mia");
+    // The chart of 19 is wider than the window: for the picture only, it is drawn smaller so that all of it shows.
+    const fit = await page.locator(".tree").evaluate((t) => { const z = Math.min(1, (t.clientWidth - 8) / t.scrollWidth); t.style.zoom = String(z); t.scrollTop = 0; t.scrollLeft = 0; return z; });
+    await sleep(250);
+    await shot("19-kopi-orgchart.png");
+    await page.locator(".tree").evaluate((t) => { t.style.zoom = ""; });
+    check(fit > 0.2, `the picture of the org chart shows the whole chart, drawn at ${Math.round(fit * 100)}%`);
+
+    await nav("Teams");
+    const structure = async (name) => `${await page.getByRole("radiogroup", { name: `Structure of ${name}` }).locator('[aria-checked="true"]').innerText()}, ${await page.locator(`[data-team="${name}"]`).getByLabel(`Members of ${name}`).locator("li").count()} members`;
+    const structures = [await structure("Social media marketing"), await structure("Video production"), await structure("Business development")].join("|");
+    check(structures === "Hub & Spoke, 6 members|Kanban, 6 members|A2A, 5 members", `the Teams page shows the structure of each team: ${structures}`);
+    check((await page.locator('[data-team="Video production"]').innerText()).includes("Hui Min") && (await page.locator('[data-team="Business development"]').innerText()).includes("Faizal"), "each barista is on a team");
+    await page.locator('[data-team="Social media marketing"]').scrollIntoViewIfNeeded();
+    await shot("19-kopi-teams-three.png");
+
+    // Tasks ▸ Live team: "Task shown" picks the finished task of each team.
+    const tops = readJson("runs.json").filter((r) => r.parentRunId === null && r.teamId);
+    const of = (id) => tops.find((r) => r.teamId === id);
+    const hub = of("dept:social media marketing"), board = of("dept:video production"), ring = of("dept:business development");
+    check(tops.length === 3 && hub?.mode === "hub" && board?.origin === "card" && ring?.mode === "a2a", "each of the three teams has one finished task in the history");
+    const centre = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const bots = () => page.locator(".stage .bot").evaluateAll((all) => all.map((b) => `${b.dataset.bot}:${b.dataset.state}`).join("|"));
+    const show = async (run, layout) => {
+      await tasks("Live team");
+      return until(async () => { await page.getByLabel("Task shown").selectOption(run.id).catch(() => {}); return (await page.locator(".stage").getAttribute("data-layout")) === layout; }, 4000);
+    };
+    // Hub and spoke: the lead in the middle, a spoke to each of the five others, and each line answered.
+    check(await show(hub, "hub"), "Live team draws the social media task as a hub");
+    const [mx, my] = await centre(page.locator('.stage [data-bot="Sasha"]')), ringY = await Promise.all(["Rafi", "Lin", "Farah", "Ivy", "Pixel"].map(async (n) => (await centre(page.locator(`.stage [data-bot="${n}"]`)))[1]));
+    check((await bots()) === "Sasha:done|Rafi:done|Lin:done|Farah:done|Ivy:done|Pixel:done" && Math.abs(mx - (await centre(page.locator(".stage .floor")))[0]) < 3 && Math.min(...ringY) < my && Math.max(...ringY) > my
+      && (await page.locator(".stage .wires polyline").count()) === 5 && (await page.locator(".stage .wires polyline.back").count()) === 5,
+      `Social media marketing is a ring: Sasha in the middle, five spokes, and every member has answered: ${await bots()}`);
+    await shot("19-kopi-shape-hub.png");
+    // Kanban: the board of the team with its five cards, and the card of this task marked.
+    check(await show(board, "kanban"), "Live team draws the video task as a board");
+    const cols = await page.locator(".stage [data-kan-status]").evaluateAll((all) => all.map((c) => `${c.dataset.kanStatus}:${c.querySelectorAll("[data-kan-card]").length}`).join("|"));
+    check(cols === "triage:0|todo:1|running:0|blocked:1|review:1|done:2" && (await page.locator(".stage .kan-card.shown").getAttribute("data-kan-card")) === "Record the voice-over for the launch video" && (await page.locator(".stage .bot").count()) === 0
+      && (await page.locator('.stage [data-kan-card="Film the pour and the first sip at the counter"]').innerText()).includes("Hui Min"), `Video production is a board with its five cards in their columns, the barista's card in To do: ${cols}`);
+    await shot("19-kopi-shape-kanban.png");
+    // A2A: everyone on the circle, no one in the middle, a line between each two who talked.
+    check(await show(ring, "a2a"), "Live team draws the business development task as a circle");
+    const spots = await Promise.all(["Bella", "Cory", "Poppy", "Cara", "Faizal"].map((n) => centre(page.locator(`.stage [data-bot="${n}"]`)))), [fx, fy] = await centre(page.locator(".stage .floor"));
+    check((await bots()) === "Bella:done|Cory:done|Poppy:done|Cara:done|Faizal:idle" && spots.every(([x, y]) => Math.hypot(x - fx, y - fy) > 100) && (await page.locator(".stage .wires polyline").count()) === 3,
+      `Business development is a circle with no one in the middle, and a line between each two who talked (Bella and Cory, Cory and Cara, Bella and Poppy): ${await bots()}`);
+    await shot("19-kopi-shape-a2a.png");
+
+    // A task's own page draws the same shape under "Who works on it".
+    const taskPage = page.locator("[data-task-page]");
+    for (const [title, layout] of [["Draft the week 1 teaser posts for four channels", "hub"], ["Record the voice-over for the launch video", "kanban"], ["Prepare the office order offer for offices near Tiong Bahru", "a2a"]]) {
+      await tasks("Tasks");
+      await page.locator(".row", { hasText: title }).locator(".body").click();
+      check(await until(async () => (await taskPage.getAttribute("data-task-page")) === title && (await taskPage.locator(".stage").getAttribute("data-layout")) === layout, 4000) && (await taskPage.getByLabel("Task shown").count()) === 0,
+        `the page of the task "${title}" draws its team as ${layout}`);
+      await shot(`19-kopi-task-${layout}.png`);
+      await taskPage.getByRole("button", { name: "Tasks", exact: true }).click();
+    }
+    check(seen.length === calls, "looking at the three teams calls no model");
+  }
 
   // A task of the user's own, then Clear sample data.
   await tasks("Tasks");
@@ -2177,7 +2245,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await until(() => planner().items.some((i) => i.title === "Call my own bank"), 4000);
   check(!("sample" in planner().items.find((i) => i.title === "Call my own bank")), "a task the user adds while a sample is loaded carries no mark");
   await nav("Settings");
-  check((await page.locator("[data-sample-loaded]").innerText()).startsWith("Sample company loaded: Kopi Kakis"), "Settings says which sample company is loaded");
+  check((await page.locator("[data-sample-loaded]").innerText()).startsWith("Sample company loaded: Kopi Kaki Co."), "Settings says which sample company is loaded");
   await page.locator("[data-sample-loaded]").getByRole("button", { name: "Clear sample data" }).click();
   check((await box2.locator("[data-clear-warning]").innerText()) === "This removes the sample company: its profile, goals and their loops, projects, pages, memory, CEO notes, teams, members, cards, skills, connectors, scheduled jobs, the finished work and the sample's tasks and appointments. Your settings, API keys and default model stay.",
     "Clear sample data asks first and says what goes, in the spec's words");

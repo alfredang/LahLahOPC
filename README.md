@@ -169,12 +169,15 @@ it? Your earlier data is still on the Mac: install
   agent alone, or to a person, who gets it as a card on the board. **Executions** on the row lists every time the task
   was run, with its steps, in the same table as a scheduled workflow. Appointments are not here: they are under
   Schedules.
-- **Sample companies.** Kopi Kakis and Drama Mama fill every page (goals with two loops that wait for you, projects
+- **Sample companies.** Kopi Kaki Co. and Drama Mama fill every page (goals with two loops that wait for you, projects
   and their tasks, Company Ontology with customers, suppliers, processes and policies, memory, CEO notes, a team,
   skills, connectors, agentic workflows and finished runs), so you can see what each page is for before you build your
-  own. Every name in them is made up, the connectors are switched off and the workflows are paused. **Settings ▸ Team
-  file ▸ Clear sample data** removes the sample and leaves a new, empty team, so you can try the other one; your own
-  tasks, settings and API keys stay.
+  own. Kopi Kaki Co. follows the course's case: a kopi startup whose flagship opens on 1 February 2027, with the CEO, two
+  baristas who are people, and three teams of AI agents that each work in another way (Social media marketing as Hub &
+  Spoke, Video production as Kanban, Business development as A2A). Each team has a finished task, so **Tasks ▸ Live
+  team** draws a ring, a board and a circle. Every name in them is made up, the connectors are switched off and the
+  workflows are paused. **Settings ▸ Team file ▸ Clear sample data** removes the sample and leaves a new, empty team,
+  so you can try the other one; your own tasks, settings and API keys stay.
 - **Live team** (a view of Tasks). The floor is drawn the way the task ran: the org chart for Everyone, the lead in the
   middle with a spoke to each member for Hub & Spoke, a circle for A2A, and the board's columns with cards that slide
   for Kanban. With "Reduce motion" on, nothing moves and the states still show.

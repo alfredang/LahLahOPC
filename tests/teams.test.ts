@@ -100,9 +100,9 @@ describe("what is stored", () => {
     expect(apply(t, { type: "member.save", member: { ...leo, department: "  Social  media " } }).members[2].department).toBe("Social media");
     expect(apply(t, { type: "member.save", member: { ...t.members[1], department: " " } }).members[1]).not.toHaveProperty("department");
   });
-  it("gives both sample companies their departments, and the one team of their own", () => {
+  it("gives both sample companies their departments, and Drama Mama the one team of its own", () => {
     const names = SAMPLES.map((s) => allCrews(sampleCompany({ ...emptyTeam(), teams: [{ id: "old", name: "Old", memberIds: [], mode: "hub" }] }, s)).map((c) => `${c.name}: ${c.members.map((m) => m.name).join(", ")}`).slice(1));
-    expect(names[0]).toEqual(["Marketing: Rachel, Chloe, Ethan", "Finance & Strategy: Marcus, Daniel, Arjun", "Operations: Farid, Siti, Nadia", "Launch squad: Rachel, Farid, Chloe, Ethan, Siti"]);
+    expect(names[0]).toEqual(["Social media marketing: Sasha, Rafi, Lin, Farah, Ivy, Pixel", "Video production: Paco, Vik, Sam, Vera, Remy, Hui Min", "Business development: Bella, Cory, Poppy, Cara, Faizal"]);
     expect(names[1]).toEqual(["Production: Ah Huat, Ah Ming, Ah Ling, Ah Wei", "Commercial: Ah Fatt, Ah Chai, Ah Kiat, Ah Bao", "Creative: Ah Lian, Ah Beng, Ah Mei, Ah Seng", "Quality: Ah Hua, Ah Zhen, Ah An", "Episode crew: Ah Ming, Ah Ling, Ah Wei, Ah Beng, Ah Seng, Ah Zhen"]);
   });
 });
