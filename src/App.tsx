@@ -15,6 +15,7 @@ import { GiveToTeam } from "./workforce/GiveToTeam";
 import { TaskMarks, TaskPage } from "./workforce/TaskPage";
 import { TaskExecutions } from "./workforce/TaskExecutions";
 import { taskFacts, taskRuns } from "../shared/workforce/given";
+import { AssistantButton, AssistantPanel, useAssistantOpen } from "./workforce/Assistant";
 import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
 import { useOpenedUpdates } from "./workforce/CeoUpdate";
@@ -55,6 +56,8 @@ export function App() {
   // What is folded in the sidebar: headings ("head:…"), Human and Agent. Kept on this computer.
   const [folded, setFolded] = useState<string[]>(() => (localStorage.getItem("side.folded") ?? "").split(",").filter(Boolean));
   const workforce = useWorkforce();
+  // The AI assistant's panel (spec section 38): open or closed, kept on this computer.
+  const [assistant, setAssistant] = useAssistantOpen();
   const openedUpdates = useOpenedUpdates();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ item: Item; isNew: boolean } | null>(null);
@@ -231,8 +234,8 @@ export function App() {
 
   return (
     <WorkforceShell state={workforce} go={openArea}>
-    <div className={`titlebar${mac ? " mac" : ""}`} data-titlebar>LahLah OPC</div>
-    <div className="app">
+    <div className={`titlebar${mac ? " mac" : ""}`} data-titlebar>LahLah OPC<AssistantButton open={assistant} onToggle={() => setAssistant(!assistant)} /></div>
+    <div className={`app${assistant ? " with-assistant" : ""}`}>
       <nav className="side" aria-label="Views">
         <div className="wordmark">
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
@@ -339,6 +342,7 @@ export function App() {
           </form>
         )}
       </main>
+      <AssistantPanel state={workforce} open={assistant} onClose={() => { setAssistant(false); document.querySelector<HTMLElement>("[data-assistant-button]")?.focus(); }} />
 
       {toast && (
         <div className="toast" role="status">

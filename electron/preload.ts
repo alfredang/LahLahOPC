@@ -37,6 +37,7 @@ const workforce: WorkforceBridge = {
   answerAsk: (id, answer) => ipcRenderer.invoke("wf:answer-ask", id, answer),
   askAgain: (connectorId) => ipcRenderer.invoke("wf:ask-again", connectorId),
   run: (memberId, input, scheduleId) => ipcRenderer.invoke("wf:run", memberId, input, scheduleId),
+  chat: (memberId, input) => ipcRenderer.invoke("wf:chat", memberId, input),
   stopRun: (runId) => ipcRenderer.invoke("wf:stop-run", runId),
   onboard: (memberId) => ipcRenderer.invoke("wf:onboard", memberId),
   goal: (action) => ipcRenderer.invoke("wf:goal", action),

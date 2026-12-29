@@ -66,6 +66,10 @@ function answer(req) {
     // A goal that runs as a loop (spec section 36): a plan first, a report after the CEO's approval.
     if (user.startsWith("GOAL LOOP — EVALUATE AND PLAN")) return say("## Evaluation\nThe goal is clear, but it has no date.\n\n## Recommended plan\n1. Nova lists three sites by Friday.\n2. The CEO picks one.");
     if (user.startsWith("GOAL LOOP — ACT AND REPORT")) return say("## What I did\nNova listed three sites.\n\n## Is the goal reached\nNo: the CEO has not picked one.");
+    // The AI assistant (spec section 38): an answer in Markdown, then one that needs what was said before.
+    if (user.startsWith("Plan a new product")) return say("## Pandan latte\n\n- **Price**: $4.20\n- Launch in March");
+    if (user.startsWith("And the price?")) return say("It stays at $4.20.");
+    if (user.startsWith("What needs me today?")) return say("Nothing today.");
     if (system.startsWith("You are Atlas")) {
       if (user.startsWith("Triage this card")) {
         if (results.length) return say("Assigned to Nova.");
@@ -234,7 +238,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 31), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 32), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -257,7 +261,7 @@ check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("d
   "the default is not in the team file, and choosing it changes no existing agent");
 await shot("2-settings.png");
 // The top bar is the app's own: black with the title in light grey, in both themes. The window follows the theme chosen here.
-const barLook = () => page.evaluate(() => { const b = getComputedStyle(document.querySelector("[data-titlebar]")); return { bar: b.backgroundColor, window: getComputedStyle(document.body).backgroundColor, ink: b.color, muted: getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(), text: document.querySelector("[data-titlebar]").textContent }; });
+const barLook = () => page.evaluate(() => { const b = getComputedStyle(document.querySelector("[data-titlebar]")); return { bar: b.backgroundColor, window: getComputedStyle(document.body).backgroundColor, ink: b.color, muted: getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(), text: document.querySelector("[data-titlebar]").firstChild.textContent }; });
 const lightBar = await barLook();
 check(lightBar.text === "LahLah OPC" && lightBar.window === "rgb(241, 241, 243)" && lightBar.bar === "rgb(28, 28, 30)" && lightBar.ink === "rgb(201, 201, 209)" && (await page.locator("[data-titlebar]").boundingBox()).y === 0,
   "the top bar is black with the title in light grey");
@@ -1380,7 +1384,7 @@ await page.evaluate((id) => window.workforce.edit({ type: "schedule.delete", id 
 await nav("Company Memory");
 await launch.locator("> summary").click();
 await launch.getByRole("button", { name: "Archive" }).click();
-check(await until(() => project().archived === true, 4000) && /Archived/.test(await launch.locator("> summary").innerText()) && project().memory.length === 1, `an archived project keeps its memory: ${project().archived} ${project().memory.length} ${await launch.locator("> summary").innerText()}`);
+check(await until(() => project().archived === true, 4000) && await until(async () => /Archived/.test(await launch.locator("> summary").innerText()), 4000) && project().memory.length === 1, `an archived project keeps its memory: ${project().archived} ${project().memory.length} ${await launch.locator("> summary").innerText()}`);
 await tasks("Live team");
 check((await page.getByLabel("Project", { exact: true }).count()) === 0, "and is no longer offered for new work");
 await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
@@ -1952,6 +1956,88 @@ check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLine
     "Goal reached ticks the goal, marks all five boxes done and offers Start again");
   await shot("27-goal-reached.png");
 }
+
+// 17c. The AI assistant (spec section 38): a button in the top bar and a chat with an agent beside the pages
+const assistantButton = () => page.locator("[data-assistant-button]");
+const assistantPanel = () => page.locator("aside[data-assistant]");
+const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
+{
+  const button = assistantButton(), panel = assistantPanel();
+  const box = panel.getByRole("textbox");
+  const chatRuns = () => readJson("runs.json").filter((r) => r.origin === "chat");
+  const place = await button.evaluate((b) => { const r = b.getBoundingClientRect(), bar = document.querySelector("[data-titlebar]").getBoundingClientRect(), look = getComputedStyle(b);
+    return { right: innerWidth - r.right, inBar: r.top >= bar.top && r.bottom <= bar.bottom, drag: look.getPropertyValue("-webkit-app-region") || look.getPropertyValue("app-region"), barDrag: getComputedStyle(document.querySelector("[data-titlebar]")).getPropertyValue("-webkit-app-region") || getComputedStyle(document.querySelector("[data-titlebar]")).getPropertyValue("app-region"), icon: !!b.querySelector("svg") }; });
+  check((await button.getAttribute("aria-label")) === "AI assistant" && (await button.getAttribute("aria-pressed")) === "false" && (await button.getAttribute("aria-expanded")) === "false" && (await panel.count()) === 0
+    && place.inBar && place.icon && place.drag === "no-drag" && place.barDrag === "drag" && (process.platform === "darwin" ? place.right < 20 : place.right >= 140),
+    `the top bar has the AI assistant button at its right, clear of the window's own buttons, and it does not drag the window: ${JSON.stringify(place)}`);
+  const mainBefore = (await page.locator("main").boundingBox()).width;
+  await button.click();
+  await panel.waitFor();
+  const size = await panel.boundingBox(), wide = await page.evaluate(() => innerWidth);
+  check((await button.getAttribute("aria-pressed")) === "true" && (await button.getAttribute("aria-expanded")) === "true" && (await button.getAttribute("aria-controls")) === (await panel.getAttribute("id"))
+    && (await page.getByRole("complementary", { name: "AI assistant" }).count()) === 1 && Math.round(size.width) === 380 && Math.round(size.x + size.width) === wide
+    && Math.round(mainBefore - (await page.locator("main").boundingBox()).width) === 380 && (await page.evaluate(() => localStorage.getItem("assistant.open"))) === "1"
+    && await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("[data-assistant]")),
+    `the button opens a panel 380 wide at the right, the pages take the rest, and the box has the focus: ${Math.round(size.width)}`);
+  check((await panel.getByLabel("Agent that answers").locator("option").first().innerText()).startsWith("Atlas") && (await panel.getByLabel("Agent that answers").inputValue()) === member("Atlas").id
+    && (await panel.getByLabel("Agent that answers").locator("option").count()) === team().members.filter((m) => m.kind === "agent" && m.enabled).length, "the menu holds the active agents, the coordinator first and chosen");
+  check((await panel.locator("[data-assistant-empty] h2").innerText()) === "What should the team work on?" && (await panel.locator("[data-assistant-empty] > p").innerText()) === "Ask for advice on the business, or about your plan. Atlas answers with its tools and can ask its team."
+    && (await panel.locator("[data-assistant-empty] h3").allInnerTexts()).join("|") === "RUN THE COMPANY|MANAGE THE TEAM|PLAN MY DAY" && (await panel.locator("[data-starter]").count()) === 9, "an empty chat shows the question, who answers, and nine starters in three groups");
+  await shot("38-assistant-empty.png");
+  await page.keyboard.press(chatKey);
+  const closedByKey = await until(async () => (await panel.count()) === 0 && (await button.getAttribute("aria-pressed")) === "false", 4000);
+  await nav("Projects");
+  await page.keyboard.press(chatKey);
+  check(closedByKey && await panel.waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.locator("h1").innerText()) === "Projects", `${chatKey} closes the panel and opens it again, from another page`);
+  // A starter fills the box and sends nothing.
+  const callsBefore = seen.length, runsBefore = readJson("runs.json").length;
+  await panel.locator("[data-starter]", { hasText: "Plan a new product" }).click();
+  await sleep(400);
+  check((await box.inputValue()) === "Plan a new product" && seen.length === callsBefore && readJson("runs.json").length === runsBefore && (await panel.locator("[data-turn]").count()) === 0
+    && await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "a click on a starter puts its text in the box and sends nothing");
+  await box.press("Shift+Enter");
+  check((await box.inputValue()) === "Plan a new product\n" && readJson("runs.json").length === runsBefore, "Shift+Enter makes a new line");
+  await box.press("Backspace");
+  await box.press("Enter");
+  check(await until(async () => (await panel.locator('[data-turn="agent"]').count()) === 1, 15000) && (await panel.locator('[data-turn="owner"]').innerText()) === "Plan a new product"
+    && (await panel.locator('[data-turn="agent"] h3').innerText()) === "Pandan latte" && (await panel.locator('[data-turn="agent"] li strong').innerText()) === "Price" && !/[#*]/.test(await panel.locator('[data-turn="agent"]').innerText())
+    && (await box.inputValue()) === "", "Enter sends the message, and the answer is drawn as Markdown");
+  check(chatRuns().length === 1 && chatRuns()[0].memberId === member("Atlas").id && chatRuns()[0].input === "Plan a new product" && chatRuns()[0].status === "succeeded", "a message is one run of the chosen agent with the origin chat");
+  const beforeSecond = seen.length;
+  await box.fill("And the price?");
+  await box.press("Enter");
+  check(await until(async () => (await panel.locator('[data-turn="agent"]').count()) === 2, 15000) && (await panel.locator('[data-turn="agent"]').last().innerText()) === "It stays at $4.20.", "a second message is answered in the same chat");
+  const second = seen.slice(beforeSecond).find((r) => r.body?.messages?.some((m) => m.role === "user" && m.content.startsWith("And the price?")))?.body.messages.find((m) => m.role === "user").content ?? "";
+  check(second === "And the price?\n\n---\nEarlier in this chat, for context:\n\nOwner: Plan a new product\n\nYou: ## Pandan latte\n\n- **Price**: $4.20\n- Launch in March", `its input carries what was said before, as a chat app's messages do: ${JSON.stringify(second.slice(0, 80))}`);
+  // While it runs: the newest step, Stop, and no second message.
+  delay = 2500;
+  await box.fill("What needs me today?");
+  await box.press("Enter");
+  const working = panel.locator("[data-assistant-working]");
+  await working.waitFor();
+  await box.fill("Another one");
+  await box.press("Enter");
+  check((await working.locator("[data-assistant-step]").innerText()).length > 0 && await panel.getByRole("button", { name: "Send" }).isDisabled() && (await box.inputValue()) === "Another one"
+    && await panel.getByLabel("Agent that answers").isDisabled() && await panel.getByRole("button", { name: "New chat" }).isDisabled(), "while the agent works the panel shows the step it is at, and the box takes no second message");
+  await shot("38-assistant-working.png");
+  await working.getByRole("button", { name: "Stop" }).click();
+  check(await until(async () => (await panel.locator('[data-turn="error"]').count()) === 1, 8000) && (await panel.locator('[data-turn="error"]').innerText()) === "You stopped this task."
+    && await panel.locator('[data-turn="error"] .run-error').evaluate((e) => getComputedStyle(e).color === getComputedStyle(document.documentElement).getPropertyValue("--danger").trim() || /rgb\(15[0-9], 1[0-9], [0-9]+\)/.test(getComputedStyle(e).color)),
+    "Stop ends the run, and a run that fails shows its error in red");
+  check(await until(() => chatRuns().length === 3 && chatRuns().every((r) => r.status !== "running"), 4000) && (await panel.locator("[data-assistant-working]").count()) === 0, "the message that could not be sent started no run: three messages, three runs");
+  delay = 0;
+  await box.fill("");
+  await sleep(600);
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("assistant.turns")));
+  check(kept.length === 6 && kept.map((t) => t.owner).join() === "true,false,true,false,true,false" && kept[5].failed === true && !fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("Pandan latte"),
+    "the turns of the chat are kept on this computer, and not in the team file");
+  await nav("CEO Update");
+  check((await page.locator("[data-update]").evaluateAll((all) => all.filter((e) => /Plan a new product|And the price/.test(e.dataset.update)).length)) === 0, "a chat run is not an entry of CEO Update");
+  await tasks("History");
+  const inHistory = () => page.locator(".runs > .run > summary").evaluateAll((all) => all.filter((x) => x.querySelector(".run-input")?.textContent.startsWith("And the price?")).map((x) => x.querySelector(".run-meta")?.textContent.trim()));
+  check(await until(async () => (await inHistory()).length === 1, 4000) && (await inHistory())[0] === "Chat", `and it shows under Tasks ▸ History like every run: ${await inHistory()}`);
+  await shot("38-assistant.png");
+}
 await nav("Settings");
 check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
   && (await page.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.2-sol", "the saved key, the consent and the default model are still there after a restart");
@@ -1959,6 +2045,20 @@ await page.getByRole("switch", { name: "Keep running in the background" }).click
 await until(() => readJson("device.json").keepInBackground === false, 4000);
 await page.getByRole("button", { name: "Withdraw" }).click();
 check(await until(() => readJson("device.json").consent === false, 4000), "consent can be withdrawn in Settings");
+{
+  // Spec section 38: nothing is sent before the AI data notice is accepted.
+  const panel = assistantPanel(), box = panel.getByRole("textbox"), notice = page.locator("dialog[open]");
+  const runsBefore = readJson("runs.json").length, callsBefore = seen.length, turnsBefore = await panel.locator("[data-turn]").count();
+  await box.fill("What is overdue?");
+  await box.press("Enter");
+  const asked = await notice.locator("[data-consent-text]").waitFor({ timeout: 4000 }).then(() => true, () => false);
+  await notice.getByRole("button", { name: "Not now" }).click();
+  await notice.waitFor({ state: "detached" });
+  await sleep(400);
+  check(asked && readJson("runs.json").length === runsBefore && seen.length === callsBefore && (await panel.locator("[data-turn]").count()) === turnsBefore && (await box.inputValue()) === "What is overdue?" && readJson("device.json").consent === false,
+    "with the notice not accepted, sending opens the notice and starts no run");
+  await box.fill("");
+}
 // 18. A sample company fills every page, can be cleared, and the other one loads on the new team (spec sections 30 and 37)
 // A sample's tasks and finished work go in only when the planner and the history are empty: start with both empty.
 await app.close();
@@ -1966,6 +2066,18 @@ fs.writeFileSync(path.join(dataDir, "planner.json"), JSON.stringify({ ...planner
 fs.writeFileSync(path.join(dataDir, "runs.json"), "[]");
 ({ app, page } = await start());
 await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click();
+{
+  // Spec section 38: after the app was closed, the panel is open as it was left and the chat is still there.
+  const panel = assistantPanel();
+  check(await panel.waitFor({ timeout: 4000 }).then(() => true, () => false) && (await panel.locator("[data-turn]").count()) === 6 && (await panel.locator('[data-turn="agent"] h3').first().innerText()) === "Pandan latte"
+    && (await assistantButton().getAttribute("aria-pressed")) === "true", "after a restart the panel is open as it was left, and the turns of the chat are still there");
+  await panel.getByRole("button", { name: "New chat" }).click();
+  check(await until(async () => (await panel.locator("[data-turn]").count()) === 0 && (await panel.locator("[data-assistant-empty]").count()) === 1, 4000) && (await page.evaluate(() => localStorage.getItem("assistant.turns"))) === "[]"
+    && await panel.getByRole("button", { name: "New chat" }).isDisabled(), "New chat empties it");
+  await panel.getByRole("button", { name: "Close the AI assistant" }).click();
+  check((await panel.count()) === 0 && (await assistantButton().getAttribute("aria-pressed")) === "false" && await page.evaluate(() => document.activeElement?.hasAttribute("data-assistant-button") && localStorage.getItem("assistant.open") === "0"),
+    "the panel's own button closes it, and the focus goes back to the button in the top bar");
+}
 {
   const box2 = page.locator("dialog[open]"); // the window is a new one since the restart
   const mainText = () => page.locator("main").innerText();
@@ -2076,6 +2188,10 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     && team().skills.length === 0 && team().connectors.length === 0 && team().cards.length === 0 && !team().company.name, "cleared, the team is a new, empty one: the CEO and nothing else");
   check(await until(() => readJson("runs.json").length === 0 && planner().items.length === 1, 4000) && planner().items[0].title === "Call my own bank" && JSON.stringify(readJson("device.json")) === deviceBefore,
     `the run history is empty, the user's own task is still there and the sample's are gone, and the device settings are as they were: ${planner().items.map((i) => i.title).join("|")}`);
+  await assistantButton().click();
+  check((await assistantPanel().locator("[data-assistant-none]").innerText()) === "Add an AI agent first (Workforce ▸ Agent)." && (await assistantPanel().getByRole("textbox").count()) === 0, "with no active agent the assistant says to add one, and has no box");
+  await page.keyboard.press(chatKey);
+  await assistantPanel().waitFor({ state: "detached" });
   check((await page.locator("[data-sample-loaded]").count()) === 0 && (await page.locator(".side [data-goals-waiting]").count()) === 0 && (await page.getByRole("button", { name: "Sample company: Drama Mama" }).count()) === 1, "the line and the button go, and the sample companies are offered as on a new team");
   await tasks("Tasks");
   check(await until(async () => (await page.locator(".row .title").allInnerTexts()).join("|") === "Call my own bank", 4000), "Tasks shows only the user's own task");
@@ -2160,6 +2276,18 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
 }
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(760, 520));
 await sleep(500);
+{
+  // Spec section 38: in a window narrower than 1 000 the panel lies over the pages.
+  const mainWidth = (await page.locator("main").boundingBox()).width;
+  await assistantButton().click();
+  await assistantPanel().waitFor();
+  const over = await assistantPanel().boundingBox(), wide = await page.evaluate(() => innerWidth);
+  check(Math.round(over.width) === 380 && Math.round(over.x + over.width) === wide && (await page.locator("main").boundingBox()).width === mainWidth && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+    && await assistantPanel().evaluate((p) => getComputedStyle(p).position === "absolute" && p.scrollWidth <= p.clientWidth) && await assistantPanel().getByRole("textbox").isVisible() && (await assistantPanel().locator("[data-starter]").count()) === 9,
+    `at the smallest window the panel lies over the pages, which keep their width, and nothing overflows: ${Math.round(over.width)} of ${wide}`);
+  await shot("38-assistant-small.png");
+  await assistantPanel().getByRole("button", { name: "Close the AI assistant" }).click();
+}
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".content").scrollWidth <= document.querySelector(".content").clientWidth), "the live team fits the smallest window");
 await shot("13-live-small.png");
 await page.getByRole("radio", { name: "Kanban" }).click();

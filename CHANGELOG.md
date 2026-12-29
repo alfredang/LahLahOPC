@@ -5,6 +5,12 @@
 A goal is work an agent does in rounds, and you decide after every round.
 
 ### Added
+- AI assistant: a button at the right of the top bar (or Ctrl+J, ⌘J on a Mac) opens a panel beside the pages, where
+  you chat with one of your agents from every page. Choose the agent at the top; the coordinator is first. An empty
+  chat offers nine starters, which fill the box without sending. Enter sends and Shift+Enter makes a new line. While
+  the agent works the panel shows the step it is at and a Stop button. The answer is drawn as Markdown. The chat is
+  kept on this computer, not in the team file, and New chat empties it. In a window narrower than 1 000 the panel lies
+  over the pages.
 - CEO Goal, a new page. Open a goal to run it as a loop: Goal → Evaluate and plan → Approve → Act → Review. The agent
   you choose evaluates the goal and recommends a plan, then waits. You approve the plan or ask for changes. It does the
   next part, reports, and waits again. You continue with a comment, ask for a new plan, say the goal is reached, or stop

@@ -604,6 +604,20 @@ export class WorkforceHost {
     return ok(job ? this.startJob(memberId, text, "jobnow", job) : this.engine.start(memberId, text, "task", { direct: true }).runId);
   }
 
+  /** A message in the AI assistant (spec section 38): one run of the chosen agent with the origin `chat`, which Stop can end. */
+  chat(memberId: unknown, input: unknown): Result<string> {
+    const text = String(input ?? "").trim();
+    if (!text) return fail("Write a message first.");
+    const member = this.deps.store.team.members.find((m) => m.id === memberId && m.kind === "agent");
+    if (!member) return fail("That agent no longer exists.");
+    if (!member.enabled) return fail(stoppedAgent(member.name));
+    const stop = new AbortController();
+    const { runId, done: ended } = this.engine.start(member.id, text, "chat", { direct: true, signal: stop.signal });
+    this.stops.set(runId, stop);
+    void ended.finally(() => this.stops.delete(runId));
+    return ok(runId);
+  }
+
   /** One onboarding run for an agent that is active and not already in one (spec section 29). */
   onboard(memberId: unknown): Result<string> {
     const { team } = this.deps.store;
@@ -701,7 +715,7 @@ export class WorkforceHost {
     }
   }
 
-  /** The running executions of scheduled jobs, so that one can be stopped (spec section 27). */
+  /** The running executions of scheduled jobs and of the AI assistant, so that one can be stopped (spec sections 27 and 38). */
   private stops = new Map<string, AbortController>();
   /** A run of a scheduled job records the id of its job, and its name as it is now. */
   private startJob(memberId: string, text: string, origin: "schedule" | "jobnow", job: Schedule): string {

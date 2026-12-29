@@ -73,7 +73,9 @@ export interface WorkforceBridge {
   /** Starts a run and returns its id; progress arrives through onChange. */
   /** `scheduleId` names the scheduled job that is run now: the task then carries its name and its project. */
   run(memberId: string, input: string, scheduleId?: string): Promise<Result<string>>;
-  /** Stops a running execution of a scheduled job, with everything under it. */
+  /** A message in the AI assistant (spec section 38): starts a run of that agent with the origin `chat` and returns its id. */
+  chat(memberId: string, input: string): Promise<Result<string>>;
+  /** Stops a running execution of a scheduled job or of the AI assistant, with everything under it. */
   stopRun(runId: string): Promise<Result>;
   /** Takes an agent through its onboarding (spec section 29). Answers with the run's id. */
   onboard(memberId: string): Promise<Result<string>>;

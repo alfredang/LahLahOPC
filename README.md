@@ -8,6 +8,7 @@ add to.
 **Key features**
 
 - **Company**: your mission, vision and business in one place, read by every agent before each task.
+- **AI assistant**: a panel beside every page where you chat with one of your agents. Open it from the top bar or with Ctrl+J (⌘J on a Mac).
 - **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
 - **Memory in four levels**: the company, a project, a team and each agent keep their own instructions and notes.
@@ -117,6 +118,11 @@ it? Your earlier data is still on the Mac: install
   Tasks. Then Schedules (Scheduled jobs, Appointments, Today, Calendar, Archive), Workflows (Agentic workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
+- **AI assistant** (the button at the right of the top bar, or Ctrl+J, ⌘J on a Mac). A panel opens at the right of the
+  window and stays there while you move between pages. Choose which agent answers; it uses its tools and can ask its
+  team. Pick a starter or type your own message: Enter sends, Shift+Enter makes a new line, and Stop ends a run. Each
+  message is a run you can find under Tasks ▸ History; it is not an entry of CEO Update. The chat is kept on this
+  computer only, and **New chat** empties it. Nothing is sent before you accept the AI data notice.
 - **CEO Goal** (under CEO). Add the goals the company wants to reach, rename them, tick one as reached or remove it. A
   project names the goal it serves, and its agents are told which. Open a goal to run it as a loop with an agent you
   choose: **Goal → Evaluate and plan → Approve → Act → Review**. The agent evaluates the goal and recommends a plan, and

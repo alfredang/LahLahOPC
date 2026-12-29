@@ -303,6 +303,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:ask-again", (id) => wf.askAgain(id));
     handle("wf:run", (memberId, input, scheduleId) => wf.run(memberId, input, scheduleId));
     handle("wf:give-task", (task) => wf.giveTask(task));
+    handle("wf:chat", (memberId, input) => wf.chat(memberId, input));
     handle("wf:stop-run", (runId) => wf.stopRun(runId));
     handle("wf:onboard", (memberId) => wf.onboard(memberId));
     handle("wf:goal", (action) => wf.goal(action));
