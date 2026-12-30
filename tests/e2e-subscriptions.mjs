@@ -162,6 +162,73 @@ await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: 
 await sleep(400);
 await shot("sub-4-execution.png");
 
+// 4b. Each agent uses the connectors of its own AI account (spec section 52)
+fake.script({
+  claude: { mcpList: "claude.ai Gmail: https://gmail.example.test/mcp - ✔ Connected\nclaude.ai Microsoft 365: https://m365.example.test/mcp - ✔ Connected\nclaude.ai Slack: https://slack.example.test/mcp - ! Needs authentication\nplugin:notes:notes: npx notes - ✔ Connected\n" },
+  codex: { apps: [{ id: "connector_gmail1", name: "Gmail", isAccessible: true, isEnabled: true }, { id: "connector_openai_pages", name: "ChatGPT Space", isAccessible: true, isEnabled: true }] },
+});
+await nav("Connectors");
+await page.locator("[data-accounts]").getByRole("button", { name: /Check again/ }).click();
+const gmailCard = page.locator('[data-gallery="Gmail"]');
+check(await until(async () => (await gmailCard.locator("[data-gallery-account] .tag").innerText().catch(() => "")) === "In your Claude and ChatGPT accounts", 15000), "the Gmail card says both AI accounts have it, with no sign-in here");
+check((await page.locator('[data-gallery-extra="Microsoft 365"] p').innerText()).startsWith("From your Claude account.") && (await page.locator('[data-gallery-extra]').count()) === 1
+  && (await page.locator('[data-gallery="Google Calendar"]').getByRole("button", { name: "Connect Google Calendar" }).count()) === 1, "a connector only the Claude account has is a card of its own; one no account has still offers Connect; ChatGPT's own and a server that needs a sign-in are not listed");
+await shot("sub-4b-connectors.png");
+await gmailCard.getByRole("button", { name: "Add Gmail" }).click();
+await page.locator('[data-gallery-extra="Microsoft 365"]').getByRole("button", { name: "Add Microsoft 365" }).click();
+check(await until(() => team().connectors.length === 2, 4000) && team().connectors.some((c) => c.url === "account:Microsoft 365")
+  && (await page.locator('[data-connector="Gmail"] [data-through-account]').innerText()) === "Through your Claude and ChatGPT accounts" && (await gmailCard.locator("[data-gallery-account] .tag").innerText()) === "Through your Claude and ChatGPT accounts"
+  && (await gmailCard.getByRole("button", { name: "Use another account for Gmail" }).count()) === 1 && (await page.locator('[data-connector="Gmail"]').getByRole("button", { name: "Test" }).count()) === 1
+  && (await page.locator('[data-connector="Microsoft 365"]').getByRole("button", { name: "Test" }).count()) === 0, "Add puts both in the company without a sign-in, and the Gmail card still offers another account");
+await gmailCard.getByRole("button", { name: "Use another account for Gmail" }).click();
+check(/already reach Gmail through your Claude and ChatGPT accounts/.test(await dialog.locator("[data-account-hint]").innerText()) && (await dialog.getByRole("button", { name: "Sign in" }).count()) === 1, "Use another account opens the app's own sign-in, and says what it replaces");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+await shot("sub-4b-added.png");
+const ids = team().connectors.map((c) => c.id), gmailId = team().connectors.find((c) => c.name === "Gmail").id;
+await page.evaluate(async ({ names, ids }) => {
+  const { team } = await window.workforce.state();
+  for (const m of team.members.filter((x) => names.includes(x.name))) await window.workforce.edit({ type: "member.save", member: { ...m, connectorIds: ids } });
+}, { names: ["Atlas", "Nova", "Echo"], ids });
+await until(() => member("Nova").connectorIds.length === 2, 4000);
+fake.script({
+  claude: { mcpList: "", accountCalls: [{ name: "mcp__claude_ai_Gmail__list_labels" }, { name: "mcp__claude_ai_Slack__post_message" }, { name: "Read", input: { file_path: "/etc/passwd" } }, { name: "mcp__claude_ai_Gmail__create_draft", input: { to: "someone@example.test" } }], answer: "{results}" },
+});
+const mail = await page.evaluate((id) => window.workforce.giveTask({ text: "Check my mail.", to: id }), member("Atlas").id);
+const ask = page.locator('[data-ask="create_draft"]');
+await ask.waitFor();
+check((await ask.innerText()).includes("Gmail") && (await ask.innerText()).includes("someone@example.test"), "a change through the Claude account waits for the owner's yes, with what it would send");
+await ask.getByRole("button", { name: /^No/ }).click();
+const mailRun = mail.ok && await finished(mail.value);
+check(mailRun && mailRun.status === "succeeded" && /list_labels: allow/.test(mailRun.output) && /Slack__post_message: deny \(Atlas was not given/.test(mailRun.output) && /Read: deny/.test(mailRun.output) && /create_draft: deny \(The person said no/.test(mailRun.output),
+  `reading ran, a server Atlas was not given and a file were refused, and the owner's no was passed on: ${mailRun && (mailRun.output || mailRun.error)}`);
+check(mailRun.steps.some((s) => s.title === "Gmail: list_labels") && mailRun.steps.some((s) => s.title === "Waits for your yes: Gmail, create_draft") && !mailRun.steps.some((s) => /create_draft$/.test(s.title) && s.kind === "tool"), "the call through the account is a step of the run, and the refused one is not");
+const atlasMail = fake.seen().filter((s) => s.kind === "claude").pop();
+const flag = (a, name) => a.args.slice(a.args.indexOf(name) + 1, a.args.indexOf(name) + 3);
+check(!atlasMail.args.includes("--strict-mcp-config") && flag(atlasMail, "--setting-sources")[0] === "user" && atlasMail.args.includes("--permission-prompt-tool")
+  && flag(atlasMail, "--disallowedTools").join("|") === "mcp__claude_ai_Slack|mcp__plugin_notes_notes" && /Connectors of the owner's Claude account[\s\S]*Gmail, Microsoft 365/.test(atlasMail.system) && atlasMail.tools.includes("approve"),
+  "Claude Code was started with the account's connectors of this agent only: the others are left out, and it asks the app before a tool runs");
+fake.script({ claude: { mcpList: "" }, codex: { appCalls: [{ tool: "gmail.list_labels" }, { tool: "gmail.create_draft", refused: true }], answer: "Nova read the mail." } });
+const novaMail = await page.evaluate((id) => window.workforce.giveTask({ text: "Check my mail.", to: id }), member("Nova").id);
+const novaRun = novaMail.ok && await finished(novaMail.value);
+const novaSeen = fake.seen().filter((s) => s.kind === "codex").pop();
+check(novaRun && novaRun.status === "succeeded" && novaRun.steps.some((s) => s.title === "Gmail: gmail.list_labels") && novaRun.steps.some((s) => s.title === "Not done: Gmail, gmail.create_draft" && /can only read from Gmail/.test(s.detail))
+  && novaRun.steps.some((s) => s.title === 'Connector "Microsoft 365" is not available' && /Your ChatGPT account has no connector called Microsoft 365/.test(s.detail)),
+  `the agent on the OpenAI subscription read through the ChatGPT account, a change was not done and says why, and a Claude-only connector says it is not available`);
+check(novaSeen.args.filter((a) => a.startsWith("apps.")).join("|") === "apps._default.enabled=false|apps.connector_gmail1.enabled=true|apps.connector_gmail1.default_tools_approval_mode=writes" && !novaSeen.args.join(" ").includes("--disable apps"),
+  "Codex was started with this agent's app only, reading only");
+// The owner's own key takes the account's place: the agent then goes the app's way.
+await page.evaluate((id) => window.workforce.setSecret(`connector:${id}`, "made-up-token"), gmailId);
+check(await until(async () => (await page.evaluate(() => window.workforce.state())).secrets.includes(`connector:${gmailId}`), 4000), "a key of the owner's own is kept for Gmail");
+await nav("Connectors");
+check((await page.locator('[data-connector="Gmail"] [data-through-account]').count()) === 0 && (await gmailCard.locator(".gallery-connected .tag").innerText()) === "Connected", "with a key of its own, Gmail is the app's own connection again, for every agent");
+await page.evaluate(async (ids) => {
+  const { team } = await window.workforce.state();
+  for (const m of team.members.filter((x) => x.connectorIds.length)) await window.workforce.edit({ type: "member.save", member: { ...m, connectorIds: [] } });
+  for (const id of ids) await window.workforce.edit({ type: "connector.delete", id });
+}, ids);
+await until(() => team().connectors.length === 0, 4000);
+fake.script({});
+
 // 5. Stop ends the program and what it started
 fake.script({ claude: { hang: true } });
 const chat = await page.evaluate((id) => window.workforce.chat(id, "Wait for me."), member("Atlas").id);

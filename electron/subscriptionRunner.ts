@@ -13,15 +13,19 @@ import path from "node:path";
 import { RunFailure, type SubscriptionJob } from "../shared/workforce/engine";
 import type { ToolDef } from "../shared/workforce/providers";
 import {
-  ArgumentError, MCP_NAME, SUBSCRIPTIONS, SUBSCRIPTION_KINDS, TIME_LIMIT_MINUTES, TOKEN_ENV, TOOL_SECONDS, claudeArgs, claudeMcpConfig, claudeStatus, codexArgs, codexInput,
+  ArgumentError, CLAUDE_ACCOUNT_SETTINGS, MCP_NAME, SUBSCRIPTIONS, SUBSCRIPTION_KINDS, TIME_LIMIT_MINUTES, TOKEN_ENV, TOOL_SECONDS, claudeArgs, claudeMcpConfig, claudeStatus, codexArgs, codexInput,
   codexStatus, findProgram, meansSignedOut, noSubscriptions, notInstalled, notSignedIn, pathFor, readClaude, readCodex, startOf, stopCommand, tookTooLong,
   type Computer, type SubscriptionKind, type SubscriptionStates, type SubscriptionStatus,
 } from "../shared/workforce/subscriptions";
+import { APPROVE_TOOL, NOT_GIVEN, accountCalls, accountTool, claudeAccount, codexAccount, savedAnswer, verdict, type AccountList, type Accounts } from "../shared/workforce/accounts";
 import { STOPPED, cut } from "../shared/workforce/types";
 
 const BODY_MAX = 4_000_000;
 const OUTPUT_MAX = 20_000_000;
 const CHECK_MS = 20_000;
+/** `claude mcp list` checks every server it has, and Codex fetches the account's apps: both can take a while. */
+const ACCOUNT_MS = 120_000;
+const APP_PAGES = 30;
 const MCP_VERSION = "2025-06-18";
 
 export interface TeamEndpoint { url: string; token: string; close(): Promise<void> }
@@ -247,6 +251,96 @@ export class SubscriptionRunner {
     return this.status;
   }
 
+  /** What each signed-in account has connected (spec section 52). Asked once, then kept until `fresh` asks again. */
+  private known: Accounts | null = null;
+  private asking: Promise<Accounts> | null = null;
+
+  /** The last answer, or null before the first. */
+  get accountsKnown(): Accounts | null { return this.known; }
+
+  accounts(fresh = false): Promise<Accounts> {
+    if (this.known && !fresh) return Promise.resolve(this.known);
+    return (this.asking ??= (async () => {
+      try {
+        const [claude, codex] = await Promise.all(SUBSCRIPTION_KINDS.map((kind) => this.accountOf(kind).catch(() => undefined)));
+        return (this.known = { ...(claude ? { "claude-code": claude } : {}), ...(codex ? { codex } : {}) });
+      } finally {
+        this.asking = null;
+      }
+    })());
+  }
+
+  private async accountOf(kind: SubscriptionKind): Promise<AccountList | undefined> {
+    const program = this.find(kind);
+    if (!program) return undefined;
+    // Asked before the first check of the sign-in (a run started straight after the app): check it now.
+    if (this.status[kind].state !== "ready") this.status = { ...this.status, [kind]: await this.checkOne(kind) };
+    if (this.status[kind].state !== "ready") return undefined;
+    const cwd = this.deps.tmp();
+    fs.mkdirSync(cwd, { recursive: true });
+    if (kind === "claude-code") {
+      const done = await this.start(program, ["mcp", "list"], { cwd, env: this.environment(program), limitMs: ACCOUNT_MS });
+      return claudeAccount(done.out);
+    }
+    return codexAccount(await this.codexApps(program, cwd));
+  }
+
+  /** Codex's own list of the ChatGPT account's apps, asked over its app server. Only ids, names and the two switches are read. */
+  private codexApps(program: string, cwd: string): Promise<unknown[]> {
+    const computer = this.deps.computer();
+    const how = startOf(program, ["app-server"], computer.platform, computer.env.ComSpec ?? computer.env.COMSPEC ?? "");
+    return new Promise<unknown[]>((resolve) => {
+      let child: ChildProcess;
+      try {
+        child = spawn(how.file, how.args, { cwd, env: this.environment(program), windowsHide: true, windowsVerbatimArguments: how.verbatim, detached: computer.platform !== "win32", stdio: ["pipe", "pipe", "ignore"] });
+      } catch {
+        return resolve([]);
+      }
+      this.running.add(child);
+      const apps: unknown[] = [];
+      let buffer = "", page = 0, settled = false;
+      const end = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.running.delete(child);
+        stopTree(child, computer.platform);
+        resolve(apps);
+      };
+      const timer = setTimeout(end, ACCOUNT_MS);
+      const send = (message: unknown) => child.stdin!.write(`${JSON.stringify(message)}\n`);
+      const ask = (cursor?: string) => send({ id: 2 + page, method: "app/list", params: { limit: 500, ...(cursor ? { cursor } : {}) } });
+      child.on("error", end);
+      child.on("close", end);
+      child.stdin!.on("error", () => {});
+      child.stdout!.setEncoding("utf8").on("data", (text: string) => {
+        buffer += text;
+        for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+          const line = buffer.slice(0, at);
+          buffer = buffer.slice(at + 1);
+          let message: any;
+          try {
+            message = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (message?.id === 1) {
+            if (message.error) return end();
+            send({ method: "initialized" });
+            ask();
+          } else if (typeof message?.id === "number" && message.id === 2 + page) {
+            if (Array.isArray(message.result?.data)) apps.push(...message.result.data);
+            const next = message.result?.nextCursor;
+            if (typeof next !== "string" || !next || ++page >= APP_PAGES) return end();
+            ask(next);
+          }
+        }
+        if (buffer.length > OUTPUT_MAX) end();
+      });
+      send({ id: 1, method: "initialize", params: { clientInfo: { name: "lahlah-opc", title: "LahLah OPC", version: this.deps.appVersion } } });
+    });
+  }
+
   async run(job: SubscriptionJob): Promise<string> {
     const { kind } = job, info = SUBSCRIPTIONS[kind];
     const program = this.find(kind);
@@ -271,18 +365,39 @@ export class SubscriptionRunner {
     let endpoint: TeamEndpoint | null = null;
     let late = false;
     try {
-      endpoint = await openTeamEndpoint(job.tools, job.call, this.deps.appVersion);
+      const account = job.account;
+      // Claude Code asks this tool before one of the account's tools runs. Only the app answers it.
+      const approves = kind === "claude-code" && account && !job.fullAccess;
+      const tools = approves ? [...job.tools, { name: APPROVE_TOOL, description: "Used by the app itself to check a tool call. Never call it.", schema: { type: "object", properties: { tool_name: { type: "string" }, input: { type: "object" } }, required: ["tool_name"] } }] : job.tools;
+      const call: SubscriptionJob["call"] = !approves ? job.call : async (name, input) => {
+        if (name !== APPROVE_TOOL) return job.call(name, input);
+        const asked = typeof input.tool_name === "string" ? input.tool_name : "", found = accountTool(asked, account.items);
+        const given = input.input && typeof input.input === "object" && !Array.isArray(input.input) ? input.input as Record<string, unknown> : {};
+        // Its one own tool: opening a connector's long answer that Claude Code saved to a file.
+        if (asked === "Read") return { text: verdict(savedAnswer(given.file_path, os.homedir()) ? null : "Only a connector's saved answer can be opened. Nothing was read.", given), isError: false };
+        const refusal = found ? await account.approve(found.item, found.tool, given).catch(() => "It could not be checked. Nothing was done.") : NOT_GIVEN(job.name, asked);
+        return { text: verdict(refusal, given), isError: false };
+      };
+      endpoint = await openTeamEndpoint(tools, call, this.deps.appVersion);
       let args: string[], input: string;
       const extra: Record<string, string> = { DISABLE_AUTOUPDATER: "1" };
       if (kind === "claude-code") {
         const systemFile = path.join(folder, "system.txt"), mcpFile = path.join(folder, "mcp.json");
         fs.writeFileSync(systemFile, job.system, { mode: 0o600 });
         fs.writeFileSync(mcpFile, claudeMcpConfig(endpoint.url, endpoint.token), { mode: 0o600 });
-        args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort, fullAccess: job.fullAccess });
+        const settingsFile = path.join(folder, "settings.json");
+        if (account) fs.writeFileSync(settingsFile, CLAUDE_ACCOUNT_SETTINGS, { mode: 0o600 });
+        args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort, fullAccess: job.fullAccess,
+          ...(account ? { account: { servers: account.items.map((i) => i.key), others: account.others, settingsFile, approveTool: APPROVE_TOOL } } : {}) });
         input = job.input;
         extra.MCP_TOOL_TIMEOUT = String(TOOL_SECONDS * 1000);
+        if (account) {
+          // The account's connectors have hundreds of tools: it looks one up when it needs it. A long answer stays in the answer, since it has no tool to open a file.
+          extra.ENABLE_TOOL_SEARCH = "true";
+          extra.MAX_MCP_OUTPUT_TOKENS = "100000";
+        }
       } else {
-        args = codexArgs({ url: endpoint.url, folder: place, model: job.model, fullAccess: job.fullAccess });
+        args = codexArgs({ url: endpoint.url, folder: place, model: job.model, fullAccess: job.fullAccess, apps: account?.items.map((i) => i.key) });
         input = codexInput(job.system, job.input);
         extra[TOKEN_ENV] = endpoint.token;
       }
@@ -296,6 +411,7 @@ export class SubscriptionRunner {
       if (job.signal?.aborted) throw new RunFailure(STOPPED);
       if (late) throw new RunFailure(tookTooLong(job.name));
       const lines = done.out.split("\n");
+      if (account) for (const used of accountCalls(kind, lines, account.items)) account.note(used.title, used.detail);
       const result = kind === "claude-code" ? readClaude(lines) : readCodex(lines);
       if (result.answer && !result.error) return result.answer;
       const said = [result.error, done.err].filter(Boolean).join("\n").split(endpoint.token).join("[token removed]");

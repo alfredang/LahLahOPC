@@ -1021,7 +1021,7 @@ button.flow:hover { background: var(--select); }
 /* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */
 .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 20px) / 3), 1fr)); }
 .gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }
-.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons { grid-column: 1 / -1; justify-self: start; }
+.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons, .gallery.cards > li > .gallery-connected { grid-column: 1 / -1; justify-self: start; }
 .gallery.cards b + .tag { margin-left: 8px; }
 @media (max-width: 900px) { .rows.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 [data-projects-page] .seg { justify-self: start; width: fit-content; }

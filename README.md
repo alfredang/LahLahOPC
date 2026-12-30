@@ -253,7 +253,7 @@ What to know:
 - **Connectors** (under Plugins). Gmail, Google Calendar, Google Drive, GitHub, Tavily, Firecrawl, Notion, Canva, Stripe,
   Linear, Airtable, Hugging Face, Context7, Exa, LahLah Post, Neon, Supabase, Apify and REA are ready to connect, and you
   can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your browser where a service
-  needs it; Firecrawl, Hugging Face, Context7 and Exa work without a key. Google needs a client of your own, with the steps in the app. A tool that may
+  needs it; Firecrawl, Hugging Face, Context7 and Exa work without a key. An agent on a Claude or OpenAI subscription uses the connectors of that account (Gmail, Calendar, Drive, Notion and others) by itself, with no sign-in in the app; "Use another account" on a card signs in with a different one. For an agent with an API key, Google needs a client of your own, with the steps in the app. A tool that may
   send, change or delete something waits for your yes. Connected or ready to connect, every connector is a card, three
   in a row.
 - **Skills** (under Plugins). Reusable instructions you switch on per agent. Write your own, add one of the 20 from the

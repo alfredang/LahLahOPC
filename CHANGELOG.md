@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+- **An agent uses the connectors of its own AI account.** An agent on a Claude subscription reaches Gmail, Google Calendar, Google Drive,
+  Notion and the other connectors you signed in to in Claude; an agent on an OpenAI subscription reaches those of ChatGPT. There is no
+  sign-in in LahLah OPC and no Google client to make. On the Connectors page a card says "In your Claude account": press **Add**, then
+  switch it on for an agent. **Use another account…** signs in with a different account, which is then used for every agent.
+  Reading runs; a change waits for your yes. Through a ChatGPT account an agent can only read. Connectors that only your account has
+  (Microsoft 365, for example) are cards too.
+
 ## [4.22.0] — 2026-12-31
 
 Settings in tabs, the AI set up in two steps, companies and samples one press away, and workflows that show how they are doing.

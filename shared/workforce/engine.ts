@@ -17,6 +17,7 @@ import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type T
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
 import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
@@ -81,6 +82,10 @@ export interface EngineHost {
    * (a phone) runs such an agent on its model with an API key.
    */
   subscription?(job: SubscriptionJob): Promise<string>;
+  /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). Without it no agent uses an account's connector. */
+  accounts?(): Promise<Accounts>;
+  /** True when the owner connected this connector in the app itself: a key, a sign-in, a program, or one that needs none. */
+  ownConnected?(connector: Connector): boolean;
   deviceName: string;
   appVersion: string;
 }
@@ -100,6 +105,11 @@ export interface SubscriptionJob {
   signal?: AbortSignal;
   /** The device setting "Agents on a subscription may use the shell and edit files". The host sets it. */
   fullAccess?: boolean;
+  /**
+   * Connectors of the owner's own AI account that this agent was given (spec section 52), and every other server of
+   * Claude Code, to leave out. The program makes these calls itself; `approve` says whether one may run (null), or why not.
+   */
+  account?: { items: AccountConnector[]; others: string[]; approve(item: AccountConnector, tool: string, input: Record<string, unknown>): Promise<string | null>; note(title: string, detail: string): void };
 }
 
 /** A failure with a message written for the admin. */
@@ -108,6 +118,8 @@ export class RunFailure extends Error {}
 interface ToolOutcome { text: string; isError: boolean; title?: string; detail?: string }
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpSource; tools: McpTool[] }
+/** The connectors of the agent's own AI account that one run uses. */
+interface AccountUses { items: { item: AccountConnector; connector: Connector }[]; others: string[] }
 /** What the runs under one top-level run share. */
 interface Tree extends Work {
   /** Who the top-level run is of. */ memberId: string; children: number; mcp: Map<string, Promise<McpEntry>>;
@@ -263,7 +275,8 @@ export class Engine {
         if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
       }
 
-      const tools = await this.tools(run, member, team, depth, tree);
+      const uses: AccountUses = { items: [], others: [] };
+      const tools = await this.tools(run, member, team, depth, tree, uses);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
       const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "");
@@ -271,7 +284,12 @@ export class Engine {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
         const answer = await Promise.race([this.host.subscription!({
-          kind: subscription.kind, name: member.name, system, input: run.input, model,
+          kind: subscription.kind, name: member.name, system: [system, accountPrompt(subscription.kind, uses.items.map((u) => u.item.name))].filter(Boolean).join("\n\n"), input: run.input, model,
+          ...(uses.items.length ? { account: {
+            items: uses.items.map((u) => u.item), others: uses.others,
+            approve: (item, tool, input) => this.accountCall(run, member, uses.items.find((u) => u.item.key === item.key)?.connector, tool, input),
+            note: (title, detail) => this.step(run, "tool", title, detail),
+          } } : {}),
           effort: model && subscription.kind === "claude-code" ? member.model.effort : "",
           tools: [...tools.values()].map((t) => t.def),
           call: async (name, input) => {
@@ -417,7 +435,7 @@ export class Engine {
     return { id: call.id, content: outcome.text, isError: outcome.isError };
   }
 
-  private async tools(run: Run, member: Member, team: Team, depth: number, tree: Tree): Promise<Map<string, Tool>> {
+  private async tools(run: Run, member: Member, team: Team, depth: number, tree: Tree, uses: AccountUses = { items: [], others: [] }): Promise<Map<string, Tool>> {
     const tools = new Map<string, Tool>();
     const add = (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => tools.set(def.name, { def, kind, run: fn });
 
@@ -470,9 +488,28 @@ export class Engine {
         return ok(hits.length ? hits.map((h) => `## ${h.title}\n${h.text}`).join("\n\n") : "Nothing in your knowledge base matches.");
       });
     }
+    // An agent on a subscription reaches a connector through its own AI account when the owner did not connect it here (spec section 52).
+    const kind = this.host.subscription ? subscriptionOf(member.runner)?.kind ?? null : null;
+    let accounts: Accounts | null = null;
     for (const id of member.connectorIds) {
       const connector = team.connectors.find((c) => c.id === id && c.enabled);
       if (!connector) continue;
+      const own = !isAccount(connector.url) && (this.host.ownConnected?.(connector) ?? true);
+      if (!own) {
+        accounts ??= (await this.host.accounts?.().catch(() => ({}))) ?? {};
+        const door = doorFor(connector, kind, own, accounts);
+        if (door.door === "account") {
+          uses.items.push({ item: door.item, connector });
+          uses.others = accounts[kind!]?.others ?? [];
+          continue;
+        }
+        if (door.door === "none") {
+          this.step(run, "note", `Connector "${connector.name}" is not available`, kind
+            ? `Your ${ACCOUNT_LABEL[kind]} account has no connector called ${connector.name}. Connect it in ${ACCOUNT_LABEL[kind]}, then press Check again on the Connectors page.`
+            : `${connector.name} comes from an AI account, so it works for agents on a Claude or OpenAI subscription only.`);
+          continue;
+        }
+      }
       try {
         // One connection and one tool list per connector for the whole top-level run.
         let entry = tree.mcp.get(connector.id);
@@ -608,6 +645,16 @@ export class Engine {
     }
     const r = await client.callTool(tool.name, input);
     return r.isError ? err(r.text || "The tool reported an error.") : ok(r.text);
+  }
+
+  /** One call an agent makes through its own AI account. A tool whose name only reads runs; any other waits for the owner's yes, as with a connector of the app. */
+  private async accountCall(run: Run, member: Member, connector: Connector | undefined, tool: string, input: Record<string, unknown>): Promise<string | null> {
+    if (!connector) return `${member.name} was not given this connector. Nothing was done.`;
+    if (readsOnly(tool) || this.host.mayRun(connector.id, tool)) return null;
+    const details = Object.entries(input).map(([name, v]) => ({ name, value: cut(typeof v === "string" ? v : JSON.stringify(v), 8000) }));
+    this.step(run, "note", `Waits for your yes: ${connector.name}, ${tool}`, JSON.stringify(input));
+    const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: connector.name, tool, details });
+    return answer === "no" ? SAID_NO : answer === "late" ? NO_ANSWER : null;
   }
 
   private async connect(connector: Connector): Promise<McpEntry> {

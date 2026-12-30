@@ -1,4 +1,5 @@
 // The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
+import { isAccount } from "../../shared/workforce/accounts";
 import { SUBSCRIPTIONS, SUBSCRIPTION_KINDS, notReady, runnerOf, subscriptionOf, type RunnerKind } from "../../shared/workforce/subscriptions";
 import { AvatarPick } from "./AvatarPick";
 import { Trash2 } from "lucide-react";
@@ -231,7 +232,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 <Toggle key={id} label={label} hint={hint} checked={draft.builtinTools.includes(id)} onChange={(on) => set({ builtinTools: toggled(draft.builtinTools, id, on) })} />
               ))}
               {team.connectors.map((c) => (
-                <Toggle key={c.id} label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
+                <Toggle key={c.id} label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : isAccount(c.url) ? "From an AI account: for agents on a Claude or OpenAI subscription." : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
                   onChange={(on) => set({ connectorIds: toggled(draft.connectorIds, c.id, on) })} />
               ))}
               {team.connectors.length === 0 && <p>Add MCP servers under Plugins ▸ Connectors to give this agent more tools.</p>}

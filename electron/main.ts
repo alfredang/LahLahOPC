@@ -387,6 +387,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:secret", (name, value) => wf.setSecret(name, value));
     handle("wf:models", (provider) => wf.loadModels(provider));
     handle("wf:subscriptions", () => wf.checkSubscriptions());
+    handle("wf:accounts", () => wf.checkAccounts());
     handle("wf:test-connector", (input) => wf.testConnector(input));
     handle("wf:sign-in", (id) => wf.signIn(id));
     handle("wf:sign-in-cancel", () => wf.cancelSignIn());

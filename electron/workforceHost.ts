@@ -10,6 +10,7 @@ import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
 import { Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
+import { ownConnection, type Accounts } from "../shared/workforce/accounts";
 import { noSubscriptions, runnerOf, type SubscriptionStates } from "../shared/workforce/subscriptions";
 import { galleryItem, readGoogleClient } from "../shared/workforce/gallery";
 import { McpClient, McpError, McpSignInError, type McpToken } from "../shared/workforce/mcp";
@@ -115,6 +116,8 @@ export class WorkforceHost {
       addDiary: (id, entry) => store.addDiary(id, entry),
       learning: () => store.device.agentsLearn,
       ...(deps.subscriptions ? { subscription: (job: SubscriptionJob) => this.onSubscription(job) } : {}),
+      ...(deps.subscriptions ? { accounts: () => this.accounts() } : {}),
+      ownConnected: (c) => this.ownConnected(c),
       allRuns: () => store.runs,
       fetch: deps.fetch,
       now: () => new Date(),
@@ -173,7 +176,33 @@ export class WorkforceHost {
     if (!runner) return ok(noSubscriptions());
     const status = await runner.check();
     this.deps.send({ subscriptions: status });
+    // What each account has connected is asked after it, without making this wait: it can take a minute.
+    void this.accounts(true).catch(() => {});
     return ok(status);
+  }
+
+  /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). A run waits for the first answer; later ones use it. */
+  private async accounts(fresh = false): Promise<Accounts> {
+    const runner = this.deps.subscriptions;
+    if (!runner) return {};
+    const before = runner.accountsKnown;
+    const now = await runner.accounts(fresh);
+    if (now !== before) this.deps.send({ accounts: now });
+    return now;
+  }
+
+  /** "Check again" on the Connectors page. */
+  async checkAccounts(): Promise<Result<Accounts>> {
+    const runner = this.deps.subscriptions;
+    if (!runner) return ok({});
+    await runner.check().then((status) => this.deps.send({ subscriptions: status }));
+    return ok(await this.accounts(true));
+  }
+
+  /** True when the owner connected this connector in the app itself: that sign-in or key is used before an AI account's. */
+  private ownConnected(connector: Connector): boolean {
+    const { store } = this.deps;
+    return ownConnection(connector, !!store.getSecret(secretName.connector(connector.id)) || !!readGrant(store.getSecret(secretName.signIn(connector.id))));
   }
 
   private access(id: ProviderId) {
@@ -215,7 +244,7 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), accounts: this.deps.subscriptions?.accountsKnown ?? {}, listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {

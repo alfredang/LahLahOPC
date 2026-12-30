@@ -7,6 +7,7 @@ import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/chan
 import type { SkillText } from "./workforce/library";
 import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
+import type { Accounts } from "./workforce/accounts";
 import type { SubscriptionStates } from "./workforce/subscriptions";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
@@ -53,6 +54,8 @@ export interface WorkforceState {
   channels: Record<string, ChannelStatus>;
   /** Whether the Claude Code and Codex programs are on this computer and signed in (spec section 15). Nothing of the sign-in itself. */
   subscriptions: SubscriptionStates;
+  /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). Empty until asked. */
+  accounts: Accounts;
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
@@ -82,6 +85,8 @@ export interface WorkforceBridge {
   loadModels(provider: ProviderId): Promise<Result<string[]>>;
   /** Asks the Claude Code and Codex programs again whether they are there and signed in. */
   checkSubscriptions(): Promise<Result<SubscriptionStates>>;
+  /** Asks Claude Code and Codex again what the owner's accounts have connected. It can take a minute. */
+  checkAccounts(): Promise<Result<Accounts>>;
   /** Connects to an MCP server and lists its tools. `token` is one just typed and not yet saved. */
   testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>>;
   /** Signs in to a saved connector in the browser. Settles when that is done, cancelled or 5 minutes old. */

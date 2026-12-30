@@ -267,7 +267,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 40), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 41), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -2663,7 +2663,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check(typeof said === "string" && said.startsWith(`**${name}**\n`) && run?.status === "succeeded" && readJson("workforce.json").members.find((m) => m.id === run.memberId)?.name === name, `a message that starts with an agent's name is that agent's task, and the answer starts with its name: ${name}`);
     const card = page.locator('[data-chat-app="discord"]');
     check((await card.locator("[data-chat-count]").innerText()) === "Connected" && /^(Connected: |\d+ agents connected\.)/.test(await card.locator("[data-chat-agents]").innerText()), "the card of a shared bot says that it is connected, and who");
-    await second.locator(".reach-list input").first().uncheck();
+    await second.locator(".reach-list input").first().click(); // not uncheck(): the box changes when the app answers, which a busy computer does a moment later
     check(await until(() => readJson("device.json").channels["discord:shared"].agents.length === everyone.length - 1, 4000), "switching an agent off under “Who can be reached there” takes it off the bot");
     await second.getByRole("switch", { name: "Send the results of their scheduled jobs here" }).click();
     check(await until(() => readJson("device.json").channels["discord:shared"].sendsScheduled === true, 4000), "scheduled reports go to a shared bot only when the CEO switches them on");
