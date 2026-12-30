@@ -182,7 +182,8 @@ What to know:
   choose: **Goal → Evaluate and plan → Approve → Act → Review**. The agent evaluates the goal and recommends a plan, and
   waits. You approve the plan or ask for changes. It then does the next part with its tools and its team, reports, and
   waits again. You continue with a comment, ask for a new plan, or say the goal is reached. Nothing runs between rounds
-  without you. The sidebar counts the goals that wait for you, and each round is an entry of CEO Update.
+  without you. The sidebar counts the goals that wait for you, and each round is an entry of CEO Update. A moving picture
+  at the top shows the loop with an example, and follows the goal you open. Pause or hide it when you like.
 - **Projects** (under Work). A project has a name, the goal it serves, what it is about and a memory of its own. The
   page lists each project's tasks, newest first, with their state, and "New task" starts one with the project chosen.
   Pick a project for a task, a card or a scheduled job from the Project menu. An archived project keeps its memory and

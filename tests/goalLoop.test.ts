@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_CLOSED, CHOOSE_AGENT, GOAL_STEPS_MAX, GOAL_STEP_MAX, HISTORY, TASK_LINE, TASK_TEXT, dropLoop, goalAction, goalBoxes, goalRunEnded, goalTask, goalsInOrder, goalsWaiting, loopAgents, loopOf, moveLoop,
-  recoverLoops, stateWords, type GoalAction, type LoopEvent,
+  recoverLoops, stateWords, EXAMPLE, PICTURE_LINES, PICTURE_STOPS, livePicture, type GoalAction, type LoopEvent,
 } from "../shared/workforce/goalLoop";
 import { applyOp } from "../shared/workforce/ops";
 import { systemPrompt } from "../shared/workforce/prompt";
@@ -224,6 +224,24 @@ describe("spec section 36: what the page and the sidebar show", () => {
     expect(goalsInOrder([{ id: "a", achieved: true as const }, { id: "b" }, { id: "c" }]).map((g) => g.id)).toEqual(["b", "c", "a"]);
     const team: Team = { ...base(), members: [sam, nova, atlas, newMember("agent", { name: "Off", enabled: false })] };
     expect(loopAgents(team, atlas.id).map((m) => m.name)).toEqual(["Atlas", "Nova"]);
+  });
+
+  it("test vector: the loop picture follows a loop, and plays the example when there is none", () => {
+    expect(livePicture(null)).toBeNull();
+    expect(livePicture(loopIn("stopped"))).toBeNull();
+    const at = (loop: GoalLoop) => { const p = livePicture(loop)!; return [p.stop, p.round, p.mark]; };
+    const report = [step("report", "Did it")];
+    expect(at(loopIn("evaluating"))).toEqual([1, 1, "working"]);
+    expect(at(loopIn("plan"))).toEqual([2, 1, "waiting"]);
+    expect(at(loopIn("problem", { phase: "act" }))).toEqual([3, 1, "failed"]);
+    expect(at(loopIn("problem", { phase: "evaluate" }))).toEqual([1, 1, "failed"]);
+    expect(at(loopIn("review", { steps: report }))).toEqual([4, 1, "waiting"]);
+    expect(at(loopIn("acting", { steps: report }))).toEqual([3, 2, "working"]);
+    expect(at(loopIn("reached"))).toEqual([5, 1, "reached"]);
+    expect(PICTURE_STOPS).toHaveLength(6);
+    expect(EXAMPLE).toHaveLength(10);
+    // Every beat is reached along a line that is drawn.
+    for (let i = 1; i < EXAMPLE.length; i++) expect(PICTURE_LINES).toContainEqual([EXAMPLE[i - 1].stop, EXAMPLE[i].stop]);
   });
 
   it("a run with the origin goal is an entry of CEO Update titled Goal: <name>, and the prompt is as before", () => {

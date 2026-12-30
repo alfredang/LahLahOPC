@@ -5,6 +5,9 @@
 Every workflow shows how it is doing, and when it runs, without opening it.
 
 ### Added
+- **CEO Goal: a moving picture of the loop.** The agent recommends actions, you approve, the agent acts, you review and give the
+  next actions, until the goal is reached. It plays a short example, and follows the real loop of the goal you open: whose turn it
+  is, which round, and what is needed from you. Pause it or hide it; it stays still when your computer asks for reduced motion.
 - **Agentic workflows ▸ Workflow: status and last executions.** Each workflow shows Running, Completed, Failed, Stopped or Not run
   yet, when it last ran and how long that took, and up to 7 marks for its last executions. A failed one says why. Click the
   status to open its executions.
