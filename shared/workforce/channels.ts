@@ -1,5 +1,7 @@
 // Chatting with an agent from the owner's phone: what the window and the main process share, and how an
 // agent's Markdown looks in each chat app. The chats themselves run in electron/channels.ts.
+import { callNames } from "./team";
+
 export const CHANNEL_KINDS = ["telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal"] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 /**
@@ -234,14 +236,15 @@ export const channelParse = {
   },
 };
 
-/** The agent a message starts with (`Nova, …`, `@Nova …`), and the rest of it. The longest name wins. */
-export function addressed<T extends { name: string }>(text: string, members: T[]): { member: T; text: string } | null {
+/** The agent a message starts with (`Nova, …`, `@Nova …`), and the rest of it. A present name wins over a former one (spec section 51), then the longest. */
+export function addressed<T extends { name: string; kind?: string; formerly?: string[]; claudeAgent?: string }>(text: string, members: T[]): { member: T; text: string } | null {
   const said = text.trim(), start = said.startsWith("@") ? said.slice(1) : said;
-  for (const member of [...members].sort((a, b) => b.name.length - a.name.length)) {
-    if (!member.name || start.slice(0, member.name.length).toLowerCase() !== member.name.toLowerCase()) continue;
-    const rest = start.slice(member.name.length);
+  const names = members.flatMap((member) => callNames(member).map((name) => ({ member, name, own: name === member.name.trim() ? 1 : 0 })));
+  for (const { member, name } of names.sort((a, b) => b.own - a.own || b.name.length - a.name.length)) {
+    if (start.slice(0, name.length).toLowerCase() !== name.toLowerCase()) continue;
+    const rest = start.slice(name.length);
     if (rest && /[\p{L}\p{N}'’]/u.test(rest[0])) continue;
-    return { member, text: rest.replace(/^[:,\-–. \n\t]+|[:,\-–. \n\t]+$/g, "") };
+    return { member, text: rest.replace(/^[:,\-–. \n\t，：、。]+|[:,\-–. \n\t，：、。]+$/g, "") };
   }
   return null;
 }

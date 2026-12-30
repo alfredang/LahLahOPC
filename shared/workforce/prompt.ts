@@ -91,7 +91,10 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 /** The local date, e.g. "Thursday 24 December 2026". */
 export const longDate = (d: Date) => `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 
-const withRole = (m: Member) => `${m.name}${m.kind === "human" ? " [human]" : ""}${m.role.trim() ? ` (${m.role.trim()})` : ""}`;
+const withRole = (m: Member) => {
+  const about = [m.role.trim(), m.kind === "agent" && m.formerly?.length ? `formerly ${m.formerly.join(", ")}` : ""].filter(Boolean).join("; ");
+  return `${m.name}${m.kind === "human" ? " [human]" : ""}${about ? ` (${about})` : ""}`;
+};
 
 /** `work` is the team the task is for and its structure; the whole company in its own when left out. */
 /** `request` is the owner's whole request, for an agent that was handed a part of it; `diary` is the agent's, oldest first; `projectId` is the project of the task. */
@@ -99,7 +102,7 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   const { crew, mode } = work, oneTeam = crew.id !== EVERYONE;
   const parts: string[] = [];
   const company = team.company.name.trim(), role = member.role.trim();
-  parts.push(`You are ${member.name}${role ? `, ${role}` : ""}${company ? ` at ${company}` : ""}.`);
+  parts.push(`You are ${member.name}${role ? `, ${role}` : ""}${company ? ` at ${company}` : ""}.${member.formerly?.length ? ` You were called ${member.formerly.join(" and ")} before; where a text uses that name, it means you.` : ""}`);
   if (member.responsibilities?.trim()) parts.push(`## Your responsibilities\n${member.responsibilities.trim()}`);
   if (team.company.mission.trim()) parts.push(`Company mission: ${team.company.mission.trim()}`);
   if (team.company.vision?.trim()) parts.push(`Company vision: ${team.company.vision.trim()}`);
@@ -126,7 +129,7 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (recent.length) parts.push(["## Your last tasks\nFor background. Use recall for the answers and for older ones.", ...recent.map((d) => `- ${d.at.slice(0, 10)}: ${cut(d.asked, 140)}`)].join("\n"));
   const manager = team.members.find((m) => m.id === member.managerId);
   const reports = directReports(team, member.id);
-  const lines = ["## Your team", manager ? `You report to ${manager.name}${manager.role.trim() ? ` (${manager.role.trim()})` : ""}.` : "You are at the top of the org chart."];
+  const lines = ["## Your team", manager ? `You report to ${manager.kind === "agent" ? withRole(manager) : `${manager.name}${manager.role.trim() ? ` (${manager.role.trim()})` : ""}`}.` : "You are at the top of the org chart."];
   if (reports.length) lines.push(`Your direct reports: ${reports.map(withRole).join(", ")}`);
   if (oneTeam) lines.push(`This task is for the ${crew.name} team: ${crew.members.filter((m) => m.enabled).map(withRole).join(", ")}.${crew.lead ? ` ${crew.lead.name} leads it.` : ""}`);
   if (ceoOf(team)) lines.push(`The CEO is a person${ceo === "the CEO" ? "" : `, ${ceo}`}. Only they decide who is on the team and who reports to whom. You may suggest a change to the org chart; never present one as made.`);
