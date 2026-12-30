@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.16.1] — 2026-12-30
+
+### Changed
+- **A ready-made role is named by its role only**: "Finance", "Marketing", not "Finance (Ledger)". The name in brackets read as an
+  agent that was already in the team. The new agent still starts with that name, and you can change it.
+- **Sample companies are on Company Profile too.** With a team already in place, "Load a sample company…" was only at the end of
+  Settings, under Team file. It asks before it replaces your team, as before.
+
 ## [4.16.0] — 2026-12-30
 
 A workflow is drawn as a flowchart, and its executions show the workflow's own steps, as in TIA LahLah OPC.

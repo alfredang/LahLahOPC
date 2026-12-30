@@ -7,6 +7,7 @@ import { agentsOffModel, isNewTeam } from "../../shared/workforce/team";
 import { SAMPLES } from "../../shared/workforce/templates";
 import { defaultModel, modelChoices, modelName, newAgentModel, type DefaultModel, type ProviderId } from "../../shared/workforce/types";
 import { secureStorage, thisComputer, tray } from "../platform";
+import { LoadSample } from "./SampleLoader";
 import { Modal, SecretInput, Seg, StartTeam, Toggle, attempt, clock } from "./ui";
 
 /** What "Clear sample data" asks first (spec section 37), word for word. */
@@ -198,7 +199,6 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
   const { team, device, listener } = state;
   const [message, setMessage] = useState("");
   const [port, setPort] = useState(String(device.incoming.port));
-  const [sampling, setSampling] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const device_ = (patch: Parameters<typeof window.workforce.setDevice>[0]) => void attempt(window.workforce.setDevice(patch), setMessage);
@@ -246,7 +246,7 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
             const picked = await attempt(window.workforce.importPick(), setMessage);
             if (picked && typeof picked === "object") setPreview(picked);
           }}>Import team file…</button>
-          {team.members.length === 0 || isNewTeam(team) ? <StartTeam onError={setMessage} /> : <button className="btn" onClick={() => setSampling(SAMPLES[0].id)}>Load a sample company…</button>}
+          {team.members.length === 0 || isNewTeam(team) ? <StartTeam onError={setMessage} /> : <LoadSample team={team} onMessage={setMessage} />}
         </div>
         {team.sample && (
           <div className="buttons" data-sample-loaded={team.sample}>
@@ -269,27 +269,6 @@ export function WorkforceSettings({ state }: { state: WorkforceState }) {
               <span className="problem" />
               <button type="button" className="btn" onClick={() => setClearing(false)}>Cancel</button>
               <button className="btn primary">Clear sample data</button>
-            </footer>
-          </form>
-        </Modal>
-      )}
-      {sampling && (
-        <Modal title="Load a sample company" onClose={() => setSampling(null)}>
-          <form onSubmit={async (e) => {
-            e.preventDefault();
-            if (await attempt(window.workforce.edit({ type: "team.sample", sample: sampling, replace: true }), setMessage)) setMessage(`Loaded ${SAMPLES.find((x) => x.id === sampling)!.title}.`);
-            setSampling(null);
-          }}>
-            <Seg label="Sample company" value={sampling} options={SAMPLES.map((x) => [x.id, x.title] as [string, string])} onPick={setSampling} />
-            <p>{SAMPLES.find((x) => x.id === sampling)!.company.mission}</p>
-            <p data-sample-warning>
-              This replaces your company profile, goals, projects, ontology pages, company and team memory, CEO notes, teams, {plural(team.members.length, "member")}, {plural(team.cards.length, "card")}, skills and connectors. API keys on {thisComputer} are kept, and the planner is changed only if it is empty.
-              Export your team file first if you may want it back.
-            </p>
-            <footer>
-              <span className="problem" />
-              <button type="button" className="btn" onClick={() => setSampling(null)}>Cancel</button>
-              <button className="btn primary">Replace team</button>
             </footer>
           </form>
         </Modal>

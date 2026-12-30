@@ -151,7 +151,7 @@ function AddUnder({ manager, state, onClose, onNew, onTemplate, onMove }: {
         <label>Ready-made role
           <select className="field" value="" onChange={(e) => e.target.value && onTemplate(e.target.value)}>
             <option value="">Choose a role…</option>
-            {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title} ({t.name})</option>)}
+            {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
         </label>
         {movable.length > 0 && (

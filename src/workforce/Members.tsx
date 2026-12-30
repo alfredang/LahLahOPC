@@ -92,7 +92,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
           <select className="field pick" aria-label="Add from a template" value="" title="Add an agent with its role, soul and instructions filled in"
             onChange={(e) => { if (e.target.value) void edit({ type: "member.template", template: e.target.value }); }}>
             <option value="">Add from a template…</option>
-            {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title} ({t.name})</option>)}
+            {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
         )}
         {!only && <button className="btn" onClick={() => setNaming(newGroup(kind))}>New group</button>}

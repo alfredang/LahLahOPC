@@ -1,9 +1,12 @@
 // The Company screen: who the company is. Every agent reads this at the start of every task.
 // The goals are on CEO Goal (spec section 36).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { ABOUT_MAX, VISION_MAX } from "../../shared/workforce/types";
-import { attempt } from "./ui";
+import { isNewTeam } from "../../shared/workforce/team";
+import { SAMPLES } from "../../shared/workforce/templates";
+import { LoadSample } from "./SampleLoader";
+import { StartTeam, attempt } from "./ui";
 
 const same = (a: WorkforceState["team"]["company"], b: WorkforceState["team"]["company"]) =>
   a.name === b.name && a.mission === b.mission && (a.vision ?? "") === (b.vision ?? "") && (a.about ?? "") === (b.about ?? "");
@@ -12,6 +15,9 @@ export function Company({ state }: { state: WorkforceState }) {
   const saved = state.team.company;
   const [company, setCompany] = useState(saved);
   const [message, setMessage] = useState("");
+  // A sample company or an imported team file replaces the profile while this page is open.
+  useEffect(() => setCompany(saved), [saved.name, saved.mission, saved.vision, saved.about]);
+  const team = state.team;
   const save = async () => {
     if (same(company, saved)) return;
     if (await attempt(window.workforce.edit({ type: "settings", patch: { company } }), setMessage)) setMessage("Saved. Agents use this from their next task.");
@@ -29,6 +35,13 @@ export function Company({ state }: { state: WorkforceState }) {
           placeholder="What you sell and to whom, how the business earns, what you are working on now."
           value={company.about ?? ""} onChange={(e) => setCompany({ ...company, about: e.target.value })} onBlur={() => void save()} /></label>
         <p role="status" data-company-message>{message}</p>
+      </div>
+      <div className="card" data-company-samples>
+        <h2>Sample companies</h2>
+        <p>{SAMPLES.map((x) => x.title).join(" and ")} are ready-made companies to explore: a team, a business profile, goals, projects and tasks, skills, connectors and workflows.{team.sample ? ` Loaded now: ${SAMPLES.find((x) => x.id === team.sample)?.title ?? team.sample}.` : ""}</p>
+        <div className="buttons">
+          {team.members.length === 0 || isNewTeam(team) ? <StartTeam onError={setMessage} /> : <LoadSample team={team} onMessage={setMessage} />}
+        </div>
       </div>
     </div>
   );

@@ -506,9 +506,11 @@ provider lists; for a provider without choices the field is emptied.
 ### Role templates
 "Add from a template" in Team (always available) adds one agent with its name, role, soul and
 instructions filled in; the admin picks who it reports to afterwards (default: the coordinator, else the
-top of the chart). Templates, in this order: Chief of Staff (Atlas), Strategy (Oracle), Market Research
-(Nova), Product Development (Forge), Customer Service (Echo), Marketing (Muse), Sales (Mercury), Finance
-(Ledger). A name already in the team gets ` 2`, ` 3`, … All use the app's default model.
+top of the chart). Templates, in this order, with the name the agent starts with in brackets: Chief of
+Staff (Atlas), Strategy (Oracle), Market Research (Nova), Product Development (Forge), Customer Service
+(Echo), Marketing (Muse), Sales (Mercury), Finance (Ledger). A list of templates shows the role only
+("Finance"), never the starting name: a name in the list reads as an agent that is already in the team.
+A name already in the team gets ` 2`, ` 3`, … All use the app's default model.
 
 ### Company team (extends the starter team of section 7)
 When there are no members the app offers two starts, both with Atlas (Chief of Staff) as coordinator and
