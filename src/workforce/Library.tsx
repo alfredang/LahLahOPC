@@ -79,7 +79,16 @@ export function Connectors({ state }: { state: WorkforceState }) {
             <li key={item.id} data-gallery={item.name}>
               <Icon size={18} />
               <div><b>{item.name}</b><p>{item.about}</p></div>
-              {c && ready(item, c) ? <span className="tag good">Connected</span>
+              {c && ready(item, c) ? (
+                // A connected card can be pressed again: to change the key or the address, or to disconnect.
+                <span className="gallery-connected">
+                  <span className="tag good">Connected</span>
+                  <button type="button" className="btn" aria-label={`Change ${item.name}`} title="Change the API key, the address or who may use it" onClick={() => open(c, false)}>Change…</button>
+                  <span data-gallery-disconnect title={`Removes ${item.name} and its key from this company. Agents can no longer use it.`}>
+                    <ConfirmButton label="Disconnect" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
+                  </span>
+                </span>
+              )
                 : <button type="button" className="btn" aria-label={`${c ? "Finish" : "Connect"} ${item.name}`} onClick={() => (c ? open(c, false) : add({ name: item.name, url: item.url }))}>{c ? "Finish" : "Connect"}</button>}
             </li>
           );

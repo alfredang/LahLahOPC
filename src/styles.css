@@ -958,3 +958,6 @@ fieldset.write-from label { display: flex; flex-direction: row; align-items: cen
 .whatsapp-link { display: grid; gap: 8px; justify-items: start; }
 .whatsapp-link p { margin: 0; }
 .whatsapp-link footer { justify-self: stretch; }
+
+.gallery-connected { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.gallery-connected .tag { margin-left: 0; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.17.1] — 2026-12-30
+
+### Fixed
+- **A connected connector can be pressed again.** Under Ready to connect, a connector that was connected (Firecrawl, for one) showed only "Connected", with nothing to press. Its card now has **Change…**, to put in another API key or address, and **Disconnect**. The pencil and Delete on its card at the top of the page work as before
+
 ## [4.17.0] — 2026-12-30
 
 ### Added

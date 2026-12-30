@@ -831,6 +831,24 @@ const deleteRow = async (name) => {
   await row.waitFor({ state: "detached" });
 };
 await deleteRow("Gmail");
+// A connected card of Ready to connect can be pressed again: to change the key, or to disconnect.
+{
+  await page.getByRole("button", { name: "Connect Firecrawl" }).click();
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  const card = gallery("Firecrawl");
+  await card.getByText("Connected", { exact: true }).waitFor();
+  await card.getByRole("button", { name: "Change Firecrawl" }).click();
+  await dialog.waitFor();
+  check((await dialog.getByLabel("Name", { exact: true }).inputValue()) === "Firecrawl", "a connected card has Change…, which opens the connector again for a new API key");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await card.getByRole("button", { name: "Disconnect" }).click();
+  await card.getByRole("button", { name: "Press again to confirm" }).click();
+  await page.getByRole("button", { name: "Connect Firecrawl" }).waitFor();
+  check(!team().connectors.some((c) => c.name === "Firecrawl"), "and Disconnect, which removes it after a second press");
+}
 await page.getByRole("button", { name: "Connect GitHub" }).click();
 await dialog.getByRole("button", { name: "Create a token on GitHub" }).click();
 check(await until(async () => (await lastLink()) === "https://github.com/settings/personal-access-tokens/new", 4000) && await dialog.getByLabel("Token", { exact: true }).last().isVisible(), "GitHub asks for a token and links to the page that makes one");

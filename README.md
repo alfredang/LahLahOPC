@@ -42,10 +42,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.17.0
+· Windows 10 or 11, 64-bit · version 4.17.1
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.17.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.17.1
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
