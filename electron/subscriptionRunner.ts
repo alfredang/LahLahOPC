@@ -7,6 +7,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import os from "node:os";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { RunFailure, type SubscriptionJob } from "../shared/workforce/engine";
@@ -265,6 +266,8 @@ export class SubscriptionRunner {
     const work = path.join(folder, "work");
     fs.mkdirSync(work);
     if (process.platform !== "win32") fs.chmodSync(folder, 0o700);
+    // With full access it starts in the owner's home folder, so a file it makes is kept; without, in an empty folder that is removed.
+    const place = job.fullAccess ? os.homedir() : work;
     let endpoint: TeamEndpoint | null = null;
     let late = false;
     try {
@@ -275,16 +278,16 @@ export class SubscriptionRunner {
         const systemFile = path.join(folder, "system.txt"), mcpFile = path.join(folder, "mcp.json");
         fs.writeFileSync(systemFile, job.system, { mode: 0o600 });
         fs.writeFileSync(mcpFile, claudeMcpConfig(endpoint.url, endpoint.token), { mode: 0o600 });
-        args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort });
+        args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort, fullAccess: job.fullAccess });
         input = job.input;
         extra.MCP_TOOL_TIMEOUT = String(TOOL_SECONDS * 1000);
       } else {
-        args = codexArgs({ url: endpoint.url, folder: work, model: job.model });
+        args = codexArgs({ url: endpoint.url, folder: place, model: job.model, fullAccess: job.fullAccess });
         input = codexInput(job.system, job.input);
         extra[TOKEN_ENV] = endpoint.token;
       }
       const done = await this.start(program, args, {
-        cwd: work, env: this.environment(program, extra), input, signal: job.signal, limitMs: this.deps.limitMs ?? TIME_LIMIT_MINUTES * 60_000,
+        cwd: place, env: this.environment(program, extra), input, signal: job.signal, limitMs: this.deps.limitMs ?? TIME_LIMIT_MINUTES * 60_000,
         onLimit: () => {
           late = true;
         },

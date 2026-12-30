@@ -167,15 +167,15 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
             <fieldset>
               <legend>Model</legend>
-              <label>Runs on
-                <select className="field" aria-label="Runs on" value={runner} onChange={(e) => {
+              <label>Powered by
+                <select className="field" aria-label="Powered by" value={runner} onChange={(e) => {
                   const to = e.target.value as RunnerKind, info = subscriptionOf(to);
                   setModels([]);
                   setModelNote("");
                   // A subscription knows the models of its own provider only.
                   set({ runner: to, ...(info && draft.model.provider !== info.provider ? { model: { provider: info.provider, model: defaultModel(info.provider), effort: "" } } : {}) });
                 }}>
-                  <option value="api">An API key</option>
+                  <option value="api">API key</option>
                   {SUBSCRIPTION_KINDS.map((kind) => {
                     const why = notReady(kind, state.subscriptions[kind]);
                     return <option key={kind} value={kind} disabled={!!why && kind !== runner}>{SUBSCRIPTIONS[kind].title}{why ? ` (not ready on ${thisComputer})` : ""}</option>;
@@ -183,7 +183,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 </select>
                 {onSub
                   ? <small data-runs-on-note>{notReady(onSub.kind, state.subscriptions[onSub.kind]) || `${draft.name.trim() || "This agent"} works through ${onSub.app} on ${thisComputer}, on your ${onSub.title.toLowerCase()}: no API key is needed, and its work counts towards that plan's limits.`} On a phone it runs on the model below with an API key.</small>
-                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or ChatGPT subscription instead, set it up in Settings ▸ AI models ▸ AI subscriptions.</small>}
+                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or ChatGPT subscription instead, set it up in Settings ▸ AI subscriptions.</small>}
               </label>
               <div className="pair">
                 {!onSub && <label>Provider

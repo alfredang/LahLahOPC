@@ -131,6 +131,7 @@ export class WorkforceStore {
         boardCards: Array.isArray(d.boardCards) ? d.boardCards.filter((id) => typeof id === "string") : [],
         channels: readChannels(d.channels),
         agentsLearn: d.agentsLearn !== false,
+        subscriptionFullAccess: d.subscriptionFullAccess === true,
       };
       this.moveLinks((d as { givenCards?: unknown }).givenCards, warning === null);
     }

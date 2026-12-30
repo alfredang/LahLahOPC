@@ -162,7 +162,7 @@ export class WorkforceHost {
   private async onSubscription(job: SubscriptionJob): Promise<string> {
     const runner = this.deps.subscriptions!, before = runner.status;
     try {
-      return await runner.run(job);
+      return await runner.run({ ...job, fullAccess: this.deps.store.device.subscriptionFullAccess });
     } finally {
       if (runner.status !== before) this.deps.send({ subscriptions: runner.status });
     }
@@ -387,6 +387,7 @@ export class WorkforceHost {
     if (patch.runOnThisDevice !== undefined) next.runOnThisDevice = patch.runOnThisDevice === true;
     if (patch.keepInBackground !== undefined) next.keepInBackground = patch.keepInBackground === true;
     if (patch.agentsLearn !== undefined) next.agentsLearn = patch.agentsLearn === true;
+    if (patch.subscriptionFullAccess !== undefined) next.subscriptionFullAccess = patch.subscriptionFullAccess === true;
     if (patch.incoming !== undefined) {
       const port = Number(patch.incoming?.port);
       if (!Number.isInteger(port) || port < 1024 || port > 65535) return fail("The port must be a number from 1024 to 65535.");

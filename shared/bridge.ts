@@ -44,7 +44,7 @@ export interface WorkforceState {
 /** The tools a connector offers, or the reason it needs a sign-in in the browser. */
 export type ConnectorTest = { tools: string[] } | { signIn: string };
 
-export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn">>;
+export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn" | "subscriptionFullAccess">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */

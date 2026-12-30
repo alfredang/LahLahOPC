@@ -198,16 +198,22 @@ function Floor({ state, tree, top, name, onPick }: { state: WorkforceState; tree
 function KanbanStage({ state, crew, top }: { state: WorkforceState; crew: Crew; top: Run | undefined }) {
   const { team } = state;
   const cards = team.cards.filter((c) => (c.teamId ?? "") === crew.id);
-  const places = useRef(new Map<string, DOMRect>());
+  const places = useRef(new Map<string, { left: number; top: number }>());
   const board = useRef<HTMLDivElement>(null);
   // Slide: each card starts where it was and moves to where it is now.
+  // The place is the card's place in the board's layout (offsetLeft, offsetTop), which a running slide and a scrolled
+  // page leave alone. Measured on screen, a card drawn again in the middle of its slide looked moved, slid again from
+  // further away, and so on: the cards flew out of sight and the board looked empty.
   useLayoutEffect(() => {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const next = new Map<string, DOMRect>();
+    const next = new Map<string, { left: number; top: number }>();
     for (const el of board.current!.querySelectorAll<HTMLElement>("[data-kan-card]")) {
-      const now = el.getBoundingClientRect(), was = places.current.get(el.dataset.kanId!);
+      const now = { left: el.offsetLeft, top: el.offsetTop }, was = places.current.get(el.dataset.kanId!);
       next.set(el.dataset.kanId!, now);
-      if (!still && was && (Math.abs(was.left - now.left) > 2 || Math.abs(was.top - now.top) > 2)) el.animate([{ transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)` }, { transform: "none" }], { duration: 650, easing: "ease-in-out" });
+      if (!still && was && (Math.abs(was.left - now.left) > 2 || Math.abs(was.top - now.top) > 2)) {
+        for (const running of el.getAnimations()) running.cancel();
+        el.animate([{ transform: `translate(${was.left - now.left}px, ${was.top - now.top}px)` }, { transform: "none" }], { duration: 650, easing: "ease-in-out" });
+      }
     }
     places.current = next;
   });

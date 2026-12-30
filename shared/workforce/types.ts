@@ -368,6 +368,8 @@ export interface DeviceSettings {
   channels: Record<string, ChannelLink>;
   /** Agents look back at finished work and improve their memory and skills (spec section 17). On unless switched off here. */
   agentsLearn: boolean;
+  /** Agents on a subscription may run commands and change files on this computer (spec section 15). Off unless switched on here. */
+  subscriptionFullAccess: boolean;
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
@@ -405,6 +407,7 @@ export const defaultDevice = (): DeviceSettings => ({
   boardCards: [],
   channels: {},
   agentsLearn: true,
+  subscriptionFullAccess: false,
 });
 
 /** ISO-8601 UTC with seconds, no milliseconds: 2026-12-24T09:30:00Z. */

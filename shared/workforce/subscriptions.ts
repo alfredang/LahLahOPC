@@ -65,9 +65,16 @@ export function runsOn(m: { runner?: string; model: { provider: string; model: s
 export interface SubscriptionStatus { state: "missing" | "signedOut" | "ready"; /** "Max", "Pro"… when the program says it. */ plan?: string; /** Signed in, but with an API key and not a subscription. */ note?: string }
 export type SubscriptionStates = Record<SubscriptionKind, SubscriptionStatus>;
 export const noSubscriptions = (): SubscriptionStates => ({ "claude-code": { state: "missing" }, codex: { state: "missing" } });
-export const STATE_LABEL: Record<SubscriptionStatus["state"], string> = { missing: "Not installed", signedOut: "Not signed in", ready: "Ready" };
+/** What a row of Settings ▸ AI subscriptions says at its right (spec section 15). */
+export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | undefined): string {
+  if (!status || status.state === "missing") return "Not installed";
+  if (status.state === "signedOut") return "Not signed in";
+  if (status.plan) return `Signed in, ${status.plan} plan`;
+  if (status.note) return kind === "claude-code" ? "Signed in, without a subscription" : "Signed in with an API key, not a subscription";
+  return kind === "codex" ? "Signed in with ChatGPT" : "Signed in";
+}
 
-export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.`;
+export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.`;
 export const notSignedIn = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not signed in. In a terminal, run: ${SUBSCRIPTIONS[kind].signIn}`;
 export const TIME_LIMIT_MINUTES = 30;
 export const tookTooLong = (name: string) => `${name} did not finish within ${TIME_LIMIT_MINUTES} minutes.`;
@@ -174,16 +181,15 @@ function checkedModel(model: string): string {
 }
 
 /** `claude` reads the task from standard input and writes one JSON line per event. Its own tools are off; only the team's tools are allowed. */
-export function claudeArgs(o: { systemFile: string; mcpFile: string; model: string; effort: string }): string[] {
+export function claudeArgs(o: { systemFile: string; mcpFile: string; model: string; effort: string; fullAccess?: boolean }): string[] {
   const model = checkedModel(o.model);
   return [
     "-p", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
     "--system-prompt-file", o.systemFile,
     "--mcp-config", o.mcpFile, "--strict-mcp-config",
     "--setting-sources", "",
-    "--tools", "",
-    "--allowedTools", `mcp__${MCP_NAME}`,
-    "--permission-mode", "dontAsk",
+    // With full access (a device setting, off unless the owner switches it on) it keeps its own tools and is not asked.
+    ...(o.fullAccess ? ["--permission-mode", "bypassPermissions"] : ["--tools", "", "--allowedTools", `mcp__${MCP_NAME}`, "--permission-mode", "dontAsk"]),
     "--disable-slash-commands",
     ...(model ? ["--model", model] : []),
     ...(model && EFFORTS.includes(o.effort) ? ["--effort", o.effort] : []),
@@ -194,19 +200,19 @@ export function claudeArgs(o: { systemFile: string; mcpFile: string; model: stri
 export const claudeMcpConfig = (url: string, token: string) => JSON.stringify({ mcpServers: { [MCP_NAME]: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } } });
 
 /** `codex exec` reads the prompt from standard input ("-"). The token is in the environment, under the name given here. */
-export function codexArgs(o: { url: string; folder: string; model: string }): string[] {
+export function codexArgs(o: { url: string; folder: string; model: string; fullAccess?: boolean }): string[] {
   if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/mcp$/.test(o.url)) throw new ArgumentError("The address of the team's tools is not one on this computer.");
   const model = checkedModel(o.model);
   const server = `mcp_servers.${MCP_NAME}`;
   return [
     "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
-    "-s", "read-only", "-C", o.folder,
-    // Its own tools are off: commands, and what the owner's plugins and apps would add.
-    "--disable", "shell_tool", "--disable", "plugins", "--disable", "apps",
+    "-s", o.fullAccess ? "danger-full-access" : "read-only", "-C", o.folder,
+    // Its own tools are off: commands (unless the owner gave full access), and what the owner's plugins and apps would add.
+    ...(o.fullAccess ? [] : ["--disable", "shell_tool"]), "--disable", "plugins", "--disable", "apps",
     ...(model ? ["-m", model] : []),
     // A value that is not TOML is read as a plain string, so none of these needs quotes.
     "-c", "approval_policy=never",
-    "-c", "web_search=disabled",
+    ...(o.fullAccess ? [] : ["-c", "web_search=disabled"]),
     "-c", `${server}.url=${o.url}`,
     "-c", `${server}.bearer_token_env_var=${TOKEN_ENV}`,
     "-c", `${server}.default_tools_approval_mode=approve`,

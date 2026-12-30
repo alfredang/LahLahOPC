@@ -224,9 +224,10 @@ const keyLinks = await until(async () => {
   return opened.length >= 3 && opened.slice(-3).join(" ");
 }, 4000);
 check(keyLinks === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys", `“Get a key” opens each provider's key page in the browser: ${keyLinks}`);
-check((await ai.locator("[data-subscriptions] [data-subscription-status]").allInnerTexts()).join("|") === "Not installed|Not installed" && (await ai.locator('[data-subscription="claude-code"] ol li').count()) === 3
-  && /Install Claude Code\. In (Terminal|PowerShell), run/.test(await ai.locator('[data-subscription="claude-code"] ol').innerText()) && (await ai.locator('option[value="claude-code"]').first().isDisabled())
-  && /encrypted with (Windows secure storage|the Mac Keychain)/.test(await ai.innerText()), "AI models starts with the two subscriptions, not installed here with the steps to install them, and says keys are encrypted and never exported");
+const subsCard = page.locator("[data-subscriptions]");
+check((await subsCard.locator("[data-subscription-status]").allInnerTexts()).join("|") === "Not installed|Not installed" && (await subsCard.locator('[data-subscription="claude-code"] ol li').count()) === 3
+  && /Install Claude Code\. In (Terminal|PowerShell), run/.test(await subsCard.locator('[data-subscription="claude-code"] ol').innerText()) && (await subsCard.locator('option[value="claude-code"]').first().isDisabled())
+  && /encrypted with (Windows secure storage|the Mac Keychain)/.test(await ai.innerText()), "Settings starts with the two subscriptions, not installed here with the steps to install them, and says keys are encrypted and never exported");
 const untested = ai.locator('section[data-provider="deepseek"]');
 await untested.getByRole("button", { name: "Test key" }).click();
 check(await until(async () => (await untested.locator("[data-provider-note]").innerText()) === "Add a DeepSeek API key in Settings ▸ AI models.", 4000), "Test key without a key says to add one, in plain words");
@@ -281,7 +282,7 @@ await page.locator(".settings").getByRole("radio", { name: "System" }).click();
 await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "system", 4000);
 
 // 2b. Company: the business profile every agent reads
-check((await page.locator(".settings h2").allInnerTexts()).slice(0, 2).join("|") === "AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
+check((await page.locator(".settings h2").allInnerTexts()).slice(0, 3).join("|") === "AI subscriptions|AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
 check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Schedules|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Schedules, Workflows and Plugins, and no Lists (spec section 36)");
 check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Settings" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
   && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Settings is the second row of Company, and the foot of the sidebar has only the version line");
@@ -309,8 +310,8 @@ await shot("2b-company.png");
   check(team().company.name === "Kite Works", "an imported profile changes nothing until Replace profile is pressed");
   await page.getByRole("button", { name: "Replace profile" }).click();
   check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Sunrise Bakes", mission: "Bread before sunrise.", revenueModel: "Loaves sold each morning." }), 4000)
-    && (await page.getByLabel("Company name").inputValue()) === "Sunrise Bakes" && (await page.getByLabel("Vision").inputValue()) === "",
-    "Replace profile puts the file's profile on the page and in the team file, and a field the file lacks is emptied");
+    && (await until(async () => (await page.getByLabel("Company name").inputValue()) === "Sunrise Bakes", 4000)) && (await page.getByLabel("Vision").inputValue()) === "",
+    `Replace profile puts the file's profile on the page and in the team file, and a field the file lacks is emptied: ${JSON.stringify(team().company)} | ${await page.getByLabel("Company name").inputValue()} | ${await page.getByLabel("Vision").inputValue()}`);
   check((await page.locator("[data-company-switch]").innerText()).trim() === "Sunrise Bakes", "the company's name is under the wordmark of the sidebar");
   fs.writeFileSync(file, "{ not json");
   await page.getByRole("button", { name: "Import company profile…" }).click();
@@ -2133,9 +2134,9 @@ const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
 await nav("Settings");
 check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
   && (await page.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.2-sol", "the saved key, the consent and the default model are still there after a restart");
-await page.getByRole("switch", { name: "Keep running in the background" }).click();
+await page.getByRole("switch", { name: "Keep running when the window is closed" }).click();
 await until(() => readJson("device.json").keepInBackground === false, 4000);
-await page.getByRole("button", { name: "Withdraw" }).click();
+await page.getByRole("button", { name: "Withdraw agreement to send data to model providers" }).click();
 check(await until(() => readJson("device.json").consent === false, 4000), "consent can be withdrawn in Settings");
 {
   // Spec section 38: nothing is sent before the AI data notice is accepted.
@@ -2385,6 +2386,13 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check(cols === "triage:0|todo:1|running:0|blocked:1|review:1|done:2" && (await page.locator(".stage .kan-card.shown").getAttribute("data-kan-card")) === "Record the voice-over for the launch video" && (await page.locator(".stage .bot").count()) === 0
       && (await page.locator('.stage [data-kan-card="Film the pour and the first sip at the counter"]').innerText()).includes("Hui Min"), `Video production is a board with its five cards in their columns, the barista's card in To do: ${cols}`);
     await shot("19-kopi-shape-kanban.png");
+    // The cards stay inside their columns when the page is scrolled and the board is drawn again (they used to slide out of sight).
+    const inside = () => page.locator(".stage [data-kan-status]").evaluateAll((all) => all.every((col) => { const c = col.getBoundingClientRect();
+      return [...col.querySelectorAll("[data-kan-card]")].every((card) => { const r = card.getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.left >= c.left - 2 && r.right <= c.right + 2 && r.top >= c.top - 2 && r.bottom <= c.bottom + 2; }); }));
+    for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, i % 2 ? -160 : 160); await tasks("Board"); await show(board, "kanban"); await page.waitForTimeout(120); }
+    await page.waitForTimeout(800);
+    const wide = await page.locator(".stage").evaluate((el) => { const k = el.querySelector(".kan-stage"); return k ? el.scrollWidth - Math.max(el.clientWidth, k.offsetWidth + 2 * k.offsetLeft) : 9999; });
+    check((await inside()) && (await page.locator(".stage [data-kan-card]").count()) === 5 && wide <= 2, `after scrolling and drawing the board again every card is still inside its column, and the board is no wider than its columns: ${await inside()} ${wide}`);
     // A2A: everyone on the circle, no one in the middle, a line between each two who talked.
     check(await show(ring, "a2a"), "Live team draws the business development task as a circle");
     const spots = await Promise.all(["Bella", "Cory", "Poppy", "Cara", "Faizal"].map((n) => centre(page.locator(`.stage [data-bot="${n}"]`)))), [fx, fy] = await centre(page.locator(".stage .floor"));

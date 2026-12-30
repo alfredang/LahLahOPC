@@ -44,10 +44,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.19.0
+· Windows 10 or 11, 64-bit · version 4.20.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.19.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.20.0
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
@@ -106,12 +106,17 @@ API keys still work, and you can mix them: one agent on a subscription, another 
 
 Sign in with the account that has the subscription, then open a new terminal window so the program is found.
 
-**2. Check it in LahLah OPC.** Open **Settings ▸ AI models**. **AI subscriptions** at the top shows *Not installed*, *Not signed in* or
-*Ready* for each, with these same steps. Press **Check again** after you install or sign in.
+**2. Check it in LahLah OPC.** Open **Settings**. **AI subscriptions** at the top shows *Not installed*, *Not signed in* or
+*Signed in* (with the plan's name when the program gives it) for each, with these same steps. Press **Check again** after you
+install or sign in.
 
-**3. Choose it for an agent.** In the agent's editor, set **Runs on** to *Claude subscription* or *ChatGPT subscription*. To start every
-new agent on it, choose it under **Default model for new agents**; **Use this model for all AI agents** moves the agents you have.
-The cards of the org chart and the agent list say what each agent runs on.
+**3. Choose it for an agent.** In the agent's editor, set **Powered by** to *Claude subscription* or *ChatGPT subscription*. To start
+every new agent on it, choose it under **New agents are powered by** in Settings ▸ AI subscriptions; **Use this for all AI agents…**
+moves the agents you have. The cards of the org chart and the agent list say what each agent runs on.
+
+**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Settings ▸ Agents on this computer ▸
+Agents on a subscription may use the shell and edit files** lets it run commands and change files on this computer without asking.
+Leave it off unless you want that.
 
 What to know:
 

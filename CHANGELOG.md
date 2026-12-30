@@ -1,8 +1,25 @@
 # Changelog
 
-## [Unreleased]
+## [4.20.0] — 2026-12-30
+
+AI subscriptions get their own section in Settings, the agents' settings match the Mac edition, and the live board shows its cards again.
+
+### Added
+- **Settings ▸ AI subscriptions**, above AI models. Each subscription shows the program it works through and its state
+  ("Signed in, Max plan", "Signed in with ChatGPT", "Not signed in", "Not installed"), with **New agents are powered by**,
+  **Use this for all AI agents…** and **Check again** under the rows.
+- **Agents on this computer** has two more settings: **Coordinator**, and **Agents on a subscription may use the shell and edit
+  files**. The second is off unless you switch it on; with it on, an agent on a Claude or ChatGPT subscription can run commands
+  and change files on this computer without asking.
+
+### Changed
+- In an agent's editor, "Runs on" is now **Powered by**.
+- "Keep running in the background" is now **Keep running when the window is closed**, "Review before done" is **A person
+  approves finished cards**, and the button to withdraw consent says what it withdraws.
 
 ### Fixed
+- **Tasks ▸ Live team: the cards of a Kanban team were missing.** The columns showed their counts but the cards had slid out of
+  sight, leaving large scroll bars. Seen on Windows.
 - **An execution shows every step of its workflow.** Agents left out steps that needed no tool, or that they did together with another, so
   those said "Not reported". They are now asked to report each one before they answer.
 

@@ -98,6 +98,8 @@ export interface SubscriptionJob {
   tools: ToolDef[];
   call(name: string, input: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
   signal?: AbortSignal;
+  /** The device setting "Agents on a subscription may use the shell and edit files". The host sets it. */
+  fullAccess?: boolean;
 }
 
 /** A failure with a message written for the admin. */

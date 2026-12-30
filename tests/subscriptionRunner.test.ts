@@ -108,7 +108,7 @@ describe("spec section 15: a run through the program", () => {
 
   it("a program that is not there, or not signed in, fails with its one sentence and starts nothing", async () => {
     runner = make({ programs: { "claude-code": null, codex: fake.programs.codex } });
-    await expect(runner.run(job("claude-code"))).rejects.toThrow("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.");
+    await expect(runner.run(job("claude-code"))).rejects.toThrow("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.");
     fake.script({ codex: { signedOut: true } });
     await expect(runner.run(job("codex"))).rejects.toThrow("Codex is not signed in. In a terminal, run: codex login");
     expect(fake.seen()).toEqual([]);

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Engine, MAX_CLI_TOOL_CALLS, RunFailure, TOO_MANY_CALLS, type SubscriptionJob } from "../shared/workforce/engine";
 import { applyOp } from "../shared/workforce/ops";
 import {
-  ArgumentError, STATE_LABEL, TOKEN_ENV, claudeArgs, claudeMcpConfig, claudeStatus, cmdQuote, codexArgs, codexInput, codexStatus, findProgram, meansSignedOut, notInstalled, notReady,
+  ArgumentError, statusText, TOKEN_ENV, claudeArgs, claudeMcpConfig, claudeStatus, cmdQuote, codexArgs, codexInput, codexStatus, findProgram, meansSignedOut, notInstalled, notReady,
   notSignedIn, pathFor, readClaude, readCodex, runnerOf, runsOn, searchFolders, startOf, stopCommand, subscriptionModel, tookTooLong, type Computer,
 } from "../shared/workforce/subscriptions";
 import { agentsOffModel, emptyTeam, newMember, parseTeam, serializeTeam, setAgentsModel } from "../shared/workforce/team";
@@ -46,15 +46,39 @@ describe("spec section 15: the value of `runner`", () => {
   });
 
   it("the sentences for a program that is missing or signed out", () => {
-    expect(notInstalled("claude-code")).toBe("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.");
+    expect(notInstalled("claude-code")).toBe("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.");
     expect(notSignedIn("claude-code")).toBe("Claude Code is not signed in. In a terminal, run: claude auth login");
-    expect(notInstalled("codex")).toBe("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.");
+    expect(notInstalled("codex")).toBe("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.");
     expect(notSignedIn("codex")).toBe("Codex is not signed in. In a terminal, run: codex login");
     expect(tookTooLong("Atlas")).toBe("Atlas did not finish within 30 minutes.");
     expect(notReady("codex", { state: "ready" })).toBe("");
     expect(notReady("codex", { state: "signedOut" })).toBe(notSignedIn("codex"));
     expect(notReady("codex", undefined)).toBe(notInstalled("codex"));
-    expect(STATE_LABEL).toEqual({ missing: "Not installed", signedOut: "Not signed in", ready: "Ready" });
+    expect(statusText("claude-code", undefined)).toBe("Not installed");
+    expect(statusText("codex", { state: "missing" })).toBe("Not installed");
+    expect(statusText("codex", { state: "signedOut" })).toBe("Not signed in");
+    expect(statusText("claude-code", { state: "ready", plan: "Max" })).toBe("Signed in, Max plan");
+    expect(statusText("codex", { state: "ready" })).toBe("Signed in with ChatGPT");
+    expect(statusText("claude-code", claudeStatus('{"loggedIn":true}'))).toBe("Signed in, without a subscription");
+    expect(statusText("codex", codexStatus("Logged in using an API key - sk-x", 0))).toBe("Signed in with an API key, not a subscription");
+  });
+  it("gives the programs their own tools only with full access", () => {
+    const locked = claudeArgs({ systemFile: "s", mcpFile: "m", model: "", effort: "" });
+    const open = claudeArgs({ systemFile: "s", mcpFile: "m", model: "", effort: "", fullAccess: true });
+    expect(locked).toContain("dontAsk");
+    expect(locked.join(" ")).toContain("--tools  --allowedTools mcp__team");
+    expect(open).toContain("bypassPermissions");
+    expect(open).not.toContain("--tools");
+    expect(open).toContain("--strict-mcp-config");
+    const url = "http://127.0.0.1:5000/mcp";
+    const shut = codexArgs({ url, folder: "/w", model: "" }), wide = codexArgs({ url, folder: "/w", model: "", fullAccess: true });
+    expect(shut.join(" ")).toContain("-s read-only");
+    expect(shut).toContain("shell_tool");
+    expect(shut).toContain("web_search=disabled");
+    expect(wide.join(" ")).toContain("-s danger-full-access");
+    expect(wide).not.toContain("shell_tool");
+    expect(wide).not.toContain("web_search=disabled");
+    expect(wide).toContain("--ignore-user-config");
   });
 });
 
@@ -269,8 +293,8 @@ describe("spec section 15: the engine", () => {
 
   it("a program that is missing fails the run with the one sentence, and consent is still needed", async () => {
     const { team, atlas } = onSubscription("codex");
-    const host = fakeHost(team, "http://127.0.0.1:9", { keys: {}, subscription: async () => { throw new RunFailure("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI models."); } });
-    expect(await new Engine(host).start(atlas.id, "Hello", "task").done).toMatchObject({ status: "failed", error: "Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI models." });
+    const host = fakeHost(team, "http://127.0.0.1:9", { keys: {}, subscription: async () => { throw new RunFailure("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions."); } });
+    expect(await new Engine(host).start(atlas.id, "Hello", "task").done).toMatchObject({ status: "failed", error: "Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions." });
     host.consented = false;
     expect((await new Engine(host).start(atlas.id, "Hello", "task").done).error).toMatch(/consent/);
   });
