@@ -170,6 +170,9 @@ export class WorkforceHost {
     }, 1500);
   }
 
+  /** An agent is at work now: the company cannot be closed for another one (spec section 42). */
+  busy = () => this.deps.store.runs.some((r) => r.status === "running");
+
   async stop() {
     this.stopped = true;
     this.cancelSignIn();

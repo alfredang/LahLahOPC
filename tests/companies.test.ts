@@ -1,0 +1,147 @@
+// Several companies in one app (spec section 42) and the company profile file (section 43).
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { Companies } from "../electron/companies";
+import { MAIN_COMPANY, PROFILE_SCHEMA, addCompany, companyFolder, companyLabel, firstList, nameCompany, openCompany, profileFileName, profileFileText, readCompanies, readProfileFile, removeCompany } from "../shared/workforce/companies";
+import { emptyTeam, serializeTeam } from "../shared/workforce/team";
+
+const NOW = "2026-12-30T08:00:00.000Z";
+const dirs: string[] = [];
+const temp = () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "lahlah-companies-"));
+  dirs.push(d);
+  return d;
+};
+afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+
+describe("the list of companies", () => {
+  it("starts with the first company alone, whose files are in the data folder itself", () => {
+    const list = readCompanies(undefined, NOW);
+    expect(list).toEqual(firstList(NOW));
+    expect(list.active).toBe(MAIN_COMPANY);
+    expect(companyFolder(MAIN_COMPANY)).toBe("");
+    expect(companyFolder("ab12cd34")).toBe("companies/ab12cd34");
+    expect(companyLabel(list.companies[0])).toBe("My company");
+  });
+
+  it("leaves out a bad entry, keeps the first company, and falls back when the open one is unknown", () => {
+    const list = readCompanies({ active: "gone", companies: [{ id: "ab12cd34", name: " Sunrise  Bakes " }, { id: "../etc", name: "x" }, { id: "ab12cd34", name: "twice" }, 7] }, NOW);
+    expect(list.companies.map((c) => c.id)).toEqual([MAIN_COMPANY, "ab12cd34"]);
+    expect(list.companies[1].name).toBe("Sunrise Bakes");
+    expect(list.active).toBe(MAIN_COMPANY);
+  });
+
+  it("adds a company by name, and refuses a blank or a taken name", () => {
+    let list = nameCompany(firstList(NOW), MAIN_COMPANY, "Kopi Kaki Co.");
+    const added = addCompany(list, "  Sunrise Bakes ", "ab12cd34", NOW);
+    expect(added.ok && added.value.companies[1]).toEqual({ id: "ab12cd34", name: "Sunrise Bakes", createdAt: NOW });
+    if (!added.ok) return;
+    list = added.value;
+    expect(list.active).toBe(MAIN_COMPANY);
+    expect(addCompany(list, "   ", "ef56ab78", NOW)).toEqual({ ok: false, error: "Give the company a name." });
+    expect(addCompany(list, "sunrise bakes", "ef56ab78", NOW)).toEqual({ ok: false, error: "A company with this name is already here." });
+    expect(addCompany(list, "kopi kaki co.", "ef56ab78", NOW).ok).toBe(false);
+    expect(addCompany(list, "Another", "ab12cd34", NOW).ok).toBe(false);
+  });
+
+  it("opens a listed company only, and never removes the open one or the first one", () => {
+    const added = addCompany(firstList(NOW), "Sunrise Bakes", "ab12cd34", NOW);
+    if (!added.ok) throw new Error("not added");
+    expect(openCompany(added.value, "nope").ok).toBe(false);
+    const opened = openCompany(added.value, "ab12cd34");
+    if (!opened.ok) throw new Error("not opened");
+    expect(opened.value.active).toBe("ab12cd34");
+    expect(removeCompany(opened.value, "ab12cd34")).toEqual({ ok: false, error: "This company is open. Open another company first, then remove it." });
+    expect(removeCompany(opened.value, MAIN_COMPANY)).toEqual({ ok: false, error: "The first company cannot be removed." });
+    const removed = removeCompany(added.value, "ab12cd34");
+    expect(removed.ok && removed.value.companies.map((c) => c.id)).toEqual([MAIN_COMPANY]);
+  });
+
+  it("a blank name on Company Profile does not rename the company in the list", () => {
+    const list = nameCompany(firstList(NOW), MAIN_COMPANY, "Kopi Kaki Co.");
+    expect(nameCompany(list, MAIN_COMPANY, "  ")).toBe(list);
+    expect(nameCompany(list, MAIN_COMPANY, "Kopi Kaki Co.")).toBe(list);
+  });
+});
+
+describe("the companies on disk", () => {
+  it("a new company gets its own folder, and with the setup only the provider keys and the device choices", () => {
+    const root = temp();
+    fs.writeFileSync(path.join(root, "secrets.json"), JSON.stringify({ v: 1, items: { "provider:openai": "QUJD", "connector:c1": "REVG", "webhook:w1": "R0hJ" } }));
+    fs.writeFileSync(path.join(root, "device.json"), JSON.stringify({ consent: true, consentAt: NOW, defaultModel: { provider: "openai", model: "m" }, boardCards: ["x"], channels: { a: 1 }, agentsLearn: false }));
+    const companies = new Companies(root, NOW);
+    expect(companies.activeDir()).toBe(root);
+    const added = companies.add("Sunrise Bakes", true);
+    if (!added.ok) throw new Error(added.error);
+    const dir = companies.dir(added.value);
+    expect(dir).toBe(path.join(root, "companies", added.value));
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "secrets.json"), "utf8")).items).toEqual({ "provider:openai": "QUJD" });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "device.json"), "utf8"))).toEqual({ defaultModel: { provider: "openai", model: "m" }, agentsLearn: false });
+    expect(fs.existsSync(path.join(dir, "workforce.json"))).toBe(false);
+
+    const bare = companies.add("Third", false);
+    if (!bare.ok) throw new Error(bare.error);
+    expect(fs.readdirSync(companies.dir(bare.value))).toEqual([]);
+  });
+
+  it("opening is remembered for the next start, and a removed company's files are kept aside", () => {
+    const root = temp();
+    const companies = new Companies(root, NOW);
+    const added = companies.add("Sunrise Bakes", false);
+    if (!added.ok) throw new Error(added.error);
+    fs.writeFileSync(path.join(companies.dir(added.value), "workforce.json"), "{}");
+    expect(companies.open(added.value).ok).toBe(true);
+    const again = new Companies(root, NOW);
+    expect(again.list.active).toBe(added.value);
+    expect(again.activeDir()).toBe(path.join(root, "companies", added.value));
+    expect(again.remove(added.value).ok).toBe(false);
+    expect(again.open(MAIN_COMPANY).ok).toBe(true);
+    expect(again.remove(added.value).ok).toBe(true);
+    expect(fs.existsSync(path.join(root, "companies", added.value))).toBe(false);
+    const kept = fs.readdirSync(path.join(root, "removed companies"));
+    expect(kept).toHaveLength(1);
+    expect(fs.existsSync(path.join(root, "removed companies", kept[0], "workforce.json"))).toBe(true);
+    expect(new Companies(root, NOW).list.companies.map((c) => c.id)).toEqual([MAIN_COMPANY]);
+  });
+
+  it("opens the first company when the open one's folder is gone", () => {
+    const root = temp();
+    fs.writeFileSync(path.join(root, "companies.json"), JSON.stringify({ v: 1, active: "ab12cd34", companies: [{ id: "main", name: "A" }, { id: "ab12cd34", name: "B" }] }));
+    expect(new Companies(root, NOW).activeDir()).toBe(root);
+  });
+});
+
+describe("the company profile file", () => {
+  const company = { name: "Kopi Kaki Co.", mission: "Good kopi for the office crowd.", vision: "A kopi bar in every MRT station.", revenueModel: "Cups sold at the bar, and monthly office subscriptions.", about: "We sell kopi." };
+
+  it("holds the five fields and nothing else of the company, and reads back the same", () => {
+    const text = profileFileText(company, NOW, "LahLah OPC 4.18.0");
+    expect(JSON.parse(text)).toEqual({ schema: PROFILE_SCHEMA, exportedAt: NOW, app: "LahLah OPC 4.18.0", company });
+    expect(readProfileFile(text)).toEqual({ ok: true, value: company });
+    expect(profileFileName(company)).toBe("Kopi-Kaki-Co-profile.json");
+    expect(profileFileName({ name: "", mission: "" })).toBe("company-profile.json");
+  });
+
+  it("leaves out an empty field, and cuts a field that is too long", () => {
+    const text = profileFileText({ name: "A", mission: "", vision: "  ", revenueModel: "x".repeat(2500) }, NOW, "t");
+    const file = JSON.parse(text);
+    expect(Object.keys(file.company)).toEqual(["name", "mission", "revenueModel"]);
+    expect(file.company.revenueModel).toHaveLength(2000);
+  });
+
+  it("takes the profile out of a team file too", () => {
+    const team = { ...emptyTeam(), company: { name: "Drama Mama", mission: "Micro dramas.", revenueModel: "Ads and brand deals." } };
+    expect(readProfileFile(serializeTeam(team))).toEqual({ ok: true, value: { name: "Drama Mama", mission: "Micro dramas.", revenueModel: "Ads and brand deals." } });
+  });
+
+  it("refuses what is not a profile, with the reason", () => {
+    expect(readProfileFile("not json")).toEqual({ ok: false, error: "This file is not valid JSON." });
+    expect(readProfileFile("[]")).toEqual({ ok: false, error: "This is not a company profile file." });
+    expect(readProfileFile(JSON.stringify({ schema: "something/1", company: company }))).toEqual({ ok: false, error: "This is not a company profile file." });
+    expect(readProfileFile(JSON.stringify({ schema: "lahlah.company/2", company })).ok).toBe(false);
+    expect(readProfileFile(JSON.stringify({ schema: PROFILE_SCHEMA }))).toEqual({ ok: false, error: "This file has no company profile." });
+    expect(readProfileFile(JSON.stringify({ schema: PROFILE_SCHEMA, company: { name: " ", mission: 4 } }))).toEqual({ ok: false, error: "The company profile in this file is empty." });
+  });
+});

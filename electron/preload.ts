@@ -55,6 +55,12 @@ const workforce: WorkforceBridge = {
   disconnectChannel: (channel) => ipcRenderer.invoke("wf:channel-disconnect", channel),
   importSkill: () => ipcRenderer.invoke("wf:skill-import"),
   exportSoul: (name, text) => ipcRenderer.invoke("wf:soul-export", name, text),
+  companies: () => ipcRenderer.invoke("companies:list"),
+  addCompany: (name, keepSetup) => ipcRenderer.invoke("companies:add", name, keepSetup),
+  openCompany: (id) => ipcRenderer.invoke("companies:open", id),
+  removeCompany: (id) => ipcRenderer.invoke("companies:remove", id),
+  exportProfile: () => ipcRenderer.invoke("company:export-profile"),
+  importProfile: () => ipcRenderer.invoke("company:import-profile"),
 };
 
 contextBridge.exposeInMainWorld("planner", planner);

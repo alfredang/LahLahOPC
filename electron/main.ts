@@ -15,6 +15,8 @@ import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import { readSkillFile } from "../shared/workforce/library";
 import { allowedUrl } from "../shared/workforce/team";
+import { companyLabel, profileFileName, profileFileText, readProfileFile } from "../shared/workforce/companies";
+import { Companies } from "./companies";
 import { PlannerStore } from "./store";
 import { WorkforceHost } from "./workforceHost";
 import { WorkforceStore } from "./workforceStore";
@@ -214,7 +216,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
-    const userData = app.getPath("userData");
+    // Several companies (spec section 42): every store reads and writes the open company's folder.
+    const companies = new Companies(app.getPath("userData"));
+    const userData = companies.activeDir();
     const store = new PlannerStore(userData);
     let first: { data: PlannerData; warning: string | null } | null = store.load();
     data = first.data;
@@ -283,6 +287,12 @@ if (!app.requestSingleInstanceLock()) {
       warning,
     });
     const wf = workforce;
+    // A company added in the Companies window starts with the name it was given there (spec section 42).
+    {
+      const listed = companies.list.companies.find((c) => c.id === companies.list.active)?.name ?? "";
+      if (listed && !workforceStore.team.company.name.trim()) wf.edit({ type: "settings", patch: { company: { ...workforceStore.team.company, name: listed } } });
+      else companies.setName(workforceStore.team.company.name);
+    }
     // No Lists (spec section 36): the lists of an older planner become projects, once. The team is saved first.
     const withoutLists = (next: PlannerData): PlannerData => {
       const moved = wf.adoptLists(next);
@@ -379,6 +389,56 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     handle("wf:import-apply", (token) => wf.importApply(token));
+    // ---- companies (spec section 42) and the company profile file (section 43) ----
+    const companyList = () => {
+      companies.setName(workforceStore!.team.company.name);
+      return { active: companies.list.active, companies: companies.list.companies.map((c) => ({ id: c.id, name: companyLabel(c), createdAt: c.createdAt })) };
+    };
+    handle("companies:list", () => companyList());
+    handle("companies:add", (name: unknown, keepSetup: unknown) => {
+      companies.setName(workforceStore!.team.company.name);
+      return companies.add(name, keepSetup === true);
+    });
+    handle("companies:remove", (id: unknown) => companies.remove(String(id)));
+    handle("companies:open", async (id: unknown) => {
+      companies.setName(workforceStore!.team.company.name);
+      if (String(id) === companies.list.active) return { ok: true, value: undefined };
+      if (wf.busy()) return { ok: false, error: "An agent is working. Wait until it has finished or stop it, then open the other company." };
+      const r = companies.open(String(id));
+      if (!r.ok) return r;
+      // The app starts again on the other company: its agents, schedules and channels are the only ones that run.
+      setTimeout(() => {
+        quitting = true;
+        void wf.stop().finally(() => {
+          session.fromPartition(WINDOW_SESSION).flushStorageData();
+          if (app.isPackaged || !process.env.LAHLAH_OPC_NO_RELAUNCH) app.relaunch();
+          app.exit(0);
+        });
+      }, 150);
+      return { ok: true, value: undefined };
+    });
+    handle("company:export-profile", async () => {
+      const company = workforceStore!.team.company;
+      const r = await dialog.showSaveDialog(win!, { defaultPath: profileFileName(company), filters: [{ name: "Company profile", extensions: ["json"] }] });
+      if (r.canceled || !r.filePath) return { ok: true, value: null };
+      try {
+        fs.writeFileSync(r.filePath, profileFileText(company, new Date().toISOString(), `LahLah OPC ${app.getVersion()}`));
+        return { ok: true, value: r.filePath };
+      } catch {
+        return { ok: false, error: "The company profile could not be saved there." };
+      }
+    });
+    handle("company:import-profile", async () => {
+      const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "Company profile", extensions: ["json"] }] });
+      if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+      try {
+        if (fs.statSync(r.filePaths[0]).size > 20_000_000) return { ok: false, error: "This file is too large to be a company profile." };
+        const read = readProfileFile(fs.readFileSync(r.filePaths[0], "utf8"));
+        return read.ok ? { ok: true, value: { file: path.basename(r.filePaths[0]), company: read.value } } : read;
+      } catch {
+        return { ok: false, error: "This file could not be read." };
+      }
+    });
     handle("wf:channel-connect", (channel, tokens) => wf.connectChannel(channel, tokens));
     handle("wf:channel-pair", (channel) => wf.pairChannel(channel));
     handle("wf:channel-set", (channel, patch) => wf.setChannel(channel, patch));

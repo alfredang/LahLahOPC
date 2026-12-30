@@ -80,6 +80,16 @@ p { margin: 0; color: var(--muted); }
 .side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
 .wordmark { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; padding: 0 8px 12px; }
 .disc { width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1a1a1f; border: 2px solid var(--ember); display: grid; place-items: center; }
+.wordmark:has(+ .company-switch) { padding-bottom: 6px; }
+.company-switch { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: calc(100% - 8px); margin: 0 4px 10px; min-height: 30px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-weight: 600; font-size: 13px; text-align: left; flex: none; }
+.company-switch:hover { background: var(--select); }
+.company-switch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.company-switch svg { flex: none; color: var(--muted); }
+.company-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.company-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.company-list li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.company-list .buttons { flex: none; margin: 0; }
+.company-add { display: grid; gap: 8px; }
 .nav { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 0 9px; border-radius: 8px; text-align: left; font-weight: 500; flex: none; }
 .nav:hover { background: var(--select); }
 .nav[aria-current] { background: var(--panel); box-shadow: 0 0 0 1px var(--line); }

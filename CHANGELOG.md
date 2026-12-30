@@ -1,5 +1,11 @@
 # Changelog
 
+## [4.17.0] — 2026-12-30
+
+### Added
+- **Several companies in one app.** Press the company's name at the top of the sidebar (or **Companies…** on Company Profile) to add a company and to open another one. Each company has its own CEO, workforce, projects, tasks, memory, settings and API keys. One company is open at a time: the app starts again on the company you open, and only its agents and scheduled jobs run. A new company can take the AI model keys and default model of the open one, so you need not type them again. Removing a company moves its files to the folder “removed companies”; the first company cannot be removed
+- **Company profile file.** Company Profile has **Export company profile…** and **Import company profile…**: the name, mission, vision, revenue model and about the business as one JSON file (`lahlah.company/1`), for LahLah OPC on another computer. Importing shows whose profile it is and changes nothing until you press Replace profile. A team file is accepted as well. To move the whole company (people, agents, projects, memory), use Settings ▸ Team file as before
+
 ## [4.16.1] — 2026-12-30
 
 ### Changed

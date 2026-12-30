@@ -48,6 +48,8 @@ export interface ImportPreview { token: string; file: string; incoming: { member
 /** `to` gives the task to one member: an agent runs it alone, a person gets a card. The team, structure and member do not count then. */
 export interface TaskInput { to?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string; /** The project the task is for. */ projectId?: string }
 
+export interface CompaniesView { active: string; companies: { id: string; name: string; createdAt: string }[] }
+
 export interface ChannelInput { kind: ChannelKind; memberId: string }
 
 export interface WorkforceBridge {
@@ -107,4 +109,15 @@ export interface WorkforceBridge {
   importSkill(): Promise<Result<SkillText | null>>;
   /** Save dialog → `<agent name>-soul.md`. The value is the path, or null when cancelled. */
   exportSoul(name: string, text: string): Promise<Result<string | null>>;
+  /** The companies on this computer (spec section 42). The names are the ones on each Company Profile. */
+  companies(): Promise<CompaniesView>;
+  /** Adds an empty company. `keepSetup` gives it the AI model keys and default model of the open one. The value is its id. */
+  addCompany(name: string, keepSetup: boolean): Promise<Result<string>>;
+  /** Opens another company: the app saves, stops its agents and starts again on that company. */
+  openCompany(id: string): Promise<Result>;
+  removeCompany(id: string): Promise<Result>;
+  /** Save dialog → the company profile file (spec section 43). The value is the path, or null when cancelled. */
+  exportProfile(): Promise<Result<string | null>>;
+  /** Open dialog → the profile in a file, for the page to show before it replaces anything. Null when cancelled. */
+  importProfile(): Promise<Result<{ file: string; company: Team["company"] } | null>>;
 }

@@ -42,10 +42,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.16.1
+· Windows 10 or 11, 64-bit · version 4.17.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.16.1
+· macOS 13 or newer, Apple silicon and Intel · version 4.17.0
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
@@ -114,6 +114,13 @@ it? Your earlier data is still on the Mac: install
 - **Company.** Write the company name, mission, vision, revenue model (how the company earns: what it charges for, who
   pays and how often) and what the business does once, on the Company page at the top of the sidebar (Company Profile).
   Every agent reads it before each task.
+- **Several companies.** One app can hold more than one company, each with its own CEO, workforce, projects, tasks,
+  memory, settings and API keys. Press the company's name at the top of the sidebar, or **Companies…** on Company
+  Profile, to add one or open another. One company is open at a time: the app starts again on the one you open, and only
+  its agents and scheduled jobs run. A removed company's files are kept in the folder "removed companies".
+- **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
+  model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
+  there after you confirm. The file holds no people, agents, tasks or keys. The whole company moves with the team file.
 - **The sidebar.** Company: Company Profile, Settings, Company Ontology and Company Memory. CEO: CEO Update, CEO Goal
   and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, then
   Tasks. Then Schedules (Scheduled jobs, Archive), Workflows (Agentic workflows) and

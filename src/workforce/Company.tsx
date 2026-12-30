@@ -5,6 +5,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { ABOUT_MAX, REVENUE_MAX, VISION_MAX } from "../../shared/workforce/types";
 import { isNewTeam } from "../../shared/workforce/team";
 import { SAMPLES } from "../../shared/workforce/templates";
+import { CompaniesButton } from "./Companies";
 import { LoadSample } from "./SampleLoader";
 import { StartTeam, attempt } from "./ui";
 
@@ -15,6 +16,9 @@ export function Company({ state }: { state: WorkforceState }) {
   const saved = state.team.company;
   const [company, setCompany] = useState(saved);
   const [message, setMessage] = useState("");
+  const [fileMessage, setFileMessage] = useState("");
+  // A profile read from a file waits here until the CEO says it may replace the one on the page.
+  const [incoming, setIncoming] = useState<{ file: string; company: WorkforceState["team"]["company"] } | null>(null);
   // A sample company or an imported team file replaces the profile while this page is open; typing is never replaced.
   const team = state.team;
   useEffect(() => setCompany(state.team.company), [team.sample]);
@@ -37,6 +41,44 @@ export function Company({ state }: { state: WorkforceState }) {
           placeholder="What you sell and to whom, how the business earns, what you are working on now."
           value={company.about ?? ""} onChange={(e) => setCompany({ ...company, about: e.target.value })} onBlur={() => void save()} /></label>
         <p role="status" data-company-message>{message}</p>
+      </div>
+      <div className="card" data-company-file>
+        <h2>Company profile file</h2>
+        <p>Save this profile (name, mission, vision, revenue model and about the business) as a JSON file, and import it into LahLah OPC on another computer. It holds nothing else: no people, agents, tasks or keys. To move the whole company, use Settings ▸ Team file.</p>
+        {incoming ? (
+          <div data-profile-incoming>
+            <p>Replace the profile on this page with the profile of <strong>{incoming.company.name || "a company with no name"}</strong> from {incoming.file}? The team, projects and tasks stay as they are.</p>
+            <div className="buttons">
+              <button type="button" className="btn primary" onClick={async () => {
+                const next = incoming.company;
+                if (await attempt(window.workforce.edit({ type: "settings", patch: { company: next } }), setFileMessage)) {
+                  setCompany(next);
+                  setFileMessage(`Imported the profile of ${next.name || "the company"}. Agents use it from their next task.`);
+                }
+                setIncoming(null);
+              }}>Replace profile</button>
+              <button type="button" className="btn" onClick={() => setIncoming(null)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <div className="buttons">
+            <button type="button" className="btn" onClick={async () => {
+              await save();
+              const file = await attempt(window.workforce.exportProfile(), setFileMessage);
+              if (typeof file === "string") setFileMessage(`Saved to ${file}.`);
+            }}>Export company profile…</button>
+            <button type="button" className="btn" onClick={async () => {
+              const picked = await attempt(window.workforce.importProfile(), setFileMessage);
+              if (picked && typeof picked === "object") setIncoming(picked);
+            }}>Import company profile…</button>
+          </div>
+        )}
+        <p role="status" data-company-file-message>{fileMessage}</p>
+      </div>
+      <div className="card" data-company-others>
+        <h2>Companies</h2>
+        <p>Run more than one company in LahLah OPC, each with its own CEO and workforce. Add one or open another one here, or press the company's name at the top of the sidebar.</p>
+        <div className="buttons"><CompaniesButton /></div>
       </div>
       <div className="card" data-company-samples>
         <h2>Sample companies</h2>

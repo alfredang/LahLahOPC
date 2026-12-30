@@ -121,7 +121,7 @@ const freePort = await new Promise((resolve) => {
 
 // ---- The app ----
 const chats = await chatServer();
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs") };
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs") };
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
@@ -240,7 +240,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 32), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 38), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
@@ -286,6 +286,38 @@ for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites 
 await page.getByLabel("Company name").click();
 check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", revenueModel: "Class sets sold to schools each term.", about: "We sell kites to schools in Singapore." }), 4000), "the company name, mission, vision, revenue model and business are saved to the team file");
 await shot("2b-company.png");
+// The company profile file (spec section 43): out as JSON, and back in after the CEO says so.
+{
+  const file = path.join(dataDir, "kite-profile.json");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, file);
+  await page.getByRole("button", { name: "Export company profile…" }).click();
+  await page.locator("[data-company-file-message]", { hasText: "Saved to" }).waitFor();
+  const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+  check(saved.schema === "lahlah.company/1" && Object.keys(saved).join() === "schema,exportedAt,app,company"
+    && JSON.stringify(saved.company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", revenueModel: "Class sets sold to schools each term.", about: "We sell kites to schools in Singapore." }),
+    "Export company profile writes the five fields as JSON, and nothing else of the company");
+  fs.writeFileSync(file, JSON.stringify({ schema: "lahlah.company/1", company: { name: "Sunrise Bakes", mission: "Bread before sunrise.", revenueModel: "Loaves sold each morning." } }));
+  await page.getByRole("button", { name: "Import company profile…" }).click();
+  await page.locator("[data-profile-incoming]", { hasText: "Sunrise Bakes" }).waitFor();
+  check(team().company.name === "Kite Works", "an imported profile changes nothing until Replace profile is pressed");
+  await page.getByRole("button", { name: "Replace profile" }).click();
+  check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Sunrise Bakes", mission: "Bread before sunrise.", revenueModel: "Loaves sold each morning." }), 4000)
+    && (await page.getByLabel("Company name").inputValue()) === "Sunrise Bakes" && (await page.getByLabel("Vision").inputValue()) === "",
+    "Replace profile puts the file's profile on the page and in the team file, and a field the file lacks is emptied");
+  check((await page.locator("[data-company-switch]").innerText()).trim() === "Sunrise Bakes", "the company's name is under the wordmark of the sidebar");
+  fs.writeFileSync(file, "{ not json");
+  await page.getByRole("button", { name: "Import company profile…" }).click();
+  await page.locator("[data-company-file-message]", { hasText: "This file is not valid JSON." }).waitFor();
+  check(team().company.name === "Sunrise Bakes", "a file that is not a profile is refused with the reason");
+  fs.writeFileSync(file, JSON.stringify(saved));
+  await page.getByRole("button", { name: "Import company profile…" }).click();
+  await page.getByRole("button", { name: "Replace profile" }).click();
+  await until(() => team().company.name === "Kite Works", 4000);
+  check(team().company.vision === "A kite in every school.", "the exported file brings the whole profile back");
+}
 await nav("Agent");
 await nav("Company Profile");
 check((await page.getByLabel("Vision").inputValue()) === "A kite in every school.", "the company profile is still there after leaving the screen");
@@ -2520,6 +2552,59 @@ await tasks("Board");
 await sleep(300);
 check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing overflows at the smallest window size");
 await shot("17-small.png");
+// ---- Several companies (spec section 42): each has its own CEO, workforce and files; the app starts again on the one that is opened ----
+{
+  const membersBefore = team().members.length;
+  const companyName = team().company.name;
+  const openCompanies = async () => {
+    await page.locator("[data-company-switch]").click();
+    await page.locator("[data-companies] li").first().waitFor();
+  };
+  const leave = async (row) => {
+    const gone = new Promise((r) => app.process().once("exit", r));
+    await page.locator("[data-companies] li", { hasText: row }).getByRole("button", { name: "Open" }).click();
+    const ok = await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]);
+    await app.close().catch(() => {});
+    return ok;
+  };
+  await openCompanies();
+  check((await page.locator("[data-companies] li").count()) === 1 && (await page.locator("[data-companies] li").innerText()).includes(companyName) && (await page.locator("[data-companies] li").innerText()).includes("Open now"),
+    "Companies lists the open company alone at first, under the name on its Company Profile");
+  await page.locator("[data-companies]").getByLabel("New company").fill(companyName.toLowerCase());
+  await page.getByRole("button", { name: "Add company" }).click();
+  await page.locator("[data-companies-message]", { hasText: "A company with this name is already here." }).waitFor();
+  await page.locator("[data-companies]").getByLabel("New company").fill("Second Co");
+  await page.getByRole("button", { name: "Add company" }).click();
+  await page.locator("[data-companies] li", { hasText: "Second Co" }).waitFor();
+  const list = () => readJson("companies.json");
+  const second = list().companies.find((c) => c.name === "Second Co");
+  check(list().active === "main" && !!second && fs.existsSync(path.join(dataDir, "companies", second.id)) && !fs.existsSync(path.join(dataDir, "companies", second.id, "workforce.json")),
+    "Add company makes an empty folder for it and leaves the open company open");
+  check(await leave("Second Co"), "Open closes the app so that it starts again on the other company");
+  check(list().active === second.id, "and the company that was opened is remembered");
+  ({ app, page } = await start());
+  const secondTeam = () => JSON.parse(fs.readFileSync(path.join(dataDir, "companies", second.id, "workforce.json"), "utf8"));
+  check((await page.locator("[data-company-switch]").innerText()).trim() === "Second Co" && (await until(() => fs.existsSync(path.join(dataDir, "companies", second.id, "workforce.json")) && secondTeam().company.name === "Second Co", 4000))
+    && secondTeam().members.length === 0 && team().members.length === membersBefore && team().company.name === companyName,
+    "the second company starts with its name and no workforce, and the first company's team file is untouched");
+  await page.setViewportSize({ width: 1280, height: 800 }).catch(() => {});
+  await shot("42-second-company.png");
+  await openCompanies();
+  check((await page.locator("[data-companies] li", { hasText: "Second Co" }).innerText()).includes("Open now") && (await page.locator("[data-companies] li", { hasText: "Second Co" }).getByRole("button", { name: "Remove" }).count()) === 0,
+    "the open company has no Remove button");
+  await shot("42-companies.png");
+  check(await leave(companyName), "the first company opens again the same way");
+  ({ app, page } = await start());
+  check((await page.locator("[data-company-switch]").innerText()).trim() === companyName && team().members.length === membersBefore, "and it has its own workforce as it was left");
+  await openCompanies();
+  const remove = page.locator("[data-companies] li", { hasText: "Second Co" }).getByRole("button", { name: /Remove|Press again/ });
+  await remove.click();
+  await remove.click();
+  await page.locator("[data-companies-message]", { hasText: "Removed Second Co" }).waitFor();
+  check(list().companies.length === 1 && !fs.existsSync(path.join(dataDir, "companies", second.id)) && fs.readdirSync(path.join(dataDir, "removed companies")).length === 1,
+    "Remove takes a company off the list and keeps its files in “removed companies”");
+  await page.locator("dialog[open]").getByRole("button", { name: "Close", exact: true }).last().click();
+}
 const exited = new Promise((r) => app.process().once("exit", r));
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
 check(await Promise.race([exited.then(() => true), sleep(8000).then(() => false)]), "with “Keep running in the background” off, closing the window quits the app");

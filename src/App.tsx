@@ -11,6 +11,7 @@ import { when } from "./format";
 import { AREA_VIEWS, CEO_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFLOW_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { groupsOf } from "../shared/workforce/team";
 import { versionLabel } from "./platform";
+import { CompanySwitch } from "./workforce/Companies";
 import { GiveToTeam } from "./workforce/GiveToTeam";
 import { TaskMarks, TaskPage } from "./workforce/TaskPage";
 import { TaskExecutions } from "./workforce/TaskExecutions";
@@ -248,6 +249,7 @@ export function App() {
         <div className="wordmark">
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
         </div>
+        <CompanySwitch name={workforce.team.company.name} />
         <div className="side-scroll">
         {heading("Company")}
         {unfolded("Company") && COMPANY_VIEWS.map((v) => (
