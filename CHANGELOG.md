@@ -37,6 +37,7 @@ Settings in tabs, the AI set up in two steps, companies and samples one press aw
   heading. Pages are saved as `.txt` files; `.md` files can still be brought in, and pages in Markdown look as before.
 - **An agent reads every ontology page whole in its onboarding** (each was cut to 6,000 characters).
 - **An agent that went through its onboarding has the badge Onboarded** (it said Confirmed).
+- **An agent you rename still answers to its old name** in tasks, chats and boards, and a name can be in Chinese.
 - **The times of a workflow are in words**: "Every day at 9:00, 12:00 and 15:00" instead of "Cron 0 9,12,15 * * *".
 
 ## [4.21.0] — 2026-12-31
