@@ -6,6 +6,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { providerInfo } from "../../shared/workforce/providers";
 import { duplicateMember, groupOf, groupsOf, newGroup, newMember } from "../../shared/workforce/team";
+import type { TeamOp } from "../../shared/workforce/ops";
 import { departmentOf } from "../../shared/workforce/teams";
 import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { modelName, newAgentModel, type Group, type Member } from "../../shared/workforce/types";
@@ -123,17 +124,23 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
       })}
       {!only && loose.length > 0 && list(words.all, loose, groups.length > 0 && <div className="group-head"><h2>No group</h2><span className="tag">{loose.length}</span></div>)}
       {members.length === 0 && !naming && groups.length === 0 && <p className="empty">No {words.one}s yet.</p>}
-      {leaving && (
-        <Modal title={`Terminate ${leaving.name}?`} onClose={() => setLeaving(null)}>
-          <p data-terminate>{leaving.name}'s memory, scheduled jobs and onboarding go with it. This cannot be undone.</p>
-          <p className="hint">To pause it and keep everything, stop it instead.</p>
-          <footer className="buttons">
-            <button type="button" className="btn danger" onClick={() => { void edit({ type: "member.delete", id: leaving.id }); setLeaving(null); }}>Terminate</button>
-            {leaving.enabled && <button type="button" className="btn" onClick={() => { void edit({ type: "member.save", member: { ...leaving, enabled: false } }); setLeaving(null); }}>Stop it instead</button>}
-            <button type="button" className="btn" onClick={() => setLeaving(null)}>Cancel</button>
-          </footer>
-        </Modal>
-      )}
+      {leaving && <Terminate agent={leaving} onEdit={(op) => void edit(op)} onClose={() => setLeaving(null)} />}
     </div>
+  );
+}
+
+/** Asks before an agent is terminated. The Agent page and the org chart ask the same way. */
+export function Terminate({ agent, onEdit, onClose }: { agent: Member; onEdit(op: TeamOp): void; onClose(): void }) {
+  const act = (op: TeamOp) => { onEdit(op); onClose(); };
+  return (
+    <Modal title={`Terminate ${agent.name}?`} onClose={onClose}>
+      <p data-terminate>{agent.name}'s memory, scheduled jobs and onboarding go with it. This cannot be undone.</p>
+      <p className="hint">To pause it and keep everything, stop it instead.</p>
+      <footer className="buttons">
+        <button type="button" className="btn danger" onClick={() => act({ type: "member.delete", id: agent.id })}>Terminate</button>
+        {agent.enabled && <button type="button" className="btn" onClick={() => act({ type: "member.save", member: { ...agent, enabled: false } })}>Stop it instead</button>}
+        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+      </footer>
+    </Modal>
   );
 }
