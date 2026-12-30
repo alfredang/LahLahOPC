@@ -8,7 +8,7 @@ add to.
 **Key features**
 
 - **Company**: your mission, vision and business in one place, read by every agent before each task.
-- **AI assistant**: a panel beside every page where you chat with one of your agents. Open it from the top bar or with Ctrl+J (⌘J on a Mac).
+- **AI assistant**: a panel beside every page where you chat with one of your agents. Open it from the top bar, from the strip at the right edge of the window, or with Ctrl+J (⌘J on a Mac).
 - **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
 - **Memory in four levels**: the company, a project, a team and each agent keep their own instructions and notes.
@@ -44,10 +44,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.17.1
+· Windows 10 or 11, 64-bit · version 4.18.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.17.1
+· macOS 13 or newer, Apple silicon and Intel · version 4.18.0
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 

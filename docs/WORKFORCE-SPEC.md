@@ -1624,6 +1624,9 @@ assistant keeps that app's own chat (its model menu, access and terminal view), 
   panel at the right of the window; so does Ctrl+J (⌘J on a Mac). The panel is 380 points wide, the pages take the rest,
   and at a window narrower than 1 000 points it lies over the pages. Open or closed is remembered on the device. On
   Windows the button stands left of the window's three buttons.
+  While the panel is closed, a strip stays at the right edge of the window, with the sparkle icon and "AI assistant"
+  written down it; a press on the strip opens the panel too. Both ways are there in every desktop app. At a window
+  narrower than 1 000 points the strip is left out, and the button in the top bar remains.
 - **Who answers.** At the top of the panel, a menu of the active agents, the coordinator (section 5) first and chosen to
   begin with; the choice is remembered on the device. Beside it, **New chat**, and a button that closes the panel.
   With no active agent the panel says "Add an AI agent first (Workforce ▸ Agent)." and has no box.

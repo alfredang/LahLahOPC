@@ -23,6 +23,9 @@ Agents can work on your Claude or ChatGPT subscription, with no API key, as in T
 - The program cannot run commands, search the web or change files. Stop ends it with everything it started, and a run is ended
   after 30 minutes.
 - A program that is missing or signed out fails the run with one sentence that says what to do.
+### Added
+- **The AI assistant opens from the side too.** While its panel is closed, a strip with "AI assistant" stays at the right edge of the window; press it, or the button in the top bar, to open the panel
+
 ## [4.17.1] — 2026-12-30
 
 ### Fixed

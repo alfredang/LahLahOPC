@@ -2067,7 +2067,8 @@ const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
   const size = await panel.boundingBox(), wide = await page.evaluate(() => innerWidth);
   check((await button.getAttribute("aria-pressed")) === "true" && (await button.getAttribute("aria-expanded")) === "true" && (await button.getAttribute("aria-controls")) === (await panel.getAttribute("id"))
     && (await page.getByRole("complementary", { name: "AI assistant" }).count()) === 1 && Math.round(size.width) === 380 && Math.round(size.x + size.width) === wide
-    && Math.round(mainBefore - (await page.locator("main").boundingBox()).width) === 380 && (await page.evaluate(() => localStorage.getItem("assistant.open"))) === "1"
+    // The closed strip is 34 wide, so the pages give up the rest of the panel's 380.
+    && Math.round(mainBefore - (await page.locator("main").boundingBox()).width) === 346 && (await page.evaluate(() => localStorage.getItem("assistant.open"))) === "1"
     && await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("[data-assistant]")),
     `the button opens a panel 380 wide at the right, the pages take the rest, and the box has the focus: ${Math.round(size.width)}`);
   check((await panel.getByLabel("Agent that answers").locator("option").first().innerText()).startsWith("Atlas") && (await panel.getByLabel("Agent that answers").inputValue()) === member("Atlas").id
@@ -2168,6 +2169,15 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await panel.getByRole("button", { name: "Close the AI assistant" }).click();
   check((await panel.count()) === 0 && (await assistantButton().getAttribute("aria-pressed")) === "false" && await page.evaluate(() => document.activeElement?.hasAttribute("data-assistant-button") && localStorage.getItem("assistant.open") === "0"),
     "the panel's own button closes it, and the focus goes back to the button in the top bar");
+  // The strip at the right edge opens it as well (spec section 38).
+  const strip = page.locator("[data-assistant-strip]");
+  const stripBox = await strip.boundingBox();
+  check(!!stripBox && Math.round(stripBox.x + stripBox.width) === await page.evaluate(() => innerWidth) && Math.round(stripBox.width) === 34 && /AI assistant/.test(await strip.innerText()),
+    "with the panel closed, a strip with “AI assistant” stands at the right edge of the window");
+  await strip.click();
+  check((await panel.count()) === 1 && (await strip.count()) === 0 && (await assistantButton().getAttribute("aria-pressed")) === "true", "a press on the strip opens the panel, and the strip goes");
+  await panel.getByRole("button", { name: "Close the AI assistant" }).click();
+  await strip.waitFor();
 }
 {
   const box2 = page.locator("dialog[open]"); // the window is a new one since the restart

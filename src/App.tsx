@@ -16,7 +16,7 @@ import { GiveToTeam } from "./workforce/GiveToTeam";
 import { TaskMarks, TaskPage } from "./workforce/TaskPage";
 import { TaskExecutions } from "./workforce/TaskExecutions";
 import { taskFacts, taskRuns } from "../shared/workforce/given";
-import { AssistantButton, AssistantPanel, useAssistantOpen } from "./workforce/Assistant";
+import { AssistantButton, AssistantPanel, AssistantStrip, useAssistantOpen } from "./workforce/Assistant";
 import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
 import { useOpenedUpdates } from "./workforce/CeoUpdate";
@@ -244,7 +244,7 @@ export function App() {
   return (
     <WorkforceShell state={workforce} go={openArea}>
     <div className={`titlebar${mac ? " mac" : ""}`} data-titlebar>LahLah OPC<AssistantButton open={assistant} onToggle={() => setAssistant(!assistant)} /></div>
-    <div className={`app${assistant ? " with-assistant" : ""}`}>
+    <div className={`app${assistant ? " with-assistant" : " with-strip"}`}>
       <nav className="side" aria-label="Views">
         <div className="wordmark">
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
@@ -348,6 +348,7 @@ export function App() {
         )}
       </main>
       <AssistantPanel state={workforce} open={assistant} onClose={() => { setAssistant(false); document.querySelector<HTMLElement>("[data-assistant-button]")?.focus(); }} />
+      {!assistant && <AssistantStrip onOpen={() => setAssistant(true)} />}
 
       {toast && (
         <div className="toast" role="status">

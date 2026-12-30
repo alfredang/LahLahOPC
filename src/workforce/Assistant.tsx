@@ -44,6 +44,15 @@ export function AssistantButton({ open, onToggle }: { open: boolean; onToggle():
   );
 }
 
+/** The strip at the right edge of the window while the panel is closed: a press opens it, like the button in the top bar. */
+export function AssistantStrip({ onOpen }: { onOpen(): void }) {
+  return (
+    <button type="button" className="as-strip" data-assistant-strip aria-label={`Open the ${ASSISTANT_NAME}`} aria-controls="assistant" title={`${ASSISTANT_NAME} (${ASSISTANT_SHORTCUT})`} onClick={onOpen}>
+      <Sparkles size={15} /><span>AI assistant</span>
+    </button>
+  );
+}
+
 /**
  * The panel. It is always there, so that an answer is taken in while the panel is closed; closed, it draws nothing.
  */
