@@ -1573,6 +1573,22 @@ await nav("Company Profile");
 check((await page.locator("[data-goals]").count()) === 0 && (await page.getByLabel("New goal").count()) === 0, "the Company Profile page no longer holds the goals");
 await nav("CEO Goal");
 const goalsBox = page.locator("[data-goals]");
+// The loop picture (spec section 36): with no loop to follow it plays the example, and can be paused and hidden.
+{
+  const picture = page.locator("[data-goal-picture]");
+  const at = () => picture.evaluate((e) => `${e.dataset.goalPicture} ${e.dataset.stop}`);
+  const first = await at();
+  check((await picture.locator("[data-picture-stop]").evaluateAll((all) => all.map((e) => e.dataset.pictureStop).join("|"))) === "Goal|Evaluate and plan|Approve|Act|Review|Goal reached" && first.startsWith("example")
+    && await until(async () => (await at()) !== first, 6000), "CEO Goal shows the loop picture with its six stops, and the example moves on by itself");
+  await picture.getByRole("button", { name: "Pause" }).click();
+  const held = await at();
+  await sleep(4200);
+  check((await at()) === held && (await picture.getByRole("button", { name: "Play" }).count()) === 1, "Pause holds the picture");
+  await picture.getByRole("button", { name: "Play" }).click();
+  await picture.getByRole("button", { name: "Hide" }).click();
+  check((await picture.locator("[data-picture-stop]").count()) === 0 && (await page.evaluate(() => localStorage.getItem("goal.picture"))) === "hidden", "Hide folds the picture, and the choice is kept on this device");
+  await picture.getByRole("button", { name: "Show" }).click();
+}
 for (const g of ["Open a second shop", "Sell online"]) {
   await goalsBox.getByLabel("New goal").fill(g);
   await goalsBox.getByRole("button", { name: "Add goal" }).click();
@@ -2073,6 +2089,8 @@ check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLine
   check(planTask.endsWith(`Goal: ${goalName}`) && !planTask.includes("History of this goal"), "the first task is the instruction and the goal, with no history");
   check((await marks()).includes("Approve:present") && (await waitingCount.innerText()) === "1" && (await card.locator('[data-step="plan"]').count()) === 1
     && (await card.getByRole("button", { name: "Ask for changes" }).isDisabled()), "the third box is marked, the sidebar counts one goal that waits, and asking for changes needs a comment");
+  const picture = () => page.locator("[data-goal-picture]").evaluate((e) => `${e.dataset.goalPicture} ${e.dataset.stop} ${e.dataset.round}`);
+  check((await picture()) === "live 2 1", `the loop picture follows the open goal to Approve: ${await picture()}`);
   await shot("27-goal-plan.png");
   await card.getByLabel("Comment for the agent").fill("Keep it under $20,000.");
   const beforeAct = seen.length;
@@ -2084,6 +2102,7 @@ check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLine
   check(actTask.includes("History of this goal, oldest first:") && actTask.includes("[plan] ## Evaluation") && actTask.endsWith("[approval] Keep it under $20,000."), "the second task carries the plan and the CEO's approval");
   check((await marks()).includes("Review:present") && (await card.locator("[data-step]").evaluateAll((all) => all.map((x) => x.dataset.step).join("|"))) === "report|approval|plan"
     && (await waitingCount.innerText()) === "1", "the fifth box is marked and the steps are newest first");
+  check((await picture()) === "live 4 1", `and to Review in round 1: ${await picture()}`);
   const goalRuns = readJson("runs.json").filter((r) => r.origin === "goal");
   check(goalRuns.length === 2 && goalRuns.every((r) => r.goalName === goalName && r.status === "succeeded" && r.memberId === member("Atlas").id), "each round is one run with the origin goal");
   await nav("CEO Update");

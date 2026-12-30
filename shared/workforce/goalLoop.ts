@@ -133,6 +133,54 @@ export const stateWords = (loop: Pick<GoalLoop, "state"> | null | undefined) => 
 export const STEP_WORDS: Record<GoalStepKind, string> = { plan: "Plan", approval: "You approved the plan", report: "Report", comment: "Your comment", problem: "Problem", reached: "Goal reached", stopped: "Stopped" };
 export const stepWords = (kind: string) => STEP_WORDS[kind as GoalStepKind] ?? kind;
 
+// ---- The loop picture: how agents reach a goal for the CEO ----
+
+export type PictureWho = "ceo" | "agent";
+/** The six stops. 1 to 4 are the ring; 0 leads in and 5 is the way out. */
+export const PICTURE_STOPS: { title: string; who: PictureWho; line: string }[] = [
+  { title: GOAL_BOXES[0], who: "ceo", line: "You set it" },
+  { title: GOAL_BOXES[1], who: "agent", line: "Agent recommends actions" },
+  { title: GOAL_BOXES[2], who: "ceo", line: "You approve or change them" },
+  { title: GOAL_BOXES[3], who: "agent", line: "Agent takes the actions" },
+  { title: GOAL_BOXES[4], who: "ceo", line: "You review the results" },
+  { title: "Goal reached", who: "ceo", line: "You close it" },
+];
+/** The lines between the stops, as from and to. The one from 4 to 1 closes the ring. */
+export const PICTURE_LINES: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1], [4, 5]];
+export const NEXT_ACTIONS = "Next actions";
+export const BEAT_MS = 3600;
+export interface Beat { stop: number; round: number; text: string }
+export const EXAMPLE: Beat[] = [
+  { stop: 0, round: 1, text: "Open a second shop by June." },
+  { stop: 1, round: 1, text: "I recommend: shortlist three sites, set a rent limit and plan the hiring." },
+  { stop: 2, round: 1, text: "Approved. Keep the rent under $6,000." },
+  { stop: 3, round: 1, text: "Done. Three sites are shortlisted, all under $6,000." },
+  { stop: 4, round: 1, text: "Good work. Take site two, and plan the next actions." },
+  { stop: 1, round: 2, text: "I recommend: book the fit-out for April and hire two people." },
+  { stop: 2, round: 2, text: "Approved. Go ahead." },
+  { stop: 3, round: 2, text: "Done. The fit-out is finished and two people are hired." },
+  { stop: 4, round: 2, text: "The shop is ready to open. No more actions needed." },
+  { stop: 5, round: 2, text: "Goal reached in two rounds." },
+];
+export type PictureMark = "working" | "waiting" | "failed" | "reached";
+/** Who says the words is the agent, except at the end. */
+export interface LivePicture extends Beat { mark: PictureMark; who: PictureWho }
+const LIVE: Record<Exclude<GoalState, "stopped">, { stop: number; mark: PictureMark; who: PictureWho; text: string }> = {
+  evaluating: { stop: 1, mark: "working", who: "agent", text: "I am evaluating the goal and writing a plan." },
+  plan: { stop: 2, mark: "waiting", who: "agent", text: "My plan is ready. Approve it, or ask for changes." },
+  acting: { stop: 3, mark: "working", who: "agent", text: "I am taking the actions you approved." },
+  review: { stop: 4, mark: "waiting", who: "agent", text: "My report is ready. Review it and give me the next actions." },
+  problem: { stop: 1, mark: "failed", who: "agent", text: "I ran into a problem. Read it below, then try again." },
+  reached: { stop: 5, mark: "reached", who: "ceo", text: "Goal reached." },
+};
+/** What the picture shows of a real loop, or null when it plays the example (no loop, or a stopped one). */
+export function livePicture(loop: Pick<GoalLoop, "state" | "phase" | "steps"> | null | undefined): LivePicture | null {
+  if (!loop || loop.state === "stopped" || !LIVE[loop.state]) return null;
+  const live = LIVE[loop.state];
+  const reports = loop.steps.filter((s) => s.kind === "report").length;
+  return { ...live, stop: loop.state === "problem" && loop.phase === "act" ? 3 : live.stop, round: Math.max(1, loop.state === "review" || loop.state === "reached" ? reports : reports + 1) };
+}
+
 /** A loop waits for the CEO after a plan, after a report and after a problem. */
 export const waitsForCeo = (loop: Pick<GoalLoop, "state"> | null | undefined) => loop?.state === "plan" || loop?.state === "review" || loop?.state === "problem";
 /** How many goals wait for the CEO: the sidebar's count. With `goals`, only the loops of goals that are there count. */
