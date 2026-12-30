@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.18.1] — 2026-12-30
+
+### Fixed
+- **CEO Update no longer tells the same thing twice.** A job now sees what every job told you in the last two days, not only what it told
+  you itself, and gives it again only when something changed. The same sentence from two jobs is one entry.
+- **The weekday beside a date is right.** "Mon 5 Jan" in a report of December 2026 is shown as "Tue 5 Jan", in CEO Update, in Execution and
+  on your phone. The date stays as it is, and so do words in double quotes.
+
 ## [4.18.0] — 2026-12-30
 
 Agents can work on your Claude or ChatGPT subscription, with no API key, as in TIA LahLah OPC.

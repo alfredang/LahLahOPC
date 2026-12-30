@@ -93,7 +93,7 @@ const short = (text: string, max: number) => { const t = text.replace(/\*\*|`/g,
 export const runLabel = (id: string) => `RUN-${id.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 6).toUpperCase()}`;
 /** What a run said to the CEO, without its `CEO:` lines; empty when it had nothing to tell. */
 export function reportOf(run: Run): string {
-  const { points, text } = readReport(run.output);
+  const { points, text } = readReport(run.output, run.startedAt);
   return points?.length === 0 || saysNothing(text) ? "" : text;
 }
 /** The first line of what a run said, or why it failed; empty when it said nothing. */

@@ -1,5 +1,6 @@
 // What a scheduled job tells the CEO (spec section 23), and the lines of a report that are for the CEO (section 39).
 import type { Schedule } from "./types";
+import { rightWeekdays, weekdayRule } from "./weekday";
 
 /** `execution`: nothing, not even a failure; its runs are on Agentic workflows ▸ Execution. */
 export type Telling = "everything" | "act" | "phone" | "problems" | "execution";
@@ -24,12 +25,13 @@ export interface Point { topics: Topic[]; text: string }
 
 const ACT_RULE = "The CEO wants to hear from this job only what matters to a CEO: a client, a sale, a quote, an order or a payment; a deadline or an officer's request; an important or clashing appointment; a decision, or a step only the CEO can take. Leave out routine status, work that went as planned, and problems that clear by themselves. This goes before what the instructions of the job say about reporting. When nothing of that kind is new, answer exactly [SILENT].";
 const LINES_RULE = "Begin the report with what in it is for the CEO: one line for each thing, the most important first, five lines at most. A line is `CEO:`, one word, a colon and one plain sentence of at most 18 words that says who or what it is and what the CEO has to do. The word is opportunity (a lead, an enquiry, a quote or a sale), risk (a deadline, a complaint, money, security or something that went wrong) or schedule (an important or clashing appointment). For example: `CEO: risk: The hall is not confirmed for Friday; call the venue today.` Give a line only to what is new in this report or has become urgent since the last one, and that the CEO can act on now. So no line for what is still open from before, for what is settled, or for what waits for somebody else; those stay in the full report. When nothing is left, write the one line `CEO: none`. After these lines comes the full report. The app shows the lines in CEO Update and takes them off the report.";
-/** What the app adds to the task of a job: how to report, and what the CEO already has from this job. */
-export function reportRules(job: Pick<Schedule, "tells">, told: string[]): string {
+/** What the app adds to the task of a job: how to report, the weekdays, and what the CEO already has from the jobs. */
+export function reportRules(job: Pick<Schedule, "tells">, told: string[], now: Date = new Date()): string {
   const t = tellingOf(job);
   const parts = [...(t === "act" || t === "phone" ? [ACT_RULE] : []), ...(showsUpdate(t, false) ? [LINES_RULE] : [])];
   if (parts.length === 0) return "";
-  if (told.length > 0 && showsUpdate(t, false)) parts.push(`What the CEO already has from this job. Give none of these a \`CEO:\` line again, also not in other words, unless something about it changed or its deadline is today.\n${told.map((x) => `- ${x}`).join("\n")}`);
+  parts.push(weekdayRule(now));
+  if (told.length > 0 && showsUpdate(t, false)) parts.push(`What the CEO already has, from this job and the others. Give none of these a \`CEO:\` line again, also not in other words, unless something about it changed since or its deadline is today.\n${told.map((x) => `- ${x}`).join("\n")}`);
   return `## Your report\n\n${parts.join("\n\n")}`;
 }
 
@@ -48,9 +50,12 @@ function pointOf(line: string): Point | null {
   if (words.length === 0 || !words.every((w) => TOPICS.some(([id]) => id === w))) return null;
   return { topics: TOPICS.map(([id]) => id).filter((id) => words.includes(id)), text: after };
 }
-/** The `CEO:` lines at the start of a report, and the report without them. `points` is null when there are none, and empty for `CEO: none`. */
-export function readReport(report: string): { points: Point[] | null; text: string } {
-  let rest = report.trim(), points: Point[] | null = null;
+/**
+ * The `CEO:` lines at the start of a report, and the report without them. `points` is null when there are none, and empty for `CEO: none`.
+ * With the time of the run, its weekdays are put right.
+ */
+export function readReport(report: string, at?: string | number): { points: Point[] | null; text: string } {
+  let rest = (at === undefined ? report : rightWeekdays(report, at)).trim(), points: Point[] | null = null;
   for (;;) {
     const line = rest.split(/\r?\n/, 1)[0], point = pointOf(line);
     if (!point) break;

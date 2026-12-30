@@ -4,6 +4,7 @@ import { EARLIER } from "../shared/workforce/channels";
 import { STOPPED, type Origin, type Run } from "../shared/workforce/types";
 import { headline, phonesReport, readReport, reportRules, showsUpdate, tellingOf, topicsByName } from "../shared/workforce/telling";
 import { byDay, dayOf, filterUpdates, saysNothing, toldBefore, unopenedToday, updateEntries } from "../shared/workforce/update";
+import { rightWeekdays, weekdayRule } from "../shared/workforce/weekday";
 
 let n = 0;
 const run = (patch: Partial<Run> = {}): Run => ({
@@ -98,10 +99,26 @@ describe("spec sections 23 and 39: what a job tells the CEO", () => {
     const first = job(TWO, { endedAt: "2026-12-28T01:00:00.000Z" }), again = job(TWO, { endedAt: "2026-12-28T03:00:00.000Z" }), later = job(TWO, { endedAt: "2026-12-30T03:00:00.000Z" });
     const moved = job("CEO: opportunity: Quote GASCA_RFQ_1 is due on Monday.\nx", { endedAt: "2026-12-28T03:30:00.000Z" });
     expect(updateEntries([again, first, later, moved]).map((e) => e.id)).toEqual([later.id, `${later.id}#2`, moved.id, first.id, `${first.id}#2`]);
-    const told = toldBefore([first], "j1", Date.parse("2026-12-28T05:00:00.000Z"));
+    const told = toldBefore([first], () => undefined, Date.parse("2026-12-28T05:00:00.000Z"));
     expect(told).toEqual(["The hall is not confirmed; call the venue today.", "Quote GASCA_RFQ_1 is due on Friday."]);
-    expect(toldBefore([first], "j1", Date.parse("2026-12-31T05:00:00.000Z"))).toEqual([]);
+    expect(toldBefore([first], () => undefined, Date.parse("2026-12-31T05:00:00.000Z"))).toEqual([]);
     expect(reportRules({}, told)).toContain("\n- Quote GASCA_RFQ_1 is due on Friday.");
+    // Another job has it too, and does not tell it again; a job that is Execution only told the CEO nothing.
+    const other = job(TWO, { job: "j2", jobName: "Morning Brief", memberId: "m9", endedAt: "2026-12-28T02:00:00.000Z" });
+    expect(updateEntries([other, first]).map((e) => e.id)).toEqual([first.id, `${first.id}#2`]);
+    expect(toldBefore([first], (id) => (id === "j1" ? { telling: "execution" } : undefined), Date.parse("2026-12-28T05:00:00.000Z"))).toEqual([]);
+  });
+
+  it("puts a weekday right that does not fit its date", () => {
+    const at = "2026-12-30T06:00:00.000Z";
+    for (const [said, right] of [
+      ["by Mon 5 Jan; send it", "by Tue 5 Jan; send it"], ["ends Thu 22 Jan 2027.", "ends Fri 22 Jan 2027."], ["Monday, 5 January", "Tuesday, 5 January"], ["Mon, Jan 5", "Tue, Jan 5"], ["5 Jan (Mon)", "5 Jan (Tue)"],
+      ['"Yes", \u201Cno\u201D: Mon 5 Jan and Thu 22 Jan', '"Yes", \u201Cno\u201D: Tue 5 Jan and Fri 22 Jan'],
+    ]) expect(rightWeekdays(said, at)).toBe(right);
+    for (const same of ["Mon 4 Jan", "Wed 22 Apr", "Mon 31 Feb", "Mon 5 Jan 2014", 'They wrote "Mon 5 Jan".', "Tue 29 Dec, Wed 30 Dec 2026, Fri 1 Jan", "Sun 2\u20133 Jan, Mon Jan 2027"]) expect(rightWeekdays(same, at)).toBe(same);
+    expect(updateEntries([job("CEO: risk: Send the list by Mon 5 Jan.\nDue Mon 5 Jan.", { startedAt: at, endedAt: at })]).map((e) => [e.title, e.text])).toEqual([["Send the list by Tue 5 Jan.", "Due Tue 5 Jan."]]);
+    expect(weekdayRule(new Date(2026, 11, 30))).toMatch(/^Today is Wednesday 30 Dec 2026\. The next Mondays are 4 Jan, 11 Jan, 18 Jan, 25 Jan, 1 Feb, 8 Feb, 15 Feb, 22 Feb, 1 Mar, 8 Mar\. /);
+    expect(weekdayRule(new Date(2027, 0, 4))).toContain("The next Mondays are 11 Jan,");
   });
 
   it("titles an older report with its first finding", () => {

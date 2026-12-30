@@ -35,7 +35,7 @@ export const TITLE_MAX = 80;
 export const saysNothing = (answer: string) => { const a = answer.trim().toUpperCase(); return !a || a.startsWith(SILENT) || a.endsWith(`\n${SILENT}`); };
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const firstLines = (text: string, n = 2) => text.split("\n").map((l) => plainLine(l)).filter(Boolean).slice(0, n).join("\n");
-/** The same sentence again from the same job within two days is told once: the first time. */
+/** The same sentence again within two days is told once, whichever job says it: the first time. */
 const REPEAT_MS = 2 * 86_400_000;
 
 /** What the app knows of a job now: its name, and what it tells the CEO. */
@@ -55,7 +55,7 @@ export function updateEntries(runs: Run[], jobNow: (jobId: string) => JobNow | u
   for (const run of runs) {
     if (run.status === "running" || (run.parentRunId && ids.has(run.parentRunId)) || run.origin === "chat" || run.origin === "review" || run.origin === "onboarding") continue;
     const problem = run.status === "failed", isReport = !!run.job || run.origin === "schedule", job = run.job ? jobNow(run.job) : undefined;
-    const { points, text } = isReport ? readReport(run.output) : { points: null, text: run.output.trim() };
+    const { points, text } = isReport ? readReport(run.output, run.startedAt) : { points: null, text: run.output.trim() };
     if (problem ? run.error === STOPPED : saysNothing(text) || points?.length === 0) continue;
     if (isReport && !showsUpdate(job?.telling ?? "everything", problem)) continue;
     const task = oneLine(asked(run.input));
@@ -74,7 +74,7 @@ export function updateEntries(runs: Run[], jobNow: (jobId: string) => JobNow | u
   const shown = new Map<string, number>();
   const kept = [...entries].sort((a, b) => a.at.localeCompare(b.at)).filter((e) => {
     if (!e.point) return true;
-    const key = `${e.run.memberId}|${e.source}|${e.title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")}`, before = shown.get(key), at = Date.parse(e.at);
+    const key = e.title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" "), before = shown.get(key), at = Date.parse(e.at);
     if (before !== undefined && at - before < REPEAT_MS) return false;
     shown.set(key, at);
     return true;
@@ -82,9 +82,9 @@ export function updateEntries(runs: Run[], jobNow: (jobId: string) => JobNow | u
   const keep = new Set(kept);
   return entries.filter((e) => keep.has(e)).sort((a, b) => b.at.localeCompare(a.at));
 }
-/** What a job told the CEO in the last two days, for its next run. */
-export const toldBefore = (runs: Run[], jobId: string, now: number, name?: string): string[] =>
-  updateEntries(runs.filter((r) => r.job === jobId), () => ({ name })).filter((e) => e.source && now - Date.parse(e.at) < REPEAT_MS).slice(0, 20).map((e) => e.title);
+/** What the jobs told the CEO in the last two days, for the next run of any of them. */
+export const toldBefore = (runs: Run[], jobNow: (jobId: string) => JobNow | undefined, now: number): string[] =>
+  updateEntries(runs, jobNow).filter((e) => e.source && now - Date.parse(e.at) < REPEAT_MS).slice(0, 40).map((e) => e.title);
 
 export const showsIn = (e: UpdateEntry, show: UpdateShow) => show === "all" || (show === "tasks" ? e.kind === "task" : e.topics.includes(show));
 /** The entries of one filter that have every word of the search in the title, the job, the answer, the error or the agent's name. */

@@ -438,7 +438,7 @@ export class Channels {
     const ok = run.status === "succeeded";
     if (ok && !phonesReport(this.deps.telling?.(run.job ?? "") ?? "everything")) return;
     // The lines for CEO Update are not part of the report, and nothing new is not a message.
-    const text = ok ? readReport(run.output).text : `My scheduled task did not finish. ${run.error}`;
+    const text = ok ? readReport(run.output, run.startedAt).text : `My scheduled task did not finish. ${run.error}`;
     if (ok && saysNothing(text)) return;
     for (const [key, link] of Object.entries(this.deps.links())) {
       const { kind, memberId } = readChannelKey(key)!, shared = isShared(kind);

@@ -25,7 +25,7 @@ import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/te
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { reportRules, tellingOf } from "../shared/workforce/telling";
-import { toldBefore } from "../shared/workforce/update";
+import { jobsNow, toldBefore } from "../shared/workforce/update";
 import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
 import path from "node:path";
@@ -770,7 +770,7 @@ export class WorkforceHost {
   /** A run of a scheduled job records the id of its job, and its name as it is now. */
   private startJob(memberId: string, text: string, origin: "schedule" | "jobnow", job: Schedule): string {
     const stop = new AbortController();
-    const { runs } = this.deps.store, rules = reportRules(job, toldBefore(runs, job.id, Date.now(), job.name.trim()));
+    const { runs, team } = this.deps.store, rules = reportRules(job, toldBefore(runs, jobsNow(team), Date.now()));
     const { runId, done } = this.engine.start(memberId, text, origin, { rules, ...(origin === "jobnow" ? { direct: true } : {}), projectId: job.projectId, job: job.id, jobName: job.name.trim() || "Untitled job", signal: stop.signal });
     this.stops.set(runId, stop);
     void done.finally(() => this.stops.delete(runId));
