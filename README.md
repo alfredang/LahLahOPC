@@ -35,7 +35,7 @@ add to.
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
 <p>
-  <a href="https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe">
+  <a href="https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe">
     <img src="https://img.shields.io/badge/Download%20for%20Windows-LahLah--OPC--Setup.exe-E8743B?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows" height="44">
   </a>
   <a href="https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg">
@@ -43,7 +43,7 @@ add to.
   </a>
 </p>
 
-**[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
+**[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
 · Windows 10 or 11, 64-bit · version 4.19.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
@@ -89,7 +89,7 @@ Versions up to 4.2 for Mac were a different app that kept its data somewhere els
 empty and does not sync with iCloud. **Before you replace it**, open the earlier app and choose **Team & Agents ▸ Settings ▸ Export team file**,
 then in this app import that file in **Settings**. Tasks and appointments do not move. Already replaced
 it? Your earlier data is still on the Mac: install
-[version 4.2](https://github.com/alfredang/lahlahopc/releases/tag/v4.2) again to open and export it.
+[version 4.2](https://github.com/alfredang/tialahlahopc/releases/tag/v4.2) again to open and export it.
 
 ## Use your Claude or ChatGPT subscription
 
@@ -306,9 +306,9 @@ What to know:
 
 ## Other editions
 
-- iPhone and iPad: <https://github.com/alfredang/lahlahopc>
+- iPhone and iPad, and our company's own native Mac edition (TIA LahLah OPC, not offered for download): <https://github.com/alfredang/tialahlahopc>
 - Android: <https://github.com/alfredang/lahlahopc_android>
-- Windows and Mac (this repository): <https://github.com/alfredang/lahlahopc_windows>
+- Windows and Mac (this repository): <https://github.com/alfredang/lahlahopc>
 
 Every edition implements the same shared spec: [docs/WORKFORCE-SPEC.md](docs/WORKFORCE-SPEC.md).
 
@@ -335,7 +335,7 @@ on `windows-latest` when a tag such as `v4.2.0` is pushed, or when the workflow 
 attached to the GitHub Release for the tag as `LahLah-OPC-Setup.exe`.
 
 The Mac app is built and signed by hand on the signing Mac with `scripts/build-mac.sh`, then attached as `LahLah-OPC.dmg` to
-the latest release of [lahlahopc](https://github.com/alfredang/lahlahopc/releases), where the download link points. `src/platform.ts`
+the same release of this repository (`gh release upload <tag> release/LahLah-OPC.dmg`), where the download link points. `src/platform.ts`
 holds the few words that differ between the two systems.
 
 ### How the code is laid out
