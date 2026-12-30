@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { SHARED, SHARED_KINDS, channelKey, readChannelKey, readChannels } from "../shared/workforce/channels";
 import { readGrant } from "../shared/workforce/mcpAuth";
+import { runnerOf } from "../shared/workforce/subscriptions";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
 import { emptyTeam, keepPersonOnTop, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
@@ -124,6 +125,7 @@ export class WorkforceStore {
         incoming: { enabled: d.incoming?.enabled === true, port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.incoming.port },
         firstSeen: d.firstSeen && typeof d.firstSeen === "object" ? (d.firstSeen as Record<string, string>) : {},
         defaultModel: readDefaultModel(d.defaultModel),
+        defaultRunner: runnerOf(d.defaultRunner),
         programs: Object.fromEntries(Object.entries(d.programs ?? {}).filter(([, v]) => typeof v === "string" && v)),
         allowedTools: Object.fromEntries(Object.entries(d.allowedTools ?? {}).filter(([, v]) => Array.isArray(v) && v.every((t) => typeof t === "string"))),
         boardCards: Array.isArray(d.boardCards) ? d.boardCards.filter((id) => typeof id === "string") : [],

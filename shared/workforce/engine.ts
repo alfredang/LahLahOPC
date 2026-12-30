@@ -17,11 +17,15 @@ import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type T
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
 import type { PlannerData } from "../types";
 
 export const MAX_MODEL_CALLS = 12;
+/** A run on a subscription makes its own model calls, so its tool calls are what is limited. */
+export const MAX_CLI_TOOL_CALLS = 60;
+export const TOO_MANY_CALLS = `That was the last tool call of this task (${MAX_CLI_TOOL_CALLS}). Nothing was done. Answer now with what you have.`;
 export const MAX_DEPTH = 3;
 export const MAX_CHILD_RUNS = 20;
 const STEP_MAX = 4000;
@@ -71,8 +75,29 @@ export interface EngineHost {
   learning?(): boolean;
   /** The run history, to count an agent's reviews of today. */
   allRuns?(): Run[];
+  /**
+   * Runs one agent through the Claude Code or Codex program on this computer and gives its answer (spec section 15).
+   * It throws a RunFailure that says what to do when the program is missing or not signed in. A host without it
+   * (a phone) runs such an agent on its model with an API key.
+   */
+  subscription?(job: SubscriptionJob): Promise<string>;
   deviceName: string;
   appVersion: string;
+}
+
+/** What the host needs to run an agent on a subscription. `call` runs one of the tools and records the step. */
+export interface SubscriptionJob {
+  kind: SubscriptionKind;
+  /** The agent's name, for messages. */
+  name: string;
+  system: string;
+  input: string;
+  /** Empty: the subscription's own default model. */
+  model: string;
+  effort: string;
+  tools: ToolDef[];
+  call(name: string, input: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
+  signal?: AbortSignal;
 }
 
 /** A failure with a message written for the admin. */
@@ -224,21 +249,48 @@ export class Engine {
       if (member.kind !== "agent") throw new RunFailure(`${member.name} is a human, so the app cannot run tasks for them.`);
       if (!member.enabled) throw new RunFailure(stoppedAgent(member.name));
       if (!this.host.consent()) throw new RunFailure(CONSENT_NEEDED);
+      // On a subscription the program on this computer makes the model calls: no provider, key or model is needed.
+      const subscription = this.host.subscription ? subscriptionOf(member.runner) : null;
       const info = providerInfo(member.model.provider);
-      if (!info) throw new RunFailure(`${member.name} uses a model provider this app does not know ("${member.model.provider}").`);
-      const access = this.host.provider(info.id);
-      if (!access.apiKey) throw new RunFailure(missingKey(info));
-      apiKey = access.apiKey;
-      if (!member.model.model.trim()) throw new RunFailure(`Choose a model for ${member.name} in the member editor.`);
-      if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
+      const access = info && !subscription ? this.host.provider(info.id) : { apiKey: "", baseUrl: "" };
+      if (!subscription) {
+        if (!info) throw new RunFailure(`${member.name} uses a model provider this app does not know ("${member.model.provider}").`);
+        if (!access.apiKey) throw new RunFailure(missingKey(info));
+        apiKey = access.apiKey;
+        if (!member.model.model.trim()) throw new RunFailure(`Choose a model for ${member.name} in the member editor.`);
+        if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
+      }
 
       const tools = await this.tools(run, member, team, depth, tree);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
-      const conversation = openConversation(info, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
+      const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "");
+      if (subscription) {
+        let made = 0;
+        const model = subscriptionModel(subscription.kind, member.model);
+        const answer = await Promise.race([this.host.subscription!({
+          kind: subscription.kind, name: member.name, system, input: run.input, model,
+          effort: model && subscription.kind === "claude-code" ? member.model.effort : "",
+          tools: [...tools.values()].map((t) => t.def),
+          call: async (name, input) => {
+            if (signal?.aborted) return { text: STOPPED, isError: true };
+            const said = reports && name === STEP_TOOL;
+            if (!said && ++made > MAX_CLI_TOOL_CALLS) return { text: TOO_MANY_CALLS, isError: true };
+            if (!said) toolCalls++;
+            const result = await this.call(run, tools, { id: `${made}`, name, input });
+            return { text: result.content, isError: result.isError };
+          },
+          signal,
+        }), stopped]);
+        if (signal?.aborted) throw new RunFailure(STOPPED);
+        run.output = answer;
+        run.status = "succeeded";
+        return;
+      }
+      const conversation = openConversation(info!, { apiKey, baseUrl: access.baseUrl, fetch: this.host.fetch }, {
         model: member.model.model.trim(),
-        effort: info.id === "anthropic" ? member.model.effort : "",
-        system: systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : ""),
+        effort: info!.id === "anthropic" ? member.model.effort : "",
+        system,
         tools: [...tools.values()].map((t) => t.def),
         input: run.input,
       });
@@ -275,11 +327,12 @@ export class Engine {
     } catch (e) {
       run.status = "failed";
       run.error = e instanceof RunFailure || e instanceof ProviderError ? e.message : scrub(`The app hit a problem while running this agent: ${cut(String((e as Error)?.message ?? e), 300)}`, apiKey);
+    } finally {
+      run.endedAt = iso(this.host.now());
+      if (run.origin === ONBOARDING) this.confirm(run);
+      else if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);
+      this.host.updateRun(run);
     }
-    run.endedAt = iso(this.host.now());
-    if (run.origin === ONBOARDING) this.confirm(run);
-    else if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);
-    this.host.updateRun(run);
   }
 
   /** An onboarding that succeeded and starts with the word makes the agent Confirmed; any other answer confirms nothing. */

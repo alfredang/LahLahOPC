@@ -5,8 +5,9 @@ import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS, PROVIDERS, providerInfo, type ProviderInfo } from "../../shared/workforce/providers";
 import { agentsOffModel, isNewTeam } from "../../shared/workforce/team";
 import { SAMPLES } from "../../shared/workforce/templates";
-import { defaultModel, modelChoices, modelName, newAgentModel, type DefaultModel, type ProviderId } from "../../shared/workforce/types";
-import { secureStorage, thisComputer, tray } from "../platform";
+import { STATE_LABEL, SUBSCRIPTIONS, SUBSCRIPTION_KINDS, notReady, runnerOf, runsOn, subscriptionOf, type RunnerKind } from "../../shared/workforce/subscriptions";
+import { defaultModel, modelChoices, newAgentModel, type DefaultModel, type ProviderId } from "../../shared/workforce/types";
+import { isMac, secureStorage, thisComputer, tray } from "../platform";
 import { LoadSample } from "./SampleLoader";
 import { Modal, SecretInput, Seg, StartTeam, Toggle, attempt, clock } from "./ui";
 
@@ -15,7 +16,56 @@ export const CLEAR_SAMPLE_TEXT = "This removes the sample company: its profile, 
 export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-const modelLabel = (m: { provider: string; model: string }) => `${providerInfo(m.provider)?.label ?? m.provider} · ${m.model ? modelName(m.provider, m.model) : "no model chosen"}`;
+const modelLabel = (m: { provider: string; model: string }, runner = "api") => runsOn({ runner, model: m });
+const terminal = isMac ? "Terminal" : "PowerShell";
+
+/** Settings ▸ AI models ▸ AI subscriptions (spec section 15): whether Claude Code and Codex are ready on this computer, and how to get them there. */
+function Subscriptions({ state }: { state: WorkforceState }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const check = async () => {
+    setBusy(true);
+    setNote("Checking…");
+    const now = await attempt(window.workforce.checkSubscriptions(), setNote);
+    setBusy(false);
+    if (now) setNote(`Checked at ${clock(new Date().toISOString())}.`);
+  };
+  return (
+    <div className="sub" data-subscriptions>
+      <b>AI subscriptions</b>
+      <p>Agents can work on a subscription you already pay for, with no API key. Their work counts towards that plan's usage limits. LahLah OPC only starts the program on {thisComputer}: it never reads, stores or shows your sign-in.</p>
+      {SUBSCRIPTION_KINDS.map((kind) => {
+        const info = SUBSCRIPTIONS[kind], status = state.subscriptions[kind];
+        const install = isMac ? info.install.mac : info.install.windows;
+        return (
+          <section key={kind} className="provider" data-subscription={kind} data-state={status.state} aria-label={info.title}>
+            <div className="provider-head">
+              <b>{info.title}</b><span className="tag">{info.app}</span>
+              <span className={status.state === "ready" ? "tag good" : "tag"} data-subscription-status>{STATE_LABEL[status.state]}{status.plan ? ` · ${status.plan} plan` : ""}</span>
+              <button type="button" className="link" aria-label={`About ${info.app}`} onClick={() => void window.planner.openLink(info.page)}>About {info.app}<ExternalLink size={13} /></button>
+            </div>
+            <div className="provider-body">
+              {status.note && <p>{status.note}</p>}
+              {status.state === "ready" ? (
+                <p>Choose “{info.title}” under “Runs on” in an agent's editor, or below for new agents.</p>
+              ) : (
+                <ol className="setup-steps">
+                  {status.state === "missing" && <li>Install {info.app}. In {terminal}, run <code>{install}</code>{kind === "codex" ? " (this needs Node.js)" : ""}, then open a new {terminal} window.</li>}
+                  <li>Sign in. In {terminal}, run <code>{info.signIn}</code> and sign in with the account that has your {info.title.toLowerCase()}.</li>
+                  <li>Press Check again.</li>
+                </ol>
+              )}
+            </div>
+          </section>
+        );
+      })}
+      <div className="buttons">
+        <button type="button" className="btn" data-check-subscriptions disabled={busy} onClick={() => void check()}>Check again</button>
+      </div>
+      {note && <p role="status" data-subscriptions-note>{note}</p>}
+    </div>
+  );
+}
 
 /** One provider's key, base URL and test. A featured provider is shown open with a "Get a key" link; the rest are collapsed as before. */
 function Provider({ info, state, featured }: { info: ProviderInfo; state: WorkforceState; featured?: boolean }) {
@@ -99,16 +149,27 @@ function DefaultModelPicker({ state }: { state: WorkforceState }) {
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
-  const provider = pending ?? current.provider;
+  const runner = runnerOf(device.defaultRunner), onSub = subscriptionOf(runner);
+  // On a subscription the models are those of its own provider.
+  const provider = onSub ? onSub.provider : pending ?? current.provider;
+  const label = (m: { provider: string; model: string }) => modelLabel(m, runner);
   const hasKey = (id: string) => secrets.includes(`provider:${id}`);
+  const blocked = SUBSCRIPTION_KINDS.map((kind) => ({ kind, why: notReady(kind, state.subscriptions[kind]) })).filter((x) => x.why);
+  const pickRunner = async (to: RunnerKind) => {
+    setNote("");
+    setPending(null);
+    const info = subscriptionOf(to);
+    const model = info && current.provider !== info.provider ? { provider: info.provider, model: defaultModel(info.provider) } : undefined;
+    await attempt(window.workforce.setDevice({ defaultRunner: to, ...(model ? { defaultModel: model } : {}) }), setNote);
+  };
   const offered = PROVIDERS.filter((p) => FEATURED.includes(p.id) || hasKey(p.id) || p.id === provider);
   const choices = modelChoices(provider);
   const agents = team.members.filter((m) => m.kind === "agent");
-  const changing = agentsOffModel(team, current);
+  const changing = agentsOffModel(team, current, runner);
   const from = [...changing.reduce((seen, m) => {
-    const label = `${modelLabel(m.model)}${m.model.effort ? ` (effort ${m.model.effort})` : ""}`;
-    return seen.set(label, (seen.get(label) ?? 0) + 1);
-  }, new Map<string, number>())].map(([label, n]) => `${n} on ${label}`).join(", ");
+    const was = `${runsOn(m)}${m.model.effort ? ` (effort ${m.model.effort})` : ""}`;
+    return seen.set(was, (seen.get(was) ?? 0) + 1);
+  }, new Map<string, number>())].map(([was, n]) => `${n} on ${was}`).join(", ");
 
   const store = async (model: DefaultModel) => {
     if (!(await attempt(window.workforce.setDevice({ defaultModel: model }), setNote))) return;
@@ -124,13 +185,20 @@ function DefaultModelPicker({ state }: { state: WorkforceState }) {
   };
 
   return (
-    <div className="sub" data-default-model={`${current.provider}/${current.model}`}>
+    <div className="sub" data-default-model={`${current.provider}/${current.model}`} data-default-runner={runner}>
       <b>Default model for new agents</b>
-      <label className="stack">Provider
+      <label className="stack">New agents run on
+        <select className="field" aria-label="New agents run on" value={runner} onChange={(e) => void pickRunner(e.target.value as RunnerKind)}>
+          <option value="api">An API key</option>
+          {SUBSCRIPTION_KINDS.map((kind) => <option key={kind} value={kind} disabled={kind !== runner && blocked.some((x) => x.kind === kind)}>{SUBSCRIPTIONS[kind].title}{blocked.some((x) => x.kind === kind) ? ` (not ready on ${thisComputer})` : ""}</option>)}
+        </select>
+        {blocked.filter((x) => x.kind === runner).map((x) => <small key={x.kind} className="problem" data-runner-problem>{x.why}</small>)}
+      </label>
+      {!onSub && <label className="stack">Provider
         <select className="field" aria-label="Default model provider" value={provider} onChange={(e) => pickProvider(e.target.value as ProviderId)}>
           {offered.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
-      </label>
+      </label>}
       {choices.length > 0 ? (
         <div className="days" role="group" aria-label="Default model choices">
           {choices.map((c) => <button key={c.id} type="button" title={c.id} aria-pressed={current.provider === provider && current.model === c.id} onClick={() => void store({ provider, model: c.id })}>{c.label}</button>)}
@@ -145,23 +213,23 @@ function DefaultModelPicker({ state }: { state: WorkforceState }) {
         </label>
       )}
       <p role="status" data-default-note>
-        {note || `${pending ? `Type a model id to switch to ${providerInfo(pending)?.label}. Until then new` : "New"} AI agents start on ${modelLabel(current)}.${device.defaultModel ? "" : " This is the built-in choice until you pick one."}${hasKey(current.provider) ? "" : ` Add a ${providerInfo(current.provider)?.label ?? current.provider} API key above so they can run.`} Kept on ${thisComputer}, not in the team file.`}
+        {note || `${pending ? `Type a model id to switch to ${providerInfo(pending)?.label}. Until then new` : "New"} AI agents start on ${label(current)}.${device.defaultModel ? "" : " This is the built-in choice until you pick one."}${onSub || hasKey(current.provider) ? "" : ` Add a ${providerInfo(current.provider)?.label ?? current.provider} API key above so they can run.`} Kept on ${thisComputer}, not in the team file.`}
       </p>
       <div className="buttons">
-        <button type="button" className="btn" data-use-for-all disabled={agents.length === 0} title={agents.length ? `Put every AI agent on ${modelLabel(current)}` : "There are no AI agents yet"} onClick={() => setAsking(true)}>Use this model for all AI agents</button>
+        <button type="button" className="btn" data-use-for-all disabled={agents.length === 0} title={agents.length ? `Put every AI agent on ${label(current)}` : "There are no AI agents yet"} onClick={() => setAsking(true)}>Use this model for all AI agents</button>
       </div>
       {asking && (
         <Modal title="Use this model for all AI agents?" onClose={() => setAsking(false)}>
           <form onSubmit={async (e) => {
             e.preventDefault();
-            const done = await attempt(window.workforce.edit({ type: "members.model", model: { provider: current.provider, model: current.model } }), setNote);
-            if (done) setNote(`${plural(changing.length, "AI agent")} now ${changing.length === 1 ? "uses" : "use"} ${modelLabel(current)}.`);
+            const done = await attempt(window.workforce.edit({ type: "members.model", model: { provider: current.provider, model: current.model }, runner }), setNote);
+            if (done) setNote(`${plural(changing.length, "AI agent")} now ${changing.length === 1 ? "uses" : "use"} ${label(current)}.`);
             setAsking(false);
           }}>
             <p data-apply-all-preview>
               {changing.length
-                ? `This changes ${plural(changing.length, "AI agent")} to ${modelLabel(current)}. Now: ${from}.${agents.length > changing.length ? ` ${agents.length - changing.length} already on it.` : ""} Each changed agent's effort goes back to the default. Humans are not changed.`
-                : `All ${plural(agents.length, "AI agent")} already use ${modelLabel(current)}. Nothing will change.`}
+                ? `This changes ${plural(changing.length, "AI agent")} to ${label(current)}. Now: ${from}.${agents.length > changing.length ? ` ${agents.length - changing.length} already on it.` : ""} Each changed agent's effort goes back to the default. Humans are not changed.`
+                : `All ${plural(agents.length, "AI agent")} already use ${label(current)}. Nothing will change.`}
             </p>
             <footer>
               <span className="problem" />
@@ -182,7 +250,8 @@ export function AiModels({ state }: { state: WorkforceState }) {
     <>
       <h2>AI models</h2>
       <div className="card" data-ai-models>
-        <p>Paste an API key for one provider, press Test key, then choose the default model. Agents use your own API keys. A key is encrypted with {secureStorage} on {thisComputer} and is never shown again, exported or put in the team file.</p>
+        <Subscriptions state={state} />
+        <p>Or use API keys: paste a key for one provider, press Test key, then choose the default model. Agents use your own API keys. A key is encrypted with {secureStorage} on {thisComputer} and is never shown again, exported or put in the team file.</p>
         {FEATURED_PROVIDERS.map((p) => <Provider key={p.id} info={p} state={state} featured />)}
         <details className="provider" data-more-providers>
           <summary><b>More providers</b><span className="tag">{MORE_PROVIDERS.map((p) => p.label).join(", ")}</span>{moreKeys > 0 && <span className="tag good">{plural(moreKeys, "key")} set</span>}</summary>

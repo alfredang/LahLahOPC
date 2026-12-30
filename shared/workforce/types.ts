@@ -356,6 +356,8 @@ export interface DeviceSettings {
   firstSeen: Record<string, string>;
   /** The model a new AI agent starts with on this PC (spec section 12). Null until the admin picks one. */
   defaultModel: DefaultModel | null;
+  /** What a new AI agent runs on, on this PC (spec section 15): "api", "claude-code" or "codex". */
+  defaultRunner: string;
   /** The command line of each connector that is a program, by connector id: chosen or typed on this device. */
   programs: Record<string, string>;
   /** Tools the person let agents run without asking, by connector id. */
@@ -397,6 +399,7 @@ export const defaultDevice = (): DeviceSettings => ({
   incoming: { enabled: false, port: 8765 },
   firstSeen: {},
   defaultModel: null,
+  defaultRunner: "api",
   programs: {},
   allowedTools: {},
   boardCards: [],

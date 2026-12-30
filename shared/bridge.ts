@@ -5,6 +5,7 @@ import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/chan
 import type { SkillText } from "./workforce/library";
 import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
+import type { SubscriptionStates } from "./workforce/subscriptions";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
 export interface PlannerBridge {
@@ -33,6 +34,8 @@ export interface WorkforceState {
   asks: Ask[];
   /** How the agents' bots in chat apps are doing, by the keys of `device.channels`. */
   channels: Record<string, ChannelStatus>;
+  /** Whether the Claude Code and Codex programs are on this computer and signed in (spec section 15). Nothing of the sign-in itself. */
+  subscriptions: SubscriptionStates;
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
@@ -41,7 +44,7 @@ export interface WorkforceState {
 /** The tools a connector offers, or the reason it needs a sign-in in the browser. */
 export type ConnectorTest = { tools: string[] } | { signIn: string };
 
-export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "agentsLearn">>;
+export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */
@@ -60,6 +63,8 @@ export interface WorkforceBridge {
   /** Stores a secret (or removes it when the value is empty). It cannot be read back. */
   setSecret(name: string, value: string): Promise<Result>;
   loadModels(provider: ProviderId): Promise<Result<string[]>>;
+  /** Asks the Claude Code and Codex programs again whether they are there and signed in. */
+  checkSubscriptions(): Promise<Result<SubscriptionStates>>;
   /** Connects to an MCP server and lists its tools. `token` is one just typed and not yet saved. */
   testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>>;
   /** Signs in to a saved connector in the browser. Settles when that is done, cancelled or 5 minutes old. */

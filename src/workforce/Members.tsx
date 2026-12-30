@@ -1,4 +1,5 @@
 // The Human and Agent pages: everyone of one kind, sorted into the groups the owner makes (Staff, Trainers…).
+import { runsOn } from "../../shared/workforce/subscriptions";
 import { Avatar } from "./Avatar";
 import { Bot, Copy, Pencil, Plus, User } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -12,7 +13,8 @@ import { ConfirmButton } from "./ConfirmButton";
 import { OnboardingPill, StatusPill } from "./Onboarding";
 import { Modal, StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
 
-export const modelLabel = (m: Member) => `${providerInfo(m.model.provider)?.label ?? m.model.provider} · ${m.model.model ? modelName(m.model.provider, m.model.model) : "no model chosen"}`;
+/** What the agent runs on: its provider and model, or the subscription (spec section 15). */
+export const modelLabel = (m: Member) => runsOn(m);
 
 const WORDS = {
   human: { one: "human", all: "Humans", about: "The people on your team, such as staff and trainers. Agents know their name and role, not their contact.", example: "Group name, e.g. Staff or Trainers" },
@@ -31,7 +33,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
   const [leaving, setLeaving] = useState<Member | null>(null);
   const edit = (op: Parameters<typeof window.workforce.edit>[0]) => attempt(window.workforce.edit(op), setError);
   // A new agent's draft starts on this computer's default model.
-  const add = (groupId?: string) => shell.editMember(newMember(kind, { model: newAgentModel(state.device.defaultModel), ...(groupId ? { groupId } : {}) }), true);
+  const add = (groupId?: string) => shell.editMember(newMember(kind, { model: newAgentModel(state.device.defaultModel), runner: state.device.defaultRunner, ...(groupId ? { groupId } : {}) }), true);
   const groups = groupsOf(team, kind);
   const only = groups.find((g) => g.id === group) ?? null;
   const members = team.members.filter((m) => m.kind === kind);

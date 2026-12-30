@@ -1,5 +1,28 @@
 # Changelog
 
+## [4.18.0] — 2026-12-30
+
+Agents can work on your Claude or ChatGPT subscription, with no API key, as in TIA LahLah OPC.
+
+### Added
+- **AI subscriptions**, at the top of Settings ▸ AI models: Claude subscription (Claude Code) and ChatGPT subscription (Codex), each
+  shown as Not installed, Not signed in or Ready, with the steps to install it and sign in on your computer, and Check again.
+- **Runs on**, in the agent editor: an API key, the Claude subscription or the ChatGPT subscription. A subscription that is not ready on
+  this computer cannot be picked, and the editor says what is missing.
+- New agents can start on a subscription ("New agents run on"), and "Use this model for all AI agents" moves the agents you have.
+- A run on a subscription gets the same instructions and the same tools as on an API key: hand-offs, the board, the planner, memory,
+  the ontology and connectors. Its steps are recorded the same way, and a tool that changes something still asks you first.
+
+### Changed
+- The org chart and the agent list say what an agent really runs on, for example "Claude subscription · Claude Haiku 5.5".
+
+### Good to know
+- Usage counts towards that subscription's limits. API keys work as before.
+- The app only starts Claude Code or Codex. It never reads, stores or shows your sign-in. The tools are offered to the program on
+  `127.0.0.1` only, with a token for that one run; the prompt and the token are never on a command line.
+- The program cannot run commands, search the web or change files. Stop ends it with everything it started, and a run is ended
+  after 30 minutes.
+- A program that is missing or signed out fails the run with one sentence that says what to do.
 ## [4.17.1] — 2026-12-30
 
 ### Fixed

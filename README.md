@@ -28,6 +28,8 @@ add to.
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
 - **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
   model for new agents, and put every AI agent on it with one button.
+- **Or no API key at all**: an agent can work on your Claude or ChatGPT subscription, through Claude Code or Codex on your
+  computer ([how](#use-your-claude-or-chatgpt-subscription)).
 - **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
@@ -88,6 +90,41 @@ empty and does not sync with iCloud. **Before you replace it**, open the earlier
 then in this app import that file in **Settings**. Tasks and appointments do not move. Already replaced
 it? Your earlier data is still on the Mac: install
 [version 4.2](https://github.com/alfredang/lahlahopc/releases/tag/v4.2) again to open and export it.
+
+## Use your Claude or ChatGPT subscription
+
+An agent can work on a subscription you already pay for, with no API key. LahLah OPC starts the subscription's own program on your
+computer, **Claude Code** for a Claude subscription or **Codex** for a ChatGPT subscription, and that program talks to the model.
+API keys still work, and you can mix them: one agent on a subscription, another on a key.
+
+**1. Install the program and sign in.**
+
+| | Windows (PowerShell) | Mac (Terminal) |
+|---|---|---|
+| Claude subscription | `irm https://claude.ai/install.ps1 \| iex` then `claude auth login` | `curl -fsSL https://claude.ai/install.sh \| bash` then `claude auth login` |
+| ChatGPT subscription | `npm install -g @openai/codex` then `codex login` (needs [Node.js](https://nodejs.org)) | `npm install -g @openai/codex` then `codex login` |
+
+Sign in with the account that has the subscription, then open a new terminal window so the program is found.
+
+**2. Check it in LahLah OPC.** Open **Settings ▸ AI models**. **AI subscriptions** at the top shows *Not installed*, *Not signed in* or
+*Ready* for each, with these same steps. Press **Check again** after you install or sign in.
+
+**3. Choose it for an agent.** In the agent's editor, set **Runs on** to *Claude subscription* or *ChatGPT subscription*. To start every
+new agent on it, choose it under **Default model for new agents**; **Use this model for all AI agents** moves the agents you have.
+The cards of the org chart and the agent list say what each agent runs on.
+
+What to know:
+
+- **Usage counts towards that subscription's limits**, as if you had used Claude Code or Codex yourself. When the plan's limit is
+  reached, the run fails and says so.
+- **The app never reads, stores or shows your sign-in.** It only starts the program. The settings page learns whether you are signed
+  in, and the plan's name, by asking the program.
+- The agent gets the same instructions and the same tools as on an API key: hand-offs, the board, the planner, memory, the
+  ontology and its connectors. A connector tool that changes something still asks you first. The tools are offered on an address of
+  your computer only (`127.0.0.1`), with a token made for that one run, and the address closes when the run ends.
+- The program cannot run commands, search the web or change files, and it does not read your own Claude Code or Codex settings.
+- **Stop** ends the program and everything it started. A run is ended after 30 minutes.
+- A subscription works on the computer where the program is installed. On a phone, the same agent runs on its model with an API key.
 
 ## What it does
 
@@ -256,7 +293,7 @@ it? Your earlier data is still on the Mac: install
 - **The window never gets a key back.** After you save a key, the interface is told only that one is
   set. All model, connector and webhook calls are made by the app's main process.
 - **What leaves your computer.** When an agent runs, its task, instructions and tool results go to the model
-  provider you chose, using your key. Calls to connectors and outgoing webhooks go to the addresses you
+  provider you chose, using your key, or through Claude Code or Codex when the agent runs on a subscription. Calls to connectors and outgoing webhooks go to the addresses you
   entered. A chat with an agent goes through the chat app you connected it to; its last 24 messages are kept on your
   computer until you start a new conversation or disconnect. Nothing is sent to Tertiary Infotech, there is no telemetry and there is no auto-updater. The
   app asks for your consent before the first model call, and you can withdraw it in Settings.
@@ -290,7 +327,8 @@ npm run dist:mac    # build, sign and notarize release/LahLah-OPC.dmg (run this 
 ```
 
 The unit tests and the end-to-end script need no API key and call no model provider: a local stub server
-plays the provider, and a local MCP server checks the connector Test button.
+plays the provider, a local MCP server checks the connector Test button, and `tests/fakeCli.mjs` stands in for
+Claude Code and Codex.
 
 The installer is built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml))
 on `windows-latest` when a tag such as `v4.2.0` is pushed, or when the workflow is run by hand. It is

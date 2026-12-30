@@ -34,7 +34,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
     const m = team.members.find((x) => x.id === id);
     if (m && id !== managerId && m.managerId !== managerId) edit({ type: "member.manager", id, managerId });
   };
-  const create = (kind: Member["kind"], managerId: string | null) => shell.editMember(newMember(kind, { managerId, model: newAgentModel(state.device.defaultModel) }), true);
+  const create = (kind: Member["kind"], managerId: string | null) => shell.editMember(newMember(kind, { managerId, model: newAgentModel(state.device.defaultModel), runner: state.device.defaultRunner }), true);
 
   /** `target` is the box dropped on, or null for the strip at the top. */
   const dropped = (what: Drag, target: Member | null) => {

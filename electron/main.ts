@@ -18,6 +18,7 @@ import { allowedUrl } from "../shared/workforce/team";
 import { companyLabel, profileFileName, profileFileText, readProfileFile } from "../shared/workforce/companies";
 import { Companies } from "./companies";
 import { PlannerStore } from "./store";
+import { SubscriptionRunner, thisComputer } from "./subscriptionRunner";
 import { WorkforceHost } from "./workforceHost";
 import { WorkforceStore } from "./workforceStore";
 
@@ -266,6 +267,15 @@ if (!app.requestSingleInstanceLock()) {
       chatApi: app.isPackaged ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CHAT_API ?? "{}") as object),
       signalCli: app.isPackaged || !process.env.LAHLAH_OPC_SIGNAL_CLI ? undefined : (JSON.parse(process.env.LAHLAH_OPC_SIGNAL_CLI) as string[]),
       whatsApp: whatsAppLine,
+      subscriptions: new SubscriptionRunner({
+        computer: () => thisComputer(app.getPath("home")),
+        tmp: () => path.join(app.getPath("temp"), "lahlah-opc-runs"),
+        appVersion: app.getVersion(),
+        // Tests only: stand-ins for the two programs, so a test never starts the real ones.
+        programs: app.isPackaged || !process.env.LAHLAH_OPC_CLI ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CLI) as Record<string, string | null>),
+        // Development only: what the program wrote goes to this file.
+        trace: app.isPackaged || !process.env.LAHLAH_OPC_CLI_TRACE ? undefined : (kind, out, err) => fs.appendFileSync(process.env.LAHLAH_OPC_CLI_TRACE!, `==== ${kind}\n${out}\n---- stderr\n${err}\n`),
+      }),
       openBrowser: async (url) => {
         if (!allowedUrl(url)) throw new Error("Not a web address.");
         await shell.openExternal(url);
@@ -335,6 +345,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:device", (patch) => wf.setDevice(patch));
     handle("wf:secret", (name, value) => wf.setSecret(name, value));
     handle("wf:models", (provider) => wf.loadModels(provider));
+    handle("wf:subscriptions", () => wf.checkSubscriptions());
     handle("wf:test-connector", (input) => wf.testConnector(input));
     handle("wf:sign-in", (id) => wf.signIn(id));
     handle("wf:sign-in-cancel", () => wf.cancelSignIn());

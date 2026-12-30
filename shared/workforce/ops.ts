@@ -12,6 +12,7 @@ import { dropLoop } from "./goalLoop";
 import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
+import { runnerOf } from "./subscriptions";
 import { ABOUT_MAX, REVENUE_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type NoteColor, type OntologyPage, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
@@ -23,7 +24,7 @@ export type TeamOp =
   /** Under `managerId` when given (null is the top of the chart), else under the coordinator. */
   | { type: "member.template"; template: string; managerId?: string | null }
   /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
-  | { type: "members.model"; model: DefaultModel }
+  | { type: "members.model"; model: DefaultModel; /** What they run on. Left out: each agent keeps its own. */ runner?: string }
   /** For an agent, the CEO (whose memory is the handbook), a project or a team. `kind: "instruction"` makes it a standing instruction. */
   | { type: "memory.add"; id: Keeper; text: string; kind?: "instruction"; why?: string }
   /** Changes one entry where it is. */
@@ -88,10 +89,21 @@ const upsert = <T extends { id: string }>(list: T[], item: T) => (list.some((x) 
 const validId = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= 64;
 
 /** `deviceDefault` is this device's default model (spec section 12): the agents an operation creates start on it. */
-export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | null = null): Edit {
+/** The operations that make agents themselves. An agent saved from the editor keeps what the editor chose. */
+const MAKES_AGENTS: TeamOp["type"][] = ["team.start", "team.sample", "member.template"];
+
+/** `deviceRunner` is what a new agent runs on, on this device (spec section 15). */
+export function applyOp(team: Team, op: TeamOp, deviceDefault: DefaultModel | null = null, deviceRunner = "api"): Edit {
   const result = change(team, op, deviceDefault);
+  if (!result.ok) return result;
+  let next = result.team;
+  const runner = runnerOf(deviceRunner);
+  if (runner !== "api" && MAKES_AGENTS.includes(op.type)) {
+    const before = new Set(team.members.map((m) => m.id));
+    next = { ...next, members: next.members.map((m) => (m.kind === "agent" && !before.has(m.id) ? { ...m, runner } : m)) };
+  }
   // After every change a team with agents has a person at the top (spec section 16).
-  return result.ok ? done(keepPersonOnTop(result.team)) : result;
+  return done(keepPersonOnTop(next));
 }
 
 /** Whose memory the owner may write: an agent's own, the CEO's (the handbook), a project's, and that of any team but Everyone, whose memory is the handbook. */
@@ -145,7 +157,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     }
     case "members.model": {
       const to = readDefaultModel(op.model);
-      return to ? done(setAgentsModel(team, to)) : fail("Choose a provider and a model first.");
+      return to ? done(setAgentsModel(team, to, iso(), op.runner === undefined ? undefined : runnerOf(op.runner))) : fail("Choose a provider and a model first.");
     }
     case "memory.add": {
       if (!keepsMemory(team, op.id)) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);

@@ -1,4 +1,5 @@
 // The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
+import { SUBSCRIPTIONS, SUBSCRIPTION_KINDS, notReady, runnerOf, subscriptionOf, type RunnerKind } from "../../shared/workforce/subscriptions";
 import { AvatarPick } from "./AvatarPick";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -66,6 +67,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const set = (patch: Partial<Member>) => setDraft((d) => ({ ...d, ...patch }));
   const agent = draft.kind === "agent";
   const claude = draft.model.provider === "anthropic";
+  const runner = runnerOf(draft.runner), onSub = subscriptionOf(runner);
   const groups = groupsOf(team, draft.kind);
   /** The department it gets from its managers when it has none of its own. */
   const boss = team.members.find((m) => m.id === draft.managerId);
@@ -165,8 +167,26 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
             <fieldset>
               <legend>Model</legend>
+              <label>Runs on
+                <select className="field" aria-label="Runs on" value={runner} onChange={(e) => {
+                  const to = e.target.value as RunnerKind, info = subscriptionOf(to);
+                  setModels([]);
+                  setModelNote("");
+                  // A subscription knows the models of its own provider only.
+                  set({ runner: to, ...(info && draft.model.provider !== info.provider ? { model: { provider: info.provider, model: defaultModel(info.provider), effort: "" } } : {}) });
+                }}>
+                  <option value="api">An API key</option>
+                  {SUBSCRIPTION_KINDS.map((kind) => {
+                    const why = notReady(kind, state.subscriptions[kind]);
+                    return <option key={kind} value={kind} disabled={!!why && kind !== runner}>{SUBSCRIPTIONS[kind].title}{why ? ` (not ready on ${thisComputer})` : ""}</option>;
+                  })}
+                </select>
+                {onSub
+                  ? <small data-runs-on-note>{notReady(onSub.kind, state.subscriptions[onSub.kind]) || `${draft.name.trim() || "This agent"} works through ${onSub.app} on ${thisComputer}, on your ${onSub.title.toLowerCase()}: no API key is needed, and its work counts towards that plan's limits.`} On a phone it runs on the model below with an API key.</small>
+                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or ChatGPT subscription instead, set it up in Settings ▸ AI models ▸ AI subscriptions.</small>}
+              </label>
               <div className="pair">
-                <label>Provider
+                {!onSub && <label>Provider
                   <select className="field" value={draft.model.provider} onChange={(e) => {
                     const provider = e.target.value as ProviderId;
                     setModels([]);
@@ -178,12 +198,12 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                     {PROVIDERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                     {!providerInfo(draft.model.provider) && <option value={draft.model.provider}>{draft.model.provider} (not supported here)</option>}
                   </select>
-                </label>
+                </label>}
                 <label>Model
                   <span className="secret">
                     <input className="field" list="model-ids" spellCheck={false} maxLength={200} placeholder={defaultModel(draft.model.provider) || "Type a model id or load the list"}
                       value={draft.model.model} onChange={(e) => set({ model: { ...draft.model, model: e.target.value.trim() } })} />
-                    <button type="button" className="btn" onClick={() => void loadModels()}>Load models</button>
+                    {!onSub && <button type="button" className="btn" onClick={() => void loadModels()}>Load models</button>}
                   </span>
                   <datalist id="model-ids">
                     {[...new Set([...choices.map((c) => c.id), ...models])].map((id) => <option key={id} value={id} />)}

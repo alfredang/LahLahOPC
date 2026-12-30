@@ -121,7 +121,9 @@ const freePort = await new Promise((resolve) => {
 
 // ---- The app ----
 const chats = await chatServer();
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs") };
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs"),
+  // Neither Claude Code nor Codex is on this "computer": this run never starts the real ones. tests/e2e-subscriptions.mjs runs agents on stand-ins.
+  LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }) };
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
@@ -222,7 +224,9 @@ const keyLinks = await until(async () => {
   return opened.length >= 3 && opened.slice(-3).join(" ");
 }, 4000);
 check(keyLinks === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys", `“Get a key” opens each provider's key page in the browser: ${keyLinks}`);
-check(!/subscription|sign in/i.test(await ai.innerText()) && /encrypted with (Windows secure storage|the Mac Keychain)/.test(await ai.innerText()), "AI models offers API keys only, and says keys are encrypted and never exported");
+check((await ai.locator("[data-subscriptions] [data-subscription-status]").allInnerTexts()).join("|") === "Not installed|Not installed" && (await ai.locator('[data-subscription="claude-code"] ol li').count()) === 3
+  && /Install Claude Code\. In (Terminal|PowerShell), run/.test(await ai.locator('[data-subscription="claude-code"] ol').innerText()) && (await ai.locator('option[value="claude-code"]').first().isDisabled())
+  && /encrypted with (Windows secure storage|the Mac Keychain)/.test(await ai.innerText()), "AI models starts with the two subscriptions, not installed here with the steps to install them, and says keys are encrypted and never exported");
 const untested = ai.locator('section[data-provider="deepseek"]');
 await untested.getByRole("button", { name: "Test key" }).click();
 check(await until(async () => (await untested.locator("[data-provider-note]").innerText()) === "Add a DeepSeek API key in Settings ▸ AI models.", 4000), "Test key without a key says to add one, in plain words");
@@ -240,7 +244,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 38), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 39), "the window has no Node access, only the bridge");
 await page.locator("details[data-more-providers] > summary").click();
 await page.locator('details[data-provider="kimi"] > summary').click();
 await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");

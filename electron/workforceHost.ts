@@ -9,7 +9,8 @@ import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, Result, T
 import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
-import { Engine, type EngineHost } from "../shared/workforce/engine";
+import { Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
+import { noSubscriptions, runnerOf, type SubscriptionStates } from "../shared/workforce/subscriptions";
 import { galleryItem, readGoogleClient } from "../shared/workforce/gallery";
 import { McpClient, McpError, McpSignInError, type McpToken } from "../shared/workforce/mcp";
 import { NEEDS_TOKEN, SignInEnded, discover, readGrant, renew, type Grant } from "../shared/workforce/mcpAuth";
@@ -32,6 +33,7 @@ import { Problem, type ChatDeps, type WhatsAppLine } from "./chatApps";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
 import { signIn } from "./signIn";
+import type { SubscriptionRunner } from "./subscriptionRunner";
 import { secretName, type WorkforceStore } from "./workforceStore";
 
 export const ASK_TIMEOUT = 10 * 60_000;
@@ -55,6 +57,8 @@ export interface HostDeps {
   signalCli?: string[];
   /** Starts the process that holds the WhatsApp link, with the folder of its sign-in. Without it WhatsApp cannot be connected. */
   whatsApp?(folder: string): WhatsAppLine;
+  /** Runs agents on the owner's Claude or ChatGPT subscription. Without it such an agent runs on its model with an API key. */
+  subscriptions?: SubscriptionRunner;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -109,6 +113,7 @@ export class WorkforceHost {
       diary: (id) => store.diary(id),
       addDiary: (id, entry) => store.addDiary(id, entry),
       learning: () => store.device.agentsLearn,
+      ...(deps.subscriptions ? { subscription: (job: SubscriptionJob) => this.onSubscription(job) } : {}),
       allRuns: () => store.runs,
       fetch: deps.fetch,
       now: () => new Date(),
@@ -152,6 +157,24 @@ export class WorkforceHost {
     });
   }
 
+  /** A run can find the program gone or signed out: the settings page then says so without a Check again. */
+  private async onSubscription(job: SubscriptionJob): Promise<string> {
+    const runner = this.deps.subscriptions!, before = runner.status;
+    try {
+      return await runner.run(job);
+    } finally {
+      if (runner.status !== before) this.deps.send({ subscriptions: runner.status });
+    }
+  }
+
+  async checkSubscriptions(): Promise<Result<SubscriptionStates>> {
+    const runner = this.deps.subscriptions;
+    if (!runner) return ok(noSubscriptions());
+    const status = await runner.check();
+    this.deps.send({ subscriptions: status });
+    return ok(status);
+  }
+
   private access(id: ProviderId) {
     const { store } = this.deps;
     return { apiKey: store.getSecret(secretName.provider(id)), baseUrl: store.device.baseUrls[id]?.trim() || providerInfo(id)!.baseUrl };
@@ -163,6 +186,7 @@ export class WorkforceHost {
     this.recoverGoals();
     this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS));
     this.channels.sync();
+    void this.checkSubscriptions().catch(() => {});
     await this.restartListener();
     setTimeout(() => {
       this.checkSchedules();
@@ -177,6 +201,7 @@ export class WorkforceHost {
     this.stopped = true;
     this.cancelSignIn();
     this.channels.close();
+    this.deps.subscriptions?.close();
     for (const { settle } of [...this.asks.values()]) settle("no");
     for (const { client } of this.programs.values()) client.stop();
     for (const t of this.timers) clearInterval(t);
@@ -189,7 +214,7 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), channels: this.channels.status, listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
@@ -311,7 +336,7 @@ export class WorkforceHost {
   edit(op: TeamOp): Result {
     try {
       const before = this.deps.store.team;
-      const result = applyOp(before, op, this.deps.store.device.defaultModel);
+      const result = applyOp(before, op, this.deps.store.device.defaultModel, this.deps.store.device.defaultRunner);
       if (!result.ok) return fail(result.error);
       this.saveTeam(result.team);
       this.recount(before, result.team);
@@ -357,6 +382,7 @@ export class WorkforceHost {
       if (patch.defaultModel !== null && !model) return fail("Choose a provider and a model first.");
       next.defaultModel = model;
     }
+    if (patch.defaultRunner !== undefined) next.defaultRunner = runnerOf(patch.defaultRunner);
     if (patch.runOnThisDevice !== undefined) next.runOnThisDevice = patch.runOnThisDevice === true;
     if (patch.keepInBackground !== undefined) next.keepInBackground = patch.keepInBackground === true;
     if (patch.agentsLearn !== undefined) next.agentsLearn = patch.agentsLearn === true;

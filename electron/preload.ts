@@ -29,6 +29,7 @@ const workforce: WorkforceBridge = {
   setDevice: (patch) => ipcRenderer.invoke("wf:device", patch),
   setSecret: (name, value) => ipcRenderer.invoke("wf:secret", name, value),
   loadModels: (provider) => ipcRenderer.invoke("wf:models", provider),
+  checkSubscriptions: () => ipcRenderer.invoke("wf:subscriptions"),
   testConnector: (input) => ipcRenderer.invoke("wf:test-connector", input),
   signIn: (connectorId) => ipcRenderer.invoke("wf:sign-in", connectorId),
   cancelSignIn: () => ipcRenderer.invoke("wf:sign-in-cancel"),

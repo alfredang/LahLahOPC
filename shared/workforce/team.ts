@@ -1,4 +1,5 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
+import { runnerOf, type RunnerKind } from "./subscriptions";
 import { validPhoto } from "./avatar";
 import {
   ABOUT_MAX, REVENUE_MAX, BUILTIN_MODEL, CEO_NOTES_MAX, CEO_NOTE_MAX, GOALS_MAX, GOAL_NAME_MAX, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, PROJECT_ABOUT_MAX, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
@@ -488,14 +489,15 @@ export function duplicateMember(member: Member): Member {
 }
 
 /** The AI agents `setAgentsModel` would change: each agent not already on this provider and model with no effort. Never a human. */
-export const agentsOffModel = (team: Team, to: DefaultModel): Member[] =>
-  team.members.filter((m) => m.kind === "agent" && (m.model.provider !== to.provider || m.model.model !== to.model || m.model.effort !== ""));
+/** With `runner`, an agent that runs on something else is one too. */
+export const agentsOffModel = (team: Team, to: DefaultModel, runner?: RunnerKind): Member[] =>
+  team.members.filter((m) => m.kind === "agent" && (m.model.provider !== to.provider || m.model.model !== to.model || m.model.effort !== "" || (runner !== undefined && runnerOf(m.runner) !== runner)));
 
 /** Puts every AI agent on one provider and model with effort reset (spec section 12). Humans, and agents already on it, are left exactly as they are. */
-export function setAgentsModel(team: Team, to: DefaultModel, at: string = iso()): Team {
-  const change = new Set(agentsOffModel(team, to).map((m) => m.id));
+export function setAgentsModel(team: Team, to: DefaultModel, at: string = iso(), runner?: RunnerKind): Team {
+  const change = new Set(agentsOffModel(team, to, runner).map((m) => m.id));
   if (!change.size) return team;
-  return { ...team, members: team.members.map((m) => (change.has(m.id) ? { ...m, model: { ...m.model, provider: to.provider, model: to.model, effort: "" }, updatedAt: at } : m)) };
+  return { ...team, members: team.members.map((m) => (change.has(m.id) ? { ...m, model: { ...m.model, provider: to.provider, model: to.model, effort: "" }, ...(runner === undefined ? {} : { runner }), updatedAt: at } : m)) };
 }
 
 /** What stops a member from being saved, or null. */
