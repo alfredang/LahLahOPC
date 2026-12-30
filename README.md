@@ -199,9 +199,9 @@ What to know:
 - **CEO Notes** (under Company). A board of sticky notes in six colours: add, drag, edit in place, search, and delete
   with one Undo. "Make it a task" opens the new-task box with the note as its text. Notes are saved in the team file,
   are never put in a prompt, and no agent has a tool that reads them.
-- **Company Ontology** (under Company). The company in pages of Markdown: it shows ten default pages from
+- **Company Ontology** (under Company). The company in pages of plain text: it shows ten default pages from
   the start (Business, Customers, Suppliers, Products and Services, Processes, Rules, Policies, Systems, People and Roles,
-  Glossary), each with headings to fill in, and you can add your own. A default page reaches your agents once you save it. Bring in `.md` files or save all pages as files. Every agent sees the list of
+  Glossary), each with headings to fill in, and you can add your own. A default page reaches your agents once you save it. Bring in `.txt` or `.md` files or save all pages as files. Every agent sees the list of
   pages in its prompt and opens or searches them with `ontology_read` and `ontology_search`. Only you change them.
   Its first row, About the CEO, is what your agents know about you.
 - **Avatars.** Every member has a face: one of 12 robots for an agent and one of 8 drawn people for a person, chosen in

@@ -56,13 +56,15 @@ describe("spec section 29: agent onboarding", () => {
     expect(serializeTeam(readTeam({ ...JSON.parse(serializeTeam(base())), members: [{ ...sam, onboardedAt: "2026-12-29T01:00:00.000Z" }, { ...atlas, onboardingNote: "x" }] }))).not.toContain("onboard");
   });
 
-  it("the task holds every ontology page, cut to 6 000 characters a page, after the four things to read", () => {
-    const team = apply(base(), { type: "ontology.save", page: { id: "p1", title: "Customers", text: "Cafes." } }, { type: "ontology.save", page: { id: "p2", title: "Policies", text: "y".repeat(7000) } });
+  it("the task holds every ontology page whole, after the four things to read", () => {
+    const team = apply(base(), { type: "ontology.save", page: { id: "p1", title: "Customers", text: "Cafes." } }, { type: "ontology.save", page: { id: "p2", title: "Policies", text: "y".repeat(20_000) } });
     const input = onboardingInput(team);
     expect(input.startsWith("This is your onboarding at Kite Works. Read all of it before you answer.\n1. Read the company profile and the goals above.\n2. Read every page of the Company Ontology below.\n3. Read what Sam told all agents, above.\n4. Read your role, what you answer for, who you report to and your teams.\nThen answer with the word CONFIRMED alone on the first line")).toBe(true);
-    expect(input).toContain("\n\n## Customers\nCafes.\n\n## Policies\n" + "y".repeat(6000));
-    expect(input.endsWith("y".repeat(6000))).toBe(true);
-    expect(input).not.toContain("y".repeat(6001));
+    expect(input).toContain("\n\n## Customers\nCafes.\n\n## Policies\n" + "y".repeat(20_000));
+    expect(input.endsWith("y".repeat(20_000))).toBe(true);
+    // Thirty of the longest pages are more than one task holds: each gets an equal share.
+    const long = onboardingInput({ ...base(), ontology: Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, title: `Page ${i}`, text: "z".repeat(20_000), updatedAt: "2026-12-30T00:00:00.000Z" })) });
+    expect(long.match(/z+/g)!.filter((z) => z.length > 9).map((z) => z.length)).toEqual(Array(30).fill(13_333));
     expect(onboardingSteps(team).map((s) => s.title)).toEqual(["Company Profile", "Company Ontology", "What the CEO told all agents", "Role and team", "Confirmation"]);
     expect(onboardingSteps(team)[1].points).toEqual(["2 pages: Customers, Policies"]);
     expect(onboardingSteps(base())[1].points).toEqual(["No pages yet"]);

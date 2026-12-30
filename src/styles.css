@@ -796,6 +796,8 @@ button.flow:hover { background: var(--select); }
 .onto-head { padding: 0; flex-wrap: wrap; }
 .onto-head h2 { margin: 0; font-size: 18px; flex: 1; min-width: 120px; }
 .onto-head small { color: var(--muted); }
+.onto-plain { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.onto-plain h3 { margin: 0; font-size: 14px; }
 .onto-text { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; resize: vertical; }
 .md { display: grid; gap: 8px; user-select: text; overflow-wrap: anywhere; }
 .md h2 { font-size: 17px; margin: 4px 0 0; }

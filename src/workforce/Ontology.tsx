@@ -3,7 +3,7 @@
 import { FileDown, FileUp, Pencil, Plus, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, ONTOLOGY_TITLE_MAX, pageSummary, startersLeft, titleOfFile } from "../../shared/workforce/ontology";
+import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, ONTOLOGY_TITLE_MAX, isHeading, isMarkdown, pageSummary, startersLeft, titleOfFile } from "../../shared/workforce/ontology";
 import type { TeamOp } from "../../shared/workforce/ops";
 import { ceoOf, newId } from "../../shared/workforce/team";
 import type { OntologyPage } from "../../shared/workforce/types";
@@ -64,7 +64,7 @@ export function Ontology({ state }: { state: WorkforceState }) {
   };
   const saveAll = async () => {
     const n = await attempt(window.workforce.saveOntology(), setError);
-    if (typeof n === "number") say(`${n} ${n === 1 ? "page" : "pages"} saved as Markdown files.`);
+    if (typeof n === "number") say(`${n} ${n === 1 ? "page" : "pages"} saved as text files.`);
   };
 
   return (
@@ -80,9 +80,9 @@ export function Ontology({ state }: { state: WorkforceState }) {
             </span>
           )}
         </span>
-        <button type="button" className="btn" title="Each Markdown file becomes a page, named after the file" onClick={() => files.current?.click()}><FileUp size={13} />Bring in files…</button>
-        <button type="button" className="btn" disabled={pages.length === 0} title="Every page as a Markdown file, in a folder you choose" onClick={() => void saveAll()}><FileDown size={13} />Save all as files…</button>
-        <input ref={files} type="file" hidden multiple accept=".md,.markdown,.txt,text/markdown,text/plain" aria-label="Markdown files" onChange={(e) => void bringIn(e.target.files)} />
+        <button type="button" className="btn" title="Each text file (.txt or .md) becomes a page, named after the file" onClick={() => files.current?.click()}><FileUp size={13} />Bring in files…</button>
+        <button type="button" className="btn" disabled={pages.length === 0} title="Every page as a text file, in a folder you choose" onClick={() => void saveAll()}><FileDown size={13} />Save all as files…</button>
+        <input ref={files} type="file" hidden multiple accept=".txt,.md,.markdown,text/plain,text/markdown" aria-label="Text files" onChange={(e) => void bringIn(e.target.files)} />
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
       {note && <p className="hint" role="status">{note}</p>}
@@ -121,11 +121,11 @@ export function Ontology({ state }: { state: WorkforceState }) {
           {draft ? (
             <form className="card onto-page" data-page-editor onSubmit={(e) => { e.preventDefault(); void save(); }}>
               <label>Title<input className="field" aria-label="Page title" autoFocus={!draft.title} maxLength={ONTOLOGY_TITLE_MAX} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
-              <label>Text, in Markdown<textarea className="field onto-text" aria-label="Page text" autoFocus={!!draft.title} rows={18} maxLength={ONTOLOGY_TEXT_MAX} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
+              <label>Text<textarea className="field onto-text" aria-label="Page text" autoFocus={!!draft.title} rows={18} maxLength={ONTOLOGY_TEXT_MAX} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
               <div className="buttons">
                 <button className="btn primary" disabled={!draft.title.trim()}>Save page</button>
                 <button type="button" className="btn" onClick={() => setDraft(null)}>Cancel</button>
-                <small className="hint">{draft.text.length.toLocaleString()} of {ONTOLOGY_TEXT_MAX.toLocaleString()} characters</small>
+                <small className="hint">Plain text: the first line says what the page holds, a line in capitals is a heading. {draft.text.length.toLocaleString()} of {ONTOLOGY_TEXT_MAX.toLocaleString()} characters</small>
               </div>
             </form>
           ) : aboutCeo ? (
@@ -141,13 +141,19 @@ export function Ontology({ state }: { state: WorkforceState }) {
                 <button type="button" className="btn primary" disabled={pages.length >= ONTOLOGY_MAX} onClick={() => write(blank.title, blank.text)}><Pencil size={13} />Fill in this page</button>
               </header>
               <p className="hint">{blank.about}. A default page: your agents see it once you have filled it in and saved it.</p>
-              <Markdown text={blank.text.replace(/^# .*\n+/, "")} />
+              <PageText text={blank.text.replace(/^.*\n+/, "")} />
             </article>
           ) : open && <Page page={open} onEdit={() => setDraft({ id: open.id, title: open.title, text: open.text })} onDelete={() => void edit({ type: "ontology.delete", id: open.id })} />}
         </div>
       )}
     </div>
   );
+}
+
+/** A page as it is written, its headings in bold. A page from before, in Markdown, is drawn as Markdown. */
+function PageText({ text }: { text: string }) {
+  if (isMarkdown(text)) return <Markdown text={text} />;
+  return <div className="onto-plain">{text.trim().split("\n").map((l, i) => (isHeading(l) ? <h3 key={i}>{l}</h3> : <div key={i}>{l || "\u00a0"}</div>))}</div>;
 }
 
 function Page({ page, onEdit, onDelete }: { page: OntologyPage; onEdit(): void; onDelete(): void }) {
@@ -159,7 +165,7 @@ function Page({ page, onEdit, onDelete }: { page: OntologyPage; onEdit(): void; 
         <button type="button" className="btn" onClick={onEdit}><Pencil size={13} />Edit</button>
         <ConfirmButton label="Delete page" onConfirm={onDelete} />
       </header>
-      {page.text.trim() ? <Markdown text={page.text} /> : <p className="hint">Nothing written yet. Press Edit.</p>}
+      {page.text.trim() ? <PageText text={page.text} /> : <p className="hint">Nothing written yet. Press Edit.</p>}
     </article>
   );
 }

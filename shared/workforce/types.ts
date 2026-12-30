@@ -265,7 +265,7 @@ export type GoalStepKind = (typeof GOAL_STEP_KINDS)[number];
 export interface GoalStep { id: string; kind: GoalStepKind; at: string; text: string; run?: string }
 /** `goal` is the goal's id, `name` its name when the loop last started a run, `agent` the id of the agent that works on it. `phase` is left out before the first run. */
 export interface GoalLoop { goal: string; name: string; agent: string; state: GoalState; phase?: GoalPhase; steps: GoalStep[] }
-/** A page of the Company Ontology (spec section 26). `text` is Markdown. */
+/** A page of the Company Ontology (spec section 26). `text` is plain text. */
 export interface OntologyPage { id: string; title: string; text: string; updatedAt: string }
 
 export interface Team {

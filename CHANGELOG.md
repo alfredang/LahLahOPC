@@ -16,6 +16,9 @@ Every workflow shows how it is doing, and when it runs, without opening it.
 - **One line for all of them** above the list, for example "10 workflows: 1 running, 8 completed, 1 failed".
 
 ### Changed
+- **The pages of the Company Ontology are plain text.** The first line says what the page holds and a line in capitals is a
+  heading. Pages are saved as `.txt` files; `.md` files can still be brought in, and pages in Markdown look as before.
+- **An agent reads every ontology page whole in its onboarding** (each was cut to 6,000 characters).
 - **An agent that went through its onboarding has the badge Onboarded** (it said Confirmed).
 - **The times of a workflow are in words**: "Every day at 9:00, 12:00 and 15:00" instead of "Cron 0 9,12,15 * * *".
 

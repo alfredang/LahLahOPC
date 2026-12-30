@@ -101,7 +101,7 @@ export interface WorkforceBridge {
   goal(action: GoalAction): Promise<Result>;
   /** Clear sample data (spec section 37): the team becomes a new, empty one, the run history is emptied and the sample's planner items go. */
   clearSample(): Promise<Result>;
-  /** Asks for a folder and saves every page of the Company Ontology there as a Markdown file. The value is how many, or null when cancelled. */
+  /** Asks for a folder and saves every page of the Company Ontology there as a text file. The value is how many, or null when cancelled. */
   saveOntology(): Promise<Result<number | null>>;
   /** Gives a task to a team: starts a run (the value is its id) or puts a card on the board (null). */
   giveTask(task: TaskInput): Promise<Result<string | null>>;

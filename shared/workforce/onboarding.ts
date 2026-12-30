@@ -4,7 +4,8 @@ import { cut, type Member, type Run, type Team } from "./types";
 
 export const ONBOARDING = "onboarding";
 export const ONBOARDING_NOTE_MAX = 600;
-export const ONBOARDING_PAGE_MAX = 6000;
+/** Pages are given whole. Only when all of them together are longer than this, each is cut to an equal share. */
+export const ONBOARDING_PAGES_MAX = 400_000;
 export const CONFIRM_WORD = "CONFIRMED";
 
 /** What a run started for a stopped agent fails with. */
@@ -40,7 +41,9 @@ export function onboardingInput(team: Team): string {
     "4. Read your role, what you answer for, who you report to and your teams.",
     `Then answer with the word ${CONFIRM_WORD} alone on the first line, followed by at most five short points: what you will do, and what you will never do, because of what you read. If something you need for your role is missing, end with one line that starts with "Question:". Use no tools.`,
   ].join("\n")];
-  for (const page of team.ontology ?? []) parts.push(`## ${page.title}\n${page.text.slice(0, ONBOARDING_PAGE_MAX)}`);
+  const pages = team.ontology ?? [];
+  const long = pages.reduce((n, p) => n + p.text.length, 0) > ONBOARDING_PAGES_MAX, share = Math.floor(ONBOARDING_PAGES_MAX / Math.max(1, pages.length));
+  for (const page of pages) parts.push(`## ${page.title}\n${long ? page.text.slice(0, share) : page.text}`);
   return parts.join("\n\n");
 }
 

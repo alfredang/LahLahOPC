@@ -1,4 +1,4 @@
-// A small reader for the Markdown of the Company Ontology: headings, lists, tables, paragraphs, bold, italic and code.
+// A small reader for the Markdown of older Company Ontology pages: headings, lists, tables, paragraphs, bold, italic and code.
 // It builds elements, never HTML, so nothing a page holds can run.
 import { Fragment, type ReactNode } from "react";
 

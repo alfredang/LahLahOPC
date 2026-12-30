@@ -795,7 +795,7 @@ export class WorkforceHost {
     stop.abort();
     return ok(undefined);
   }
-  /** The pages of the Company Ontology as files: a name and the Markdown. */
+  /** The pages of the Company Ontology as files: a name and the text. */
   ontologyFiles(): { name: string; text: string }[] {
     const used = new Set<string>();
     return (this.deps.store.team.ontology ?? []).map((p) => {

@@ -1704,7 +1704,7 @@ const defaults = async () => (await onto.locator("[data-default] b").allInnerTex
 check((await defaults()) === DEFAULTS && await onto.locator('[data-default-open="Business"]').isVisible() && /0 of 40 pages/.test(await onto.innerText()), "a new company sees the ten default pages, the first one open");
 await shot("30-ontology-default.png");
 await onto.locator('[data-default="Systems"]').click();
-check((await onto.locator('[data-default-open="Systems"] .md h3').allInnerTexts()).join("|") === "What we use|What each one holds|Who may use it|Which one is right when two differ" && !("ontology" in team()), "a default page shows its headings, and is not in the team file");
+check((await onto.locator('[data-default-open="Systems"] .onto-plain h3').allInnerTexts()).join("|") === "WHAT WE USE|WHAT EACH ONE HOLDS|WHO MAY USE IT|WHICH ONE IS RIGHT WHEN TWO DIFFER" && !("ontology" in team()), "a default page shows its headings, and is not in the team file");
 await onto.getByRole("button", { name: "Fill in this page" }).click();
 check((await onto.getByLabel("Page title").inputValue()) === "Systems" && !("ontology" in team()), "Fill in this page opens the editor, and nothing is saved yet");
 await onto.getByRole("button", { name: "Cancel" }).click();
@@ -1712,14 +1712,14 @@ await onto.getByRole("button", { name: "Add page" }).click();
 check((await onto.getByRole("menuitem").allInnerTexts()).join("|") === `${DEFAULTS}|Empty page`, "Add page offers the ten default pages and an empty page");
 await onto.getByRole("menuitem", { name: "Customers" }).click();
 await onto.getByLabel("Page text").waitFor();
-check(/^# Customers\n\n## Who they are/.test(await onto.getByLabel("Page text").inputValue()), "a starter comes with a few headings to fill in");
-await onto.getByLabel("Page text").fill("# Customers\n\nCafes and offices in the east.\n\n## What they need\n\n- Fresh kites **every** week\n");
+check(/^[^\n#]+\.\n\nWHO THEY ARE\n/.test(await onto.getByLabel("Page text").inputValue()), "a starter comes with a few headings to fill in");
+await onto.getByLabel("Page text").fill("Cafes and offices in the east.\n\nWHAT THEY NEED\n\n- Fresh kites every week\n    Colour: red\n");
 await onto.getByRole("button", { name: "Save page" }).click();
 const openPage = onto.locator('[data-page-open="Customers"]');
 await openPage.waitFor();
 check(await until(() => team().ontology?.[0]?.text.includes("Cafes and offices in the east."), 4000) && JSON.stringify(Object.keys(team().ontology[0])) === '["id","title","text","updatedAt"]'
-  && /Cafes and offices in the east\./.test(await onto.locator('[data-page="Customers"]').innerText()) && (await openPage.locator(".md h3").innerText()) === "What they need" && (await openPage.locator(".md li strong").innerText()) === "every",
-  "a page is saved as Markdown in the team file, listed with its first line, and read as headings and lists");
+  && /Cafes and offices in the east\./.test(await onto.locator('[data-page="Customers"]').innerText()) && (await openPage.locator(".onto-plain h3").innerText()) === "WHAT THEY NEED" && (await openPage.locator(".onto-plain").innerText()).includes("- Fresh kites every week\n    Colour: red"),
+  "a page is saved as plain text in the team file, listed with its first line, and read as it is written with its headings");
 check((await defaults()) === DEFAULTS.replace("Customers|", ""), "a page that is saved is no longer among the defaults");
 await onto.getByRole("button", { name: "Add page" }).click();
 check(!(await onto.getByRole("menuitem").allInnerTexts()).includes("Customers"), "a starter that is there is no longer offered");
@@ -1732,17 +1732,19 @@ await onto.getByLabel("Page title").fill("Refund policy");
 await onto.getByLabel("Page text").fill("We refund within 14 days of delivery.");
 await onto.getByRole("button", { name: "Save page" }).click();
 await onto.locator('[data-page-open="Refund policy"]').waitFor();
-// Markdown files become pages, by their names; a page that is there is replaced after a yes.
-await onto.getByLabel("Markdown files").setInputFiles([{ name: "Glossary.md", mimeType: "text/markdown", buffer: Buffer.from("# Glossary\n\nKite: what we sell.\n") }, { name: "Customers.md", mimeType: "text/markdown", buffer: Buffer.from("# Customers\n\nSchools in the east.\n") }]);
+// Text files, and Markdown files as before, become pages, by their names; a page that is there is replaced after a yes.
+await onto.getByLabel("Text files").setInputFiles([{ name: "Glossary.txt", mimeType: "text/plain", buffer: Buffer.from("Kite: what we sell.\n") }, { name: "Customers.md", mimeType: "text/markdown", buffer: Buffer.from("# Customers\n\nSchools in the east.\n") }]);
 check(await until(() => team().ontology.map((p) => p.title).join("|") === "Customers|Refund policy|Glossary", 4000) && /already a page “Customers”/.test(await onto.getByRole("alertdialog").innerText()) && team().ontology[0].text.includes("Cafes"),
-  "a Markdown file becomes a page named after it, and a page that is there waits for a yes");
+  "a text or Markdown file becomes a page named after it, and a page that is there waits for a yes");
 await onto.getByRole("alertdialog").getByRole("button", { name: "Replace" }).click();
 check(await until(() => team().ontology[0].text === "# Customers\n\nSchools in the east.\n", 4000) && team().ontology.length === 3, "after the yes the page is replaced");
+await onto.locator('[data-page="Customers"]').click();
+check(await openPage.locator(".md").waitFor({ timeout: 4000 }).then(() => true, () => false), "a page written in Markdown is still drawn as Markdown");
 const pagesDir = path.join(work, "pages");
 fs.mkdirSync(pagesDir);
 await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, pagesDir);
 await onto.getByRole("button", { name: "Save all as files…" }).click();
-check(await until(() => fs.readdirSync(pagesDir).sort().join("|") === "Customers.md|Glossary.md|Refund policy.md", 4000) && fs.readFileSync(path.join(pagesDir, "Customers.md"), "utf8") === "# Customers\n\nSchools in the east.\n", "every page is saved as a Markdown file in the folder chosen");
+check(await until(() => fs.readdirSync(pagesDir).sort().join("|") === "Customers.txt|Glossary.txt|Refund policy.txt", 4000) && fs.readFileSync(path.join(pagesDir, "Customers.txt"), "utf8") === "# Customers\n\nSchools in the east.\n", "every page is saved as a text file in the folder chosen");
 await shot("30-ontology.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("30-ontology-dark.png");
@@ -2309,7 +2311,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
       await nav(pageName);
       if (tag === "ontology") {
         await page.getByRole("button", { name: /^Suppliers/ }).click();
-        check((await page.locator(".md table tbody tr").count()) >= 3 && !/\|/.test(await page.locator(".md").innerText()), `${team().company.name}'s Suppliers page shows its table as a table`);
+        check(/\n- .+\n    What we buy: /.test(await page.locator(".onto-plain").innerText()) && (await page.locator(".onto-plain h3").allInnerTexts()).join("|") === "RULES", `${team().company.name}'s Suppliers page is plain text: a list with what each one sells, and its heading`);
       }
       if (tag === "goals") await page.locator("[data-goal]").first().getByRole("button", { name: /^Open the loop of/ }).click();
       await sleep(250);
