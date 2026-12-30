@@ -75,7 +75,8 @@ describe("team operations", () => {
   });
 
   it("a sample fills the new pages too, and can be cleared (spec section 37)", () => {
-    const at = "2026-12-29T02:00:00.000Z", now = Date.parse(at);
+    // The sample dates its steps from the clock, so a fixed time here would fail a day later.
+    const now = Date.now(), at = new Date(now).toISOString();
     const team = apply(emptyTeam(), { type: "team.sample", sample: "kopi-kakis" });
     // Which sample is loaded is kept in the team file.
     expect(team.sample).toBe("kopi-kakis");
