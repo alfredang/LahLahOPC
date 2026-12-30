@@ -366,6 +366,9 @@ dialog .to { display: flex; padding-left: 0; }
 .node-tools { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ember-ink); overflow-wrap: anywhere; }
 .node-tools svg { flex: none; }
 .node-box { position: relative; }
+.node.agent .node-name { padding-right: 38px; overflow-wrap: anywhere; }
+.node-acts { position: absolute; top: 6px; right: 4px; display: flex; }
+.node-acts .icon { width: 22px; height: 22px; }
 .node-add { position: absolute; left: 50%; bottom: -10px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--line-strong); color: var(--muted); z-index: 1; cursor: grab; }
 .node-add:hover, .node-add:focus-visible { background: var(--ember); border-color: var(--ember); color: #141417; }
 /* The chart scrolls by itself, so the chips stay in reach however deep it is. */

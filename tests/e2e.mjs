@@ -495,6 +495,14 @@ await drag(page.locator('[data-node="Atlas"]'), page.locator('[data-node="Nova"]
 const refusal = await until(() => page.getByRole("alert").first().innerText(), 4000);
 check(/Atlas cannot report to Nova/.test(refusal || "") && member("Atlas").managerId === member("You").id, `a drag that would make a loop is refused with the reason: ${refusal}`);
 await shot("4-org-chart.png");
+await page.getByRole("button", { name: "Edit Echo" }).click();
+await dialog.waitFor();
+check(await dialog.isVisible(), "the pencil on an agent's box opens the agent");
+await page.keyboard.press("Escape");
+await dialog.waitFor({ state: "detached" });
+await page.getByRole("button", { name: "Delete Echo" }).click();
+await dialog.getByRole("button", { name: "Cancel" }).click();
+check(!!member("Echo") && (await page.getByRole("button", { name: "Delete You" }).count()) === 0, "the bin on an agent's box asks first, Cancel keeps the agent, and a person's box has no bin");
 
 // 4b. The chart is built by dragging, with as many layers as wanted
 const box = (name) => page.locator(`[data-node="${name}"]`);

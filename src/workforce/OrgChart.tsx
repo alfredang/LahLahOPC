@@ -4,14 +4,14 @@
 //  - drag a chip (AI agent, Human, a role, a connector) onto a box to add it there
 //  - click the + under a box: the same choices as a list, for people who do not drag
 import { Avatar } from "./Avatar";
-import { Bot, Cable, Plus, User } from "lucide-react";
+import { Bot, Cable, Pencil, Plus, Trash2, User } from "lucide-react";
 import { useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { TeamOp } from "../../shared/workforce/ops";
 import { managersAbove, newMember } from "../../shared/workforce/team";
 import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { newAgentModel, type Member } from "../../shared/workforce/types";
-import { modelLabel } from "./Members";
+import { Terminate, modelLabel } from "./Members";
 import { Modal, attempt, isCoordinator, useShell } from "./ui";
 
 /** What is being dragged. `line` starts at a manager's +; `connector` is an MCP connector for an agent. */
@@ -25,6 +25,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
   const [over, setOver] = useState<string | null>(null);
   const [line, setLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [addUnder, setAddUnder] = useState<Member | null>(null);
+  const [leaving, setLeaving] = useState<Member | null>(null);
   const drag = useRef<{ what: Drag; from: HTMLElement } | null>(null);
   const ids = new Set(team.members.map((m) => m.id));
   const roots = team.members.filter((m) => !m.managerId || !ids.has(m.managerId));
@@ -94,6 +95,12 @@ export function OrgChart({ state }: { state: WorkforceState }) {
           </button>
           <button type="button" className="node-add" data-add={m.name} aria-label={`Add someone under ${m.name}`} title="Click to add someone here, or drag to a box to connect it"
             {...source({ type: "line", id: m.id })} onClick={() => { setError(""); setAddUnder(m); }}><Plus size={13} /></button>
+          {m.kind === "agent" && (
+            <span className="node-acts">
+              <button type="button" className="icon" aria-label={`Edit ${m.name}`} title="Edit" onClick={() => shell.editMember(m)}><Pencil size={13} /></button>
+              <button type="button" className="icon" aria-label={`Delete ${m.name}`} title="Delete" onClick={() => { setError(""); setLeaving(m); }}><Trash2 size={13} /></button>
+            </span>
+          )}
         </div>
         {reports.length > 0 && <ul>{reports.map(node)}</ul>}
       </li>
@@ -125,6 +132,7 @@ export function OrgChart({ state }: { state: WorkforceState }) {
       {error && <p className="run-error" role="alert">{error}</p>}
       <div className="tree" aria-label="Org chart"><ul>{roots.map(node)}</ul></div>
       {line && <svg className="draw-line" aria-hidden="true"><line {...line} /><circle cx={line.x2} cy={line.y2} r={4} /></svg>}
+      {leaving && <Terminate agent={leaving} onEdit={edit} onClose={() => setLeaving(null)} />}
       {addUnder && (
         <AddUnder manager={addUnder} state={state} onClose={() => setAddUnder(null)}
           onNew={(kind) => { setAddUnder(null); create(kind, addUnder.id); }}

@@ -5,6 +5,8 @@
 Every workflow shows how it is doing, and when it runs, without opening it.
 
 ### Added
+- **Edit and delete an agent from the org chart**: every agent's box has a pencil and a bin. The bin asks first, and offers to stop
+  the agent instead.
 - **Agentic workflows ▸ Workflow: status and last executions.** Each workflow shows Running, Completed, Failed, Stopped or Not run
   yet, when it last ran and how long that took, and up to 7 marks for its last executions. A failed one says why. Click the
   status to open its executions.
