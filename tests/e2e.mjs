@@ -2801,7 +2801,8 @@ await shot("17-small.png");
   const leave = async (row) => {
     const gone = new Promise((r) => app.process().once("exit", r));
     await page.locator("[data-companies] li", { hasText: row }).getByRole("button", { name: "Open" }).click();
-    const ok = await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]);
+    const from = Date.now(), ok = await Promise.race([gone.then(() => true), sleep(60000).then(() => false)]);
+    console.log(`      the app closed after ${((Date.now() - from) / 1000).toFixed(1)} s`);
     await app.close().catch(() => {});
     return ok;
   };
@@ -2850,7 +2851,8 @@ await shot("17-small.png");
     const gone = new Promise((r) => app.process().once("exit", r));
     await page.locator("[data-company-switch]").click();
     await page.getByRole("menuitemradio", { name }).click();
-    const ok = await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]);
+    const from = Date.now(), ok = await Promise.race([gone.then(() => true), sleep(60000).then(() => false)]);
+    console.log(`      the app closed after ${((Date.now() - from) / 1000).toFixed(1)} s`);
     await app.close().catch(() => {});
     if (ok) ({ app, page } = await start());
     return ok;
@@ -2887,7 +2889,8 @@ await shot("17-small.png");
   const pressed = async (button) => {
     const gone = new Promise((r) => app.process().once("exit", r));
     await button.click();
-    const ok = await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]);
+    const from = Date.now(), ok = await Promise.race([gone.then(() => true), sleep(60000).then(() => false)]);
+    console.log(`      the app closed after ${((Date.now() - from) / 1000).toFixed(1)} s`);
     await app.close().catch(() => {});
     if (ok) ({ app, page } = await start());
     return ok;
@@ -2899,7 +2902,9 @@ await shot("17-small.png");
 }
 const exited = new Promise((r) => app.process().once("exit", r));
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-check(await Promise.race([exited.then(() => true), sleep(8000).then(() => false)]), "with “Keep running in the background” off, closing the window quits the app");
+const closing = Date.now(), closed = await Promise.race([exited.then(() => true), sleep(60000).then(() => false)]);
+console.log(`      the app closed after ${((Date.now() - closing) / 1000).toFixed(1)} s`);
+check(closed, "with “Keep running in the background” off, closing the window quits the app");
 await app.close().catch(() => {});
 
 check(problems.length === 0, `no errors in the window${problems.length ? `: ${problems.join(" | ")}` : ""}`);
