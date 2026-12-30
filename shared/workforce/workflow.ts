@@ -65,7 +65,7 @@ export const stepTool = (count: number): ToolDef => ({
     type: "object", required: ["step"],
     properties: {
       step: { type: "integer", description: `The step's number, from 1 to ${count}.` },
-      status: { type: "string", enum: ["started", "done", "skipped", "failed"], description: "started: you begin it now (default); the step before it is then done. skipped: it is not needed. failed: it could not be done." },
+      status: { type: "string", enum: ["started", "done", "skipped", "failed"], description: "started: you begin it now (default); the step before it is then done. done: you did it, also when it needed no tool or went together with another step. skipped: it is not needed. failed: it could not be done." },
       note: { type: "string", description: "What came out of it, or why it was skipped or failed, in one sentence." },
     },
   },
@@ -73,7 +73,7 @@ export const stepTool = (count: number): ToolDef => ({
 export const stepPrompt = (flow: FlowState[]) => `## The steps of this job
 The CEO follows this job as a workflow with these steps:
 ${flow.map((s, i) => `${i + 1}. ${s.title}`).join("\n")}
-Call workflow_step with the number of a step when you begin it, together with your first tool call of that step when you can. That marks the step before it as done. Call it with the status skipped when a step is not needed, and with the status failed and a short note when a step could not be done; then go on as the instructions say. Use the numbers of this list. Say nothing about it in your answer.`;
+Call workflow_step with the number of a step when you begin it, together with your first tool call of that step when you can. That marks the step before it as done. Report every step of the list. A step that needs no tool, such as reading what you were given here, or that you do together with another one, gets the status done. Call it with the status skipped when a step is not needed, and with the status failed and a short note when a step could not be done; then go on as the instructions say. Before your final answer, report every step that has no report yet, all in one turn. Never report as done what you did not do. Use the numbers of this list. Say nothing about it in your answer.`;
 /** Takes one report. Returns the steps as they are now and the line for the log, or null when there is no such step. */
 export function stepReport(flow: FlowState[], step: number, status: string, note: string, at: string): { flow: FlowState[]; line: string } | null {
   const old = Number.isInteger(step) ? flow[step - 1] : undefined;

@@ -118,6 +118,9 @@ describe("spec section 27: agentic workflows", () => {
     expect(runSaid(run({ ...ok, output: "**New lead:** run `make.py`\nnow" }))).toBe("New lead: run make.py now");
     expect([runSaid(run({ ...ok, output: "[SILENT]" })), runSaid(run({ ...end, status: "failed", error: "No key" }))]).toEqual(["", "No key"]);
     expect(stepPrompt(flowStart(ABC, "Nova"))).toContain("these steps:\n1. A\n2. B\n3. C\nCall workflow_step");
+    expect(stepPrompt(flowStart(ABC, "Nova"))).toMatch(/Report every step of the list\..*Before your final answer, report every step that has no report yet/);
+    // A step done together with another: the running one keeps running.
+    expect(stepReport(stepReport(flowStart(ABC, "Nova"), 2, "", "", at(20))!.flow, 1, "done", "", at(21))!.flow.map((s) => s.state)).toEqual(["done", "running", "waiting"]);
   });
 
   it("the flowchart in order, with the other ways out", () => {

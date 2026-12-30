@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **An execution shows every step of its workflow.** Agents left out steps that needed no tool, or that they did together with another, so
+  those said "Not reported". They are now asked to report each one before they answer.
+
 ## [4.19.0] — 2026-12-30
 
 Talk to one agent, or to a whole team, from where it is listed.
