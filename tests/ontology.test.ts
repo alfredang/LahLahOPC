@@ -82,11 +82,13 @@ describe("spec section 26: the Company Ontology", () => {
     expect("ontology" in team).toBe(false);
   });
 
-  it("Add page offers the seven starters that are not there yet, and files become pages by their names", () => {
-    expect(STARTERS.map((s) => s.title)).toEqual(["Customers", "Suppliers", "Products and Services", "Processes", "Policies", "People and Roles", "Glossary"]);
+  it("test vector: ten default pages, without those that are there already, and files become pages by their names", () => {
+    expect(startersLeft([]).map((s) => s.title)).toEqual(["Business", "Customers", "Suppliers", "Products and Services", "Processes", "Rules", "Policies", "Systems", "People and Roles", "Glossary"]);
+    expect(STARTERS.at(-1)!.text).toBe("# Glossary\n\n## Words we use\n\n## Short forms\n\n");
+    for (const s of STARTERS) expect(s.about.length).toBeGreaterThan(10);
     for (const s of STARTERS) expect(s.text).toMatch(new RegExp(`^# ${s.title}\\n\\n## `));
     expect(startersLeft(withPages().ontology!).map((s) => s.title)).not.toContain("Customers");
-    expect(startersLeft(withPages().ontology!).length).toBe(6);
+    expect(startersLeft(withPages().ontology!).length).toBe(9);
     expect(titleOfFile("/somewhere/Price list.md")).toBe("Price list");
     expect(titleOfFile("C:\\docs\\Policies.MD")).toBe("Policies");
     expect(fileOfPage("Costs: 2026/27?")).toBe("Costs 2026 27.md");

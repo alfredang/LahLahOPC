@@ -259,6 +259,7 @@ dialog footer { display: flex; align-items: center; gap: 8px; }
 .run-times { flex-basis: 100%; white-space: normal; font-variant-numeric: tabular-nums; }
 .run-times b { color: var(--ink); font-weight: 600; }
 .badge { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--select); white-space: nowrap; }
+.badge > svg { margin-right: 3px; vertical-align: -1px; }
 .badge.running { background: var(--ember-soft); color: var(--ember-ink); }
 .badge.failed { color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); background: none; }
 .run-body { padding: 0 12px 12px; display: grid; gap: 8px; justify-items: start; }
@@ -789,12 +790,13 @@ button.flow:hover { background: var(--select); }
 .onto-list button[aria-current] { background: var(--select); box-shadow: inset 3px 0 0 var(--ember); }
 .onto-list small, .onto-count { color: var(--muted); font-size: 12px; }
 .onto-count { padding: 6px 9px 4px; }
+.onto-group { padding: 8px 9px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 600; }
+.onto-list .onto-default b { color: var(--muted); }
 .onto-page { min-width: 0; }
 .onto-head { padding: 0; flex-wrap: wrap; }
 .onto-head h2 { margin: 0; font-size: 18px; flex: 1; min-width: 120px; }
 .onto-head small { color: var(--muted); }
 .onto-text { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px; resize: vertical; }
-.onto-empty { display: grid; justify-items: center; gap: 8px; color: var(--muted); text-align: center; }
 .md { display: grid; gap: 8px; user-select: text; overflow-wrap: anywhere; }
 .md h2 { font-size: 17px; margin: 4px 0 0; }
 .md h3 { font-size: 14.5px; margin: 8px 0 0; }
@@ -955,15 +957,16 @@ button.flow:hover { background: var(--select); }
 .job-marks i.running { background: #2f62c9; }
 .rows:not(.cards) > .row > .job-standing { flex: 0 1 300px; }
 .rows.cards > .row > .job-standing { flex: 1 0 100%; box-sizing: border-box; }
-.rows.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; }
-.rows.cards > [data-job="Agent onboarding"] > .avatar { display: grid; }
-.rows.cards > [data-job="Agent onboarding"] > .body { flex: 1; }
 /* A person or an agent as a card (spec section 44): the avatar on top, then the row's own lines and controls. */
 .rows.members.cards > .row { min-height: 168px; }
 .rows.members.cards > .row > .avatar { display: grid; flex: none; margin-right: calc(100% - 56px); }
 .rows.members.cards > .row > .pick { flex: 1 0 100%; }
 .rows.members.cards > .row > .chat { margin-right: auto; }
 .rows.members.cards > .row > .chat + .switch { margin-right: 0; }
+.rows.members.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; align-content: center; }
+.rows.members.cards > [data-job="Agent onboarding"] > .avatar { margin-right: 0; }
+.rows.members.cards > [data-job="Agent onboarding"] > .body { flex: 1 1 260px; }
+.rows.members.cards > [data-job="Agent onboarding"] > .job-standing { flex: 0 1 auto; }
 .rows.members.cards .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .rows.members.cards .title .tag, .rows.members.cards .title .pill { margin-left: 0; }
 /* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */

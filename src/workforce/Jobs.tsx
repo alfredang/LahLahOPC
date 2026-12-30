@@ -3,19 +3,19 @@
 import { ArrowLeft, CalendarClock, Clock, Pause, Pencil, Play, RefreshCw, Search, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { duration, seconds } from "../../shared/workforce/live";
 import { nextRun, owedRun, scheduleProblem, scheduleSummary, scheduleWords } from "../../shared/workforce/schedule";
 import { coordinator, enabledAgent, newSchedule, projectById } from "../../shared/workforce/team";
 import { readChannelKey } from "../../shared/workforce/channels";
-import { JOB_SHOWS, JOB_STATE, flowChart, flowSummary, jobRuns, jobShows, jobStatus, jobSteps, jobSummary, runLabel, startedBy, type JobShow } from "../../shared/workforce/workflow";
+import { JOB_SHOWS, flowChart, flowSummary, jobRuns, jobShows, jobStatus, jobSteps, jobSummary, runLabel, startedBy, type JobShow } from "../../shared/workforce/workflow";
 import type { Member, Schedule, Team } from "../../shared/workforce/types";
 import { AllRuns } from "./AllRuns";
-import { ExecRow, when } from "./ExecRow";
+import { ExecRow } from "./ExecRow";
 import { FlowChart } from "./FlowChart";
 import { Onboarding, OnboardingRow } from "./Onboarding";
 import { thisComputer, tray } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
+import { Standing } from "./Standing";
 import { LAYOUTS, Modal, Seg, StartTeam, Switch, attempt, clock, nameOf, useLayout, useNow, useShell } from "./ui";
 
 /** The next run as this computer will start it: an interval counts from its last run, or from when the job was first seen. */
@@ -64,7 +64,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
     if ((await attempt(window.workforce.run(job.agent.id, job.schedule.prompt, job.schedule.id), setError)) && !stay) shell.go("tasks", "live");
   };
 
-  if (flows && openJob === ONBOARDING_ROW) return <Onboarding state={state} onBack={() => setOpenJob("")} />;
+  if (flows && openJob === ONBOARDING_ROW) return <Onboarding state={state} start={onRuns ? "execution" : "workflow"} onBack={() => setOpenJob("")} />;
   const opened = flows ? jobs.find((j) => j.schedule.id === openJob) : undefined;
   const editor = editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />;
   if (opened) return (
@@ -78,7 +78,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
   const views = flows && agents.length > 0 && <Seg<"workflows" | "runs"> label="Workflows or the executions of all" value={list} options={[["workflows", "Workflows"], ["runs", "Execution"]]} onPick={setList} />;
   if (flows && list === "runs") return (
     <div className="wf">
-      <div className="wf-bar"><p>The executions of every workflow, the newest first. What matters to you is also in CEO Update.</p>{views}</div>
+      <div className="wf-bar"><p>The executions of every workflow, onboarding too, the newest first. What matters to you is also in CEO Update.</p>{views}</div>
       <AllRuns state={state} />
     </div>
   );
@@ -103,9 +103,9 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
       {jobs.length === 0 && flows && agents.length > 0 && <p className="empty">No scheduled job yet. Make one under Schedules ▸ Scheduled jobs, and it is drawn here as a workflow.</p>}
       {jobs.length === 0 && !flows && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three tasks that matter most.”</p>}
       {flows && jobs.length > 0 && <p className="job-summary" data-job-summary>{jobSummary(jobs.map(({ schedule: s }) => jobStatus(state.runs, s.id, s.lastRunAt).state))}</p>}
-      {(jobs.length > 0 || (flows && agents.length > 0)) && (
+      {(jobs.length > 0 || flows) && (
         <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label={flows ? "Agentic workflows" : "Scheduled jobs"} data-layout={layout}>
-          {flows && agents.length > 0 && <OnboardingRow team={team} onOpen={() => setOpenJob(ONBOARDING_ROW)} />}
+          {flows && <OnboardingRow team={team} runs={state.runs} onOpen={() => { setOnRuns(false); setOpenJob(ONBOARDING_ROW); }} onRuns={() => { setOnRuns(true); setOpenJob(ONBOARDING_ROW); }} />}
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";
             return (
@@ -120,7 +120,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
                     {!flows && s.lastRunAt && <span className="clip">Last run {clock(s.lastRunAt)}</span>}
                   </span>
                 </button>
-                {flows && <JobStanding runs={state.runs} job={s} name={name} onOpen={() => { setOnRuns(true); setOpenJob(s.id); }} />}
+                {flows && <Standing status={jobStatus(state.runs, s.id, s.lastRunAt)} lastRunAt={s.lastRunAt} name={name} onOpen={() => { setOnRuns(true); setOpenJob(s.id); }} />}
                 {!flows && <Switch label={`${name} on`} checked={s.enabled} onChange={(enabled) => edit({ type: "schedule.save", memberId: agent.id, schedule: { ...s, enabled } })} />}
                 <button type="button" className="icon" aria-label={`Run ${name} now`} title="Run now" disabled={!enabledAgent(agent)} onClick={() => void runNow({ agent, schedule: s, next })}><Play size={15} /></button>
                 {!flows && <button type="button" className="icon" aria-label={`Open the workflow of ${name}`} title="Open the workflow" onClick={() => { jobToOpen = s.id; shell.go("workflows"); }}><CalendarClock size={15} /></button>}
@@ -133,23 +133,6 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
       )}
       {editor}
     </div>
-  );
-}
-
-/** How the newest execution of a workflow went, and its last ones as marks (spec section 47). A press opens the executions. */
-function JobStanding({ runs, job, name, onOpen }: { runs: WorkforceState["runs"]; job: Schedule; name: string; onOpen(): void }) {
-  const { state, marks, error } = jobStatus(runs, job.id, job.lastRunAt);
-  const now = new Date(), at = marks[0]?.at ?? job.lastRunAt;
-  const look = (s: typeof state) => (s === "never" || s === "earlier" ? "stopped" : s);
-  return (
-    <button type="button" className="job-standing" title={`Open the executions of ${name}`} data-standing={state} onClick={onOpen}>
-      <span className="line">
-        <span className={`badge dot st-${look(state)}`}>{JOB_STATE[state]}</span>
-        {at && <span className="when">{when(at, now)}{marks[0]?.ended && ` · ${duration(seconds(at, marks[0].ended))}`}</span>}
-        <span className="job-marks">{[...marks].reverse().map((m) => <i key={m.id} className={look(m.state)} title={`${JOB_STATE[m.state]}, ${when(m.at, now)}`} />)}</span>
-      </span>
-      {error && <span className="why">{error}</span>}
-    </button>
   );
 }
 

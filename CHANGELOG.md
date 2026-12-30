@@ -8,9 +8,15 @@ Every workflow shows how it is doing, and when it runs, without opening it.
 - **Agentic workflows ▸ Workflow: status and last executions.** Each workflow shows Running, Completed, Failed, Stopped or Not run
   yet, when it last ran and how long that took, and up to 7 marks for its last executions. A failed one says why. Click the
   status to open its executions.
+- **Company Ontology: ten default pages** from the start: Business, Customers, Suppliers, Products and Services, Processes,
+  Rules, Policies, Systems, People and Roles, Glossary. Each says what it holds and has headings to fill in. Agents see one
+  once you have saved it.
+- **Agent onboarding is a built-in workflow** with its status and last executions in the list, also before there is an agent.
+  Its runs are in Agentic workflows ▸ Execution too.
 - **One line for all of them** above the list, for example "10 workflows: 1 running, 8 completed, 1 failed".
 
 ### Changed
+- **An agent that went through its onboarding has the badge Onboarded** (it said Confirmed).
 - **The times of a workflow are in words**: "Every day at 9:00, 12:00 and 15:00" instead of "Cron 0 9,12,15 * * *".
 
 ## [4.21.0] — 2026-12-31

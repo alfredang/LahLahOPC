@@ -1699,9 +1699,17 @@ check(seen.length === noteCalls && !seen.some((r) => JSON.stringify(r.body ?? ""
 check(!("ontology" in team()), "before a page is added, the team file has nothing about the ontology");
 await nav("Company Ontology");
 const onto = page.locator("[data-ontology]");
-check(await onto.getByText("No pages yet.").isVisible(), "the Company Ontology starts empty");
+const DEFAULTS = "Business|Customers|Suppliers|Products and Services|Processes|Rules|Policies|Systems|People and Roles|Glossary";
+const defaults = async () => (await onto.locator("[data-default] b").allInnerTexts()).join("|");
+check((await defaults()) === DEFAULTS && await onto.locator('[data-default-open="Business"]').isVisible() && /0 of 40 pages/.test(await onto.innerText()), "a new company sees the ten default pages, the first one open");
+await shot("30-ontology-default.png");
+await onto.locator('[data-default="Systems"]').click();
+check((await onto.locator('[data-default-open="Systems"] .md h3').allInnerTexts()).join("|") === "What we use|What each one holds|Who may use it|Which one is right when two differ" && !("ontology" in team()), "a default page shows its headings, and is not in the team file");
+await onto.getByRole("button", { name: "Fill in this page" }).click();
+check((await onto.getByLabel("Page title").inputValue()) === "Systems" && !("ontology" in team()), "Fill in this page opens the editor, and nothing is saved yet");
+await onto.getByRole("button", { name: "Cancel" }).click();
 await onto.getByRole("button", { name: "Add page" }).click();
-check((await onto.getByRole("menuitem").allInnerTexts()).join("|") === "Customers|Suppliers|Products and Services|Processes|Policies|People and Roles|Glossary|Empty page", "Add page offers the seven starters and an empty page");
+check((await onto.getByRole("menuitem").allInnerTexts()).join("|") === `${DEFAULTS}|Empty page`, "Add page offers the ten default pages and an empty page");
 await onto.getByRole("menuitem", { name: "Customers" }).click();
 await onto.getByLabel("Page text").waitFor();
 check(/^# Customers\n\n## Who they are/.test(await onto.getByLabel("Page text").inputValue()), "a starter comes with a few headings to fill in");
@@ -1712,6 +1720,7 @@ await openPage.waitFor();
 check(await until(() => team().ontology?.[0]?.text.includes("Cafes and offices in the east."), 4000) && JSON.stringify(Object.keys(team().ontology[0])) === '["id","title","text","updatedAt"]'
   && /Cafes and offices in the east\./.test(await onto.locator('[data-page="Customers"]').innerText()) && (await openPage.locator(".md h3").innerText()) === "What they need" && (await openPage.locator(".md li strong").innerText()) === "every",
   "a page is saved as Markdown in the team file, listed with its first line, and read as headings and lists");
+check((await defaults()) === DEFAULTS.replace("Customers|", ""), "a page that is saved is no longer among the defaults");
 await onto.getByRole("button", { name: "Add page" }).click();
 check(!(await onto.getByRole("menuitem").allInnerTexts()).includes("Customers"), "a starter that is there is no longer offered");
 await onto.getByRole("menuitem", { name: "Empty page" }).click();
@@ -1758,6 +1767,7 @@ for (const title of ["Glossary", "Refund policy", "Customers"]) {
   await onto.locator(`[data-page="${title}"]`).waitFor({ state: "detached" });
 }
 check(await until(() => !("ontology" in team()), 4000), "with the last page deleted, nothing about the ontology is left in the team file");
+check((await defaults()) === DEFAULTS, "and the ten default pages are back");
 
 // 15j. Agentic workflows (spec section 27): a scheduled job as a flow, and its executions
 await nav("Agentic workflows");
@@ -1868,8 +1878,9 @@ await page.evaluate((id) => window.workforce.edit({ type: "schedule.delete", id 
 // 15k. Agent onboarding, and an agent that is Active or Stopped (spec section 29)
 const flowList = page.getByRole("list", { name: "Agentic workflows" });
 const activeAgents = () => team().members.filter((m) => m.kind === "agent" && m.enabled).length;
-check((await flowList.locator("[data-job]").first().getAttribute("data-job")) === "Agent onboarding" && (await flowList.locator("[data-onboarding-count]").innerText()) === `0 of ${activeAgents()} active agents confirmed`,
-  "Agent onboarding is the first row of the agentic workflows, with how many active agents are confirmed");
+check((await flowList.locator("[data-job]").first().getAttribute("data-job")) === "Agent onboarding" && (await flowList.locator("[data-onboarding-count]").innerText()) === `0 of ${activeAgents()} active agents onboarded`
+  && (await flowList.locator("[data-built-in]").innerText()) === "Built in" && (await flowList.locator('[data-job="Agent onboarding"] [data-standing]').innerText()).trim() === "Not run yet",
+  "Agent onboarding is the first row of the agentic workflows, built in, with how many active agents are onboarded");
 await flowList.locator('[data-job="Agent onboarding"] .body').click();
 const onb = page.locator('[data-workflow="Agent onboarding"]');
 check((await onb.locator("[data-box]").evaluateAll((all) => all.map((b) => b.dataset.box).join("|"))) === "Company Profile|Company Ontology|What the CEO told all agents|Role and team|Confirmation"
@@ -1877,8 +1888,8 @@ check((await onb.locator("[data-box]").evaluateAll((all) => all.map((b) => b.dat
 const onbCalls = seen.length;
 await onb.getByRole("button", { name: "Onboard Nova" }).click();
 check(await until(() => !!member("Nova").onboardedAt, 8000) && member("Nova").onboardingNote === "- I say where each fact comes from.\n- I never guess a number."
-  && await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Confirmed", 4000) && /I never guess a number/.test(await onb.locator('[data-agent="Nova"] [data-note]').innerText()),
-  "an agent that answers CONFIRMED is shown as Confirmed, with what it said");
+  && await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Onboarded", 4000) && /I never guess a number/.test(await onb.locator('[data-agent="Nova"] [data-note]').innerText()),
+  "an agent that answers CONFIRMED gets the badge Onboarded, with what it said");
 const onbTask = seen.slice(onbCalls).find((r) => r.body?.messages)?.body.messages.find((m) => m.role === "user").content ?? "";
 check(onbTask.startsWith("This is your onboarding at ") && /4\. Read your role/.test(onbTask) && readJson("runs.json").find((r) => r.origin === "onboarding")?.memberId === member("Nova").id, "the onboarding is one run with the origin onboarding, and its task says what to read");
 await onb.getByRole("button", { name: "Onboard Atlas" }).click();
@@ -1888,22 +1899,33 @@ await shot("32-onboarding.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("32-onboarding-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
-// A page of the ontology changed after the confirmation: Pages changed. Without the page, Confirmed again.
+// A page of the ontology changed after the confirmation: Pages changed. Without the page, Onboarded again.
 await sleep(1100);
 await page.evaluate(() => window.workforce.edit({ type: "ontology.save", page: { id: "onb-page", title: "Policies", text: "We answer within a day." } }));
 check(await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Pages changed", 4000) && /Onboard all that are owed/.test(await onb.getByRole("button", { name: /owed/ }).innerText()), "when a page changes after it confirmed, the agent stands at Pages changed");
 await page.evaluate(() => window.workforce.edit({ type: "ontology.delete", id: "onb-page" }));
-await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Confirmed", 4000);
+await until(async () => (await onb.locator('[data-agent="Nova"] [data-onboarding]').innerText()) === "Onboarded", 4000);
 await onb.getByRole("radio", { name: "Execution" }).click();
 check((await onb.locator(".ex-task").count()) === 2 && /Atlas · Onboarding/.test(await onb.locator(".ex-task").first().locator("[data-who]").innerText()), "its Execution tab lists the onboarding runs");
 await onb.getByRole("button", { name: "All workflows" }).click();
-check((await flowList.locator("[data-onboarding-count]").innerText()) === `1 of ${activeAgents()} active agents confirmed`, "and the row counts the confirmed agent");
+check((await flowList.locator("[data-onboarding-count]").innerText()) === `1 of ${activeAgents()} active agents onboarded`, "and the row counts the onboarded agent");
+const onbStanding = flowList.locator('[data-job="Agent onboarding"] [data-standing]');
+check((await onbStanding.getAttribute("data-standing")) === "completed" && (await onbStanding.locator(".job-marks i").count()) === 2, "the row shows the status and the last executions of the onboarding");
+check(await flowList.locator('[data-job="Agent onboarding"] .body').evaluate((e) => e.getBoundingClientRect().width > 250 && e.scrollWidth <= e.clientWidth + 1), "its card has room for its text");
+await shot("32-onboarding-row.png");
+await onbStanding.click();
+check((await onb.locator(".ex-task").count()) === 2, "a press on them opens the Execution tab");
+await onb.getByRole("button", { name: "All workflows" }).click();
+await page.getByRole("radio", { name: "Execution" }).click();
+check((await page.locator("[data-all-runs]").innerText()).split("Agent onboarding").length === 3, "the executions of all workflows have the onboarding runs too");
+await shot("32-onboarding-all-runs.png");
+await page.getByRole("radio", { name: "Workflows" }).click();
 await nav("CEO Update");
 check(!/onboarding/i.test(await page.locator("[data-ceo-update], .wf").first().innerText()), "an onboarding run is not a CEO Update");
 // The Agent page: Active or Stopped, where it stands, and Terminate.
 await nav("Agent");
 const novaRow = page.locator('[data-member="Nova"]');
-check((await novaRow.locator("[data-status]").innerText()) === "Active" && (await novaRow.locator("[data-onboarding]").innerText()) === "Confirmed"
+check((await novaRow.locator("[data-status]").innerText()) === "Active" && (await novaRow.locator("[data-onboarding]").innerText()) === "Onboarded"
   && (await novaRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) === "rgb(31, 107, 63)", "an agent's row says Active in green, and where its onboarding stands");
 await novaRow.getByRole("button", { name: "Duplicate Nova" }).click();
 const copyRow = page.locator('[data-member="Nova copy"]');

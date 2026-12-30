@@ -189,8 +189,10 @@ export const JOB_MARKS_MAX = 7;
 const stateOf = (run: Run): JobState => (run.status === "running" ? "running" : run.status === "succeeded" ? "completed" : wasStopped(run) ? "stopped" : "failed");
 export interface JobMark { id: string; at: string; ended: string | null; state: JobState }
 /** `marks`: the last executions, the newest first. `lastRunAt` is for a job whose executions are no longer kept. */
-export function jobStatus(runs: Run[], jobId: string, lastRunAt?: string | null): { state: JobState; marks: JobMark[]; error: string } {
-  const own = jobRuns(runs, jobId), state: JobState = own[0] ? stateOf(own[0]) : lastRunAt ? "earlier" : "never";
+export const jobStatus = (runs: Run[], jobId: string, lastRunAt?: string | null) => runsStatus(jobRuns(runs, jobId), lastRunAt);
+/** The same for the runs of one workflow, the newest first: also those of Agent onboarding, which is no job. */
+export function runsStatus(own: Run[], lastRunAt?: string | null): { state: JobState; marks: JobMark[]; error: string } {
+  const state: JobState = own[0] ? stateOf(own[0]) : lastRunAt ? "earlier" : "never";
   return { state, marks: own.slice(0, JOB_MARKS_MAX).map((r) => ({ id: r.id, at: r.startedAt, ended: r.endedAt, state: stateOf(r) })), error: state === "failed" ? own[0].error : "" };
 }
 /** `10 workflows: 1 running, 8 completed, 1 failed`; empty when there is none. */

@@ -12,7 +12,7 @@ export const stoppedAgent = (name: string) => `${name} is stopped. Set it to Act
 export const statusName = (m: Pick<Member, "enabled">) => (m.enabled ? "Active" : "Stopped");
 
 export type OnboardingState = "none" | "running" | "confirmed" | "stale";
-export const ONBOARDING_LABEL: Record<OnboardingState, string> = { none: "Not onboarded", running: "Onboarding…", confirmed: "Confirmed", stale: "Pages changed" };
+export const ONBOARDING_LABEL: Record<OnboardingState, string> = { none: "Not onboarded", running: "Onboarding…", confirmed: "Onboarded", stale: "Pages changed" };
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -26,7 +26,7 @@ export function onboardingSteps(team: Team): { title: string; points: string[] }
     { title: "Company Ontology", points: [pages.length ? `${many(pages.length, "page")}: ${pages.slice(0, 8).join(", ")}${pages.length > 8 ? "…" : ""}` : "No pages yet"] },
     { title: "What the CEO told all agents", points: [told === 0 ? "Nothing yet" : `${told} instruction${told === 1 ? "" : "s"} and note${told === 1 ? "" : "s"}`] },
     { title: "Role and team", points: ["Its role, what it answers for, its manager and its teams"] },
-    { title: "Confirmation", points: [`The agent answers ${CONFIRM_WORD} and says what it will do because of what it read`, "It is then shown as Confirmed"] },
+    { title: "Confirmation", points: [`The agent answers ${CONFIRM_WORD} and says what it will do because of what it read`, "It is then shown as Onboarded"] },
   ];
 }
 
@@ -72,7 +72,12 @@ export function onboardingState(member: Member, team: Team, running = false): On
 export const isOnboarding = (run: { origin: string }) => run.origin === ONBOARDING;
 /** The onboarding runs, newest first as the runs are. */
 export const onboardingRuns = (runs: Run[]) => runs.filter((r) => isOnboarding(r) && !r.parentRunId);
-/** The active agents, and how many of them are confirmed. */
+/** `1 of 4 active agents onboarded`. */
+export function onboardedLine(team: Team): string {
+  const { confirmed, active } = onboardingCount(team);
+  return active ? `${confirmed} of ${active} active ${active === 1 ? "agent" : "agents"} onboarded` : "No active agent yet";
+}
+/** The active agents, and how many of them are onboarded. */
 export function onboardingCount(team: Team): { confirmed: number; active: number } {
   const active = team.members.filter((m) => m.kind === "agent" && m.enabled);
   return { confirmed: active.filter((m) => onboardingState(m, team) === "confirmed").length, active: active.length };

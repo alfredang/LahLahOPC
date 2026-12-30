@@ -199,8 +199,9 @@ What to know:
 - **CEO Notes** (under Company). A board of sticky notes in six colours: add, drag, edit in place, search, and delete
   with one Undo. "Make it a task" opens the new-task box with the note as its text. Notes are saved in the team file,
   are never put in a prompt, and no agent has a tool that reads them.
-- **Company Ontology** (under Company). The company in pages of Markdown: customers, suppliers, processes, policies and
-  more, from seven starters or your own. Bring in `.md` files or save all pages as files. Every agent sees the list of
+- **Company Ontology** (under Company). The company in pages of Markdown: it shows ten default pages from
+  the start (Business, Customers, Suppliers, Products and Services, Processes, Rules, Policies, Systems, People and Roles,
+  Glossary), each with headings to fill in, and you can add your own. A default page reaches your agents once you save it. Bring in `.md` files or save all pages as files. Every agent sees the list of
   pages in its prompt and opens or searches them with `ontology_read` and `ontology_search`. Only you change them.
   Its first row, About the CEO, is what your agents know about you.
 - **Avatars.** Every member has a face: one of 12 robots for an agent and one of 8 drawn people for a person, chosen in
@@ -276,10 +277,10 @@ What to know:
   Execution tab lists that job's runs with the same steps, where a running one can be stopped.
 - **Execution of all workflows** (Agentic workflows ▸ Execution). The runs of every scheduled job in one table, newest
   first, with a search and filters.
-- **Agent onboarding** (the first row of Agentic workflows). Each agent reads the company profile and goals, every page
+- **Agent onboarding** (built in, the first row of Agentic workflows, with its status and last executions). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
-  The page shows where each agent stands (Not onboarded, Onboarding…, Confirmed, or Pages changed when a page was
-  changed after it confirmed) and its onboarding runs.
+  The page shows where each agent stands (Not onboarded, Onboarding…, Onboarded, or Pages changed when a page was
+  changed after it confirmed) and its onboarding runs. The Agent page shows the same badge.
 - **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
   removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead". The
   editor of an agent or a person has the same button (Terminate or Remove) at its foot. A ready-made role is listed by

@@ -1,11 +1,12 @@
 // Spec section 29: agent onboarding, and an agent that is Active or Stopped.
 import { afterEach, describe, expect, it } from "vitest";
 import { Engine } from "../shared/workforce/engine";
-import { ONBOARDING, ONBOARDING_LABEL, confirmation, onboardingCount, onboardingInput, onboardingRuns, onboardingState, onboardingSteps, statusName, stoppedAgent } from "../shared/workforce/onboarding";
+import { ONBOARDING, ONBOARDING_LABEL, confirmation, onboardedLine, onboardingCount, onboardingInput, onboardingRuns, onboardingState, onboardingSteps, statusName, stoppedAgent } from "../shared/workforce/onboarding";
 import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { duplicateMember, emptyTeam, newMember, readTeam, serializeTeam } from "../shared/workforce/team";
-import { isReview, type Team } from "../shared/workforce/types";
+import { isReview, type Run, type Team } from "../shared/workforce/types";
 import { updateEntries } from "../shared/workforce/update";
+import { runsStatus } from "../shared/workforce/workflow";
 import { fakeHost, say, serve, type Stub } from "./stub";
 
 const sam = newMember("human", { name: "Sam", role: "Owner" });
@@ -33,7 +34,7 @@ describe("spec section 29: agent onboarding", () => {
     expect(confirmation(`CONFIRMED\n${"x".repeat(700)}`)).toHaveLength(600);
   });
 
-  it("test vector: confirmed one minute before a page was changed is Pages changed; one minute after, Confirmed", () => {
+  it("test vector: confirmed one minute before a page was changed is Pages changed; one minute after, Onboarded", () => {
     const team = apply(base(), { type: "ontology.save", page: { id: "p1", title: "Customers", text: "Cafes." } });
     const changed = Date.parse(team.ontology![0].updatedAt);
     const at = (ms: number) => ({ ...atlas, onboardedAt: new Date(changed + ms).toISOString() });
@@ -41,7 +42,7 @@ describe("spec section 29: agent onboarding", () => {
     expect(onboardingState(at(60_000), team)).toBe("confirmed");
     expect(onboardingState(atlas, team)).toBe("none");
     expect(onboardingState(at(60_000), team, true)).toBe("running");
-    expect(Object.values(ONBOARDING_LABEL)).toEqual(["Not onboarded", "Onboarding…", "Confirmed", "Pages changed"]);
+    expect(Object.values(ONBOARDING_LABEL)).toEqual(["Not onboarded", "Onboarding…", "Onboarded", "Pages changed"]);
   });
 
   it("test vector: a member that was never onboarded is written without onboardedAt and onboardingNote; a copy starts without them", () => {
@@ -74,6 +75,8 @@ describe("spec section 29: agent onboarding", () => {
     expect(member.onboardingNote).toBe("- I keep reports to one page.\nQuestion: who signs off refunds?");
     expect(onboardingState(member, host.team())).toBe("confirmed");
     expect(onboardingCount(host.team())).toEqual({ confirmed: 1, active: 1 });
+    expect(onboardedLine(host.team())).toBe("1 of 1 active agent onboarded");
+    expect(onboardedLine({ ...host.team(), members: [] })).toBe("No active agent yet");
     expect(onboardingRuns(host.runs).map((r) => r.id)).toEqual([run.id]);
     // It is not a CEO Update, starts no look back and gives no standing instruction.
     expect(updateEntries(host.runs)).toEqual([]);
@@ -105,5 +108,12 @@ describe("spec section 29: agent onboarding", () => {
     expect(stub.seen).toHaveLength(0);
     expect(stoppedAgent("Nova")).toBe("Nova is stopped. Set it to Active on the Agent page to give it work.");
     expect([statusName({ enabled: true }), statusName({ enabled: false })]).toEqual(["Active", "Stopped"]);
+  });
+
+  it("test vector: the row shows the status and the last executions of the onboarding runs", () => {
+    const at = (id: string, status: "succeeded" | "failed", startedAt: string) => ({ id, origin: "onboarding", status, startedAt, endedAt: startedAt, parentRunId: null, error: status === "failed" ? "No key." : "" }) as unknown as Run;
+    const { state, marks, error } = runsStatus(onboardingRuns([at("b", "succeeded", "2026-12-31T02:00:00.000Z"), at("a", "failed", "2026-12-31T01:00:00.000Z")]));
+    expect([state, error, [...marks].reverse().map((m) => m.state)]).toEqual(["completed", "", ["failed", "completed"]]);
+    expect(runsStatus([]).state).toBe("never");
   });
 });

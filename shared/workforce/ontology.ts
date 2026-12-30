@@ -55,17 +55,20 @@ export function searchPages(pages: OntologyPage[], query: string): string {
   return hits.length ? hits.map((h) => `## ${h.title}\n${h.text}`).join("\n\n") : "Nothing in the company ontology matches.";
 }
 
-/** The starters "Add page" offers, each with a few headings to fill in. */
-export const STARTERS: { title: string; text: string }[] = [
-  ["Customers", ["Who they are", "What they need from us", "How they find us", "What they complain about"]],
-  ["Suppliers", ["Who supplies what", "Terms and lead times", "Who to contact", "What we do when one fails"]],
-  ["Products and Services", ["What we sell", "Prices", "What is included", "What we do not do"]],
-  ["Processes", ["From order to delivery", "Who does each step", "Where it goes wrong", "How we check the work"]],
-  ["Policies", ["Refunds and complaints", "Privacy and data", "Money and approvals", "What needs the CEO's yes"]],
-  ["People and Roles", ["Who does what", "Who decides what", "Who covers for whom"]],
-  ["Glossary", ["Words we use", "Short forms", "Names of our systems"]],
-].map(([title, heads]) => ({ title: title as string, text: `# ${title}\n\n${(heads as string[]).map((h) => `## ${h}\n\n`).join("")}` }));
-/** The starters that are not there yet. */
+/** The default pages of every company, each with what it holds and headings to fill in. One is not in the team file until it is saved. */
+export const STARTERS: { title: string; about: string; text: string }[] = ([
+  ["Business", "What the company does and how it earns money", ["What we do", "Lines of business", "Markets and places", "How we earn money"]],
+  ["Customers", "Who buys, and what they need", ["Who they are", "What they need from us", "How they find us", "What they complain about"]],
+  ["Suppliers", "Who the company buys from, and on what terms", ["Who supplies what", "Terms and lead times", "Who to contact", "What we do when one fails"]],
+  ["Products and Services", "What is sold, and at what price", ["What we sell", "Prices", "What is included", "What we do not do"]],
+  ["Processes", "How the regular work is done, step by step", ["From order to delivery", "Who does each step", "Where it goes wrong", "How we check the work"]],
+  ["Rules", "What is always done, never done, or asked first", ["Always", "Never", "Ask the CEO first", "Limits and amounts"]],
+  ["Policies", "What the company promises and must follow", ["Refunds and complaints", "Privacy and data", "Money and approvals", "Laws and licences"]],
+  ["Systems", "The software and records, and what each one holds", ["What we use", "What each one holds", "Who may use it", "Which one is right when two differ"]],
+  ["People and Roles", "Who does what, and who decides", ["Who does what", "Who decides what", "Who covers for whom"]],
+  ["Glossary", "The words and short forms used here", ["Words we use", "Short forms"]],
+] as [string, string, string[]][]).map(([title, about, heads]) => ({ title, about, text: `# ${title}\n\n${heads.map((h) => `## ${h}\n\n`).join("")}` }));
+/** The default pages that are not there yet. */
 export const startersLeft = (pages: OntologyPage[]) => STARTERS.filter((s) => !pages.some((p) => sameTitle(p.title, s.title)));
 /** The title of a page that a Markdown file becomes: the file name without `.md`. */
 export const titleOfFile = (name: string) => cleanTitle(name.replace(/^.*[\\/]/, "").replace(/\.(md|markdown|txt)$/i, ""));
