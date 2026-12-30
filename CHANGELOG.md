@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.19.0] — 2026-12-30
+
+Talk to one agent, or to a whole team, from where it is listed.
+
+### Added
+- **Chat** on every agent (Workforce ▸ Agent) and on every team (Workforce ▸ Teams, Everyone included). It opens the AI assistant
+  on that agent or team. A message to a team goes to the team's lead, who can hand parts to the team's members.
+- **Teams in the AI assistant's menu**, under the agents, as "Team: <name>".
+- **Agent and Human pages as cards**, with each one's avatar; the switch Cards | List is at the top, and a list row shows the
+  avatar too.
+- **A microphone in the chat box.** It shows how to speak into the box: hold Fn (Mac) or Alt+1 (Windows) with LahLah Voice, or
+  Windows + H for Windows' own voice typing.
+
 ## [4.18.1] — 2026-12-30
 
 ### Fixed
