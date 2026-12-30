@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+**LahLah OPC for Windows and Mac** (Electron, React, TypeScript), repository `alfredang/lahlahopc` (named `lahlahopc_windows`
+until 30 Dec 2026). It is the app learners download. Its twin is `alfredang/tialahlahopc` (local
+`~/projects/tertiary/mobile/iOS/tialahlahopc`): the iPhone and iPad app and TIA LahLah OPC, the company's own native Mac
+app, which is never published.
+
+## The two apps must stay in sync (owner's rule, 30 Dec 2026)
+
+`lahlahopc` (this repository) and `tialahlahopc` are one product in two codebases. **Every new feature and every fix is
+shared across the two apps.**
+
+- Write the feature once in `docs/WORKFORCE-SPEC.md`, then build it in both. The spec file is byte-identical in the two
+  repositories: check with `cmp`.
+- Before calling a change done, look at the same place in the other app and make the change there too. If the other app
+  does not have that part, say so plainly in the notes and to the owner.
+- Release both together, and update the versions in both READMEs, both repository descriptions and the TMS software entry.
+- Company-only customizations of TIA LahLah OPC are not brought here.
+
+## Commands
+
+```bash
+npm run typecheck        # tsc
+npm test                 # unit tests (vitest); one file: npx vitest run tests/<name>.test.ts
+npm run e2e              # builds, then drives the real app (tests/e2e.mjs, tests/e2e-subscriptions.mjs)
+npm start                # build and open the app
+npm run dist:mac         # signed, notarised release/LahLah-OPC.dmg (about 30 minutes, on the signing Mac)
+```
+
+## Release
+
+1. Bump `version` in `package.json` and `package-lock.json`, add the section to `CHANGELOG.md`, and put the version beside
+   each download in `README.md`.
+2. Push `main`, then `git tag vX.Y.Z && git push origin vX.Y.Z`: the workflow `.github/workflows/release.yml` builds
+   `LahLah-OPC-Setup.exe` on Windows and makes the release.
+3. On the signing Mac: `npm ci && npm run dist:mac`, then
+   `gh release upload vX.Y.Z release/LahLah-OPC.dmg -R alfredang/lahlahopc`.
+4. The release is done only when both `releases/latest/download/LahLah-OPC-Setup.exe` and `…/LahLah-OPC.dmg` answer.
+   Learners' links and the TMS point there.
+
+## Layout
+
+- `shared/workforce/`: pure logic used by both processes (the engine's rules, samples, skill library). Tests in `tests/`.
+- `electron/`: the main process (the team file, runs, connectors, channels, subscriptions).
+- `src/`: the React pages. `src/platform.ts` holds the words that differ between Windows and Mac.
+- API keys and tokens are encrypted with the system keychain (Electron safeStorage), never in the team file, an export, a log or this repository.
