@@ -85,8 +85,11 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, onboardedAt, onboardingNote, ...rest } = m;
+  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, ...rest } = m;
   const out: Member = rest;
+  if (typeof claudeAgent === "string") out.claudeAgent = claudeAgent;
+  const before = m.kind === "agent" ? strings(formerly).map((n) => n.trim()).filter(Boolean).slice(0, 5) : [];
+  if (before.length) out.formerly = before;
   // An unknown avatar is kept as it is, and counts as no choice when the face is drawn. A photo is a person's, and small.
   if (typeof avatar === "string" && avatar.trim()) out.avatar = cut(avatar.trim(), 40);
   if (m.kind === "human" && validPhoto(photo)) out.photo = photo;
@@ -543,10 +546,28 @@ export function coordinator(team: Team): Member | null {
 
 export const directReports = (team: Team, memberId: string) => team.members.filter((m) => m.managerId === memberId && m.enabled);
 
-/** Finds a member by id or by name (any case) among `pool`. */
+const HAN = /\p{Script=Han}/u;
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** Every name an agent answers to (spec section 51): its name, each word of a name with Chinese characters, its former names and its agent file. */
+export function callNames(m: { name: string; kind?: string; formerly?: string[]; claudeAgent?: string }): string[] {
+  const name = m.name.trim();
+  if (m.kind === "human") return [name];
+  const all = [name, ...(HAN.test(name) ? name.split(/\s+/) : []), ...(m.formerly ?? []), m.claudeAgent ?? ""];
+  return all.filter((n, i) => n && all.findIndex((x) => sameName(x, n)) === i);
+}
+
+/** The former names after a save under `name`: the old name first, at most five, never the present one. */
+export function formerNames(name: string, old: { name: string; formerly?: string[] } | undefined): string[] {
+  const all = [old?.name.trim() ?? "", ...(old?.formerly ?? [])];
+  return all.filter((n, i) => n && !sameName(n, name) && all.findIndex((x) => sameName(x, n)) === i).slice(0, 5);
+}
+
+/** Finds a member by id or by name (any case) among `pool`. A present name wins over a former one. */
 export function findMember(pool: Member[], who: string): Member | undefined {
   const key = who.trim().toLowerCase();
-  return pool.find((m) => m.id.toLowerCase() === key) ?? pool.find((m) => m.name.trim().toLowerCase() === key);
+  return pool.find((m) => m.id.toLowerCase() === key) ?? pool.find((m) => m.name.trim().toLowerCase() === key)
+    ?? (key ? pool.find((m) => callNames(m).some((n) => n.toLowerCase() === key)) : undefined);
 }
 
 export function findCard(cards: Card[], ref: string): Card | undefined {
