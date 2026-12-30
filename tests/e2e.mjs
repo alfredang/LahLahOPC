@@ -125,7 +125,9 @@ const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_RELAU
   // Neither Claude Code nor Codex is on this "computer": this run never starts the real ones. tests/e2e-subscriptions.mjs runs agents on stand-ins.
   LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }),
   // A stand-in for the app's own updates (spec section 45): it "finds" this version, so the real release is never asked.
-  LAHLAH_OPC_UPDATE_FAKE: "9.9.9" };
+  LAHLAH_OPC_UPDATE_FAKE: "9.9.9",
+  // A stand-in for LahLah Voice (spec section 44): the real one is never opened and no microphone is used.
+  LAHLAH_OPC_VOICE_FAKE: "1" };
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
@@ -165,15 +167,28 @@ const tasks = async (view) => {
 };
 const dialog = page.locator("dialog[open]");
 const shot = (name) => page.screenshot({ path: path.join(shots, name), scale: "css" });
+/** Opens Settings on one of its tabs (spec section 50). */
+const settings = async (tab = "AI models") => {
+  await nav("Settings");
+  await page.locator(".settings [role=tab]").filter({ hasText: new RegExp(`^${tab}`) }).click();
+};
+/** Opens one of the choices of Settings ▸ AI models and gives its panel. */
+const choice = async (id) => {
+  await page.locator(`[data-ai-option="${id}"]`).click();
+  const open = page.locator(`[data-ai-open="${id}"]`);
+  await open.waitFor();
+  return open;
+};
+/** Connects an API key: its address first, then the key; Connect saves and tries it in one go. */
 const provider = async (id, key, baseUrl) => {
-  // A featured provider is open already; its base URL is under Advanced.
-  const box = page.locator(`section[data-provider="${id}"]`);
-  await box.locator('input[type="password"]').fill(key);
+  const box = await choice(id);
   await box.locator("details[data-advanced] > summary").click();
   await box.locator('input[type="url"]').fill(baseUrl);
-  await box.getByRole("button", { name: "Save", exact: true }).click();
+  await box.getByRole("button", { name: "Save address" }).click();
+  await box.locator("[data-provider-note]", { hasText: "Address saved." }).waitFor();
+  await box.locator('input[type="password"]').fill(key);
+  await box.locator("[data-connect]").click();
   await box.locator("[data-key-status]", { hasText: "Key set" }).waitFor();
-  await box.getByRole("button", { name: "Test key" }).click();
   return until(async () => /It works/.test(await box.locator("[data-provider-note]").innerText()) && box.locator("[data-provider-note]").innerText());
 };
 const drag = async (from, to) => {
@@ -209,66 +224,70 @@ await sleep(400);
 check((await page.locator(".node").count()) === 6 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows six members under one root");
 await shot("screenshot.png");
 
-// 2. Settings ▸ AI models: three providers open, the rest collapsed; keys and base URLs (the stub), tested with Test key
-await nav("Settings");
+// 2. Settings ▸ AI models (spec section 50): the ways to power the agents as cards; the one that is picked shows its steps and models
+await settings();
 const ai = page.locator("[data-ai-models]");
-const featured = ai.locator("section[data-featured]");
-check((await featured.evaluateAll((all) => all.map((s) => s.dataset.provider).join(","))) === "anthropic,openai,deepseek"
-  && (await featured.locator('input[type="password"]').evaluateAll((all) => all.filter((i) => i.checkVisibility()).map((i) => i.getAttribute("aria-label")).join("|"))) === "Claude API key|OpenAI API key|DeepSeek API key"
-  && (await featured.locator("[data-key-status]").allInnerTexts()).join("|") === "No key|No key|No key" && (await featured.getByRole("button", { name: "Test key" }).count()) === 3,
-  "AI models shows Claude, OpenAI and DeepSeek open, in that order, each with its key field, status and Test key");
-check(!(await featured.locator('input[type="url"]').first().isVisible()) && (await ai.locator("details[data-more-providers]").evaluate((d) => !d.open))
-  && (await ai.locator("details[data-more-providers] details[data-provider]").evaluateAll((all) => all.map((d) => d.dataset.provider).join(","))) === "glm,kimi,openrouter"
-  && !(await ai.getByLabel("Kimi API key").isVisible()), "the base URL is under Advanced, and GLM, Kimi and OpenRouter are under a collapsed “More providers”");
-for (const name of ["Claude", "OpenAI", "DeepSeek"]) await ai.getByRole("button", { name: `Get a ${name} API key` }).click();
-const keyLinks = await until(async () => {
-  const opened = await app.evaluate(() => globalThis.__links);
-  return opened.length >= 3 && opened.slice(-3).join(" ");
-}, 4000);
-check(keyLinks === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys", `“Get a key” opens each provider's key page in the browser: ${keyLinks}`);
-const subsCard = page.locator("[data-subscriptions]");
-check((await subsCard.locator("[data-subscription-status]").allInnerTexts()).join("|") === "Not installed|Not installed" && (await subsCard.locator('[data-subscription="claude-code"] ol li').count()) === 3
-  && /Install Claude Code\. In (Terminal|PowerShell), run/.test(await subsCard.locator('[data-subscription="claude-code"] ol').innerText()) && (await subsCard.locator('option[value="claude-code"]').first().isDisabled())
-  && /encrypted with (Windows secure storage|the Mac Keychain)/.test(await ai.innerText()), "Settings starts with the two subscriptions, not installed here with the steps to install them, and says keys are encrypted and never exported");
-const untested = ai.locator('section[data-provider="deepseek"]');
-await untested.getByRole("button", { name: "Test key" }).click();
-check(await until(async () => (await untested.locator("[data-provider-note]").innerText()) === "Add a DeepSeek API key in Settings ▸ AI models.", 4000), "Test key without a key says to add one, in plain words");
-const pickDefault = ai.getByLabel("Default model provider");
-check((await pickDefault.locator("option").allInnerTexts()).join("|") === "Claude|OpenAI|DeepSeek" && (await pickDefault.inputValue()) === "anthropic"
-  && (await ai.locator('[aria-label="Default model choices"] button[aria-pressed="true"]').innerText()) === "Claude Haiku 5.5" && !(fs.existsSync(path.join(dataDir, "device.json")) && readJson("device.json").defaultModel),
-  "with nothing chosen, the default model for new agents is Claude Haiku 5.5 and only the three main providers are offered");
-const loaded = await provider("openai", OPENAI_KEY, `${stubUrl}/v1`);
-check(/2 models/.test(loaded || ""), `OpenAI "Load models" reads the stub's list through the saved key: ${loaded}`);
+const tabNames = await page.locator(".settings [role=tab]").allInnerTexts();
+check(tabNames.map((t) => t.trim()).join("|") === "AI models|Agents|General|Data|About" && (await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "AI models"
+  && (await page.locator('.settings [role=tab] .tab-dot[aria-label="not connected yet"]').count()) === 1, `Settings has five tabs, opens on AI models, and that tab has a dot while nothing is connected: ${tabNames.join("|")}`);
+check((await ai.locator("[data-ai-option] b").allInnerTexts()).join("|") === "Claude subscription|Claude API key|OpenAI subscription|OpenAI API key|DeepSeek API key|Kimi API key|GLM API key|OpenRouter API key"
+  && (await ai.locator("[data-ai-state]").allInnerTexts()).join("|") === "Not installed|No key|Not installed|No key|No key|No key|No key|No key", "the eight ways to power the agents are cards, each with where it stands");
+const nowCard = ai.locator("[data-default-model]");
+check((await ai.locator("[data-ai-open]").getAttribute("data-ai-open")) === "anthropic" && (await nowCard.getAttribute("data-works")) === "false" && (await nowCard.innerText()).includes("Not connected yet.")
+  && (await ai.locator("[data-default-note]").innerText()) === "Claude · Claude Haiku 5.5" && (await ai.locator("[data-use-for-all]").count()) === 0 && !(fs.existsSync(path.join(dataDir, "device.json")) && readJson("device.json").defaultModel),
+  "with nothing chosen, new agents run on Claude Haiku 5.5, which is not connected yet, and the Claude API key is open");
+check((await ai.locator("[data-model]").count()) === 4 && (await ai.locator("[data-model]:disabled").count()) === 4 && (await ai.locator("[data-more-models]").count()) === 0, "its models are shown already, and can be pressed once it is connected");
+check(!(await ai.locator('input[type="url"]').isVisible()) && await ai.locator("[data-connect]").isDisabled(), "the address of the API is under Advanced, and Connect waits for a key");
+const keyPages = {};
+for (const [id, name] of [["anthropic", "Claude"], ["openai", "OpenAI"], ["deepseek", "DeepSeek"], ["kimi", "Kimi"], ["glm", "GLM"], ["openrouter", "OpenRouter"]]) {
+  const box = await choice(id);
+  await box.getByRole("button", { name: `Get a ${name} API key` }).click();
+  keyPages[id] = await until(async () => { const all = await app.evaluate(() => globalThis.__links); return all.length > Object.keys(keyPages).length && all.at(-1); }, 4000);
+}
+check(Object.values(keyPages).slice(0, 3).join(" ") === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys" && Object.values(keyPages).every((u) => /^https:/.test(u || "")) && new Set(Object.values(keyPages)).size === 6,
+  `“Get a key” opens each provider's own key page in the browser: ${Object.values(keyPages).join(" ")}`);
+const plan = await choice("claude-code");
+check((await plan.locator("[data-subscription-status]").innerText()).startsWith("Not installed on this ") && (await plan.locator("ol li").count()) === 3 && /Install Claude Code\. In (Terminal|PowerShell), run/.test(await plan.locator("ol").innerText())
+  && (await plan.locator("[data-model]:not(:disabled)").count()) === 0, "a subscription that is not on this computer shows the steps to install it and sign in");
+await shot("2-settings-subscription.png");
+// The arrow keys go through the cards.
+await page.locator('[data-ai-option="claude-code"]').focus();
+await page.keyboard.press("ArrowRight");
+check((await ai.locator("[data-ai-open]").getAttribute("data-ai-open")) === "anthropic" && await page.evaluate(() => document.activeElement?.getAttribute("data-ai-option") === "anthropic"), "the arrow keys move through the choices");
 const loadedClaude = await provider("anthropic", CLAUDE_KEY, `${stubUrl}/anthropic`);
-check(/1 model /.test(loadedClaude || ""), `Claude "Load models" works through the Anthropic SDK: ${loadedClaude}`);
+check(/1 model /.test(loadedClaude || ""), `Connect saves the Claude key and tries it through the Anthropic SDK: ${loadedClaude}`);
+check((await nowCard.getAttribute("data-works")) === "true" && (await page.locator('[data-ai-option="anthropic"] [data-ai-state]').innerText()) === "In use" && (await page.locator('.settings [role=tab] .tab-dot[aria-label="not connected yet"]').count()) === 0
+  && (await ai.locator('[data-model][aria-checked="true"]').getAttribute("data-model")) === "claude-haiku-5-5" && !readJson("device.json").defaultModel, "connected, Claude is in use on Claude Haiku 5.5 with nothing else to press, and the dot is gone");
+const loaded = await provider("openai", OPENAI_KEY, `${stubUrl}/v1`);
+check(/2 models/.test(loaded || ""), `Connect reads OpenAI's models through the saved key: ${loaded}`);
+check(!readJson("device.json").defaultModel && (await page.locator('[data-ai-option="openai"] [data-ai-state]').innerText()) === "Key set", "connecting a second one leaves the first in use");
 check(seen.some((r) => r.path === "/v1/models" && r.headers.authorization === `Bearer ${OPENAI_KEY}`), "the stub received the OpenAI key as a bearer token");
 const html = await page.content();
 const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i.value).join("\n"));
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 39), "the window has no Node access, only the bridge");
-await page.locator("details[data-more-providers] > summary").click();
-await page.locator('details[data-provider="kimi"] > summary').click();
-await page.getByLabel("Kimi API key").fill("e2e-dummy-key-kimi");
-await page.locator('details[data-provider="kimi"]').getByRole("button", { name: "Save", exact: true }).click();
-await page.locator('details[data-provider="kimi"] [data-key-status]', { hasText: "Key set" }).waitFor();
-check((await pickDefault.locator("option").allInnerTexts()).join("|") === "Claude|OpenAI|DeepSeek|Kimi" && (await page.locator('details[data-provider="kimi"]').getByRole("button", { name: "Load models" }).count()) === 1,
-  "a provider under More providers works as before, and joins the default-model choices once it has a key");
-await page.getByLabel("Kimi API key").locator("xpath=..").getByRole("button", { name: "Remove" }).click();
-await page.locator('details[data-provider="kimi"] [data-key-status]', { hasText: "No key" }).waitFor();
-await page.locator("details[data-more-providers] > summary").click();
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 40), "the window has no Node access, only the bridge");
 
-// 2a. The default model for new agents: kept on this PC, not in the team file
-await pickDefault.selectOption("openai");
-check(await until(() => JSON.stringify(readJson("device.json").defaultModel) === JSON.stringify({ provider: "openai", model: "gpt-6.2-sol" }), 4000)
-  && (await ai.locator('[aria-label="Default model choices"] button').allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "choosing OpenAI as the default offers its four models and stores GPT-6.2 Sol in device.json");
-await ai.locator('[aria-label="Default model choices"]').getByRole("button", { name: "GPT-6.3 Astra" }).click();
-check(await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-astra", 4000) && await until(async () => (await ai.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.3-astra", 4000)
-  && /New AI agents start on OpenAI · GPT-6\.3 Astra\./.test(await ai.locator("[data-default-note]").innerText()), "a model button changes the default");
+// 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
+check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
+await ai.locator('[data-model="gpt-6.3-astra"]').click();
+check(await until(() => JSON.stringify(readJson("device.json").defaultModel) === JSON.stringify({ provider: "openai", model: "gpt-6.3-astra" }), 4000) && await until(async () => (await nowCard.getAttribute("data-default-model")) === "openai/gpt-6.3-astra", 4000)
+  && (await ai.locator("[data-ai-note]").innerText()) === "New agents now run on OpenAI · GPT-6.3 Astra." && (await page.locator('[data-ai-option="openai"] [data-ai-state]').innerText()) === "In use" && (await page.locator('[data-ai-option="anthropic"] [data-ai-state]').innerText()) === "Key set",
+  "pressing a model puts it and its key in use for new agents");
+await ai.locator("details[data-more-models] > summary").click();
+const others = await ai.locator(".ai-list [data-model]").allInnerTexts();
+check([...others].sort().join("|") === "stub-large|stub-small", `the models read from the provider are under Another model: ${others.join("|")}`);
+await ai.getByLabel("Search or type a model id").fill("my-own-model");
+check((await ai.locator(".ai-list [data-model]").count()) === 0 && (await ai.locator("[data-model-typed]").innerText()) === "Use “my-own-model”", "typing filters them, and an id that is not listed can be used as typed");
+await ai.locator("[data-model-typed]").click();
+check(await until(() => readJson("device.json").defaultModel.model === "my-own-model", 4000) && await until(async () => (await ai.locator('.ai-models [data-model][aria-checked="true"]').innerText()).includes("my-own-model"), 4000), "a typed model is in use and has its own card");
+await ai.locator('[data-model="gpt-6.3-astra"]').click();
+await until(() => readJson("device.json").defaultModel.model === "gpt-6.3-astra", 4000);
 check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("defaultModel") && team().members.filter((m) => m.kind === "agent").every((m) => m.model.model === "claude-haiku-5-5"),
-  "the default is not in the team file, and choosing it changes no existing agent");
+  "the choice is not in the team file, and changes no existing agent");
 await shot("2-settings.png");
+await settings("General");
 // The top bar is the app's own: black with the title in light grey, in both themes. The window follows the theme chosen here.
 const barLook = () => page.evaluate(() => { const b = getComputedStyle(document.querySelector("[data-titlebar]")); return { bar: b.backgroundColor, window: getComputedStyle(document.body).backgroundColor, ink: b.color, muted: getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(), text: document.querySelector("[data-titlebar]").firstChild.textContent }; });
 const lightBar = await barLook();
@@ -284,14 +303,23 @@ await page.locator(".settings").getByRole("radio", { name: "System" }).click();
 await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "system", 4000);
 
 // 2b. Company: the business profile every agent reads
-check((await page.locator(".settings h2").allInnerTexts()).slice(0, 3).join("|") === "AI subscriptions|AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
+check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Appearance|Reminders" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "General has the theme and the reminders, and Settings does not hold the company");
+await settings("Agents");
+check((await page.locator(".settings h2").allInnerTexts()).map((t) => t.replace(/this (Mac|PC)/, "this computer")).join("|") === "Agents on this computer|Incoming webhooks", "Agents has what runs here and the webhooks");
+await shot("2-settings-agents.png");
+await settings("Data");
+check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Team file|Planner data", "Data has the team file and the planner's backup");
+await nav("CEO Update");
+await nav("Settings");
+check((await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "Data", "Settings comes back on the tab that was open last");
+await settings("About");
 // Spec section 45: the version, the switch and the update that was found, downloaded and waits for a restart.
 {
   const card = page.locator("[data-updates]");
   const version = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")).version;
   const h2 = await page.locator(".settings h2").allInnerTexts();
-  check(h2.indexOf("Updates") === h2.indexOf("About") - 1 && (await card.locator("[data-version]").innerText()).startsWith(`Version ${version} for `) && (await page.locator("nav .version").innerText()).startsWith(`Version ${version} for `),
-    `Settings has Updates before About, and the version is there and at the foot of the side bar: ${h2.join("|")}`);
+  check(h2.join("|") === "Updates|About" && (await card.locator("[data-version]").innerText()).startsWith(`Version ${version} for `) && (await page.locator("nav .version").innerText()).startsWith(`Version ${version} for `),
+    `the About tab has Updates before About, and the version is there and at the foot of the side bar: ${h2.join("|")}`);
   check(await card.getByRole("switch", { name: "Update LahLah OPC automatically" }).isChecked(), "the app updates itself unless that is switched off");
   const check2 = card.getByRole("button", { name: "Check for updates" });
   if (await check2.count()) await check2.click().catch(() => {});
@@ -307,6 +335,28 @@ for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites 
 await page.getByLabel("Company name").click();
 check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", revenueModel: "Class sets sold to schools each term.", about: "We sell kites to schools in Singapore." }), 4000), "the company name, mission, vision, revenue model and business are saved to the team file");
 await shot("2b-company.png");
+// Spec section 50: the companies and the samples are cards on the page, and the page uses the width there is.
+{
+  const cards = page.locator("[data-company-others] [data-company-row]");
+  check((await cards.count()) === 1 && (await cards.first().innerText()).replace(/\s+/g, " ").includes("Kite Works Open now") && (await page.locator("[data-company-new]").getAttribute("aria-expanded")) === "false", "Company Profile starts with your companies as cards, the open one marked");
+  await page.locator("[data-company-new]").click();
+  check(await page.getByLabel("New company", { exact: true }).isVisible() && await page.getByRole("button", { name: "Add company" }).isDisabled(), "New company opens its form right there");
+  await page.locator("[data-company-new]").click();
+  const samples = page.locator("[data-sample-card]");
+  const shown = (await samples.allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+  check(shown.length === 2 && /^Kopi Kaki Co\..*AI agents.*people.*projects.*tasks.*Open Kopi Kaki Co\. Replace this company…/.test(shown[0]) && /^Drama Mama.*AI agents/.test(shown[1]), `the samples are cards that say what is in them, and can open beside your own company: ${shown.join(" / ")}`);
+  const width = async () => { const main = await page.locator("[data-company]").boundingBox(), card = await page.locator("[data-company-file] > .card").boundingBox(); return { page: main.width, card: card.width }; };
+  const shut = await width();
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+j" : "Control+j");
+  await page.locator("aside[data-assistant]").waitFor();
+  await sleep(500);
+  const beside = await width();
+  await shot("2b-company-assistant.png");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+j" : "Control+j");
+  await sleep(500);
+  const again = await width();
+  check(shut.card > 900 && beside.card < shut.card - 200 && Math.abs(again.card - shut.card) < 2, `the page is as wide as the window lets it be, narrower beside the assistant, and wide again when that is closed: ${JSON.stringify({ shut, beside, again })}`);
+}
 // The company profile file (spec section 43): out as JSON, and back in after the CEO says so.
 {
   const file = path.join(dataDir, "kite-profile.json");
@@ -984,7 +1034,7 @@ for (const name of ["Meeting notes", "Kite care"]) {
 }
 
 // 12. Incoming webhook: listener on 127.0.0.1, bearer secret, 404 without it
-await nav("Settings");
+await settings("Agents");
 await page.getByLabel("Port").fill(String(freePort));
 await page.getByRole("button", { name: "Set", exact: true }).click();
 await page.getByRole("switch", { name: "Listen for incoming webhooks" }).click();
@@ -1013,7 +1063,7 @@ if (lan) {
 }
 
 // 13. Export, then import: the confirmation names what is replaced
-await nav("Settings");
+await settings("Data");
 const exported = path.join(work, "workforce.json");
 await app.evaluate(({ dialog }, file) => {
   dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
@@ -1030,7 +1080,7 @@ await nav("Agent");
 await page.locator('[data-member="Echo"]').getByRole("button", { name: "Terminate" }).click();
 await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 check(await until(() => team().members.length === 5, 4000), "terminating an agent asks first, then removes it");
-await nav("Settings");
+await settings("Data");
 await page.getByRole("button", { name: "Import team file" }).click();
 const previewText = await dialog.locator("[data-import-preview]").innerText();
 check(/replaces your 5 members and 1 card with the 6 members and 1 card in workforce\.json/.test(previewText) && team().members.length === 5, `the import confirmation names what is replaced, and nothing changes before it: ${previewText}`);
@@ -1042,13 +1092,15 @@ await page.getByRole("button", { name: "Import team file" }).click();
 const rejected = await until(async () => /not imported/.test(await page.locator("[data-team-message]").innerText()) && page.locator("[data-team-message]").innerText(), 5000);
 check(/not imported/.test(rejected || "") && member("You").managerId === null, `a team file with a manager loop is rejected and changes nothing: ${rejected}`);
 
-// 13b. “Use this model for all AI agents”: nothing changes before the confirmation, and the human is never touched
-await ai.locator('[aria-label="Default model choices"]').getByRole("button", { name: "GPT-6.2 Sol" }).click();
-await until(() => readJson("device.json").defaultModel.model === "gpt-6.2-sol", 4000);
+// 13b. “Use for all AI agents”: nothing changes before the confirmation, and the human is never touched
+await settings();
+await choice("openai");
+await ai.locator('[data-model="gpt-6.2-sol"]').click();
+await until(async () => readJson("device.json").defaultModel.model === "gpt-6.2-sol" && (await nowCard.getAttribute("data-default-model")) === "openai/gpt-6.2-sol", 4000);
 const modelsNow = () => team().members.filter((m) => m.kind === "agent").map((m) => `${m.name}:${m.model.provider}/${m.model.model}`).join(" ");
 const beforeAll = modelsNow();
 const youBefore = JSON.stringify(member("You"));
-await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
+await ai.locator("[data-use-for-all]").click();
 const applyText = await dialog.locator("[data-apply-all-preview]").innerText();
 check(applyText === "This changes 5 AI agents to OpenAI · GPT-6.2 Sol. Now: 1 on OpenAI · stub-large, 3 on Claude · Claude Haiku 5.5, 1 on OpenAI · stub-small. Each changed agent's effort goes back to the default. Humans are not changed."
   && modelsNow() === beforeAll, `the confirmation says how many agents change, from what and to what: ${applyText}`);
@@ -1056,18 +1108,17 @@ await dialog.getByRole("button", { name: "Cancel" }).click();
 await dialog.waitFor({ state: "detached" });
 await sleep(300);
 check(modelsNow() === beforeAll, "Cancel changes no agent");
-await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
+await ai.locator("[data-use-for-all]").click();
 await dialog.getByRole("button", { name: "Change 5 agents" }).click();
 await dialog.waitFor({ state: "detached" });
 check(await until(() => team().members.filter((m) => m.kind === "agent").every((m) => m.model.provider === "openai" && m.model.model === "gpt-6.2-sol" && m.model.effort === ""), 4000)
-  && JSON.stringify(member("You")) === youBefore && (await ai.locator("[data-default-note]").innerText()) === "5 AI agents now use OpenAI · GPT-6.2 Sol.", "after confirming, all five AI agents use the default model and the human is unchanged");
-await ai.getByRole("button", { name: "Use this model for all AI agents" }).click();
-check((await dialog.locator("[data-apply-all-preview]").innerText()) === "All 5 AI agents already use OpenAI · GPT-6.2 Sol. Nothing will change." && (await dialog.getByRole("button", { name: "Change 0 agents" }).isDisabled()), "when every agent is already on it, there is nothing to confirm");
-await dialog.getByRole("button", { name: "Cancel" }).click();
+  && JSON.stringify(member("You")) === youBefore && (await ai.locator("[data-ai-note]").innerText()) === "5 AI agents now use OpenAI · GPT-6.2 Sol.", "after confirming, all five AI agents use the default model and the human is unchanged");
+check((await ai.locator("[data-use-for-all]").count()) === 0, "when every agent is already on it, there is nothing to press");
 await dialog.waitFor({ state: "detached" });
 await shot("13-ai-models.png");
 
 // 14. About: the three required links, https only
+await settings("About");
 for (const name of ["Privacy", "Terms", "Tertiary Infotech Academy"]) await page.getByRole("button", { name, exact: true }).click();
 await page.evaluate(() => Promise.all([window.planner.openLink("file:///etc/hosts"), window.planner.openLink("http://example.com"), window.planner.openLink("javascript:alert(1)")]));
 links.push(...(await app.evaluate(() => globalThis.__links)).slice(-3));
@@ -1373,7 +1424,7 @@ await sleep(700);
 check(quiet && reviewsOf(quiet.id).length === 0, "an agent with learning switched off does not look back");
 await editAt("Agent", "Nova", async () => dialog.getByRole("switch", { name: "Learns from its work" }).click());
 check(!("learns" in member("Nova")), "and switched on again, nothing about it is stored");
-await nav("Settings");
+await settings("Agents");
 check((await page.getByRole("switch", { name: "Agents learn from their work" }).getAttribute("aria-checked")) === "true", "Settings has the switch for all agents, on by default");
 await page.getByRole("switch", { name: "Agents learn from their work" }).click();
 check(await until(() => readJson("device.json").agentsLearn === false, 4000) && !/agentsLearn/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "switching it off is kept on this device, not in the team file");
@@ -2157,9 +2208,10 @@ const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
   check(await until(async () => (await inHistory()).length === 1, 4000) && (await inHistory())[0] === "Chat", `and it shows under Tasks ▸ History like every run: ${await inHistory()}`);
   await shot("38-assistant.png");
 }
-await nav("Settings");
-check((await page.locator('section[data-provider="openai"] [data-key-status]').innerText()) === "Key set" && readJson("device.json").consent === true
+await settings();
+check((await page.locator('[data-ai-open="openai"] [data-key-status]').innerText()).startsWith("Key set.") && (await page.locator('[data-ai-option="openai"] [data-ai-state]').innerText()) === "In use" && readJson("device.json").consent === true
   && (await page.locator("[data-default-model]").getAttribute("data-default-model")) === "openai/gpt-6.2-sol", "the saved key, the consent and the default model are still there after a restart");
+await settings("Agents");
 await page.getByRole("switch", { name: "Keep running when the window is closed" }).click();
 await until(() => readJson("device.json").keepInBackground === false, 4000);
 await page.getByRole("button", { name: "Withdraw agreement to send data to model providers" }).click();
@@ -2236,13 +2288,23 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     && await until(() => page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), 2000), `Chat on ${other}'s card opens the panel on ${other}, with an empty chat and the keyboard in the box`);
   const teamsInMenu = await menu.locator('optgroup[label="Teams"] option').allInnerTexts();
   check(teamsInMenu[0] === "Team: Everyone" && teamsInMenu.every((t) => t.startsWith("Team: ")), `the menu lists the teams after the agents: ${teamsInMenu.join(", ")}`);
-  // The microphone shows how to speak, and a second press hides it.
-  await panel.locator("[data-assistant-mic]").click();
-  const said = await panel.locator("[data-assistant-speak]").innerText();
-  check((process.platform === "darwin" ? /^Hold Fn and speak with LahLah Voice\./ : /^Hold Alt\+1 and speak with LahLah Voice, or press Windows \+ H/).test(said) && /Get LahLah Voice/.test(said)
-    && (await panel.locator("[data-assistant-mic]").getAttribute("aria-pressed")) === "true", `the microphone says how to speak into the box: ${said}`);
-  await panel.locator("[data-assistant-mic]").click();
-  check((await panel.locator("[data-assistant-speak]").count()) === 0, "a second press hides it");
+  // The microphone. On a Mac it starts and stops LahLah Voice (a stand-in here); on Windows it says which keys to hold.
+  const mic = panel.locator("[data-assistant-mic]");
+  await mic.click();
+  const speaking = panel.locator("[data-assistant-speak]");
+  await speaking.waitFor();
+  const said = await speaking.innerText();
+  if (process.platform === "darwin") {
+    await until(async () => (await mic.getAttribute("data-voice")) === "listening", 4000);
+    check((await speaking.innerText()).trim() === "LahLah Voice is listening. Press the microphone again when you have finished." && (await mic.getAttribute("aria-pressed")) === "true"
+      && await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), "one press on the microphone starts LahLah Voice, and the keyboard stays in the box for what it types");
+    await mic.click();
+    check(await until(async () => (await mic.getAttribute("data-voice")) === "idle", 4000) && (await mic.getAttribute("aria-pressed")) === "false", "a second press ends the dictation");
+  } else {
+    check(/^Hold Alt\+1 and speak with LahLah Voice, or press Windows \+ H/.test(said) && /Get LahLah Voice/.test(said) && (await mic.getAttribute("aria-pressed")) === "true", `the microphone says how to speak into the box: ${said}`);
+    await mic.click();
+  }
+  check((await panel.locator("[data-assistant-speak]").count()) === 0, "and then nothing is said under the box");
   // A team: its Chat button turns the panel to the team.
   await nav("Teams");
   const crewName = teamsInMenu.at(-1).slice("Team: ".length);
@@ -2308,6 +2370,8 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await sleep(300);
     await shot(file);
   };
+  // A list of models that Settings asked for costs nothing and sends nothing: only a POST is a call of a model.
+  const since = (from) => seen.slice(from).filter((r) => r.method !== "GET").map((r) => ` ${r.method} ${r.path}`).join(",");
   /** What both samples must show (spec sections 30 and 37). */
   const filled = async (name, members, texts, projects = 3) => {
     check(team().ontology.slice(0, 4).map((p) => p.title).join("|") === "Customers|Suppliers|Processes|Policies" && team().ontology.length === 6
@@ -2349,12 +2413,12 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await flow.getByRole("button", { name: "All workflows" }).click();
     await nav("Scheduled jobs");
     check((await page.getByRole("list", { name: "Scheduled jobs" }).locator("[data-job]").count()) === names.length - 1 && (await page.getByRole("list", { name: "Scheduled jobs" }).getByRole("switch", { checked: true }).count()) === 0, "Scheduled jobs lists the same jobs, all switched off");
-    check(seen.length === calls, "loading and looking at a sample calls no model");
+    check(!since(calls), `loading and looking at a sample calls no model${since(calls)}`);
   };
   const calls = seen.length;
 
   // Kopi Kaki Co. takes the place of a team that is in use, after a clear warning.
-  await nav("Settings");
+  await settings("Data");
   await page.getByRole("button", { name: "Load a sample company…" }).click();
   await box2.getByRole("radio", { name: "Kopi Kaki Co." }).click();
   check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), "loading Kopi Kaki Co. over a team says what it replaces");
@@ -2436,7 +2500,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
       await shot(`19-kopi-task-${layout}.png`);
       await taskPage.getByRole("button", { name: "Tasks", exact: true }).click();
     }
-    check(seen.length === calls, "looking at the three teams calls no model");
+    check(!since(calls), `looking at the three teams calls no model${since(calls)}`);
   }
 
   // A task of the user's own, then Clear sample data.
@@ -2445,7 +2509,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await page.getByLabel("Add a task").press("Enter");
   await until(() => planner().items.some((i) => i.title === "Call my own bank"), 4000);
   check(!("sample" in planner().items.find((i) => i.title === "Call my own bank")), "a task the user adds while a sample is loaded carries no mark");
-  await nav("Settings");
+  await settings("Data");
   check((await page.locator("[data-sample-loaded]").innerText()).startsWith("Sample company loaded: Kopi Kaki Co."), "Settings says which sample company is loaded");
   await page.locator("[data-sample-loaded]").getByRole("button", { name: "Clear sample data" }).click();
   check((await box2.locator("[data-clear-warning]").innerText()) === "This removes the sample company: its profile, goals and their loops, projects, pages, memory, CEO notes, teams, members, cards, skills, connectors, scheduled jobs, the finished work and the sample's tasks and appointments. Your settings, API keys and default model stay.",
@@ -2469,7 +2533,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await page.locator(".row", { hasText: "Call my own bank" }).getByRole("button", { name: "Edit: Call my own bank" }).click();
   await box2.getByRole("button", { name: "Delete", exact: true }).click();
   await until(() => planner().items.length === 0, 4000);
-  await nav("Settings");
+  await settings("Data");
   await page.getByRole("button", { name: "Sample company: Drama Mama" }).click();
   check(await until(() => team().company.name === "Drama Mama" && team().members.length === 17 && team().sample === "drama-mama" && planner().items.length > 0, 4000) && (await page.locator("[data-sample-warning]").count()) === 0 && (await box2.count()) === 0,
     "after clearing, Drama Mama loads with its 17 members without a warning about replacing a team");
@@ -2688,6 +2752,7 @@ await shot("17-small.png");
   const companyName = team().company.name;
   const openCompanies = async () => {
     await page.locator("[data-company-switch]").click();
+    await page.getByRole("menuitem", { name: "Add or manage companies…" }).click();
     await page.locator("[data-companies] li").first().waitFor();
   };
   const leave = async (row) => {
@@ -2734,6 +2799,60 @@ await shot("17-small.png");
   check(list().companies.length === 1 && !fs.existsSync(path.join(dataDir, "companies", second.id)) && fs.readdirSync(path.join(dataDir, "removed companies")).length === 1,
     "Remove takes a company off the list and keeps its files in “removed companies”");
   await page.locator("dialog[open]").getByRole("button", { name: "Close", exact: true }).last().click();
+
+  // A sample company from the menu under the company's name: one choice opens it, filled, beside the own company.
+  /** The app starts again on each company, so the menu is looked up in the window of now. */
+  const menu = () => page.getByRole("menu", { name: "Companies" });
+  const pick = async (name) => {
+    const gone = new Promise((r) => app.process().once("exit", r));
+    await page.locator("[data-company-switch]").click();
+    await page.getByRole("menuitemradio", { name }).click();
+    const ok = await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]);
+    await app.close().catch(() => {});
+    if (ok) ({ app, page } = await start());
+    return ok;
+  };
+  // The own company held a sample until here. Without the mark it is a company like any other.
+  const heldSample = team().sample;
+  await page.locator("[data-company-switch]").click();
+  await menu().waitFor();
+  check((await menu().getByRole("group", { name: "Sample companies" }).getByRole("menuitemradio").allInnerTexts()).map((x) => x.trim()).join("|") === "Kopi Kaki Co.|Drama Mama", "the menu under the company's name lists both sample companies");
+  check((await menu().locator('[aria-checked="true"]').innerText()).trim() === companyName, "and the open company has the tick");
+  await shot("42-company-menu.png");
+  await page.keyboard.press("Escape");
+  check((await menu().count()) === 0, "Escape closes the menu");
+  const other = heldSample === "kopi-kakis" ? { id: "drama-mama", name: "Drama Mama", members: 17 } : { id: "kopi-kakis", name: "Kopi Kaki Co.", members: 19 };
+  const mainFile = fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8"), mainPlanner = fs.readFileSync(path.join(dataDir, "planner.json"), "utf8");
+  check(await pick(other.name), `choosing ${other.name} opens it with nothing to confirm`);
+  const entry = list().companies.find((c) => c.sample === other.id && c.id !== "main");
+  const inside = (file) => JSON.parse(fs.readFileSync(path.join(dataDir, "companies", entry.id, file), "utf8"));
+  check(!!entry && list().active === entry.id && (await until(() => inside("workforce.json").members.length === other.members && inside("runs.json").length > 0, 6000)) && inside("workforce.json").sample === other.id && inside("planner.json").items.length > 0
+    && (await page.locator("[data-company-switch]").innerText()).trim() === other.name, `it has its ${other.members} members, its tasks and its finished work`);
+  check(JSON.stringify(JSON.parse(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")).members) === JSON.stringify(JSON.parse(mainFile).members) && fs.readFileSync(path.join(dataDir, "planner.json"), "utf8") === mainPlanner, "and the own company is as it was");
+  await page.locator("[data-company-switch]").click();
+  await menu().waitFor();
+  check((await menu().locator('[aria-checked="true"]').innerText()).trim() === other.name, "the tick is at the sample");
+  await shot("42-sample-from-menu.png");
+  await page.keyboard.press("Escape");
+  check(await pick(companyName) && list().active === "main" && team().members.length === membersBefore, "the own company opens from the same menu");
+  const count = list().companies.length;
+  check(await pick(other.name) && list().companies.length === count && list().active === entry.id, "choosing the sample again opens the same one, not another copy");
+  // Spec section 50: the same from the cards on Company Profile.
+  await nav("Company Profile");
+  check((await page.locator("[data-company-row]").count()) === count && (await page.locator(`[data-sample-card="${other.id}"]`).innerText()).includes("Loaded here"), "every company is a card on Company Profile, and the sample's card says it is loaded here");
+  await shot("50-sample-company.png");
+  const pressed = async (button) => {
+    const gone = new Promise((r) => app.process().once("exit", r));
+    await button.click();
+    const ok = await Promise.race([gone.then(() => true), sleep(15000).then(() => false)]);
+    await app.close().catch(() => {});
+    if (ok) ({ app, page } = await start());
+    return ok;
+  };
+  check(await pressed(page.locator("[data-company-row]", { hasText: companyName }).getByRole("button", { name: "Open", exact: true })) && list().active === "main", "Open on the own company's card goes back");
+  await nav("Company Profile");
+  check((await page.locator(`[data-sample-card="${other.id}"] [data-sample-open]`).innerText()) === "Open again" && await pressed(page.locator(`[data-sample-card="${other.id}"] [data-sample-open]`)) && list().active === entry.id, "and the sample's card opens the sample again");
+  check(await pick(companyName), "and back");
 }
 const exited = new Promise((r) => app.process().once("exit", r));
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());

@@ -183,7 +183,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 </select>
                 {onSub
                   ? <small data-runs-on-note>{notReady(onSub.kind, state.subscriptions[onSub.kind]) || `${draft.name.trim() || "This agent"} works through ${onSub.app} on ${thisComputer}, on your ${onSub.title.toLowerCase()}: no API key is needed, and its work counts towards that plan's limits.`} On a phone it runs on the model below with an API key.</small>
-                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or ChatGPT subscription instead, set it up in Settings ▸ AI subscriptions.</small>}
+                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or OpenAI subscription instead, set it up in Settings ▸ AI models.</small>}
               </label>
               <div className="pair">
                 {!onSub && <label>Provider

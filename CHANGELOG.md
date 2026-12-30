@@ -2,15 +2,29 @@
 
 ## [Unreleased]
 
-Every workflow shows how it is doing, and when it runs, without opening it.
+Settings in tabs, the AI set up in two steps, companies and samples one press away, and workflows that show how they are doing.
 
 ### Added
+- **Settings ▸ AI models is made new.** Eight cards: Claude subscription, Claude API key, OpenAI subscription, OpenAI API key, and the keys
+  of DeepSeek, Kimi, GLM and OpenRouter. Each says whether it is ready. Press one, connect it, and its models are there at once: press
+  the model you want and new agents run on it. At the top is always what new agents run on, and whether it works.
+- **Connect** saves an API key and tries it in one press. The first one that works is put in use by itself.
+- **The microphone in the chat box works with LahLah Voice on a Mac**: one press starts dictation, a second press ends it, and your words
+  are typed in the box. It needs LahLah Voice 1.2.0. On Windows the button shows how to speak, as before.
+- **The company's name at the top of the sidebar is a menu.** It lists your companies and, under **Sample companies**, Kopi Kaki
+  Co. and Drama Mama. Choose a sample and it opens already filled, as a company of its own: nothing is asked and nothing of your
+  company is replaced. **Add or manage companies…** opens the window with Open, Remove and New company.
 - **Agentic workflows ▸ Workflow: status and last executions.** Each workflow shows Running, Completed, Failed, Stopped or Not run
   yet, when it last ran and how long that took, and up to 7 marks for its last executions. A failed one says why. Click the
   status to open its executions.
 - **One line for all of them** above the list, for example "10 workflows: 1 running, 8 completed, 1 failed".
 
 ### Changed
+- **Settings has tabs**: AI models, Agents, General, Data and About. A tab with something to do has a dot.
+- **Company Profile**: your companies and the sample companies are cards that say what is in them, in place of three boxes of buttons.
+- **Pages use the whole window.** When you close the AI assistant, the page takes its room.
+- "ChatGPT subscription" is now called "OpenAI subscription". It is the same thing: your ChatGPT plan, through Codex.
+- A company whose sample data was cleared no longer keeps the sample's name.
 - **The times of a workflow are in words**: "Every day at 9:00, 12:00 and 15:00" instead of "Cron 0 9,12,15 * * *".
 
 ## [4.21.0] — 2026-12-31

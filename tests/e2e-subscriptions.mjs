@@ -1,4 +1,4 @@
-// End-to-end run of the real app with agents on a Claude and a ChatGPT subscription (spec section 15). The two
+// End-to-end run of the real app with agents on a Claude and an OpenAI subscription (spec sections 15 and 50). The two
 // programs are stand-ins (tests/fakeCli.mjs) that never reach a model or the internet, and the app has its own
 // data folder and a mock keychain. No API key is set anywhere in this run.
 //   npm run e2e   (runs after tests/e2e.mjs; screenshots go to $LAHLAH_OPC_E2E_OUT or a temp folder)
@@ -76,35 +76,39 @@ const finished = (id) => until(async () => {
 }, 30000);
 const thisComputer = process.platform === "darwin" ? "this Mac" : "this PC";
 
-// 1. Settings starts with AI subscriptions
-await nav("Settings");
-const subs = page.locator("[data-subscriptions]");
-const row = (kind) => subs.locator(`section[data-subscription="${kind}"]`);
-await row("claude-code").locator("[data-subscription-status]", { hasText: "Signed in" }).waitFor();
-check((await page.locator(".settings h2").allInnerTexts()).slice(0, 2).join("|") === "AI subscriptions|AI models"
-  && (await subs.locator("section b").allInnerTexts()).join("|") === "Claude subscription|ChatGPT subscription"
-  && (await row("claude-code").locator(".provider-head small").innerText()) === `Through Claude Code on ${thisComputer}`, "Settings starts with AI subscriptions: Claude subscription and ChatGPT subscription, each through its program on this computer");
-check((await row("claude-code").locator("[data-subscription-status]").innerText()) === "Signed in, Max plan" && (await row("codex").locator("[data-subscription-status]").innerText()) === "Not signed in",
-  "Claude Code is signed in with the plan's name, and Codex is Not signed in");
-const codexSteps = (await row("codex").locator("ol li").allInnerTexts()).join(" | ");
-check(/run codex login and sign in/.test(codexSteps) && /Press Check again/.test(codexSteps) && !/Install Codex/.test(codexSteps) && /(Terminal|PowerShell)/.test(codexSteps), `a program that is not signed in shows how to sign in: ${codexSteps}`);
+// 1. Settings ▸ AI models: the subscription that is signed in is ready, with its models
+const settings = async (tab = "AI models") => {
+  await nav("Settings");
+  await page.locator(".settings [role=tab]").filter({ hasText: new RegExp(`^${tab}`) }).click();
+};
+const ai = page.locator("[data-ai-models]");
+const card = (id) => ai.locator(`[data-ai-option="${id}"]`);
+const open = (id) => ai.locator(`[data-ai-open="${id}"]`);
+await settings();
+await card("claude-code").locator("[data-ai-state]", { hasText: "Signed in, Max plan" }).waitFor();
+check((await card("codex").locator("[data-ai-state]").innerText()) === "Not signed in" && await open("claude-code").isVisible(), "the subscription that is signed in is ready and open by itself, and the other says Not signed in");
+check((await open("claude-code").locator("[data-subscription-status]").innerText()).trim() === `Signed in, Max plan, through Claude Code on ${thisComputer}. No API key is needed.` && (await open("claude-code").locator("ol li").count()) === 0
+  && (await open("claude-code").locator("[data-model]:not(:disabled)").count()) === 4 && (await ai.locator("[data-default-model]").getAttribute("data-works")) === "false" && /Claude subscription is ready on/.test(await ai.locator("[data-default-model]").innerText()),
+  "it shows no steps, its models can be pressed, and the top says it is ready to be chosen");
 const first = await state();
 check(!/owner@example\.test|Made-up Org/.test(await page.content()) && !/owner@example\.test|Made-up Org|claude\.ai/.test(JSON.stringify(first.subscriptions)) && JSON.stringify(first.subscriptions) === '{"claude-code":{"state":"ready","plan":"Max"},"codex":{"state":"signedOut"}}',
   "the window is told only ready or not and the plan's name: nothing else of the sign-in");
-check(/never reads, stores or shows your sign-in/.test(await subs.innerText()) && /counts towards the plan's usage limits/.test(await subs.innerText()), "it says the app never reads the sign-in, and that the work counts towards the plan");
+const about = await open("claude-code").locator("[data-subscriptions-about]").innerText();
+check(/never reads, stores or shows your sign-in/.test(about) && /counts towards the plan's usage limits/.test(about.replace("count towards", "counts towards")), "it says the app never reads the sign-in, and that the work counts towards the plan");
 await shot("sub-1-settings.png");
-
-const runsOn = page.getByLabel("New agents are powered by");
-check((await runsOn.locator("option").allInnerTexts()).join("|") === `API key|Claude subscription|ChatGPT subscription (not ready on ${thisComputer})` && await runsOn.locator('option[value="codex"]').isDisabled()
-  && (await runsOn.inputValue()) === "api", "new agents run on an API key until chosen otherwise; a subscription that is not ready cannot be picked");
+await card("codex").click();
+const codexSteps = (await open("codex").locator("ol li").allInnerTexts()).join(" | ");
+check(/run codex login and sign in/.test(codexSteps) && /Press Check again/.test(codexSteps) && !/Install Codex/.test(codexSteps) && /(Terminal|PowerShell)/.test(codexSteps) && (await open("codex").locator("[data-model]:not(:disabled)").count()) === 0,
+  `a program that is not signed in shows how to sign in, and its models wait: ${codexSteps}`);
 fake.script({});
-await subs.getByRole("button", { name: "Check again" }).click();
-check(await until(async () => (await row("codex").locator("[data-subscription-status]").innerText()) === "Signed in with ChatGPT", 8000) && /^Checked at /.test(await subs.locator("[data-subscriptions-note]").innerText())
-  && !(await runsOn.locator('option[value="codex"]').isDisabled()), "after signing in, Check again shows Codex as signed in and it can be picked");
-await runsOn.selectOption("claude-code");
-check(await until(() => readJson("device.json").defaultRunner === "claude-code", 4000) && (await page.getByLabel("Default model provider").count()) === 0
-  && /New AI agents start on Claude subscription · Claude Haiku 5\.5\./.test(await page.locator("[data-default-note]").innerText()) && !/API key/.test(await page.locator("[data-default-note]").innerText()),
-  "choosing the Claude subscription for new agents is kept on this computer, offers Claude's models and asks for no key");
+await open("codex").getByRole("button", { name: "Check again" }).click();
+check(await until(async () => /^(Signed in with ChatGPT|In use)$/.test(await card("codex").locator("[data-ai-state]").innerText()), 8000) && /^Checked at /.test(await open("codex").locator("[data-subscriptions-note]").innerText()), "after signing in, Check again shows Codex as signed in");
+check(await until(() => readJson("device.json").defaultRunner === "codex" && readJson("device.json").defaultModel?.model === "gpt-6.2-sol", 4000) && (await ai.locator('[data-model][aria-checked="true"]').getAttribute("data-model")) === "gpt-6.2-sol",
+  "nothing worked before, so new agents now run on the one that was just connected, on its first model");
+await card("claude-code").click();
+await open("claude-code").locator('[data-model="claude-haiku-5-5"]').click();
+check(await until(() => readJson("device.json").defaultRunner === "claude-code", 4000) && await until(async () => (await ai.locator("[data-default-note]").innerText()) === "Claude subscription · Claude Haiku 5.5", 4000) && (await card("claude-code").locator("[data-ai-state]").innerText()) === "In use",
+  "pressing a model of the Claude subscription puts it in use for new agents, kept on this computer");
 await shot("sub-2-default.png");
 
 // 2. A new team starts on the subscription; cards say so
@@ -123,15 +127,15 @@ check((await page.locator('[data-member="Nova"] .clip').first().innerText()) ===
 await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
 const pick = dialog.getByLabel("Powered by");
-check((await pick.inputValue()) === "claude-code" && (await pick.locator("option").allInnerTexts()).join("|") === "API key|Claude subscription|ChatGPT subscription"
+check((await pick.inputValue()) === "claude-code" && (await pick.locator("option").allInnerTexts()).join("|") === "API key|Claude subscription|OpenAI subscription"
   && (await dialog.getByRole("button", { name: "Load models" }).count()) === 0 && /works through Claude Code on this (Mac|PC), on your claude subscription: no API key is needed/.test(await dialog.locator("[data-runs-on-note]").innerText()),
   "the editor has Powered by, with the three choices, and says no API key is needed");
 await pick.selectOption("codex");
-check((await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.2 Sol" && /works through Codex/.test(await dialog.locator("[data-runs-on-note]").innerText()), "choosing the ChatGPT subscription offers its own models");
+check((await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.2 Sol" && /works through Codex/.test(await dialog.locator("[data-runs-on-note]").innerText()), "choosing the OpenAI subscription offers its own models");
 await shot("sub-3-editor.png");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
-check(member("Nova").runner === "codex" && member("Nova").model.provider === "openai" && (await page.locator('[data-member="Nova"] .clip').first().innerText()) === "ChatGPT subscription · GPT-6.2 Sol", "Nova now runs on the ChatGPT subscription");
+check(member("Nova").runner === "codex" && member("Nova").model.provider === "openai" && (await page.locator('[data-member="Nova"] .clip').first().innerText()) === "OpenAI subscription · GPT-6.2 Sol", "Nova now runs on the OpenAI subscription");
 
 // 4. A task: Atlas (Claude Code) hands a part to Nova (Codex); no API key exists
 fake.script({ claude: { calls: [{ name: "delegate_task", input: { to: "Nova", task: "Find three facts about kites." } }, { name: "board_add", input: { title: "Order kite string" } }], answer: "Atlas: {results}" }, codex: { answer: "Nova on Codex read “{task}”." } });
@@ -169,9 +173,10 @@ check(stopped && stopped.status === "failed" && stopped.error === "You stopped t
 
 // 6. A program that is signed out fails the run with one sentence
 fake.script({ codex: { signedOut: true } });
-await nav("Settings");
-await subs.getByRole("button", { name: "Check again" }).click();
-await row("codex").locator("[data-subscription-status]", { hasText: "Not signed in" }).waitFor();
+await settings();
+await card("codex").click();
+await open("codex").getByRole("button", { name: "Check again" }).click();
+await card("codex").locator("[data-ai-state]", { hasText: "Not signed in" }).waitFor();
 const direct = await page.evaluate((id) => window.workforce.run(id, "Are you there?"), member("Nova").id);
 const failed = direct.ok && await finished(direct.value);
 check(failed && failed.status === "failed" && failed.error === "Codex is not signed in. In a terminal, run: codex login", `a signed-out program fails the run with what to do: ${failed && failed.error}`);
@@ -183,7 +188,7 @@ await dialog.getByRole("button", { name: "Cancel" }).click();
 
 // 6b. The switch that lets a subscription's program use the shell, off unless switched on
 const shell = page.getByRole("switch", { name: "Agents on a subscription may use the shell and edit files" });
-await nav("Settings");
+await settings("Agents");
 check((await shell.getAttribute("aria-checked")) === "false" && readJson("device.json").subscriptionFullAccess !== true, "agents on a subscription may not use the shell or change files unless the owner switches it on");
 await shell.click();
 check(await until(() => readJson("device.json").subscriptionFullAccess === true, 4000), "the switch is kept on this computer");
@@ -191,11 +196,14 @@ await shell.click();
 await until(() => readJson("device.json").subscriptionFullAccess === false, 4000);
 check((await page.getByLabel("Coordinator").locator("option").count()) === 5 && (await page.locator("[data-coordinator]").getAttribute("data-coordinator")) === member("Atlas").id, "Settings names the coordinator and offers the active agents");
 
-// 7. "Use this for all AI agents…" can put everyone back on an API key
-await nav("Settings");
-await runsOn.selectOption("api");
+// 7. "Use for all AI agents…" can put everyone back on an API key
+await settings();
+// The address is a closed port of this computer, so the made-up key never leaves it.
+await page.evaluate(async () => { await window.workforce.setDevice({ baseUrls: { anthropic: "http://127.0.0.1:9" } }); await window.workforce.setSecret("provider:anthropic", "made-up-key"); });
+await card("anthropic").click();
+await open("anthropic").locator('[data-model="claude-haiku-5-5"]:not(:disabled)').click();
 await until(() => readJson("device.json").defaultRunner === "api", 4000);
-await page.locator("[data-use-runner-for-all]").click();
+await ai.locator("[data-use-for-all]").click();
 check(/This changes 5 AI agents to Claude · /.test(await dialog.locator("[data-apply-all-preview]").innerText()) && /on Claude subscription · /.test(await dialog.locator("[data-apply-all-preview]").innerText()), "“use for all AI agents” also changes what they run on, and says from what");
 await dialog.getByRole("button", { name: /^Change 5 agents/ }).click();
 await dialog.waitFor({ state: "detached" });

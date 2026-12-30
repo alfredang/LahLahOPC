@@ -144,7 +144,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     case "team.sample": {
       const sample = sampleInfo(op.sample);
       if (!sample) return fail("That sample company is not known.");
-      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Settings ▸ Team file to replace them.");
+      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Settings ▸ Data to replace them.");
       return done(withSample(sampleCompany(team, sample, iso(), model), sample.id));
     }
     case "member.template": {

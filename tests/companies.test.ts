@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Companies } from "../electron/companies";
-import { MAIN_COMPANY, PROFILE_SCHEMA, addCompany, companyFolder, companyLabel, firstList, nameCompany, openCompany, profileFileName, profileFileText, readCompanies, readProfileFile, removeCompany } from "../shared/workforce/companies";
+import { MAIN_COMPANY, PROFILE_SCHEMA, addCompany, companyFolder, companyLabel, firstList, markCompany, nameCompany, openCompany, ownCompanies, profileFileName, profileFileText, readCompanies, readProfileFile, removeCompany, sampleEntry } from "../shared/workforce/companies";
 import { emptyTeam, serializeTeam } from "../shared/workforce/team";
 
 const NOW = "2026-12-30T08:00:00.000Z";
@@ -63,6 +63,38 @@ describe("the list of companies", () => {
     const list = nameCompany(firstList(NOW), MAIN_COMPANY, "Kopi Kaki Co.");
     expect(nameCompany(list, MAIN_COMPANY, "  ")).toBe(list);
     expect(nameCompany(list, MAIN_COMPANY, "Kopi Kaki Co.")).toBe(list);
+  });
+});
+
+describe("sample companies in the menu", () => {
+  const IDS = ["kopi-kakis", "drama-mama"];
+
+  it("adds a sample beside an own company of the same name, and finds it again by its mark", () => {
+    const mine = nameCompany(firstList(NOW), MAIN_COMPANY, "Kopi Kaki Co.");
+    const added = addCompany(mine, "Kopi Kaki Co.", "ab12cd34", NOW, "kopi-kakis");
+    if (!added.ok) throw new Error(added.error);
+    expect(added.value.companies[1]).toEqual({ id: "ab12cd34", name: "Kopi Kaki Co.", createdAt: NOW, sample: "kopi-kakis" });
+    expect(sampleEntry(added.value.companies, "kopi-kakis")?.id).toBe("ab12cd34");
+    expect(sampleEntry(added.value.companies, "drama-mama")).toBeUndefined();
+    expect(ownCompanies(added.value.companies, IDS).map((c) => c.id)).toEqual([MAIN_COMPANY]);
+    expect(readCompanies(JSON.parse(JSON.stringify(added.value)), NOW)).toEqual(added.value);
+  });
+
+  it("marks a sample loaded in place, and takes the mark and its name away when it is cleared", () => {
+    const named = nameCompany(firstList(NOW), MAIN_COMPANY, "Kopi Kaki Co.");
+    const marked = markCompany(named, MAIN_COMPANY, "kopi-kakis", "Kopi Kaki Co.");
+    expect(ownCompanies(marked.companies, IDS)).toEqual([]);
+    expect(markCompany(marked, MAIN_COMPANY, "kopi-kakis", "Kopi Kaki Co.")).toBe(marked);
+    const cleared = markCompany(marked, MAIN_COMPANY, undefined, "");
+    expect(cleared.companies).toEqual([{ id: MAIN_COMPANY, name: "", createdAt: NOW }]);
+    expect(companyLabel(cleared.companies[0])).toBe("My company");
+    expect(markCompany(marked, MAIN_COMPANY, undefined, "Sunrise Bakes").companies[0].name).toBe("Sunrise Bakes");
+    expect(markCompany(named, MAIN_COMPANY, undefined, "")).toBe(named);
+  });
+
+  it("keeps every company within reach: a second one with the same mark, and one with an unknown mark, are own companies", () => {
+    const companies = [{ id: "a", sample: "kopi-kakis" }, { id: "b", sample: "kopi-kakis" }, { id: "c", sample: "old-sample" }, { id: "d" }];
+    expect(ownCompanies(companies, IDS).map((c) => c.id)).toEqual(["b", "c", "d"]);
   });
 });
 

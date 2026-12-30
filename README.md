@@ -26,10 +26,10 @@ add to.
   agent (A2A).
 - **Your choice of model per agent**: Claude (Haiku 5.5 by default, Opus, Sonnet, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
-- **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
-  model for new agents, and put every AI agent on it with one button.
-- **Or no API key at all**: an agent can work on your Claude or ChatGPT subscription, through Claude Code or Codex on your
-  computer ([how](#use-your-claude-or-chatgpt-subscription)).
+- **Set up the AI in a minute**: in **Settings ▸ AI models** choose one of eight cards (a Claude or OpenAI subscription, or an API key
+  of Claude, OpenAI, DeepSeek, Kimi, GLM or OpenRouter), connect it, and press the model you want.
+- **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
+  computer ([how](#use-your-claude-or-openai-subscription)).
 - **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
@@ -95,10 +95,10 @@ then in this app import that file in **Settings**. Tasks and appointments do not
 it? Your earlier data is still on the Mac: install
 [version 4.2](https://github.com/alfredang/tialahlahopc/releases/tag/v4.2) again to open and export it.
 
-## Use your Claude or ChatGPT subscription
+## Use your Claude or OpenAI subscription
 
 An agent can work on a subscription you already pay for, with no API key. LahLah OPC starts the subscription's own program on your
-computer, **Claude Code** for a Claude subscription or **Codex** for a ChatGPT subscription, and that program talks to the model.
+computer, **Claude Code** for a Claude subscription or **Codex** for an OpenAI subscription (your ChatGPT plan), and that program talks to the model.
 API keys still work, and you can mix them: one agent on a subscription, another on a key.
 
 **1. Install the program and sign in.**
@@ -106,19 +106,18 @@ API keys still work, and you can mix them: one agent on a subscription, another 
 | | Windows (PowerShell) | Mac (Terminal) |
 |---|---|---|
 | Claude subscription | `irm https://claude.ai/install.ps1 \| iex` then `claude auth login` | `curl -fsSL https://claude.ai/install.sh \| bash` then `claude auth login` |
-| ChatGPT subscription | `npm install -g @openai/codex` then `codex login` (needs [Node.js](https://nodejs.org)) | `npm install -g @openai/codex` then `codex login` |
+| OpenAI subscription | `npm install -g @openai/codex` then `codex login` (needs [Node.js](https://nodejs.org)) | `npm install -g @openai/codex` then `codex login` |
 
 Sign in with the account that has the subscription, then open a new terminal window so the program is found.
 
-**2. Check it in LahLah OPC.** Open **Settings**. **AI subscriptions** at the top shows *Not installed*, *Not signed in* or
-*Signed in* (with the plan's name when the program gives it) for each, with these same steps. Press **Check again** after you
-install or sign in.
+**2. Check it in LahLah OPC.** Open **Settings ▸ AI models** and press the card **Claude subscription** or **OpenAI subscription**. It shows
+*Not installed*, *Not signed in* or *Signed in* (with the plan's name when the program gives it), with these same steps. Press
+**Check again** after you install or sign in.
 
-**3. Choose it for an agent.** In the agent's editor, set **Powered by** to *Claude subscription* or *ChatGPT subscription*. To start
-every new agent on it, choose it under **New agents are powered by** in Settings ▸ AI subscriptions; **Use this for all AI agents…**
-moves the agents you have. The cards of the org chart and the agent list say what each agent runs on.
+**3. Press the model you want.** New agents then run on it; **Use for all AI agents…** moves the agents you have. One agent can have its
+own: set **Powered by** in its editor. The cards of the org chart and the agent list say what each agent runs on.
 
-**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Settings ▸ Agents on this computer ▸
+**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Settings ▸ Agents ▸
 Agents on a subscription may use the shell and edit files** lets it run commands and change files on this computer without asking.
 Leave it off unless you want that.
 
@@ -161,8 +160,9 @@ What to know:
   pays and how often) and what the business does once, on the Company page at the top of the sidebar (Company Profile).
   Every agent reads it before each task.
 - **Several companies.** One app can hold more than one company, each with its own CEO, workforce, projects, tasks,
-  memory, settings and API keys. Press the company's name at the top of the sidebar, or **Companies…** on Company
-  Profile, to add one or open another. One company is open at a time: the app starts again on the one you open, and only
+  memory, settings and API keys. Choose one from the menu under the company's name at the top of the sidebar; **Add or
+  manage companies…** there, or **Companies…** on Company Profile, adds and removes them. The menu also has the **sample
+  companies**, Kopi Kaki Co. and Drama Mama: choose one and it opens already filled, and your own company stays as it is. One company is open at a time: the app starts again on the one you open, and only
   its agents and scheduled jobs run. A removed company's files are kept in the folder "removed companies".
 - **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it

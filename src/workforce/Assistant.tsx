@@ -3,7 +3,7 @@
 import { Mic, Plus, Send, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, STARTERS, VOICE_PAGE, assistantInput, chatTargets, emptyHint, isAssistantKey, keepTurns, readTarget, readTurns, sendCheck, speakHint, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, type ChatTurn } from "../../shared/workforce/assistant";
+import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, assistantInput, chatTargets, emptyHint, isAssistantKey, keepTurns, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { useShell } from "./ui";
@@ -77,7 +77,17 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
+  // On a Mac the microphone starts and stops LahLah Voice; on Windows it shows the keys to hold (spec section 44).
   const [speaking, setSpeaking] = useState(false);
+  const [voice, setVoice] = useState<VoiceState>("idle");
+  useEffect(() => window.planner.voice.onChange(setVoice), []);
+  const speak = () => {
+    box.current?.focus();
+    if (!mac) return setSpeaking(!speaking);
+    void window.planner.voice.toggle().then(setVoice, () => setVoice("noAnswer"));
+  };
+  const said = mac ? voiceText(voice) : speaking ? SPEAK_WINDOWS : "";
+  const micOn = mac ? voice === "listening" || voice === "working" : speaking;
   const { agents, crews } = chatTargets(team);
   const target = readTarget(team, picked);
   const agent = target?.member ?? null, crew = target?.kind === "team" ? target.crew : null;
@@ -203,12 +213,12 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
                 e.preventDefault();
                 void send();
               }} />
-            <button type="button" className="icon as-mic" data-assistant-mic aria-label="Speak" aria-pressed={speaking} title="Speak into the box" onClick={() => { setSpeaking(!speaking); box.current?.focus(); }}><Mic size={16} /></button>
+            <button type="button" className="icon as-mic" data-assistant-mic data-voice={voice} aria-label="Speak" aria-pressed={micOn} title={micOn ? "Stop and type what you said" : "Speak into the box"} disabled={voice === "starting"} onMouseDown={(e) => e.preventDefault()} onClick={speak}><Mic size={16} /></button>
             <button className="btn primary" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || !!pending || sending}><Send size={14} /></button>
           </form>
-          {speaking && (
+          {said && (
             <p className="hint as-speak" role="status" data-assistant-speak>
-              {speakHint(mac)} <button type="button" className="link" onClick={() => void window.planner.openLink(VOICE_PAGE)}>Get LahLah Voice</button>
+              {said} {(!mac || voice === "missing" || voice === "noAnswer") && <button type="button" className="link" onClick={() => void window.planner.openLink(VOICE_PAGE)}>Get LahLah Voice</button>}
             </p>
           )}
         </>
