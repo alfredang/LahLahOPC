@@ -147,6 +147,11 @@ describe("spec section 11: business profile, soul, memory, model choices, templa
     expect([back.company.about, back.company.vision]).toEqual(["We sell kites.", "A kite in every school."]);
     raw.company.vision = "x".repeat(2500);
     expect(parseTeam(JSON.stringify(raw)).company.vision).toHaveLength(2000);
+    // Spec section 41: the revenue model is kept and cut in the same way, and left out when blank.
+    Object.assign(raw.company, { revenueModel: "r".repeat(2500) });
+    expect(parseTeam(JSON.stringify(raw)).company.revenueModel).toHaveLength(2000);
+    Object.assign(raw.company, { revenueModel: "  " });
+    expect("revenueModel" in parseTeam(JSON.stringify(raw)).company).toBe(false);
     expect([back.members[1].soul, back.members[1].memory]).toEqual(["# Atlas\nCalm.", [{ at: "2026-12-20T03:00:00Z", text: "Short reports", later: true }]]);
   });
 

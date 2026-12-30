@@ -12,6 +12,7 @@ import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type Bu
 import { LearnedSkills, Memory } from "./Memory";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
+import { ConfirmButton } from "./ConfirmButton";
 import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret } from "./ui";
 
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
@@ -326,6 +327,12 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
         <footer>
           <span className="problem" role="alert">{error}</span>
+          {/* Also here, because a box on the org chart opens this editor and the chart has no other place to remove someone. */}
+          {!isNew && ceo?.id !== member.id && (
+            <span data-editor-delete title={agent ? `${member.name}'s memory, scheduled jobs and onboarding go with it. To pause it and keep everything, switch it off instead.` : undefined}>
+              <ConfirmButton label={agent ? "Terminate" : "Remove"} onConfirm={async () => { if (await attempt(window.workforce.edit({ type: "member.delete", id: member.id }), setError)) onClose(); }} />
+            </span>
+          )}
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={busy}>Save</button>
         </footer>

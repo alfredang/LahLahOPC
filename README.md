@@ -42,10 +42,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc_windows/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.6.0
+· Windows 10 or 11, 64-bit · version 4.16.1
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.6.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.16.1
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
@@ -111,11 +111,12 @@ it? Your earlier data is still on the Mac: install
   task, and it is not counted as a task.
 - **Responsibilities and knowledge base.** Say what each person and agent answers for. Give an agent texts to look things
   up in, such as a price list or a policy: it sees the titles and opens or searches a text when it needs it.
-- **Company.** Write the company name, mission, vision and what the business does once, on the Company page at the top
-  of the sidebar (Company Profile). Every agent reads it before each task.
+- **Company.** Write the company name, mission, vision, revenue model (how the company earns: what it charges for, who
+  pays and how often) and what the business does once, on the Company page at the top of the sidebar (Company Profile).
+  Every agent reads it before each task.
 - **The sidebar.** Company: Company Profile, Settings, Company Ontology and Company Memory. CEO: CEO Update, CEO Goal
-  and CEO Notes. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, then
-  Tasks. Then Schedules (Scheduled jobs, Appointments, Today, Calendar, Archive), Workflows (Agentic workflows) and
+  and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, then
+  Tasks. Then Schedules (Scheduled jobs, Archive), Workflows (Agentic workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
 - **AI assistant** (the button at the right of the top bar, or Ctrl+J, ⌘J on a Mac). A panel opens at the right of the
@@ -169,7 +170,7 @@ it? Your earlier data is still on the Mac: install
   or choose "Assign to" on its row, which then says who is working on it and who did it. A task goes to a team, to one
   agent alone, or to a person, who gets it as a card on the board. **Executions** on the row lists every time the task
   was run, with its steps, in the same table as a scheduled workflow. Appointments are not here: they are under
-  Schedules.
+  CEO.
 - **Sample companies.** Kopi Kaki Co. and Drama Mama fill every page (goals with two loops that wait for you, projects
   and their tasks, Company Ontology with customers, suppliers, processes and policies, memory, CEO notes, a team,
   skills, connectors, agentic workflows and finished runs), so you can see what each page is for before you build your
@@ -177,7 +178,8 @@ it? Your earlier data is still on the Mac: install
   baristas who are people, and three teams of AI agents that each work in another way (Social media marketing as Hub &
   Spoke, Video production as Kanban, Business development as A2A). Each team has a finished task, so **Tasks ▸ Live
   team** draws a ring, a board and a circle. Every name in them is made up, the connectors are switched off and the
-  workflows are paused. **Settings ▸ Team file ▸ Clear sample data** removes the sample and leaves a new, empty team,
+  workflows are paused. Load one from the **Sample companies** card on Company Profile (or Settings ▸ Team file).
+  **Settings ▸ Team file ▸ Clear sample data** removes the sample and leaves a new, empty team,
   so you can try the other one; your own tasks, settings and API keys stay.
 - **Live team** (a view of Tasks). The floor is drawn the way the task ran: the org chart for Everyone, the lead in the
   middle with a spoke to each member for Hub & Spoke, a circle for A2A, and the board's columns with cards that slide
@@ -226,10 +228,12 @@ it? Your earlier data is still on the Mac: install
   The page shows where each agent stands (Not onboarded, Onboarding…, Confirmed, or Pages changed when a page was
   changed after it confirmed) and its onboarding runs.
 - **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
-  removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead".
+  removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead". The
+  editor of an agent or a person has the same button (Terminate or Remove) at its foot. A ready-made role is listed by
+  its role (Finance, Marketing…), and you name the agent yourself.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Appointments** (under Schedules). Appointments, a calendar and reminders. Agents with the Planner tool can
+- **Appointments** (under CEO). Appointments, a calendar and reminders. Agents with the Planner tool can
   read it and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.

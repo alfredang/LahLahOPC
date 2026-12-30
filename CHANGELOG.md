@@ -8,6 +8,23 @@
 - **Sample companies are on Company Profile too.** With a team already in place, "Load a sample company…" was only at the end of
   Settings, under Team file. It asks before it replaces your team, as before.
 
+- **Appointments, Today and Calendar are in the CEO section** of the sidebar, after CEO Notes: they are the CEO's own diary.
+  Schedules keeps Scheduled jobs and Archive.
+
+### Added
+- **Revenue model** on Company Profile, after Vision: how the company earns. Every agent reads it before each task. Both sample
+  companies have one.
+
+### Fixed
+- **A change that would not save on some Windows PCs.** Learners reported that they could not delete or update an agent or change
+  the org chart. When a virus scanner or the search indexer held the team file for a moment, the save failed at once. The app now
+  tries again for about a second and a half and then writes the file in place, and a save that still fails names the system's
+  error code. Not reproduced on a Windows PC here: the cause was found by reading the code, and the fix is tested with a stand-in.
+
+### Added
+- **Terminate or Remove in the editor.** A box on the org chart opens the editor, which had no way to delete the member; that
+  was only on the Agent and Human pages. The button asks once more before it deletes. The CEO cannot be removed.
+
 ## [4.16.0] — 2026-12-30
 
 A workflow is drawn as a flowchart, and its executions show the workflow's own steps, as in TIA LahLah OPC.

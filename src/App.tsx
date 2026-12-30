@@ -213,6 +213,14 @@ export function App() {
       {query && <button className="icon" aria-label="Clear search" onClick={() => setQuery("")}><X size={14} /></button>}
     </label>
   );
+  const plannerRow = ({ type, title, icon: Icon }: (typeof views)[number]) => {
+    const count = type === "calendar" || type === "archive" ? 0 : itemsFor({ type }, data.items, now).length;
+    return (
+      <button key={type} className="nav" aria-current={!area && !query && view.type === type ? "page" : undefined} onClick={() => go({ type })}>
+        <Icon size={16} />{title}{count > 0 && <span className="count">{count}</span>}
+      </button>
+    );
+  };
   const areaRow = ({ id, title, icon: Icon }: (typeof AREA_VIEWS)[number]) => (
     <button key={id} className="nav" aria-current={area === id && !openGroup ? "page" : undefined} onClick={() => openArea(id)}>
       <Icon size={16} />{title}{id === "tasks" && todos.length > 0 && <span className="count">{todos.length}</span>}
@@ -251,6 +259,8 @@ export function App() {
         ))}
         {heading("CEO")}
         {unfolded("CEO") && CEO_VIEWS.map(areaRow)}
+        {/* The CEO's own diary: appointments, today and the calendar (spec section 36). */}
+        {unfolded("CEO") && views.filter((v) => v.type !== "archive").map(plannerRow)}
         {heading("Workforce")}
         {unfolded("Workforce") && WORKFORCE_VIEWS.map((v) => {
           const groups = v.id === "human" || v.id === "agent" ? groupsOf(workforce.team, v.id) : [];
@@ -273,14 +283,7 @@ export function App() {
         {unfolded("Work") && WORK_VIEWS.map(areaRow)}
         {heading("Schedules")}
         {unfolded("Schedules") && SCHEDULE_VIEWS.map(areaRow)}
-        {unfolded("Schedules") && views.map(({ type, title, icon: Icon }) => {
-          const count = type === "calendar" || type === "archive" ? 0 : itemsFor({ type }, data.items, now).length;
-          return (
-            <button key={type} className="nav" aria-current={!area && !query && view.type === type ? "page" : undefined} onClick={() => go({ type })}>
-              <Icon size={16} />{title}{count > 0 && <span className="count">{count}</span>}
-            </button>
-          );
-        })}
+        {unfolded("Schedules") && views.filter((v) => v.type === "archive").map(plannerRow)}
         {heading("Workflows")}
         {unfolded("Workflows") && WORKFLOW_VIEWS.map(areaRow)}
         {heading("Plugins")}

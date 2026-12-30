@@ -95,7 +95,7 @@ export function companyTeam(base: Team, model?: ModelChoice): Team {
 /** One made-up company of shared/workforce/samples.json, which the iPhone, iPad and native Mac apps also read. */
 export interface Sample {
   id: string; title: string; summary: string;
-  company: { name: string; mission: string; vision: string; about: string };
+  company: { name: string; mission: string; vision: string; revenueModel: string; about: string };
   coordinator: string;
   members: { name: string; role: string; kind: string; department?: string; responsibilities?: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
   groups?: { name: string; kind: string; members: string[] }[];

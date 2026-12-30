@@ -12,7 +12,7 @@ import { dropLoop } from "./goalLoop";
 import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
-import { ABOUT_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type NoteColor, type OntologyPage, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
+import { ABOUT_MAX, REVENUE_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type NoteColor, type OntologyPage, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -109,10 +109,11 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const next = { ...team };
       const p = op.patch ?? {};
       if (p.company) {
-        const { vision: _vision, about: _about, ...kept } = team.company;
+        const { vision: _vision, revenueModel: _revenue, about: _about, ...kept } = team.company;
         const vision = cut(String(p.company.vision ?? ""), VISION_MAX);
+        const revenueModel = cut(String(p.company.revenueModel ?? ""), REVENUE_MAX);
         const about = cut(String(p.company.about ?? ""), ABOUT_MAX);
-        next.company = { ...kept, name: cut(String(p.company.name ?? ""), 200), mission: cut(String(p.company.mission ?? ""), 2000), ...(vision.trim() ? { vision } : {}), ...(about.trim() ? { about } : {}) };
+        next.company = { ...kept, name: cut(String(p.company.name ?? ""), 200), mission: cut(String(p.company.mission ?? ""), 2000), ...(vision.trim() ? { vision } : {}), ...(revenueModel.trim() ? { revenueModel } : {}), ...(about.trim() ? { about } : {}) };
       }
       if (p.mode !== undefined) {
         if (!MODES.includes(p.mode)) return fail("That collaboration mode is not known.");

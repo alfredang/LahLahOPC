@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { emptyData, readData } from "../shared/planner";
+import { writeAtomic } from "./files";
 import type { PlannerData } from "../shared/types";
 
 export class PlannerStore {
@@ -29,17 +30,7 @@ export class PlannerStore {
 
   save(data: PlannerData) {
     const json = JSON.stringify(readData(JSON.stringify(data)), null, 1);
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    const fd = fs.openSync(tmp, "w");
-    try {
-      fs.writeFileSync(fd, json);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-    if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.backup);
-    fs.renameSync(tmp, this.file);
+    writeAtomic(this.file, json, this.backup);
   }
 
   private tryRead(file: string): { exists: boolean; data: PlannerData | null } {

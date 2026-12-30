@@ -34,6 +34,7 @@ export const SOUL_MAX = 8000;
 export const RESPONSIBILITIES_MAX = 4000;
 export const ABOUT_MAX = 8000;
 export const VISION_MAX = 2000;
+export const REVENUE_MAX = 2000;
 export const MEMORY_MAX_NOTES = 100;
 export const MEMORY_NOTE_MAX = 500;
 /** Of the 100 entries, at most this many are standing instructions (spec section 17). They are never dropped to make room. */
@@ -270,7 +271,7 @@ export interface OntologyPage { id: string; title: string; text: string; updated
 export interface Team {
   schema: typeof SCHEMA;
   /** `vision` and `about` (the business profile) are left out of the file when empty. */
-  company: { name: string; mission: string; vision?: string; about?: string };
+  company: { name: string; mission: string; vision?: string; /** How the company earns (spec section 41). */ revenueModel?: string; about?: string };
   mode: Mode;
   coordinatorId: string | null;
   reviewBeforeDone: boolean;

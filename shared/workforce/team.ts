@@ -1,7 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import { validPhoto } from "./avatar";
 import {
-  ABOUT_MAX, BUILTIN_MODEL, CEO_NOTES_MAX, CEO_NOTE_MAX, GOALS_MAX, GOAL_NAME_MAX, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, PROJECT_ABOUT_MAX, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
+  ABOUT_MAX, REVENUE_MAX, BUILTIN_MODEL, CEO_NOTES_MAX, CEO_NOTE_MAX, GOALS_MAX, GOAL_NAME_MAX, INSTRUCTION_MAX, MEMORY_MAX_NOTES, MEMORY_NOTE_MAX, MODES, PROJECT_ABOUT_MAX, RESPONSIBILITIES_MAX, SCHEMA, SOUL_MAX, STATUSES, VISION_MAX, cut, id8, iso, newAgentModel,
   type Card, type CeoNote, type DefaultModel, type CardStatus, type Goal, type Connector, type Group, type Keeper, type Knowledge, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Team, type TeamRecord, type Webhook,
 } from "./types";
 import { cleanKnowledge } from "./knowledge";
@@ -104,9 +104,10 @@ export function tidyMember(m: Member): Member {
   return out;
 }
 function tidyCompany(c: Team["company"]): Team["company"] {
-  const { vision, about, ...rest } = c;
+  const { vision, revenueModel, about, ...rest } = c;
   const out: Team["company"] = rest;
   if (typeof vision === "string" && vision.trim()) out.vision = cut(vision, VISION_MAX);
+  if (typeof revenueModel === "string" && revenueModel.trim()) out.revenueModel = cut(revenueModel, REVENUE_MAX);
   if (typeof about === "string" && about.trim()) out.about = cut(about, ABOUT_MAX);
   return out;
 }
@@ -281,7 +282,7 @@ export function readTeam(raw: unknown): Team {
   const team: Team = withSample(withGoalLoops(withOntology(withLadders(withLevels(withTeams(withGroups({
     ...raw,
     schema: SCHEMA,
-    company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), about: str(company.about) }),
+    company: tidyCompany({ ...company, name: str(company.name), mission: str(company.mission), vision: str(company.vision), revenueModel: str(company.revenueModel), about: str(company.about) }),
     mode: MODES.includes(raw.mode) ? raw.mode : "hub",
     coordinatorId: typeof raw.coordinatorId === "string" ? raw.coordinatorId : null,
     reviewBeforeDone: bool(raw.reviewBeforeDone, true),

@@ -282,9 +282,9 @@ check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim
 check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Settings" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
   && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Settings is the second row of Company, and the foot of the sidebar has only the version line");
 await nav("Company Profile");
-for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
+for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["Revenue model", "Class sets sold to schools each term."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
 await page.getByLabel("Company name").click();
-check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", about: "We sell kites to schools in Singapore." }), 4000), "the company name, mission, vision and business are saved to the team file");
+check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name: "Kite Works", mission: "Kites for every school.", vision: "A kite in every school.", revenueModel: "Class sets sold to schools each term.", about: "We sell kites to schools in Singapore." }), 4000), "the company name, mission, vision, revenue model and business are saved to the team file");
 await shot("2b-company.png");
 await nav("Agent");
 await nav("Company Profile");
@@ -348,7 +348,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Settings|Company Ontology|Company Memory|CEO Update|CEO Goal|CEO Notes|Org Chart|Teams|Human|Agent|Projects|Tasks|Scheduled jobs|Appointments|Today|Calendar|Archive|Agentic workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 36: Company with Settings second, the CEO's three rows, Workforce, Work, Schedules, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Settings|Company Ontology|Company Memory|CEO Update|CEO Goal|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Scheduled jobs|Archive|Agentic workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 36: Company with Settings second, the CEO's rows with the diary, Workforce, Work, Schedules, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -382,12 +382,12 @@ const rows = () => page.locator(".side-scroll .nav").allInnerTexts().then((all) 
 await headButton("Schedules").click();
 await headButton("Company").focus();
 await page.keyboard.press("Enter");
-check(!(await rows()).some((t) => ["Settings", "Company Memory", "Today", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
+check(!(await rows()).some((t) => ["Settings", "Company Memory", "Scheduled jobs", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
 await page.waitForTimeout(250); // the arrows turn
 await shot("3d-folded.png");
 await page.reload();
 await headButton("Company").waitFor();
-check((await headButton("Company").getAttribute("aria-expanded")) === "false" && !(await rows()).includes("Today"), "folded headings stay folded after a restart");
+check((await headButton("Company").getAttribute("aria-expanded")) === "false" && !(await rows()).includes("Archive"), "folded headings stay folded after a restart");
 await headButton("Company").click();
 await headButton("Schedules").click();
 await nav("Human");

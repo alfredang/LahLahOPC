@@ -326,7 +326,10 @@ export class WorkforceHost {
       }
       return done;
     } catch (e) {
-      return fail(e instanceof TeamFileError ? e.message : "The change could not be saved. Check that the disk is not full.");
+      if (e instanceof TeamFileError) return fail(e.message);
+      // The system's own code (EPERM, ENOSPC…) tells a full disk from a file that another program holds.
+      const code = (e as NodeJS.ErrnoException)?.code;
+      return fail(`The change could not be saved${code ? ` (${code})` : ""}. Check that the disk is not full and that no other program has the team file open, then try again.`);
     }
   }
 

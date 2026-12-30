@@ -103,6 +103,7 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (member.responsibilities?.trim()) parts.push(`## Your responsibilities\n${member.responsibilities.trim()}`);
   if (team.company.mission.trim()) parts.push(`Company mission: ${team.company.mission.trim()}`);
   if (team.company.vision?.trim()) parts.push(`Company vision: ${team.company.vision.trim()}`);
+  if (team.company.revenueModel?.trim()) parts.push(`Company revenue model: ${team.company.revenueModel.trim()}`);
   if (team.company.about?.trim()) parts.push(`## About the company\n${team.company.about.trim()}`);
   // The company in pages (spec section 26): after the company part, before memory.
   if (ontologyText(team)) parts.push(ontologyText(team));

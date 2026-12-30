@@ -22,7 +22,7 @@ export function onboardingSteps(team: Team): { title: string; points: string[] }
   const ceo = ceoOf(team);
   const told = ceo ? instructionsOf(ceo).length + notesOf(ceo).length : 0;
   return [
-    { title: "Company Profile", points: ["The name, mission, vision and goals, and what the business does"] },
+    { title: "Company Profile", points: ["The name, mission, vision, revenue model and goals, and what the business does"] },
     { title: "Company Ontology", points: [pages.length ? `${many(pages.length, "page")}: ${pages.slice(0, 8).join(", ")}${pages.length > 8 ? "…" : ""}` : "No pages yet"] },
     { title: "What the CEO told all agents", points: [told === 0 ? "Nothing yet" : `${told} instruction${told === 1 ? "" : "s"} and note${told === 1 ? "" : "s"}`] },
     { title: "Role and team", points: ["Its role, what it answers for, its manager and its teams"] },
