@@ -2329,8 +2329,19 @@ themselves, with "Check again". A ready-made card whose connector an account has
 which opens the app's own sign-in. Once added it shows "Through your Claude account". Connectors that only an account
 has are cards of their own, with Add.
 
-**TIA LahLah OPC** follows the same rules. It already had "From your Claude account" (its section of 4.11); the
-ChatGPT account and the automatic choice are new there. Its own Google sign-in stays way 1.
+**TIA LahLah OPC** follows the same rules, with these differences of its own. It already had "From your Claude
+account" (its 4.11); the ChatGPT account and the automatic choice are new there.
+
+- Its Google Workspace connector (the app's own Google sign-in) stays way 1. Without that sign-in, the account's Gmail,
+  Google Calendar, Google Drive, Docs, Sheets and Contacts stand in for it. Each of them can also be added from the
+  account as a connector of its own, for an agent that should use the account's and not the app's.
+- A connector it read from Claude Code earlier (`mac://claude/<server>`) keeps working, also for a plugin's server or
+  one added in Claude Code by hand. For an agent on ChatGPT it is found by its name.
+- The owner's Claude Code hooks stay on in its runs: the company's guards are hooks. Its agents may read files as
+  before, so a saved answer needs no rule of its own.
+- A ready-made remote connector takes a key there, not a browser sign-in, so "Use another account…" opens the key field.
+- With "may use the shell and edit files" on, Codex keeps the owner's own settings; the given apps are switched on in
+  any case.
 
 Test vectors:
 
