@@ -1,5 +1,6 @@
 // Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
 // The window never receives a secret: it only learns which secrets are set.
+import type { VoiceState } from "./workforce/assistant";
 import type { UpdateState } from "./appUpdate";
 import type { PlannerData } from "./types";
 import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/channels";
@@ -20,6 +21,11 @@ export interface PlannerBridge {
   onChanged(listener: (data: PlannerData) => void): () => void;
   version: string;
   /** The app's own updates (spec section 45). */
+  /** Dictation with LahLah Voice, on a Mac (spec section 44). */
+  voice: {
+    toggle(): Promise<VoiceState>;
+    onChange(listener: (state: VoiceState) => void): () => void;
+  };
   update: {
     state(): Promise<UpdateState>;
     check(): Promise<UpdateState>;
@@ -62,7 +68,7 @@ export interface ImportPreview { token: string; file: string; incoming: { member
 /** `to` gives the task to one member: an agent runs it alone, a person gets a card. The team, structure and member do not count then. */
 export interface TaskInput { to?: string; text?: string; itemId?: string; teamId?: string; mode?: Mode; memberId?: string; /** The project the task is for. */ projectId?: string }
 
-export interface CompaniesView { active: string; companies: { id: string; name: string; createdAt: string }[] }
+export interface CompaniesView { active: string; companies: { id: string; name: string; createdAt: string; /** The sample it holds. */ sample?: string }[] }
 
 export interface ChannelInput { kind: ChannelKind; memberId: string }
 
@@ -131,6 +137,8 @@ export interface WorkforceBridge {
   addCompany(name: string, keepSetup: boolean): Promise<Result<string>>;
   /** Opens another company: the app saves, stops its agents and starts again on that company. */
   openCompany(id: string): Promise<Result>;
+  /** Opens a sample company as a company of its own, already filled. Added the first time; nothing of the open company changes. */
+  openSample(sample: string): Promise<Result>;
   removeCompany(id: string): Promise<Result>;
   /** Save dialog → the company profile file (spec section 43). The value is the path, or null when cancelled. */
   exportProfile(): Promise<Result<string | null>>;

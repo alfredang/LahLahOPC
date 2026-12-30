@@ -10,16 +10,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, utilityProcess, type IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, dialog, ipcMain, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, utilityProcess, type IpcMainInvokeEvent, systemPreferences } from "electron";
 import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import { readSkillFile } from "../shared/workforce/library";
 import { allowedUrl } from "../shared/workforce/team";
-import { companyLabel, profileFileName, profileFileText, readProfileFile } from "../shared/workforce/companies";
+import { companyLabel, profileFileName, profileFileText, readProfileFile, sampleEntry } from "../shared/workforce/companies";
+import { sampleInfo } from "../shared/workforce/templates";
 import { Companies } from "./companies";
+import type { Result } from "../shared/bridge";
 import electronUpdater from "electron-updater";
 import { PlannerStore } from "./store";
 import { AppUpdater, fakeUpdater, type UpdaterLike } from "./updater";
+import { VoiceLink, fakeVoice, macVoice } from "./voice";
 import { SubscriptionRunner, thisComputer } from "./subscriptionRunner";
 import { WorkforceHost } from "./workforceHost";
 import { WorkforceStore } from "./workforceStore";
@@ -311,11 +314,21 @@ if (!app.requestSingleInstanceLock()) {
       changed: (state) => { if (win && !win.isDestroyed()) win.webContents.send("update:changed", state); },
       beforeInstall: () => { quitting = true; },
     });
-    // A company added in the Companies window starts with the name it was given there (spec section 42).
+    /** The list of companies follows the open one's team file: its name and the sample it holds. */
+    const syncCompany = () => companies.sync(workforceStore!.team.company.name, workforceStore!.team.sample);
+    // A company chosen under Sample companies in the menu is filled when it first opens, and a company added in the
+    // Companies window starts with the name it was given there (spec section 42).
     {
-      const listed = companies.list.companies.find((c) => c.id === companies.list.active)?.name ?? "";
+      const entry = () => companies.list.companies.find((c) => c.id === companies.list.active);
+      const sample = entry()?.sample;
+      if (sample && !workforceStore.team.members.length && !workforceStore.team.sample) {
+        const filled = wf.edit({ type: "team.sample", sample });
+        if (!filled.ok) console.error("The sample company could not be loaded:", filled.error);
+        first = { ...first!, data };
+      }
+      syncCompany();
+      const listed = entry()?.name ?? "";
       if (listed && !workforceStore.team.company.name.trim()) wf.edit({ type: "settings", patch: { company: { ...workforceStore.team.company, name: listed } } });
-      else companies.setName(workforceStore.team.company.name);
     }
     // No Lists (spec section 36): the lists of an older planner become projects, once. The team is saved first.
     const withoutLists = (next: PlannerData): PlannerData => {
@@ -361,6 +374,12 @@ if (!app.requestSingleInstanceLock()) {
       updates.autoChanged();
       return result;
     });
+    // Dictation is on a Mac only; the tests use a stand-in, so they never start the real one.
+    const voiceFake = process.env.LAHLAH_OPC_VOICE_FAKE;
+    const voice = voiceFake || process.platform === "darwin"
+      ? new VoiceLink(voiceFake ? fakeVoice(voiceFake) : macVoice(systemPreferences), (state) => { if (win && !win.isDestroyed()) win.webContents.send("voice:changed", state); })
+      : null;
+    handle("voice:toggle", () => voice?.toggle() ?? "idle");
     handle("update:state", () => updates.state);
     handle("update:check", () => updates.check());
     handle("update:download", () => updates.download());
@@ -424,20 +443,20 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:import-apply", (token) => wf.importApply(token));
     // ---- companies (spec section 42) and the company profile file (section 43) ----
     const companyList = () => {
-      companies.setName(workforceStore!.team.company.name);
-      return { active: companies.list.active, companies: companies.list.companies.map((c) => ({ id: c.id, name: companyLabel(c), createdAt: c.createdAt })) };
+      syncCompany();
+      return { active: companies.list.active, companies: companies.list.companies.map((c) => ({ id: c.id, name: companyLabel(c), createdAt: c.createdAt, ...(c.sample ? { sample: c.sample } : {}) })) };
     };
     handle("companies:list", () => companyList());
     handle("companies:add", (name: unknown, keepSetup: unknown) => {
-      companies.setName(workforceStore!.team.company.name);
+      syncCompany();
       return companies.add(name, keepSetup === true);
     });
     handle("companies:remove", (id: unknown) => companies.remove(String(id)));
-    handle("companies:open", async (id: unknown) => {
-      companies.setName(workforceStore!.team.company.name);
-      if (String(id) === companies.list.active) return { ok: true, value: undefined };
-      if (wf.busy()) return { ok: false, error: "An agent is working. Wait until it has finished or stop it, then open the other company." };
-      const r = companies.open(String(id));
+    const WORKING = "An agent is working. Wait until it has finished or stop it, then open the other company.";
+    const openOther = (id: string): Result => {
+      if (id === companies.list.active) return { ok: true, value: undefined };
+      if (wf.busy()) return { ok: false, error: WORKING };
+      const r = companies.open(id);
       if (!r.ok) return r;
       // The app starts again on the other company: its agents, schedules and channels are the only ones that run.
       setTimeout(() => {
@@ -449,6 +468,21 @@ if (!app.requestSingleInstanceLock()) {
         });
       }, 150);
       return { ok: true, value: undefined };
+    };
+    handle("companies:open", (id: unknown) => {
+      syncCompany();
+      return openOther(String(id));
+    });
+    // A sample from the menu: the company that holds it, or a new one that is filled when it opens.
+    handle("companies:sample", (id: unknown) => {
+      syncCompany();
+      const sample = sampleInfo(id);
+      if (!sample) return { ok: false, error: "That sample company is not known." };
+      const there = sampleEntry(companies.list.companies, sample.id);
+      if (there) return openOther(there.id);
+      if (wf.busy()) return { ok: false, error: WORKING };
+      const added = companies.add(sample.company.name, true, sample.id);
+      return added.ok ? openOther(added.value) : added;
     });
     handle("company:export-profile", async () => {
       const company = workforceStore!.team.company;

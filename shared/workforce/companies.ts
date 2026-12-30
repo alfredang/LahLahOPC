@@ -7,12 +7,14 @@ export const MAIN_COMPANY = "main";
 export const COMPANY_NAME_MAX = 80;
 export const COMPANIES_MAX = 20;
 
-export interface CompanyEntry { id: string; name: string; createdAt: string }
+/** `sample` is the id of the sample company it holds, left out when it holds none. */
+export interface CompanyEntry { id: string; name: string; createdAt: string; sample?: string }
 export interface CompanyList { v: 1; active: string; companies: CompanyEntry[] }
 export type Listed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const validId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9]{4,32}$/.test(id);
+const validSample = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,40}$/.test(id);
 const tidyName = (name: unknown) => (typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, COMPANY_NAME_MAX) : "");
 
 /** The list when the app has never had one: only the first company. */
@@ -26,7 +28,7 @@ export function readCompanies(value: unknown, now: string): CompanyList {
   for (const raw of value.companies) {
     if (!isObj(raw) || !validId(raw.id) || seen.has(raw.id) || companies.length >= COMPANIES_MAX) continue;
     seen.add(raw.id);
-    companies.push({ id: raw.id, name: tidyName(raw.name), createdAt: typeof raw.createdAt === "string" ? raw.createdAt : now });
+    companies.push({ id: raw.id, name: tidyName(raw.name), createdAt: typeof raw.createdAt === "string" ? raw.createdAt : now, ...(validSample(raw.sample) ? { sample: raw.sample } : {}) });
   }
   if (!seen.has(MAIN_COMPANY)) companies.unshift({ id: MAIN_COMPANY, name: "", createdAt: now });
   const active = typeof value.active === "string" && seen.has(value.active) ? value.active : MAIN_COMPANY;
@@ -42,13 +44,14 @@ export const companyLabel = (entry: CompanyEntry) => entry.name || (entry.id ===
 const taken = (list: CompanyList, name: string, but?: string) =>
   list.companies.some((c) => c.id !== but && companyLabel(c).toLowerCase() === name.toLowerCase());
 
-export function addCompany(list: CompanyList, name: unknown, id: string, now: string): Listed<CompanyList> {
+/** With `sample` the company is a sample from the menu: its name may be in use already. */
+export function addCompany(list: CompanyList, name: unknown, id: string, now: string, sample?: string): Listed<CompanyList> {
   const clean = tidyName(name);
   if (!clean) return { ok: false, error: "Give the company a name." };
   if (list.companies.length >= COMPANIES_MAX) return { ok: false, error: `There is room for ${COMPANIES_MAX} companies.` };
-  if (taken(list, clean)) return { ok: false, error: "A company with this name is already here." };
+  if (!sample && taken(list, clean)) return { ok: false, error: "A company with this name is already here." };
   if (!validId(id) || list.companies.some((c) => c.id === id)) return { ok: false, error: "The company could not be added. Try again." };
-  return { ok: true, value: { ...list, companies: [...list.companies, { id, name: clean, createdAt: now }] } };
+  return { ok: true, value: { ...list, companies: [...list.companies, { id, name: clean, createdAt: now, ...(sample ? { sample } : {}) }] } };
 }
 
 /** Keeps the listed name in step with the name on Company Profile. A blank name changes nothing. */
@@ -57,6 +60,22 @@ export function nameCompany(list: CompanyList, id: string, name: unknown): Compa
   if (!clean || !list.companies.some((c) => c.id === id && c.name !== clean)) return list;
   return { ...list, companies: list.companies.map((c) => (c.id === id ? { ...c, name: clean } : c)) };
 }
+
+/** Keeps the mark of a sample in step with the team file. When the sample was cleared, the name it gave goes too, unless the profile has one. */
+export function markCompany(list: CompanyList, id: string, sample: string | undefined, name: string): CompanyList {
+  const entry = list.companies.find((c) => c.id === id);
+  if (!entry || entry.sample === sample) return list;
+  const { sample: _had, ...rest } = entry;
+  const next: CompanyEntry = sample ? { ...rest, sample } : { ...rest, name: tidyName(name) };
+  return { ...list, companies: list.companies.map((c) => (c.id === id ? next : c)) };
+}
+
+/** The company that holds a sample: the first one with its mark. */
+export const sampleEntry = <T extends { sample?: string }>(companies: T[], sample: string): T | undefined => companies.find((c) => c.sample === sample);
+
+/** The companies under "Your companies" in the menu: all but the ones that its sample rows open. */
+export const ownCompanies = <T extends { id: string; sample?: string }>(companies: T[], samples: string[]): T[] =>
+  companies.filter((c) => !c.sample || !samples.includes(c.sample) || sampleEntry(companies, c.sample)?.id !== c.id);
 
 export function openCompany(list: CompanyList, id: string): Listed<CompanyList> {
   if (!list.companies.some((c) => c.id === id)) return { ok: false, error: "This company is no longer here." };

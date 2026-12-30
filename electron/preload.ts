@@ -19,6 +19,10 @@ const planner: PlannerBridge = {
   openLink: (url) => ipcRenderer.invoke("open-link", url),
   onChanged: (listener) => subscribe("planner:changed", listener),
   version,
+  voice: {
+    toggle: () => ipcRenderer.invoke("voice:toggle"),
+    onChange: (listener) => subscribe("voice:changed", listener),
+  },
   update: {
     state: () => ipcRenderer.invoke("update:state"),
     check: () => ipcRenderer.invoke("update:check"),
@@ -66,6 +70,7 @@ const workforce: WorkforceBridge = {
   companies: () => ipcRenderer.invoke("companies:list"),
   addCompany: (name, keepSetup) => ipcRenderer.invoke("companies:add", name, keepSetup),
   openCompany: (id) => ipcRenderer.invoke("companies:open", id),
+  openSample: (sample) => ipcRenderer.invoke("companies:sample", sample),
   removeCompany: (id) => ipcRenderer.invoke("companies:remove", id),
   exportProfile: () => ipcRenderer.invoke("company:export-profile"),
   importProfile: () => ipcRenderer.invoke("company:import-profile"),
