@@ -1053,6 +1053,7 @@ fieldset.write-from label { display: flex; flex-direction: row; align-items: cen
 .setting.stacked { flex-direction: column; align-items: flex-start; gap: 8px; }
 
 /* Spec section 45: the button that installs a version that is ready, under the version at the foot of the side bar. */
+.update-note { flex: none; padding: 6px 9px 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .update-ready { flex: none; margin: 6px 9px 0; font-size: 12px; }
 
 /* Spec section 50: Settings in tabs, the choice of AI, and Company Profile. A page is as wide as the window lets it be. */

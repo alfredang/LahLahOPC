@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [4.22.0] — 2026-12-31
+
 Settings in tabs, the AI set up in two steps, companies and samples one press away, and workflows that show how they are doing.
 
 ### Added
@@ -28,6 +30,7 @@ Settings in tabs, the AI set up in two steps, companies and samples one press aw
 - **One line for all of them** above the list, for example "10 workflows: 1 running, 8 completed, 1 failed".
 
 ### Changed
+- **When an update is ready, the app says so**: "New version … is available. Restart to update.", at the foot of the side bar and in Settings.
 - **Settings has tabs**: AI models, Agents, General, Data and About. A tab with something to do has a dot.
 - **Company Profile**: your companies and the sample companies are cards that say what is in them, in place of three boxes of buttons.
 - **Pages use the whole window.** When you close the AI assistant, the page takes its room.

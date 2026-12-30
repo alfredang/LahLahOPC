@@ -323,8 +323,8 @@ await settings("About");
   check(await card.getByRole("switch", { name: "Update LahLah OPC automatically" }).isChecked(), "the app updates itself unless that is switched off");
   const check2 = card.getByRole("button", { name: "Check for updates" });
   if (await check2.count()) await check2.click().catch(() => {});
-  const ready = await until(async () => (await card.locator("[data-update-status]").innerText()) === "Version 9.9.9 is ready.");
-  check(ready && await card.getByRole("button", { name: "Restart to update" }).isVisible() && await page.locator("nav [data-update-ready]").isVisible() && (await card.getByRole("button", { name: "Check for updates" }).count()) === 0,
+  const ready = await until(async () => (await card.locator("[data-update-status]").innerText()) === "New version 9.9.9 is available. Restart to update.");
+  check(ready && await card.getByRole("button", { name: "Restart to update" }).isVisible() && await page.locator("nav [data-update-ready]").isVisible() && (await page.locator("nav [data-update-note]").innerText()) === "New version 9.9.9 is available." && (await card.getByRole("button", { name: "Check for updates" }).count()) === 0,
     `a newer version is downloaded by itself and waits behind Restart to update, in Settings and under the version: ${await card.locator("[data-update-status]").innerText()}`);
 }
 check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Schedules|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Schedules, Workflows and Plugins, and no Lists (spec section 36)");
