@@ -942,6 +942,19 @@ button.flow:hover { background: var(--select); }
 .rows.cards .meta > span { flex: 0 1 auto; }
 .rows.cards .meta > .clip, .rows.cards .about { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .rows.cards .about { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+/* How a workflow is doing (spec section 47). */
+.job-summary { margin: 0; font-weight: 600; }
+.job-standing { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px 6px; margin-left: -6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.job-standing:hover { background: var(--select); }
+.job-standing .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.job-standing .why { color: var(--danger); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.job-marks { display: inline-flex; gap: 3px; }
+.job-marks i { width: 6px; height: 14px; border-radius: 2px; background: var(--muted); }
+.job-marks i.completed { background: var(--good); }
+.job-marks i.failed { background: var(--danger); }
+.job-marks i.running { background: #2f62c9; }
+.rows:not(.cards) > .row > .job-standing { flex: 0 1 300px; }
+.rows.cards > .row > .job-standing { flex: 1 0 100%; box-sizing: border-box; }
 .rows.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; }
 .rows.cards > [data-job="Agent onboarding"] > .avatar { display: grid; }
 .rows.cards > [data-job="Agent onboarding"] > .body { flex: 1; }

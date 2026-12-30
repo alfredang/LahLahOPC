@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+Every workflow shows how it is doing, and when it runs, without opening it.
+
+### Added
+- **Agentic workflows ▸ Workflow: status and last executions.** Each workflow shows Running, Completed, Failed, Stopped or Not run
+  yet, when it last ran and how long that took, and up to 7 marks for its last executions. A failed one says why. Click the
+  status to open its executions.
+- **One line for all of them** above the list, for example "10 workflows: 1 running, 8 completed, 1 failed".
+
+### Changed
+- **The times of a workflow are in words**: "Every day at 9:00, 12:00 and 15:00" instead of "Cron 0 9,12,15 * * *".
+
 ## [4.21.0] — 2026-12-31
 
 LahLah OPC keeps itself up to date.

@@ -1786,6 +1786,16 @@ const every = page.locator("[data-all-runs]");
 check((await every.locator(".ex-task").count()) > 0 && /Otter brief/.test(await every.innerText()) && !(await every.locator("tbody").innerText()).includes("CEO:"), "Execution beside the list has the runs of every workflow");
 await page.getByRole("radio", { name: "Workflows" }).click();
 check((await page.locator('[data-job="Otter report"] [data-job-status]').innerText()) === "Active" && (await page.getByRole("list", { name: "Agentic workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
+// Spec section 47: how each workflow is doing, without opening it.
+const standing = page.locator('[data-job="Otter report"] [data-standing]');
+check((await standing.getAttribute("data-standing")) === "never" && (await standing.innerText()).trim() === "Not run yet" && (await standing.locator(".job-marks i").count()) === 0 && /^\d+ workflows?: .*not run yet/.test(await page.locator("[data-job-summary]").innerText()), "a workflow that has not run says so, and the line above the list counts them all");
+const otterBrief = page.locator(`[data-job="Otter brief"] [data-standing]`);
+if (await otterBrief.count()) {
+  check(["completed", "failed", "running", "stopped"].includes(await otterBrief.getAttribute("data-standing")) && (await otterBrief.locator(".job-marks i").count()) > 0, "a workflow that ran shows its status and its last executions");
+  await otterBrief.click();
+  check((await page.locator('[data-workflow="Otter brief"]').getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true" && (await page.locator('[data-workflow="Otter brief"] .ex-task').count()) > 0, "its status opens its executions");
+  await page.locator('[data-workflow="Otter brief"]').getByRole("button", { name: "All workflows" }).click();
+}
 await page.locator('[data-job="Otter report"] .body').click();
 const flow = page.locator('[data-workflow="Otter report"]');
 const flowBoxes = () => flow.locator("[data-box]").evaluateAll((all) => all.map((b) => `${b.dataset.box}${b.dataset.kind === "decision" ? "" : ` [${b.querySelector("[data-tag]").textContent}]`} ${b.dataset.mark}`).join("|"));

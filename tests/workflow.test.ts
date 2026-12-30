@@ -6,7 +6,7 @@ import { emptyTeam, newMember, newSchedule } from "../shared/workforce/team";
 import { STOPPED, type Run, type Team } from "../shared/workforce/types";
 import { updateEntries } from "../shared/workforce/update";
 import { stepLine } from "../shared/workforce/steps";
-import { flowChart, flowStart, flowSteps, flowSummary, jobRuns, jobShows, jobSteps, runLabel, runSaid, startedBy, stepPrompt, stepReport, type FlowNode } from "../shared/workforce/workflow";
+import { flowChart, flowStart, flowSteps, flowSummary, jobRuns, jobShows, jobStatus, jobSteps, jobSummary, runLabel, runSaid, startedBy, stepPrompt, stepReport, type FlowNode } from "../shared/workforce/workflow";
 
 const run = (more: Partial<Run> = {}): Run => ({ id: crypto.randomUUID(), parentRunId: null, memberId: "m", origin: "schedule", input: "Do it", output: "", status: "running", error: "", steps: [], startedAt: "2026-12-28T01:00:00.000Z", endedAt: null, job: "j1", ...more });
 const done = { status: "succeeded" as const, endedAt: "2026-12-28T01:02:00.000Z" };
@@ -176,5 +176,24 @@ describe("spec section 27: agentic workflows", () => {
     expect(renamed.members[1].schedules[0].changedAt).toBe("2026-01-01T00:00:00.000Z");
     const rewritten = save(renamed, { ...job, prompt: "Say good morning." });
     expect(rewritten.members[1].schedules[0].changedAt).not.toBe("2026-01-01T00:00:00.000Z");
+  });
+});
+
+describe("spec section 47: every workflow shows its status and its last executions", () => {
+  const ran = (hour: number, more: Partial<Run> = {}) => run({ ...done, startedAt: `2026-12-28T${String(hour).padStart(2, "0")}:00:00.000Z`, ...more });
+  it("test vector: the newest execution is the status, and the marks are the last ones", () => {
+    const s = jobStatus([ran(1), ran(3, { status: "failed", error: "No key" }), ran(2), ran(9, { job: "j2" })], "j1");
+    expect([s.state, s.error, ...[...s.marks].reverse().map((m) => m.state)]).toEqual(["failed", "No key", "completed", "completed", "failed"]);
+    expect(jobStatus([ran(1), ran(2, { status: "failed", error: STOPPED })], "j1")).toMatchObject({ state: "stopped", error: "" });
+    const nine = jobStatus([...Array.from({ length: 9 }, (_, i) => ran(i)), ran(20, { parentRunId: "p" })], "j1");
+    expect([nine.marks.length, nine.marks[6].at.slice(11, 13), nine.marks[0].at.slice(11, 13)]).toEqual([7, "02", "08"]);
+    expect([jobStatus([], "j1").state, jobStatus([], "j1", "2026-12-28T09:00:00.000Z").state, jobStatus([run()], "j1").state]).toEqual(["never", "earlier", "running"]);
+  });
+  it("test vector: several hours in words", () => {
+    expect(["0 9,12,15 * * *", "30 8,17 * * 1-5", "0 9,25 * * *"].map(cronWords)).toEqual(["Every day at 9:00, 12:00 and 15:00", "Monday to Friday at 8:30 and 17:30", "At 0 9,25 * * *"]);
+  });
+  it("test vector: all together", () => {
+    expect(jobSummary(["completed", "failed", "completed", "running", "never"])).toBe("5 workflows: 1 running, 2 completed, 1 failed, 1 not run yet");
+    expect([jobSummary(["completed"]), jobSummary([])]).toEqual(["1 workflow: 1 completed", ""]);
   });
 });

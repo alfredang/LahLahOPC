@@ -181,3 +181,21 @@ export type JobShow = "all" | "completed" | "processing" | "failed" | "stopped";
 export const JOB_SHOWS: [JobShow, string][] = [["all", "All"], ["completed", "Completed"], ["processing", "Processing"], ["failed", "Failed"], ["stopped", "Stopped"]];
 export const jobShows = (run: Run, show: JobShow) =>
   show === "all" || (show === "processing" ? run.status === "running" : show === "completed" ? run.status === "succeeded" : show === "stopped" ? run.status === "failed" && wasStopped(run) : run.status === "failed" && !wasStopped(run));
+
+/** How a workflow is doing in the list (spec section 47): the status of its newest execution. */
+export type JobState = "running" | "completed" | "failed" | "stopped" | "never" | "earlier";
+export const JOB_STATE: Record<JobState, string> = { running: "Running", completed: "Completed", failed: "Failed", stopped: "Stopped", never: "Not run yet", earlier: "Ran earlier" };
+export const JOB_MARKS_MAX = 7;
+const stateOf = (run: Run): JobState => (run.status === "running" ? "running" : run.status === "succeeded" ? "completed" : wasStopped(run) ? "stopped" : "failed");
+export interface JobMark { id: string; at: string; ended: string | null; state: JobState }
+/** `marks`: the last executions, the newest first. `lastRunAt` is for a job whose executions are no longer kept. */
+export function jobStatus(runs: Run[], jobId: string, lastRunAt?: string | null): { state: JobState; marks: JobMark[]; error: string } {
+  const own = jobRuns(runs, jobId), state: JobState = own[0] ? stateOf(own[0]) : lastRunAt ? "earlier" : "never";
+  return { state, marks: own.slice(0, JOB_MARKS_MAX).map((r) => ({ id: r.id, at: r.startedAt, ended: r.endedAt, state: stateOf(r) })), error: state === "failed" ? own[0].error : "" };
+}
+/** `10 workflows: 1 running, 8 completed, 1 failed`; empty when there is none. */
+export function jobSummary(states: JobState[]): string {
+  if (states.length === 0) return "";
+  const parts = (Object.keys(JOB_STATE) as JobState[]).map((s) => [states.filter((x) => x === s).length, JOB_STATE[s].toLowerCase()] as const).filter(([n]) => n > 0);
+  return `${states.length} ${states.length === 1 ? "workflow" : "workflows"}: ${parts.map(([n, word]) => `${n} ${word}`).join(", ")}`;
+}
