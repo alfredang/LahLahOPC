@@ -1,11 +1,9 @@
 // The AI assistant (spec section 38): a button in the top bar, and a panel at the right of the window with a chat
 // with one of the company's own agents. The chat is kept on this computer, not in the team file.
-import { Plus, Send, Sparkles, Square, X } from "lucide-react";
+import { Mic, Plus, Send, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, STARTERS, assistantInput, emptyHint, isAssistantKey, keepTurns, readTurns, sendCheck, type ChatTurn } from "../../shared/workforce/assistant";
-import { loopAgents } from "../../shared/workforce/goalLoop";
-import { coordinator } from "../../shared/workforce/team";
+import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, STARTERS, VOICE_PAGE, assistantInput, chatTargets, emptyHint, isAssistantKey, keepTurns, readTarget, readTurns, sendCheck, speakHint, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, type ChatTurn } from "../../shared/workforce/assistant";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { useShell } from "./ui";
@@ -13,6 +11,11 @@ import { useShell } from "./ui";
 const KEY = { open: "assistant.open", agent: "assistant.agent", turns: "assistant.turns", run: "assistant.run" };
 const mac = window.planner.platform === "darwin";
 export const ASSISTANT_SHORTCUT = mac ? "⌘J" : "Ctrl+J";
+
+/** Opens the panel with one agent (its id) or one team (`team:<id>`) as the one who answers (spec section 44). */
+const WITH = "assistant:with";
+export const chatWith = (target: string) => { window.dispatchEvent(new CustomEvent<string>(WITH, { detail: target })); };
+export const chatWithTeam = (crewId: string) => chatWith(teamTarget(crewId));
 
 /** Open or closed, remembered on this computer. Ctrl+J (⌘J on a Mac) opens and closes it from every page. */
 export function useAssistantOpen(): [boolean, (next: boolean) => void] {
@@ -29,8 +32,10 @@ export function useAssistantOpen(): [boolean, (next: boolean) => void] {
       e.preventDefault();
       set(!latest.current);
     };
+    const onWith = () => set(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(WITH, onWith);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener(WITH, onWith); };
   }, []);
   return [open, set];
 }
@@ -72,8 +77,10 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  const agents = loopAgents(team, coordinator(team)?.id);
-  const agent = agents.find((m) => m.id === picked) ?? agents[0] ?? null;
+  const [speaking, setSpeaking] = useState(false);
+  const { agents, crews } = chatTargets(team);
+  const target = readTarget(team, picked);
+  const agent = target?.member ?? null, crew = target?.kind === "team" ? target.crew : null;
   const run = pending ? state.runs.find((r) => r.id === pending) : undefined;
   const keep = (next: ChatTurn[]) => {
     const kept = keepTurns(next);
@@ -91,6 +98,25 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
     box.current?.focus();
   };
 
+  // Another agent or team starts a new chat too.
+  const pick = (id: string) => {
+    localStorage.setItem(KEY.agent, id);
+    setPicked(id);
+    newChat();
+  };
+  // Chat on a card or a team: the panel turns to it, unless an answer is still being made.
+  const now = useRef({ busy: !!pending, id: target?.id ?? "", pick });
+  now.current = { busy: !!pending, id: target?.id ?? "", pick };
+  useEffect(() => {
+    const onWith = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (!now.current.busy && id !== now.current.id) now.current.pick(id);
+      setTimeout(() => box.current?.focus());
+    };
+    window.addEventListener(WITH, onWith);
+    return () => window.removeEventListener(WITH, onWith);
+  }, []);
+
   // The answer, or the error, of the run that was started for the newest message.
   const ended = run && run.status !== "running" ? run.id : "";
   useEffect(() => {
@@ -104,14 +130,14 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
 
   const send = async () => {
     const check = sendCheck({ text, agent: !!agent, busy: !!pending || sending, consent: state.device.consent });
-    if (check === "nothing" || !agent) return;
+    if (check === "nothing" || !target) return;
     setError("");
     setSending(true);
     try {
       // Nothing is sent before the AI data notice is accepted: this opens it first.
       if (check === "notice" && !(await shell.consent())) return;
       const said = text.trim();
-      const started = await window.workforce.chat(agent.id, assistantInput(said, turns));
+      const started = await window.workforce.chat(target.id, assistantInput(said, turns));
       if (!started.ok) return setError(started.error);
       keep([...turns, { owner: true, text: said }]);
       wait(started.value);
@@ -128,14 +154,9 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
       <div className="as-head">
         {agent && <Avatar team={team} member={agent} size={24} />}
         {agents.length > 0 ? (
-          <select className="field" aria-label="Agent that answers" value={agent?.id ?? ""} disabled={!!pending}
-            onChange={(e) => {
-              // Another agent starts a new chat too.
-              localStorage.setItem(KEY.agent, e.target.value);
-              setPicked(e.target.value);
-              newChat();
-            }}>
+          <select className="field" aria-label="Agent that answers" value={target?.id ?? ""} disabled={!!pending} onChange={(e) => pick(e.target.value)}>
             {agents.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}
+            {crews.length > 0 && <optgroup label="Teams">{crews.map((c) => <option key={c.id} value={teamTarget(c.id)}>{teamLabel(c)}</option>)}</optgroup>}
           </select>
         ) : <b className="as-title">{ASSISTANT_NAME}</b>}
         <button type="button" className="btn slim" disabled={!!pending || turns.length === 0} onClick={newChat}><Plus size={12} />New chat</button>
@@ -148,7 +169,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             {turns.length === 0 && !pending ? (
               <div className="as-empty" data-assistant-empty>
                 <h2>{EMPTY_TITLE}</h2>
-                <p>{emptyHint(agent.name)}</p>
+                <p data-assistant-hint>{crew ? teamEmptyHint(crew) : emptyHint(agent.name)}</p>
                 {STARTERS.map((g) => (
                   <section key={g.group} aria-label={g.group}>
                     <h3>{g.group}</h3>
@@ -176,14 +197,20 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             <div ref={end} />
           </div>
           <form className="as-box" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <textarea ref={box} className="field" rows={3} aria-label={`Message to ${agent.name}`} placeholder={`Ask ${agent.name}. Enter sends, Shift+Enter makes a new line.`} value={text} onChange={(e) => setText(e.target.value)}
+            <textarea ref={box} className="field" rows={3} aria-label={crew ? `Message to the ${crew.name} team` : `Message to ${agent.name}`} placeholder={`${crew ? teamBoxHint(crew) : `Ask ${agent.name}.`} Enter sends, Shift+Enter makes a new line.`} value={text} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 void send();
               }} />
+            <button type="button" className="icon as-mic" data-assistant-mic aria-label="Speak" aria-pressed={speaking} title="Speak into the box" onClick={() => { setSpeaking(!speaking); box.current?.focus(); }}><Mic size={16} /></button>
             <button className="btn primary" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || !!pending || sending}><Send size={14} /></button>
           </form>
+          {speaking && (
+            <p className="hint as-speak" role="status" data-assistant-speak>
+              {speakHint(mac)} <button type="button" className="link" onClick={() => void window.planner.openLink(VOICE_PAGE)}>Get LahLah Voice</button>
+            </p>
+          )}
         </>
       )}
     </aside>

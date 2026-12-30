@@ -159,6 +159,29 @@ describe("giving a to-do to the team", () => {
   });
 });
 
+describe("spec section 44: a chat with a team", () => {
+  it("test vector: a message to a team is one run of its lead with the origin chat, the team and its structure; a Kanban team is asked as hub and makes no card", () => {
+    const { store, host } = open("hub");
+    store.setTeam({ ...store.team, teams: [{ id: "marketing", name: "Marketing", memberIds: [nova.id], mode: "hub" }, { id: "video", name: "Video", memberIds: [nova.id], mode: "kanban" }, { id: "deals", name: "Deals", memberIds: [atlas.id, nova.id], mode: "a2a" }] });
+    expect(host.chat("team:marketing", "Plan the launch post")).toEqual({ ok: true, value: expect.any(String) });
+    expect(store.runs[0]).toMatchObject({ memberId: nova.id, origin: "chat", input: "Plan the launch post", teamId: "marketing", mode: "hub" });
+    expect(host.chat("team:video", "Storyboard a reel").ok).toBe(true);
+    expect(store.runs[0]).toMatchObject({ memberId: nova.id, origin: "chat", teamId: "video", mode: "hub" });
+    expect(store.team.cards).toEqual([]);
+    expect(host.chat("team:deals", "Who should we call?").ok).toBe(true);
+    expect(store.runs[0]).toMatchObject({ memberId: atlas.id, origin: "chat", teamId: "deals", mode: "a2a" });
+    // The whole team: Everyone, whose id is empty.
+    expect(host.chat("team:", "What is everyone on?").ok).toBe(true);
+    expect(store.runs[0]).toMatchObject({ memberId: atlas.id, origin: "chat", mode: "hub" });
+    expect(host.chat("team:gone", "Hello")).toEqual({ ok: false, error: "That team no longer exists." });
+    expect(host.chat("team:marketing", "  ")).toEqual({ ok: false, error: "Write a message first." });
+    // One agent, as before.
+    expect(host.chat(nova.id, "Hello").ok).toBe(true);
+    expect(store.runs[0]).toMatchObject({ memberId: nova.id, origin: "chat" });
+    expect(store.runs).toHaveLength(5);
+  });
+});
+
 describe("what a given to-do's row says", () => {
   const run = (patch: Partial<Run>): Run => ({ id: "r", parentRunId: null, memberId: atlas.id, origin: "task", input: "", output: "", status: "succeeded", error: "", steps: [], startedAt: "2026-12-28T01:00:00Z", endedAt: null, itemId: "i", ...patch });
   const state = (runs: Run[], status?: CardStatus, assigneeId: string | null = nova.id) => {

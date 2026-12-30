@@ -1,6 +1,10 @@
 // The AI assistant (spec section 38): a chat with one of the company's own agents, in a panel beside the pages.
 // Pure: what the panel says, what a message sends, and what is kept on the device. No React and no Electron.
 import { TURN_LIMIT, withEarlier, type Turn } from "./channels";
+import { loopAgents } from "./goalLoop";
+import { coordinator } from "./team";
+import { allCrews, type Crew } from "./teams";
+import type { Member, Mode, Team } from "./types";
 
 /** The panel's width, and the window width under which it lies over the pages. */
 export const ASSISTANT_WIDTH = 380;
@@ -59,3 +63,37 @@ export function sendCheck(s: { text: string; agent: boolean; busy: boolean; cons
 export function isAssistantKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }, mac: boolean): boolean {
   return e.key.toLowerCase() === "j" && !e.altKey && !e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 }
+
+// ---- Who the chat is with: one agent, or a team (spec section 44) ----
+
+/** A team is remembered, and sent to the host, as `team:<team id>`; Everyone's id is empty. */
+export const TEAM_MARK = "team:";
+export const teamTarget = (crewId: string) => `${TEAM_MARK}${crewId}`;
+export const teamLabel = (crew: Crew) => `Team: ${crew.name}`;
+export const teamEmptyHint = (crew: Crew) => `Ask the ${crew.name} team. ${crew.lead?.name ?? "Its lead"} answers and can hand parts to the team.`;
+export const teamBoxHint = (crew: Crew) => `Ask the ${crew.name} team.`;
+/** How to speak into the box, by platform, and where LahLah Voice is. */
+export const speakHint = (mac: boolean) => (mac ? "Hold Fn and speak with LahLah Voice. Your words are typed here."
+  : "Hold Alt+1 and speak with LahLah Voice, or press Windows + H for Windows voice typing. Your words are typed here.");
+export const VOICE_PAGE = "https://alfredang.github.io/lahlahvoice/";
+
+/** The panel's menu: the active agents, the coordinator first, then every team that has a lead. */
+export function chatTargets(team: Team): { agents: Member[]; crews: Crew[] } {
+  return { agents: loopAgents(team, coordinator(team)?.id), crews: allCrews(team).filter((c) => c.lead) };
+}
+
+export type ChatTarget = { kind: "agent"; id: string; member: Member } | { kind: "team"; id: string; crew: Crew; member: Member };
+
+/** The remembered choice read back. One that is gone falls back to the first agent, the coordinator; null with no agent. */
+export function readTarget(team: Team, raw: string | null | undefined): ChatTarget | null {
+  const { agents, crews } = chatTargets(team), value = raw ?? "";
+  if (value.startsWith(TEAM_MARK)) {
+    const crew = crews.find((c) => c.id === value.slice(TEAM_MARK.length));
+    if (crew?.lead) return { kind: "team", id: value, crew, member: crew.lead };
+  }
+  const member = agents.find((m) => m.id === value) ?? agents[0];
+  return member ? { kind: "agent", id: member.id, member } : null;
+}
+
+/** A chat has no card, so a Kanban team is asked as hub and spoke. */
+export const chatMode = (mode: Mode): Mode => (mode === "kanban" ? "hub" : mode);

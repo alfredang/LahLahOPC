@@ -1,7 +1,7 @@
 // The Human and Agent pages: everyone of one kind, sorted into the groups the owner makes (Staff, Trainers…).
 import { runsOn } from "../../shared/workforce/subscriptions";
 import { Avatar } from "./Avatar";
-import { Bot, Copy, Pencil, Plus, User } from "lucide-react";
+import { Copy, MessageCircle, Pencil, Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { providerInfo } from "../../shared/workforce/providers";
@@ -11,7 +11,8 @@ import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { modelName, newAgentModel, type Group, type Member } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { OnboardingPill, StatusPill } from "./Onboarding";
-import { Modal, StartTeam, Switch, attempt, isCoordinator, nameOf, useShell } from "./ui";
+import { chatWith } from "./Assistant";
+import { LAYOUTS, Modal, Seg, StartTeam, Switch, attempt, isCoordinator, nameOf, useLayout, useShell } from "./ui";
 
 /** What the agent runs on: its provider and model, or the subscription (spec section 15). */
 export const modelLabel = (m: Member) => runsOn(m);
@@ -27,6 +28,9 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
   const words = WORDS[kind];
   const shell = useShell();
   const [error, setError] = useState("");
+  // Cards first; one choice for the Human and the Agent page (spec section 44).
+  const [layout, setLayout] = useLayout("members.layout");
+  const cards = layout === "cards";
   // The group being named: a new one, or one being renamed.
   const [naming, setNaming] = useState<Group | null>(null);
   /** The agent the CEO is about to terminate. */
@@ -54,7 +58,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
 
   const row = (m: Member) => (
     <li key={m.id} className={`row member${m.enabled ? "" : " off"}`} data-member={m.name}>
-      <Avatar team={team} member={m} />
+      <Avatar team={team} member={m} size={cards ? 56 : 32} />
       <button type="button" className="body" onClick={() => shell.editMember(m)}>
         <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}{kind === "agent" && <><StatusPill member={m} /><OnboardingPill member={m} team={team} runs={state.runs} /></>}</span>
         <span className="meta">
@@ -70,6 +74,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
           {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
         </select>
       )}
+      {kind === "agent" && <button type="button" className="btn slim chat" aria-label={`Chat with ${m.name}`} title={m.enabled ? `Chat with ${m.name}` : `${m.name} is stopped`} disabled={!m.enabled} onClick={() => chatWith(m.id)}><MessageCircle size={13} />Chat</button>}
       <Switch label={`${m.name} enabled`} title={kind === "agent" ? (m.enabled ? "Active. Switch off to stop it." : "Stopped. Switch on to make it active.") : undefined} checked={m.enabled} onChange={(enabled) => void edit({ type: "member.save", member: { ...m, enabled } })} />
       <button type="button" className="icon" aria-label={`Edit ${m.name}`} title="Edit" onClick={() => shell.editMember(m)}><Pencil size={15} /></button>
       <button type="button" className="icon" aria-label={`Duplicate ${m.name}`} title="Duplicate" onClick={() => void edit({ type: "member.save", member: duplicateMember(m) })}><Copy size={15} /></button>
@@ -81,7 +86,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
   const list = (title: string, shown: Member[], head?: ReactNode) => (
     <section className="group" key={title} data-group={title}>
       {head}
-      {shown.length > 0 && <ul className="rows members" aria-label={title}>{shown.map(row)}</ul>}
+      {shown.length > 0 && <ul className={`rows members${cards ? " cards" : ""}`} aria-label={title}>{shown.map(row)}</ul>}
     </section>
   );
 
@@ -97,6 +102,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
             {ROLE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
           </select>
         )}
+        {members.length > 0 && <Seg label="Show as" value={layout} options={LAYOUTS} onPick={setLayout} />}
         {!only && <button className="btn" onClick={() => setNaming(newGroup(kind))}>New group</button>}
         <button className="btn primary" onClick={() => add(only?.id)}>Add {words.one}</button>
       </div>

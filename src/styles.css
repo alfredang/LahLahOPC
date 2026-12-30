@@ -85,6 +85,9 @@ p { margin: 0; color: var(--muted); }
 .as-box { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
 .as-box textarea { flex: 1; min-width: 0; resize: none; }
 .as-box .btn { flex: none; height: 34px; }
+.as-mic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--ember-ink); }
+.as-mic[aria-pressed="true"] { background: var(--ember); border-color: var(--ember); color: #fff; }
+.as-speak { flex: none; margin: 0; padding: 0 12px 12px; }
 .side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px 10px; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
 .wordmark { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; padding: 0 8px 12px; }
 .disc { width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #1a1a1f; border: 2px solid var(--ember); display: grid; place-items: center; }
@@ -942,6 +945,14 @@ button.flow:hover { background: var(--select); }
 .rows.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; }
 .rows.cards > [data-job="Agent onboarding"] > .avatar { display: grid; }
 .rows.cards > [data-job="Agent onboarding"] > .body { flex: 1; }
+/* A person or an agent as a card (spec section 44): the avatar on top, then the row's own lines and controls. */
+.rows.members.cards > .row { min-height: 168px; }
+.rows.members.cards > .row > .avatar { display: grid; flex: none; margin-right: calc(100% - 56px); }
+.rows.members.cards > .row > .pick { flex: 1 0 100%; }
+.rows.members.cards > .row > .chat { margin-right: auto; }
+.rows.members.cards > .row > .chat + .switch { margin-right: 0; }
+.rows.members.cards .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.rows.members.cards .title .tag, .rows.members.cards .title .pill { margin-left: 0; }
 /* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */
 .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 20px) / 3), 1fr)); }
 .gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }

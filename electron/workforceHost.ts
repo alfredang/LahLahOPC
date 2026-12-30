@@ -21,6 +21,7 @@ import { outsideProject, projectTakesMember, projectTakesTeam } from "../shared/
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
 import { TeamFileError, allowedUrl, clearedTeam, newCard, projectById } from "../shared/workforce/team";
+import { TEAM_MARK, chatMode } from "../shared/workforce/assistant";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
@@ -654,14 +655,24 @@ export class WorkforceHost {
     return ok(job ? this.startJob(memberId, text, "jobnow", job) : this.engine.start(memberId, text, "task", { direct: true }).runId);
   }
 
-  /** A message in the AI assistant (spec section 38): one run of the chosen agent with the origin `chat`, which Stop can end. */
+  /** A message in the AI assistant (spec sections 38 and 44): one run of the chosen agent, or of a team's lead, with the origin `chat`, which Stop can end. */
   chat(memberId: unknown, input: unknown): Result<string> {
     const text = String(input ?? "").trim();
     if (!text) return fail("Write a message first.");
+    const stop = new AbortController();
+    // A team (spec section 44): one run of its lead, with the team and its structure.
+    if (typeof memberId === "string" && memberId.startsWith(TEAM_MARK)) {
+      const id = memberId.slice(TEAM_MARK.length), crew = crewById(this.deps.store.team, id);
+      if (crew.id !== id) return fail("That team no longer exists.");
+      if (!crew.lead) return fail("Add an agent to the team and switch it on before chatting with the team.");
+      const started = this.engine.start(crew.lead.id, text, "chat", { ...teamField(crew), mode: chatMode(crew.mode), signal: stop.signal });
+      this.stops.set(started.runId, stop);
+      void started.done.finally(() => this.stops.delete(started.runId));
+      return ok(started.runId);
+    }
     const member = this.deps.store.team.members.find((m) => m.id === memberId && m.kind === "agent");
     if (!member) return fail("That agent no longer exists.");
     if (!member.enabled) return fail(stoppedAgent(member.name));
-    const stop = new AbortController();
     const { runId, done: ended } = this.engine.start(member.id, text, "chat", { direct: true, signal: stop.signal });
     this.stops.set(runId, stop);
     void ended.finally(() => this.stops.delete(runId));

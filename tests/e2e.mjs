@@ -2072,7 +2072,7 @@ const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
     && await page.evaluate(() => document.activeElement?.tagName === "TEXTAREA" && !!document.activeElement.closest("[data-assistant]")),
     `the button opens a panel 380 wide at the right, the pages take the rest, and the box has the focus: ${Math.round(size.width)}`);
   check((await panel.getByLabel("Agent that answers").locator("option").first().innerText()).startsWith("Atlas") && (await panel.getByLabel("Agent that answers").inputValue()) === member("Atlas").id
-    && (await panel.getByLabel("Agent that answers").locator("option").count()) === team().members.filter((m) => m.kind === "agent" && m.enabled).length, "the menu holds the active agents, the coordinator first and chosen");
+    && (await panel.getByLabel("Agent that answers").locator("> option").count()) === team().members.filter((m) => m.kind === "agent" && m.enabled).length, "the menu holds the active agents, the coordinator first and chosen");
   check((await panel.locator("[data-assistant-empty] h2").innerText()) === "What should the team work on?" && (await panel.locator("[data-assistant-empty] > p").innerText()) === "Ask for advice on the business, or about your plan. Atlas answers with its tools and can ask its team."
     && (await panel.locator("[data-assistant-empty] h3").allInnerTexts()).join("|") === "RUN THE COMPANY|MANAGE THE TEAM|PLAN MY DAY" && (await panel.locator("[data-starter]").count()) === 9, "an empty chat shows the question, who answers, and nine starters in three groups");
   await shot("38-assistant-empty.png");
@@ -2178,6 +2178,70 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   check((await panel.count()) === 1 && (await strip.count()) === 0 && (await assistantButton().getAttribute("aria-pressed")) === "true", "a press on the strip opens the panel, and the strip goes");
   await panel.getByRole("button", { name: "Close the AI assistant" }).click();
   await strip.waitFor();
+}
+{
+  // Spec section 44: the Agent page as cards, Chat with one agent and with a team, and the microphone.
+  const panel = assistantPanel();
+  await nav("Agent");
+  const list = page.locator("main ul.members").first();
+  await list.waitFor();
+  const first = list.locator("> li").first(), name = await first.getAttribute("data-member");
+  const face = await first.locator("> .avatar").boundingBox();
+  check((await page.locator('main [role="radiogroup"][aria-label="Show as"] [aria-checked="true"]').innerText()) === "Cards" && /\bcards\b/.test(await list.getAttribute("class"))
+    && Math.round(face.width) === 56 && (await first.getByRole("button", { name: `Chat with ${name}` }).count()) === 1, `the Agent page opens as cards, each with the avatar at 56 and a Chat button: ${JSON.stringify(face)}`);
+  await shot("44-agent-cards.png");
+  await page.locator('main [role="radiogroup"][aria-label="Show as"]').getByRole("radio", { name: "List" }).click();
+  const small = await page.locator("main ul.members > li > .avatar").first().boundingBox();
+  check(!/\bcards\b/.test(await page.locator("main ul.members").first().getAttribute("class")) && Math.round(small.width) === 32 && (await page.evaluate(() => localStorage.getItem("members.layout"))) === "list",
+    "as a list, each row starts with the avatar at 32, and the choice is remembered");
+  await shot("44-agent-list.png");
+  await nav("Human");
+  check((await page.locator('main [role="radiogroup"][aria-label="Show as"] [aria-checked="true"]').innerText()) === "List" && (await page.getByRole("button", { name: /^Chat with/ }).count()) === 0, "the Human page has the same choice, and a person has no Chat button");
+  await page.locator('main [role="radiogroup"][aria-label="Show as"]').getByRole("radio", { name: "Cards" }).click();
+  await nav("Agent");
+  // Chat with the last agent of the page: the panel opens on it with an empty chat.
+  const names = await page.locator("main ul.members > li").evaluateAll((els) => els.filter((e) => !e.classList.contains("off")).map((e) => e.getAttribute("data-member")));
+  const other = names.at(-1);
+  await page.getByRole("button", { name: `Chat with ${other}`, exact: true }).click();
+  await panel.waitFor();
+  const menu = panel.getByLabel("Agent that answers");
+  check((await menu.locator("option:checked").innerText()).startsWith(other) && (await panel.locator("[data-assistant-empty]").count()) === 1 && (await panel.locator("[data-assistant-hint]").innerText()).includes(`${other} answers`)
+    && await until(() => page.evaluate(() => document.activeElement?.tagName === "TEXTAREA"), 2000), `Chat on ${other}'s card opens the panel on ${other}, with an empty chat and the keyboard in the box`);
+  const teamsInMenu = await menu.locator('optgroup[label="Teams"] option').allInnerTexts();
+  check(teamsInMenu[0] === "Team: Everyone" && teamsInMenu.every((t) => t.startsWith("Team: ")), `the menu lists the teams after the agents: ${teamsInMenu.join(", ")}`);
+  // The microphone shows how to speak, and a second press hides it.
+  await panel.locator("[data-assistant-mic]").click();
+  const said = await panel.locator("[data-assistant-speak]").innerText();
+  check((process.platform === "darwin" ? /^Hold Fn and speak with LahLah Voice\./ : /^Hold Alt\+1 and speak with LahLah Voice, or press Windows \+ H/).test(said) && /Get LahLah Voice/.test(said)
+    && (await panel.locator("[data-assistant-mic]").getAttribute("aria-pressed")) === "true", `the microphone says how to speak into the box: ${said}`);
+  await panel.locator("[data-assistant-mic]").click();
+  check((await panel.locator("[data-assistant-speak]").count()) === 0, "a second press hides it");
+  // A team: its Chat button turns the panel to the team.
+  await nav("Teams");
+  const crewName = teamsInMenu.at(-1).slice("Team: ".length);
+  await page.getByRole("button", { name: `Chat with ${crewName}`, exact: true }).click();
+  check(await until(async () => (await menu.locator("option:checked").innerText()) === `Team: ${crewName}`, 3000) && (await panel.locator("[data-assistant-hint]").innerText()).startsWith(`Ask the ${crewName} team. `)
+    && (await panel.locator("textarea").getAttribute("placeholder")).startsWith(`Ask the ${crewName} team.`) && (await page.evaluate(() => localStorage.getItem("assistant.agent"))).startsWith("team:"),
+    `Chat on the ${crewName} team turns the panel to the team`);
+  await shot("44-team-chat.png");
+  await panel.locator("textarea").fill("Which of you does what this week?");
+  await panel.getByRole("button", { name: "Send" }).click();
+  if ((await page.evaluate(() => window.workforce.state())).device.consent) {
+    const answered = await until(async () => (await panel.locator('[data-turn="agent"], [data-turn="error"]').count()) === 1, 15000);
+    const run = (await page.evaluate(() => window.workforce.state())).runs[0] ?? {};
+    check(answered && run.origin === "chat" && run.input?.startsWith("Which of you does what this week?") && (crewName === "Everyone" ? !run.teamId : !!run.teamId) && run.mode !== "kanban",
+      `a message to the team is one chat run of its lead with the team and its structure: ${JSON.stringify({ origin: run.origin, teamId: run.teamId, mode: run.mode, status: run.status })}`);
+  } else {
+    // The AI data notice was not accepted in this company: the message opens it and starts no run (the run itself is checked in tests/given.test.ts).
+    const notice = page.locator("dialog[open]");
+    check(await notice.waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.evaluate(() => window.workforce.state())).runs.every((r) => r.origin !== "chat" || !r.input.startsWith("Which of you")),
+      "a message to a team opens the AI data notice first when it was not accepted, and starts no run");
+    await page.keyboard.press("Escape");
+    await notice.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  }
+  // Back to the coordinator, as the checks after this expect.
+  await menu.selectOption({ index: 0 });
+  await panel.getByRole("button", { name: "Close the AI assistant" }).click();
 }
 {
   const box2 = page.locator("dialog[open]"); // the window is a new one since the restart

@@ -1,12 +1,13 @@
 // The Teams page: the whole company, the teams of the org chart, and the ones you make. Each has a lead and
 // a structure of its own, which a task can change for itself.
 import { Avatar } from "./Avatar";
-import { Bot, Pencil, User } from "lucide-react";
+import { Bot, MessageCircle, Pencil, User } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { enabledAgent } from "../../shared/workforce/team";
 import { EVERYONE, allCrews, firstPerson, type Crew } from "../../shared/workforce/teams";
 import type { Member, Team, TeamRecord } from "../../shared/workforce/types";
+import { chatWithTeam } from "./Assistant";
 import { ConfirmButton } from "./ConfirmButton";
 import { toggled } from "./ScheduleFields";
 import { Modal, STRUCTURES, Seg, StartTeam, attempt } from "./ui";
@@ -36,6 +37,7 @@ export function Teams({ state }: { state: WorkforceState }) {
               <div className="group-head">
                 <h2>{c.name}</h2><span className="tag">{KIND[c.kind]}</span>
                 <span className="spacer" />
+                {c.lead && <button type="button" className="btn slim" aria-label={`Chat with ${c.name}`} title={`Chat with the ${c.name} team: ${c.lead.name} answers`} onClick={() => chatWithTeam(c.id)}><MessageCircle size={13} />Chat</button>}
                 {c.kind === "own" && <button type="button" className="icon" aria-label={`Edit ${c.name}`} title="Edit" onClick={() => setEditing(record(c.id)!)}><Pencil size={15} /></button>}
                 {c.kind === "own" && <ConfirmButton label="Delete" onConfirm={() => edit({ type: "teams.delete", id: c.id })} />}
               </div>
