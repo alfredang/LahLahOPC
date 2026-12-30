@@ -1,5 +1,6 @@
 // Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
 // The window never receives a secret: it only learns which secrets are set.
+import type { UpdateState } from "./appUpdate";
 import type { PlannerData } from "./types";
 import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/channels";
 import type { SkillText } from "./workforce/library";
@@ -18,6 +19,16 @@ export interface PlannerBridge {
   /** The planner changed in the main process (an agent added an item). */
   onChanged(listener: (data: PlannerData) => void): () => void;
   version: string;
+  /** The app's own updates (spec section 45). */
+  update: {
+    state(): Promise<UpdateState>;
+    check(): Promise<UpdateState>;
+    /** Fetches a version that is waiting with the switch off. */
+    download(): Promise<UpdateState>;
+    /** Quits, installs the version that is ready and starts the app again. */
+    install(): Promise<void>;
+    onChange(listener: (state: UpdateState) => void): () => void;
+  };
   /** "win32" or "darwin": only the wording differs (src/platform.ts). */
   platform: string;
 }
@@ -44,7 +55,7 @@ export interface WorkforceState {
 /** The tools a connector offers, or the reason it needs a sign-in in the browser. */
 export type ConnectorTest = { tools: string[] } | { signIn: string };
 
-export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn" | "subscriptionFullAccess">>;
+export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn" | "subscriptionFullAccess" | "autoUpdate">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */

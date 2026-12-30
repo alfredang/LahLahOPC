@@ -36,11 +36,14 @@ npm run dist:mac         # signed, notarised release/LahLah-OPC.dmg (about 30 mi
 1. Bump `version` in `package.json` and `package-lock.json`, add the section to `CHANGELOG.md`, and put the version beside
    each download in `README.md`.
 2. Push `main`, then `git tag vX.Y.Z && git push origin vX.Y.Z`: the workflow `.github/workflows/release.yml` builds
-   `LahLah-OPC-Setup.exe` on Windows and makes the release.
+   `LahLah-OPC-Setup.exe` and `latest.yml` on Windows and makes the release, **not marked latest**.
 3. On the signing Mac: `npm ci && npm run dist:mac`, then
-   `gh release upload vX.Y.Z release/LahLah-OPC.dmg -R alfredang/lahlahopc`.
-4. The release is done only when both `releases/latest/download/LahLah-OPC-Setup.exe` and `…/LahLah-OPC.dmg` answer.
-   Learners' links and the TMS point there.
+   `gh release upload vX.Y.Z release/LahLah-OPC.dmg release/LahLah-OPC.zip release/latest-mac.yml -R alfredang/lahlahopc`.
+4. Only then `gh release edit vX.Y.Z --latest`. Installed apps update themselves from the latest release (spec section 45,
+   `electron/updater.ts`): Windows reads `latest.yml`, the Mac reads `latest-mac.yml` and fetches the zip. A latest release
+   without all five files breaks a download link or the update on one system.
+5. The release is done only when `releases/latest/download/` answers for `LahLah-OPC-Setup.exe`, `LahLah-OPC.dmg`,
+   `latest.yml`, `latest-mac.yml` and `LahLah-OPC.zip`. Learners' links and the TMS point there.
 
 ## Layout
 

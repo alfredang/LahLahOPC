@@ -19,6 +19,13 @@ const planner: PlannerBridge = {
   openLink: (url) => ipcRenderer.invoke("open-link", url),
   onChanged: (listener) => subscribe("planner:changed", listener),
   version,
+  update: {
+    state: () => ipcRenderer.invoke("update:state"),
+    check: () => ipcRenderer.invoke("update:check"),
+    download: () => ipcRenderer.invoke("update:download"),
+    install: () => ipcRenderer.invoke("update:install"),
+    onChange: (listener) => subscribe("update:changed", listener),
+  },
   platform,
 };
 

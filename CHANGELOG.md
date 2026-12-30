@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.21.0] — 2026-12-31
+
+LahLah OPC keeps itself up to date.
+
+### Added
+- **Settings ▸ Updates.** The app checks the latest release when it starts and every 4 hours. A newer version is downloaded
+  in the background; when it is ready, **Restart to update** appears in Settings and under the version at the foot of the
+  side bar. It is also installed when you quit. The app never restarts by itself, because a restart stops runs that are
+  still going.
+- The switch **Update LahLah OPC automatically** (on by default). Off, the app only says that a version is available, with
+  **Download and install**.
+- **Check for updates**, and **Open the download page** when an update could not be fetched.
+
+### Notes
+- Versions before 4.21.0 cannot update themselves: install 4.21.0 once from the download buttons. Your data is kept.
+- Only the version of the latest release is asked for. Nothing about you or your company is sent.
+
 ## [4.20.0] — 2026-12-30
 
 AI subscriptions get their own section in Settings, the agents' settings match the Mac edition, and the live board shows its cards again.

@@ -989,3 +989,6 @@ fieldset.write-from label { display: flex; flex-direction: row; align-items: cen
 .sub-status small { color: var(--muted); font-size: 12.5px; }
 .field.narrow-select { flex: 0 1 240px; min-width: 160px; }
 .setting.stacked { flex-direction: column; align-items: flex-start; gap: 8px; }
+
+/* Spec section 45: the button that installs a version that is ready, under the version at the foot of the side bar. */
+.update-ready { flex: none; margin: 6px 9px 0; font-size: 12px; }

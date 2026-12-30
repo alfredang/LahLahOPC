@@ -6,7 +6,7 @@ import type { Item, Kind, PlannerData } from "../shared/types";
 import { Calendar } from "./Calendar";
 import { Editor } from "./Editor";
 import { ItemRow } from "./ItemRow";
-import { SettingsView } from "./SettingsView";
+import { SettingsView, useUpdate } from "./SettingsView";
 import { when } from "./format";
 import { AREA_VIEWS, CEO_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFLOW_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { groupsOf } from "../shared/workforce/team";
@@ -42,6 +42,7 @@ const empty: Record<string, string> = {
 
 export function App() {
   const [data, setData] = useState<PlannerData | null>(null);
+  const update = useUpdate();
   const [view, setView] = useState<View>({ type: "today" });
   // The Company or Workforce screen in front, or null while a planner view is.
   const [area, setArea] = useState<WorkforceView | null>("tasks");
@@ -292,6 +293,7 @@ export function App() {
         {unfolded("Plugins") && PLUGIN_VIEWS.map(areaRow)}
         </div>
         <div className="version">{versionLabel}</div>
+        {update.status === "ready" && <button className="btn primary update-ready" data-update-ready title={`Version ${update.version} is ready. Restarting stops runs that are still going.`} onClick={() => void window.planner.update.install()}>Restart to update</button>}
       </nav>
 
       <main>

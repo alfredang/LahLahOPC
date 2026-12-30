@@ -1,7 +1,7 @@
 {
   "name": "lahlah-opc",
   "productName": "LahLah OPC",
-  "version": "4.20.0",
+  "version": "4.21.0",
   "private": true,
   "type": "module",
   "description": "LahLah OPC (One Person Company) for Windows and Mac: a planner plus a workforce of AI agents and humans with an org chart, a Kanban board, schedules, webhooks and MCP connectors.",
@@ -22,6 +22,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@whiskeysockets/baileys": "7.0.0-rc13",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^1.88.0",
     "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
@@ -87,6 +88,12 @@
           "arch": [
             "universal"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "artifactName": "LahLah-OPC.${ext}",
@@ -114,6 +121,13 @@
       "deleteAppDataOnUninstall": false,
       "differentialPackage": false
     },
-    "publish": null
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "alfredang",
+        "repo": "lahlahopc",
+        "releaseType": "release"
+      }
+    ]
   }
 }

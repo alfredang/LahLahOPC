@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds the Mac app (the training edition: the same app as Windows) into release/LahLah-OPC.dmg.
+# Builds the Mac app (the training edition: the same app as Windows) into release/LahLah-OPC.dmg, and for the
+# app's own updates (spec section 45) release/LahLah-OPC.zip with release/latest-mac.yml. All three go on the release.
 # One file for Apple silicon and Intel. Run on the Mac that holds the signing key:
 #
 #   npm run dist:mac
@@ -24,7 +25,7 @@ export APPLE_API_KEY="${APPLE_API_KEY:-${HOME}/.appstoreconnect/private_keys/Aut
 export PATH="$PWD/scripts/codesign-retry:$PATH"
 
 npm run build
-rm -rf release/mac-universal release/LahLah-OPC.dmg
+rm -rf release/mac-universal release/LahLah-OPC.dmg release/LahLah-OPC.zip release/latest-mac.yml release/*.blockmap
 npx electron-builder --mac --universal --publish never -c.mac.notarize=true
 
 DMG=release/LahLah-OPC.dmg
@@ -38,4 +39,21 @@ xcrun stapler validate "$APP"
 spctl -a -vv -t exec "$APP"
 spctl -a -vv -t install "$DMG"
 lipo -archs "$APP/Contents/MacOS/LahLah OPC"
+
+# The update file: an installed app fetches the zip named in latest-mac.yml. The app inside must be the notarized one.
+ZIP=release/LahLah-OPC.zip
+[ -s "$ZIP" ] || { echo "ERROR: $ZIP was not built, so installed apps could not update."; exit 1; }
+CHECK="$(mktemp -d)"
+ditto -x -k "$ZIP" "$CHECK"
+codesign --verify --deep --strict "$CHECK/LahLah OPC.app"
+xcrun stapler validate "$CHECK/LahLah OPC.app"
+rm -rf "$CHECK"
+# Written here, after the DMG was signed again, so it names the zip only and its checksum is the file's own.
+node -e '
+const fs = require("fs"), crypto = require("crypto");
+const zip = "release/LahLah-OPC.zip", version = require("./package.json").version;
+const sha512 = crypto.createHash("sha512").update(fs.readFileSync(zip)).digest("base64"), size = fs.statSync(zip).size;
+fs.writeFileSync("release/latest-mac.yml", `version: ${version}\nfiles:\n  - url: LahLah-OPC.zip\n    sha512: ${sha512}\n    size: ${size}\npath: LahLah-OPC.zip\nsha512: ${sha512}\nreleaseDate: \x27${new Date().toISOString()}\x27\n`);
+'
+cat release/latest-mac.yml
 shasum -a 256 "$DMG"

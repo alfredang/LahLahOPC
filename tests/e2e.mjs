@@ -123,7 +123,9 @@ const freePort = await new Promise((resolve) => {
 const chats = await chatServer();
 const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs"),
   // Neither Claude Code nor Codex is on this "computer": this run never starts the real ones. tests/e2e-subscriptions.mjs runs agents on stand-ins.
-  LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }) };
+  LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }),
+  // A stand-in for the app's own updates (spec section 45): it "finds" this version, so the real release is never asked.
+  LAHLAH_OPC_UPDATE_FAKE: "9.9.9" };
 delete env.ELECTRON_RUN_AS_NODE;
 for (const name of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|DEEPSEEK|OPENROUTER)_/.test(name)) delete env[name];
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
@@ -283,6 +285,20 @@ await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.the
 
 // 2b. Company: the business profile every agent reads
 check((await page.locator(".settings h2").allInnerTexts()).slice(0, 3).join("|") === "AI subscriptions|AI models|Appearance" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "Settings opens on the AI models and the theme, and no longer holds the company");
+// Spec section 45: the version, the switch and the update that was found, downloaded and waits for a restart.
+{
+  const card = page.locator("[data-updates]");
+  const version = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")).version;
+  const h2 = await page.locator(".settings h2").allInnerTexts();
+  check(h2.indexOf("Updates") === h2.indexOf("About") - 1 && (await card.locator("[data-version]").innerText()).startsWith(`Version ${version} for `) && (await page.locator("nav .version").innerText()).startsWith(`Version ${version} for `),
+    `Settings has Updates before About, and the version is there and at the foot of the side bar: ${h2.join("|")}`);
+  check(await card.getByRole("switch", { name: "Update LahLah OPC automatically" }).isChecked(), "the app updates itself unless that is switched off");
+  const check2 = card.getByRole("button", { name: "Check for updates" });
+  if (await check2.count()) await check2.click().catch(() => {});
+  const ready = await until(async () => (await card.locator("[data-update-status]").innerText()) === "Version 9.9.9 is ready.");
+  check(ready && await card.getByRole("button", { name: "Restart to update" }).isVisible() && await page.locator("nav [data-update-ready]").isVisible() && (await card.getByRole("button", { name: "Check for updates" }).count()) === 0,
+    `a newer version is downloaded by itself and waits behind Restart to update, in Settings and under the version: ${await card.locator("[data-update-status]").innerText()}`);
+}
 check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Schedules|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Schedules, Workflows and Plugins, and no Lists (spec section 36)");
 check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Settings" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
   && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Settings is the second row of Company, and the foot of the sidebar has only the version line");

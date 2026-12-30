@@ -1,10 +1,47 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { DOWNLOAD_PAGE, noUpdate, updateText, type UpdateState } from "../shared/appUpdate";
 import type { WorkforceState } from "../shared/bridge";
 import type { PlannerData, Settings } from "../shared/types";
 import { thisComputer, tray, versionLabel } from "./platform";
 import { AiModels, WorkforceSettings } from "./workforce/WorkforceSettings";
+import { Toggle } from "./workforce/ui";
 
 const site = "https://www.tertiaryinfotech.com";
+
+/** Where the app's own update stands, kept in step with the main process. */
+export function useUpdate(): UpdateState {
+  const [state, setState] = useState<UpdateState>(noUpdate());
+  useEffect(() => {
+    void window.planner.update.state().then(setState);
+    return window.planner.update.onChange(setState);
+  }, []);
+  return state;
+}
+
+/** Spec section 45: the version, the switch, the state in words and what the person can do next. */
+function Updates({ auto, setAuto }: { auto: boolean; setAuto(on: boolean): void }) {
+  const update = useUpdate();
+  const busy = update.status === "checking" || update.status === "downloading";
+  return (
+    <>
+      <h2>Updates</h2>
+      <div className="card" data-updates>
+        <p data-version>{versionLabel}</p>
+        {update.status !== "unsupported" && (
+          <Toggle label="Update LahLah OPC automatically" hint="A newer version is downloaded in the background. It is installed when you press Restart to update, or when you quit. Off, the app only tells you that one is available." checked={auto} onChange={setAuto} />
+        )}
+        <p role="status" data-update-status>{updateText(update) || "LahLah OPC checks for a newer version when it starts and every 4 hours."}</p>
+        <div className="buttons">
+          {update.status === "ready" && <button className="btn primary" data-update-install onClick={() => void window.planner.update.install()}>Restart to update</button>}
+          {update.status === "available" && <button className="btn primary" data-update-download onClick={() => void window.planner.update.download()}>Download and install</button>}
+          {update.status !== "unsupported" && update.status !== "ready" && <button className="btn" disabled={busy} onClick={() => void window.planner.update.check()}>Check for updates</button>}
+          {update.status === "error" && <button className="btn" onClick={() => void window.planner.openLink(DOWNLOAD_PAGE)}>Open the download page</button>}
+        </div>
+        {update.status === "ready" && <p>Restarting stops runs that are still going. The update is also installed when you quit LahLah OPC.</p>}
+      </div>
+    </>
+  );
+}
 
 export function SettingsView({ data, commit, workforce }: { data: PlannerData; commit(next: PlannerData, text?: string): void; workforce: WorkforceState }) {
   const [message, setMessage] = useState("");
@@ -58,6 +95,7 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
         </div>
         <p role="status">{message || "Opening a backup replaces everything in the planner. You can undo it straight after."}</p>
       </div>
+      <Updates auto={workforce.device.autoUpdate} setAuto={(autoUpdate) => void window.workforce.setDevice({ autoUpdate })} />
       <h2>About</h2>
       <div className="card">
         <p>LahLah OPC. {versionLabel}. Run a One Person Company: you, with a team of AI agents that plan, research, write and hand work to each other.</p>

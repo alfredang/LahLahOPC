@@ -132,6 +132,7 @@ export class WorkforceStore {
         channels: readChannels(d.channels),
         agentsLearn: d.agentsLearn !== false,
         subscriptionFullAccess: d.subscriptionFullAccess === true,
+        autoUpdate: d.autoUpdate !== false,
       };
       this.moveLinks((d as { givenCards?: unknown }).givenCards, warning === null);
     }

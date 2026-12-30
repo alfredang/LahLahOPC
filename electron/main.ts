@@ -17,7 +17,9 @@ import { readSkillFile } from "../shared/workforce/library";
 import { allowedUrl } from "../shared/workforce/team";
 import { companyLabel, profileFileName, profileFileText, readProfileFile } from "../shared/workforce/companies";
 import { Companies } from "./companies";
+import electronUpdater from "electron-updater";
 import { PlannerStore } from "./store";
+import { AppUpdater, fakeUpdater, type UpdaterLike } from "./updater";
 import { SubscriptionRunner, thisComputer } from "./subscriptionRunner";
 import { WorkforceHost } from "./workforceHost";
 import { WorkforceStore } from "./workforceStore";
@@ -297,6 +299,18 @@ if (!app.requestSingleInstanceLock()) {
       warning,
     });
     const wf = workforce;
+    // The app's own updates (spec section 45). Only an installed copy has a release to compare with.
+    // Tests only: LAHLAH_OPC_UPDATE_FAKE names a version that a stand-in "finds", so no test asks the real release.
+    const updater: UpdaterLike | null = app.isPackaged
+      ? electronUpdater.autoUpdater
+      : process.env.LAHLAH_OPC_UPDATE_FAKE !== undefined ? fakeUpdater(process.env.LAHLAH_OPC_UPDATE_FAKE) : null;
+    const updates = new AppUpdater({
+      updater,
+      current: app.getVersion(),
+      auto: () => workforceStore?.device.autoUpdate !== false,
+      changed: (state) => { if (win && !win.isDestroyed()) win.webContents.send("update:changed", state); },
+      beforeInstall: () => { quitting = true; },
+    });
     // A company added in the Companies window starts with the name it was given there (spec section 42).
     {
       const listed = companies.list.companies.find((c) => c.id === companies.list.active)?.name ?? "";
@@ -342,7 +356,15 @@ if (!app.requestSingleInstanceLock()) {
 
     handle("wf:state", () => wf.state());
     handle("wf:edit", (op) => wf.edit(op));
-    handle("wf:device", (patch) => wf.setDevice(patch));
+    handle("wf:device", async (patch) => {
+      const result = await wf.setDevice(patch);
+      updates.autoChanged();
+      return result;
+    });
+    handle("update:state", () => updates.state);
+    handle("update:check", () => updates.check());
+    handle("update:download", () => updates.download());
+    handle("update:install", () => updates.install());
     handle("wf:secret", (name, value) => wf.setSecret(name, value));
     handle("wf:models", (provider) => wf.loadModels(provider));
     handle("wf:subscriptions", () => wf.checkSubscriptions());
@@ -484,6 +506,7 @@ if (!app.requestSingleInstanceLock()) {
     syncTray();
     createWindow();
     setInterval(checkReminders, 20_000);
+    updates.start();
     powerMonitor.on("resume", () => wf.wake());
     await wf.start();
   });

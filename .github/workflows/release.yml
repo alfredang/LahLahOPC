@@ -1,4 +1,7 @@
-# Builds the Windows installer (LahLah-OPC-Setup.exe) and attaches it to the GitHub Release for the tag.
+# Builds the Windows installer (LahLah-OPC-Setup.exe) and attaches it to the GitHub Release for the tag, with
+# latest.yml: the file an installed app reads to update itself (spec section 45).
+# A release made here is not marked latest. Mark it latest by hand once the Mac files (LahLah-OPC.dmg,
+# LahLah-OPC.zip, latest-mac.yml) are on it too, so no download link and no installed Mac app meets a release without them.
 # The installer is not code-signed: this workflow has no signing step and uses no certificate.
 name: Release Windows installer
 
@@ -51,14 +54,19 @@ jobs:
         run: |
           set -euo pipefail
           test -s release/LahLah-OPC-Setup.exe || { echo "::error::release/LahLah-OPC-Setup.exe was not built"; ls -la release || true; exit 1; }
+          test -s release/latest.yml || { echo "::error::release/latest.yml was not built, so installed apps could not update"; ls -la release || true; exit 1; }
+          grep -q "LahLah-OPC-Setup.exe" release/latest.yml || { echo "::error::latest.yml does not name the installer"; cat release/latest.yml; exit 1; }
           ls -la release/LahLah-OPC-Setup.exe
           sha256sum release/LahLah-OPC-Setup.exe
+          cat release/latest.yml
 
       - name: Upload the installer as a workflow artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LahLah-OPC-Setup
-          path: release/LahLah-OPC-Setup.exe
+          path: |
+            release/LahLah-OPC-Setup.exe
+            release/latest.yml
           if-no-files-found: error
 
       - name: Attach the installer to the GitHub Release
@@ -79,7 +87,7 @@ jobs:
             echo "::warning::The tag is $TAG but package.json says $version"
           fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "LahLah OPC ${TAG#v}" \
+            gh release create "$TAG" --latest=false --target "$GITHUB_SHA" --title "LahLah OPC ${TAG#v}" \
               --notes "LahLah OPC ${TAG#v} for Windows 10 and 11 (64-bit). Download LahLah-OPC-Setup.exe and run it. The installer is not code-signed, so Windows SmartScreen may show a warning: choose More info, then Run anyway. See CHANGELOG.md for what changed."
           fi
-          gh release upload "$TAG" release/LahLah-OPC-Setup.exe --clobber
+          gh release upload "$TAG" release/LahLah-OPC-Setup.exe release/latest.yml --clobber
