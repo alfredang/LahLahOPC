@@ -50,6 +50,7 @@
 - **A report in points, with a link that opens the email.** A scheduled job's report for CEO Update is now one point for each thing: what it
   is, when it is due, and who does what next. A point that comes from an email ends with **Email**, which opens that email in Gmail, in
   the mailbox it is in. In the update's panel and in an execution every `https` address is a link you can press; no other kind of link opens.
+- **A theme switch in the top bar**, left of AI assistant: a sun or a moon that changes the app between light and dark.
 
 ### Changed
 - "Soul" is now **Persona**, "Instructions" is **System prompt**, "Tools" is **Connected tools** and "Its own memory and skills"
@@ -57,6 +58,10 @@
 - **Theme** is in the order Dark, Light, System, and a new installation starts in Light. A theme you chose stays.
 - **The Company Memory page has a new layout**: Company, Projects, Teams and Agents, each with its number of entries.
   A project, a team or an agent is one row that opens in place, and each entry shows why it was saved, who saved it and when.
+
+### Fixed
+- **Every company opens in the same theme.** The sample companies had a theme setting of their own, System, so they followed the
+  computer's light or dark while your own company did not. The theme in Settings ▸ General now holds for the whole app.
 
 ## [4.27.0] — 2026-12-31
 

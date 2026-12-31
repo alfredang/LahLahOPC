@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { MAIN_COMPANY, addCompany, companyFolder, markCompany, nameCompany, openCompany, readCompanies, removeCompany, type CompanyList, type Listed } from "../shared/workforce/companies";
+import { MAIN_COMPANY, addCompany, companyFolder, firstTheme, isTheme, markCompany, nameCompany, openCompany, readCompanies, removeCompany, type CompanyList, type Listed, type Theme } from "../shared/workforce/companies";
 import { writeAtomic } from "./files";
 
 /** What a new company takes from the open one when asked: nothing of the company, only what the person set up on this computer. */
@@ -33,6 +33,30 @@ export class Companies {
   private save(next: CompanyList) {
     writeAtomic(this.file, JSON.stringify(next, null, 1));
     this.list = next;
+  }
+
+  /** The app's theme, the same for every company (spec section 55). The first time it is found in the companies and written down. */
+  theme(): Theme {
+    if (this.list.theme) return this.list.theme;
+    const theme = firstTheme(this.list, (id) => {
+      try {
+        return (JSON.parse(fs.readFileSync(path.join(this.dir(id), "planner.json"), "utf8")) as { settings?: { theme?: unknown } }).settings?.theme;
+      } catch {
+        return undefined; // A company without a planner file yet.
+      }
+    });
+    this.setTheme(theme);
+    return theme;
+  }
+
+  setTheme(theme: unknown) {
+    if (!isTheme(theme) || theme === this.list.theme) return;
+    const next = { ...this.list, theme };
+    try {
+      this.save(next);
+    } catch {
+      this.list = next; // It holds until the app closes; the next change is written again.
+    }
   }
 
   /** The open company's name on Company Profile is the name it is listed under, and the sample in its team file is its mark. */

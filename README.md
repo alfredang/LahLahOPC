@@ -180,6 +180,7 @@ What to know:
   Tasks. Then Schedules (Scheduled jobs, Archive), Workflows (Agentic workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
+- **Theme** (the sun or moon in the top bar, or Settings ▸ General). Light, dark or the same as the computer, for every company in the app.
 - **AI assistant** (the button at the right of the top bar, or Ctrl+J, ⌘J on a Mac). A panel opens at the right of the
   window and stays there while you move between pages. Choose which agent answers; it uses its tools and can ask its
   team. Pick a starter or type your own message: Enter sends, Shift+Enter makes a new line, and Stop ends a run. Each

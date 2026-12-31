@@ -1,5 +1,6 @@
 // Several companies in one app (spec section 42) and the company profile file (spec section 43).
 // Pure rules: no file is read or written here.
+import type { Settings } from "../types";
 import { ABOUT_MAX, REVENUE_MAX, VISION_MAX, type Team } from "./types";
 
 /** The first company. Its files are in the app's data folder itself, so an update moves nothing. */
@@ -9,11 +10,14 @@ export const COMPANIES_MAX = 20;
 
 /** `sample` is the id of the sample company it holds, left out when it holds none. */
 export interface CompanyEntry { id: string; name: string; createdAt: string; sample?: string }
-export interface CompanyList { v: 1; active: string; companies: CompanyEntry[] }
+/** `theme` is the app's, the same for every company (spec section 55). Left out until the app has written it down. */
+export interface CompanyList { v: 1; active: string; companies: CompanyEntry[]; theme?: Theme }
+export type Theme = Settings["theme"];
 export type Listed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const validId = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9]{4,32}$/.test(id);
+export const isTheme = (v: unknown): v is Theme => v === "system" || v === "light" || v === "dark";
 const validSample = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,40}$/.test(id);
 const tidyName = (name: unknown) => (typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, COMPANY_NAME_MAX) : "");
 
@@ -32,8 +36,18 @@ export function readCompanies(value: unknown, now: string): CompanyList {
   }
   if (!seen.has(MAIN_COMPANY)) companies.unshift({ id: MAIN_COMPANY, name: "", createdAt: now });
   const active = typeof value.active === "string" && seen.has(value.active) ? value.active : MAIN_COMPANY;
-  return { v: 1, active, companies };
+  return { v: 1, active, companies, ...(isTheme(value.theme) ? { theme: value.theme } : {}) };
 }
+
+/** The app's theme at its first start. From the time when each company had its own (spec section 55): the open company's, or the
+ *  first in the list that chose light or dark, otherwise System when a company saved it. With nothing saved it is Light (spec section 62). */
+export function firstTheme(list: CompanyList, themeOf: (id: string) => unknown): Theme {
+  const saved = [list.active, ...list.companies.map((c) => c.id)].map(themeOf);
+  const chosen = saved.find((t) => t === "light" || t === "dark") as Theme | undefined;
+  return chosen ?? (saved.includes("system") ? "system" : "light");
+}
+/** What the button in the top bar sets: the other one of light and dark. */
+export const otherTheme = (theme: Theme, systemIsDark: boolean): Theme => ((theme === "system" ? systemIsDark : theme === "dark") ? "light" : "dark");
 
 /** Where a company's files are, under the app's data folder. "" is the data folder itself. */
 export const companyFolder = (id: string) => (id === MAIN_COMPANY ? "" : `companies/${id}`);

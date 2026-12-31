@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Companies } from "../electron/companies";
-import { MAIN_COMPANY, PROFILE_SCHEMA, addCompany, companyFolder, companyLabel, firstList, markCompany, nameCompany, openCompany, ownCompanies, profileFileName, profileFileText, readCompanies, readProfileFile, removeCompany, sampleEntry } from "../shared/workforce/companies";
+import { MAIN_COMPANY, PROFILE_SCHEMA, addCompany, companyFolder, companyLabel, firstList, firstTheme, markCompany, nameCompany, openCompany, otherTheme, ownCompanies, profileFileName, profileFileText, readCompanies, readProfileFile, removeCompany, sampleEntry } from "../shared/workforce/companies";
 import { emptyTeam, serializeTeam } from "../shared/workforce/team";
 
 const NOW = "2026-12-30T08:00:00.000Z";
@@ -142,6 +142,49 @@ describe("the companies on disk", () => {
     const root = temp();
     fs.writeFileSync(path.join(root, "companies.json"), JSON.stringify({ v: 1, active: "ab12cd34", companies: [{ id: "main", name: "A" }, { id: "ab12cd34", name: "B" }] }));
     expect(new Companies(root, NOW).activeDir()).toBe(root);
+  });
+});
+
+describe("spec section 55: one theme for the whole app", () => {
+  const list = (active: string, theme?: unknown) => readCompanies({ active, theme, companies: [{ id: "main" }, { id: "ab12cd34" }] }, NOW);
+  it("takes the first theme from the companies of an older app, and any other value counts as missing", () => {
+    const from = (themes: Record<string, unknown>, active = "ab12cd34") => firstTheme(list(active), (id) => themes[id]);
+    expect(from({ main: "light", ab12cd34: "system" })).toBe("light");
+    expect(from({ main: "light", ab12cd34: "dark" })).toBe("dark");
+    expect(from({ main: "system", ab12cd34: "system" })).toBe("system");
+    // Spec section 62: nothing saved is Light, and so is a value that is no theme.
+    expect(from({ ab12cd34: 7 })).toBe("light");
+    expect(from({})).toBe("light");
+    expect(from({ main: "system" })).toBe("system");
+    expect(list("main", "dark").theme).toBe("dark");
+    expect("theme" in list("main", "blue")).toBe(false);
+  });
+  it("switches to the other one of light and dark", () => {
+    expect([otherTheme("dark", false), otherTheme("light", true), otherTheme("system", true), otherTheme("system", false)]).toEqual(["light", "dark", "light", "dark"]);
+  });
+  it("is written down at the first start and stays whichever company is opened, added or removed", () => {
+    const root = temp(), planner = (dir: string, theme: string) => fs.writeFileSync(path.join(dir, "planner.json"), JSON.stringify({ settings: { theme } }));
+    planner(root, "light");
+    const companies = new Companies(root, NOW);
+    const added = companies.add("Drama", false, "drama-mama");
+    if (!added.ok) throw new Error(added.error);
+    planner(companies.dir(added.value), "system");
+    companies.open(added.value);
+    expect(new Companies(root, NOW).theme()).toBe("light");
+    expect(JSON.parse(fs.readFileSync(path.join(root, "companies.json"), "utf8")).theme).toBe("light");
+    const again = new Companies(root, NOW);
+    again.setTheme("dark");
+    again.setTheme("blue");
+    again.sync("Drama Two", undefined);
+    again.open(MAIN_COMPANY);
+    again.remove(added.value);
+    expect(new Companies(root, NOW).theme()).toBe("dark");
+  });
+  it("is Light in a new app, and System in an older app where every company followed the system", () => {
+    expect(new Companies(temp(), NOW).theme()).toBe("light");
+    const root = temp();
+    fs.writeFileSync(path.join(root, "planner.json"), JSON.stringify({ settings: { theme: "system" } }));
+    expect(new Companies(root, NOW).theme()).toBe("system");
   });
 });
 
