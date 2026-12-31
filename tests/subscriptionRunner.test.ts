@@ -19,10 +19,10 @@ beforeEach(() => {
   fake = installFakeCli(folder);
   runner = make();
 });
-afterEach(() => {
+afterEach(async () => {
   runner.close();
-  // Windows lets go of a stopped program's folder a moment later.
-  fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  // Windows lets go of a stopped program's folder a moment later. The asynchronous rm is the one that retries there.
+  await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 const SYSTEM = "You are Atlas, Coordinator at Acme.\nSECRET-MEMORY-LINE", TASK = "Tell me about embers.\nIn one line.";
