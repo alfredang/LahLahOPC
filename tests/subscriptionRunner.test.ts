@@ -21,7 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   runner.close();
-  fs.rmSync(folder, { recursive: true, force: true });
+  // Windows lets go of a stopped program's folder a moment later.
+  fs.rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 const SYSTEM = "You are Atlas, Coordinator at Acme.\nSECRET-MEMORY-LINE", TASK = "Tell me about embers.\nIn one line.";
