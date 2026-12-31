@@ -1,4 +1,5 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
+import type { AgentGroup } from "../../shared/workforce/style";
 import { BookOpen, Bot, Target, Brain, Building2, StickyNote, Cable, FolderKanban, Megaphone, CalendarClock, Clock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -82,7 +83,7 @@ export function WorkforceScreen({ view, group, state, tasks }: { view: Workforce
 
 /** Provides the member editor, the questions of waiting tools and the consent question to everything inside it. */
 export function WorkforceShell({ state, go, children }: { state: WorkforceState; go: Shell["go"]; children: ReactNode }) {
-  const [editing, setEditing] = useState<{ member: Member; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ member: Member; isNew: boolean; group?: AgentGroup } | null>(null);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
   const waiting = useRef<((agreed: boolean) => void)[]>([]);
@@ -99,7 +100,7 @@ export function WorkforceShell({ state, go, children }: { state: WorkforceState;
       setAsking(true);
       return new Promise<boolean>((resolve) => waiting.current.push(resolve));
     },
-    editMember: (member, isNew = false) => setEditing({ member, isNew }),
+    editMember: (member, isNew = false, group) => setEditing({ member, isNew, group }),
     go,
   }), [go]);
 
@@ -107,7 +108,7 @@ export function WorkforceShell({ state, go, children }: { state: WorkforceState;
     <ShellContext.Provider value={shell}>
       {children}
       <Asks state={state} />
-      {editing && <MemberEditor key={editing.member.id} member={editing.member} isNew={editing.isNew} state={state} onClose={() => setEditing(null)} />}
+      {editing && <MemberEditor key={editing.member.id} member={editing.member} isNew={editing.isNew} group={editing.group} state={state} onClose={() => setEditing(null)} />}
       {asking && (
         <Modal title="Before agents start" onClose={() => answer(false)}>
           <form onSubmit={async (e) => {

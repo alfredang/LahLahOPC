@@ -305,6 +305,16 @@ export function readCodex(lines: string[]): CliResult {
   return { answer: error ? "" : answer, error };
 }
 
+/** The tokens the program reported: Claude Code in its `result` lines, Codex in each `turn.completed` (spec section 61). */
+export function countUsage(kind: SubscriptionKind, lines: string[], count: { addClaude(usage: unknown): void; addOpenAI(usage: unknown): void }): void {
+  for (const line of lines) {
+    if (!line.includes(kind === "claude-code" ? '"result"' : "turn.completed")) continue;
+    const event = parse(line);
+    if (kind === "claude-code" && event?.type === "result") count.addClaude(event.usage);
+    else if (kind === "codex" && event?.type === "turn.completed") count.addOpenAI(event.usage);
+  }
+}
+
 const title = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 
 /** `claude auth status --json`. Only `loggedIn` and the plan's name are read; the account's name and e-mail are not. */

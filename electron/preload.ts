@@ -77,6 +77,7 @@ const workforce: WorkforceBridge = {
   disconnectChannel: (channel) => ipcRenderer.invoke("wf:channel-disconnect", channel),
   importSkill: () => ipcRenderer.invoke("wf:skill-import"),
   exportSoul: (name, text) => ipcRenderer.invoke("wf:soul-export", name, text),
+  exportInstruction: (name, text) => ipcRenderer.invoke("wf:instruction-export", name, text),
   exportMemory: (name, text) => ipcRenderer.invoke("wf:memory-export", name, text),
   findSkills: (source) => ipcRenderer.invoke("wf:skills-find", source),
   companies: () => ipcRenderer.invoke("companies:list"),

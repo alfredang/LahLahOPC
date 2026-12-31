@@ -599,7 +599,7 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
     /** Save dialog → `<agent name>-<what>.md`. */
-    const exportText = (what: "soul" | "memory", max: number) => async (name: unknown, text: unknown): Promise<Result<string | null>> => {
+    const exportText = (what: "soul" | "memory" | "instruction", max: number) => async (name: unknown, text: unknown): Promise<Result<string | null>> => {
       if (typeof text !== "string" || text.length > max) return { ok: false, error: `This ${what} is too long to save.` };
       const safe = String(typeof name === "string" ? name : "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || "agent";
       const to = await dialog.showSaveDialog(win!, { defaultPath: `${safe}-${what}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
@@ -613,6 +613,7 @@ if (!app.requestSingleInstanceLock()) {
     };
     handle("wf:soul-export", exportText("soul", 64_000));
     handle("wf:memory-export", exportText("memory", 200_000));
+    handle("wf:instruction-export", exportText("instruction", 64_000));
 
     // The app draws its own controls; keep only the editing shortcuts.
     Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]) : null);

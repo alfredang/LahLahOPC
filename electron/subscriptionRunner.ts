@@ -14,7 +14,7 @@ import { RunFailure, type SubscriptionJob } from "../shared/workforce/engine";
 import type { ToolDef } from "../shared/workforce/providers";
 import {
   ArgumentError, MCP_NAME, SUBSCRIPTIONS, SUBSCRIPTION_KINDS, TIME_LIMIT_MINUTES, TOKEN_ENV, TOOL_SECONDS, claudeArgs, claudeMcpConfig, claudeStatus, codexArgs, codexInput,
-  codexStatus, findProgram, meansSignedOut, noSubscriptions, notInstalled, notSignedIn, pathFor, readClaude, readCodex, startOf, stopCommand, tookTooLong,
+  codexStatus, countUsage, findProgram, meansSignedOut, noSubscriptions, notInstalled, notSignedIn, pathFor, readClaude, readCodex, startOf, stopCommand, tookTooLong,
   type Computer, type SubscriptionKind, type SubscriptionStates, type SubscriptionStatus,
 } from "../shared/workforce/subscriptions";
 import { STOPPED, cut } from "../shared/workforce/types";
@@ -298,6 +298,7 @@ export class SubscriptionRunner {
           late = true;
         },
       });
+      if (job.usage) countUsage(kind, done.out.split("\n"), job.usage);
       this.deps.trace?.(kind, done.out.split(endpoint.token).join("[token removed]"), done.err.split(endpoint.token).join("[token removed]"));
       if (job.signal?.aborted) throw new RunFailure(STOPPED);
       if (late) throw new RunFailure(tookTooLong(job.name));

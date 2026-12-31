@@ -167,6 +167,8 @@ const tasks = async (view) => {
 };
 const dialog = page.locator("dialog[open]");
 const shot = (name) => page.screenshot({ path: path.join(shots, name), scale: "css" });
+/** Opens one of the five groups of an agent's page (spec section 61). */
+const tab = async (name) => { const t = dialog.getByRole("tab", { name, exact: true }); if (await t.count()) await t.click(); };
 /** Opens Settings on one of its tabs (spec section 50). */
 const settings = async (tab = "AI models") => {
   await nav("Settings");
@@ -267,7 +269,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 43), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 44), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -404,6 +406,7 @@ const edit = async (name, change) => {
 };
 await edit("Atlas", async () => {
   await dialog.getByLabel("Role").fill("Chief of Staff");
+  await tab("How I think");
   await dialog.getByLabel("Provider").selectOption("openai");
   await dialog.getByRole("button", { name: "Load models" }).click();
   await dialog.getByText("2 models loaded").waitFor();
@@ -418,6 +421,7 @@ await edit("Atlas", async () => {
   await shot("3-member-editor.png");
 });
 await edit("Nova", async () => {
+  await tab("How I think");
   await dialog.getByLabel("Provider").selectOption("openai");
   await dialog.locator('input[list="model-ids"]').fill("stub-small");
 });
@@ -430,6 +434,7 @@ check(member("Echo").managerId === member("Nova").id, "“Reports to” in the e
 await edit("Nova", async () => {
   check((await dialog.getByRole("textbox", { name: "Soul", exact: true }).inputValue()).startsWith("# Nova"), "the editor shows the agent's soul.md");
   await dialog.getByRole("textbox", { name: "Soul", exact: true }).fill("# Nova\n\nI check every number twice.");
+  await tab("How I think");
   await dialog.locator("[data-memory]").getByRole("tab", { name: /^Facts/ }).click();
   await dialog.getByLabel("New memory note").fill("  The owner   prefers short reports ");
   await dialog.locator("[data-memory]").getByRole("button", { name: "Add fact" }).click();
@@ -443,6 +448,7 @@ check(await until(() => member("Ledger")?.role === "Finance Lead" && member("Led
 check(JSON.stringify(member("Ledger").model) === JSON.stringify({ provider: "openai", model: "gpt-6.3-astra", effort: "" }), "an agent from a template starts on the default model");
 await page.getByRole("button", { name: "Add agent" }).click();
 await dialog.waitFor();
+await tab("How I think");
 check((await dialog.getByLabel("Provider").inputValue()) === "openai" && (await dialog.locator('input[list="model-ids"]').inputValue()) === "gpt-6.3-astra"
   && (await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.3 Astra", "a blank new agent starts on the default model");
 await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -825,7 +831,8 @@ const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 check(await page.evaluate(() => { const top = [...document.querySelectorAll(".gallery.cards > li")].slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)); return top.length === 4 && top[0] === top[1] && top[1] === top[2] && top[3] > top[2]; }), "connectors ready to connect are cards, three in a row");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|Exa|LahLah Post|Neon|Supabase|Apify|REA|Notion with a token|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|Microsoft 365|Resend|LahLah Post|LahLah Voice|Linear|Jira|ClickUp|Asana|Todoist|Notion|Airtable|Confluence|Box|Dropbox|PandaDoc|Canva|Higgsfield|LahLah Drama|LahLah Video|Stripe|Shopify|Plaid|Firecrawl|Exa|Tavily|Apify|Context7|Hugging Face|GitHub|Neon|Supabase|REA|Notion with a token|own"
+  && (await page.locator("[data-gallery-group] h3").allInnerTexts()).join("|") === "Google|Microsoft|Communication|Productivity|Documents and files|Design|Payments|Research and web|Developer and data|Other" && (await page.locator('[data-gallery="LahLah Voice"] button').innerText()) === "Download"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
 await gallery("Apify").scrollIntoViewIfNeeded();
@@ -967,7 +974,7 @@ check(await testResult("Connected. 2 tools: look, change"), "Test starts a progr
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("programStub") && Object.values(readJson("device.json").programs)[0].includes("programStub"), "the command is kept on this computer, not in the team file");
-await edit("Nova", () => dialog.getByRole("switch", { name: "My room" }).click());
+await edit("Nova", async () => { await tab("My capabilities"); await dialog.getByRole("switch", { name: "My room" }).click(); });
 await nav("Today");
 const paint = async () => (await page.evaluate((id) => window.workforce.run(id, "Paint the room"), member("Nova").id)).value;
 const runOf = async (id) => (await page.evaluate(() => window.workforce.state())).runs.find((x) => x.id === id);
@@ -1009,10 +1016,42 @@ await dialog.getByLabel("Instructions").fill("Write in plain English.");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await edit("Echo", async () => {
+  await tab("My capabilities");
   await dialog.getByRole("switch", { name: "House style" }).click();
   await dialog.getByRole("switch", { name: "Shop notes" }).click();
 });
 check(member("Echo").skillIds.length === 1 && member("Echo").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
+// Add tool… in the agent's editor (spec section 61): a service connected there is switched on for this agent only.
+{
+  await nav("Agent");
+  await page.locator('[data-member="Echo"] .body').click();
+  const editor = page.locator("dialog[open]").first(), inner = page.locator("dialog[open]").nth(1);
+  await editor.waitFor();
+  await tab("My capabilities");
+  const addTool = editor.locator("[data-add-tool]");
+  const groups = await addTool.locator("optgroup").evaluateAll((all) => all.map((g) => `${g.label}: ${[...g.children].map((o) => o.textContent).join(", ")}`));
+  check(groups[0] === "Communication: Resend, LahLah Post" && groups.some((g) => g.startsWith("Research and web: ")) && !groups.join("|").includes("Jira") && !groups.join("|").includes("LahLah Voice")
+    && (await addTool.locator("option").last().innerText()) === "Your own…", `Add tool… lists what a dialog can connect, by group, then Your own…: ${groups.join(" | ")}`);
+  check(/Add tool… connects a service and switches it on for this agent\. The other ways to connect are in Plugins ▸ Connectors\./.test(await editor.locator("[data-tools]").innerText()), "and says what it does under the list");
+  await addTool.selectOption({ label: "Context7" });
+  await inner.waitFor();
+  check((await inner.getByLabel("Name", { exact: true }).inputValue()) === "Context7", "a choice opens the connector dialog with the name filled in");
+  await inner.getByRole("button", { name: "Cancel" }).click();
+  await inner.waitFor({ state: "detached" });
+  check(!team().connectors.some((c) => c.name === "Context7") && (await editor.getByRole("switch", { name: "Context7" }).count()) === 0, "closing the dialog without saving adds nothing");
+  await addTool.selectOption({ label: "Context7" });
+  await inner.waitFor();
+  await inner.getByRole("button", { name: "Save", exact: true }).click();
+  await inner.waitFor({ state: "detached" });
+  check(await until(async () => (await editor.getByRole("switch", { name: "Context7" }).count()) === 1 && (await editor.getByRole("switch", { name: "Context7" }).getAttribute("aria-checked")) === "true", 4000), "a saved one is in the list, switched on for this agent");
+  check((await addTool.locator("option", { hasText: "Context7" }).count()) === 0, "and is no longer offered");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await editor.waitFor({ state: "detached" });
+  const made = team().connectors.find((c) => c.name === "Context7");
+  check(!!made && made.url === "https://mcp.context7.com/mcp" && member("Echo").connectorIds.includes(made.id) && team().members.filter((m) => m.name !== "Echo").every((m) => !m.connectorIds.includes(made.id)), "it is a connector of the company, on for this agent and off for the others");
+  await page.evaluate((id) => window.workforce.edit({ type: "connector.delete", id }), made.id);
+  await until(() => !team().connectors.some((c) => c.name === "Context7") && member("Echo").connectorIds.length === 1, 4000);
+}
 // The library and a skill folder, on a copy of the skills that is put back after.
 await nav("Skills");
 await page.getByRole("button", { name: "Add from library" }).click();
@@ -1050,6 +1089,7 @@ await page.getByRole("switch", { name: "Listen for incoming webhooks" }).click()
 await page.getByText(`Listening on http://127.0.0.1:${freePort}`).waitFor();
 let hookSecret = "";
 await edit("Nova", async () => {
+  await tab("My channels");
   await dialog.getByRole("button", { name: "Add incoming webhook" }).click();
   const box = dialog.locator('[data-webhook="in"]');
   await box.getByLabel("Webhook name").fill("From my form");
@@ -1376,8 +1416,9 @@ await page.getByLabel("Task").selectOption({ index: 0 });
 
 // The agent's own memory and skills in its editor: the owner reads, changes, locks and deletes them.
 await editAt("Agent", "Nova", async () => {
+  await tab("How I think");
   const own = dialog.locator("fieldset[data-own]");
-  check((await own.locator("legend").innerText()).trim() === "Its own memory and skills" && (await own.getByRole("switch", { name: "Learns from its work" }).getAttribute("aria-checked")) === "true", "an agent's editor has a section for its own memory and skills, and it learns from its work unless switched off");
+  check((await own.locator("legend").innerText()).trim() === "Agent memory" && (await own.getByRole("switch", { name: "Learns from its work" }).getAttribute("aria-checked")) === "true", "an agent's editor has a section for its own memory and skills, and it learns from its work unless switched off");
   const told = own.locator('[data-panel="instruction"] li', { hasText: "Keep summaries to three lines." });
   check(/Saved by Nova/.test(await told.innerText()) && (await told.locator("[data-why]").innerText()) === "Why: The CEO said a summary was too long" && /1 of 40/.test(await own.locator("[data-panel] [data-room]").innerText()),
     "a standing instruction shows who saved it and why, apart from the notes");
@@ -1428,12 +1469,12 @@ await page.getByRole("button", { name: "Unlock Short summary" }).click();
 check(await until(() => !("locked" in learnt()), 4000) && await page.getByRole("button", { name: "Lock Short summary" }).isVisible() && (await page.locator("[data-locked]").count()) === 0, "and the lock can be taken off there");
 await headButton("Plugins").click();
 // Learning switched off, for one agent and for all.
-await editAt("Agent", "Nova", async () => dialog.getByRole("switch", { name: "Learns from its work" }).click());
+await editAt("Agent", "Nova", async () => { await tab("How I think"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
 check(member("Nova").learns === false, "“Learns from its work” off is saved on the agent");
 const quiet = await learnFrom(`Once more. ${TOO_LONG}`);
 await sleep(700);
 check(quiet && reviewsOf(quiet.id).length === 0, "an agent with learning switched off does not look back");
-await editAt("Agent", "Nova", async () => dialog.getByRole("switch", { name: "Learns from its work" }).click());
+await editAt("Agent", "Nova", async () => { await tab("How I think"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
 check(!("learns" in member("Nova")), "and switched on again, nothing about it is stored");
 await settings("Agents");
 check((await page.getByRole("switch", { name: "Agents learn from their work" }).getAttribute("aria-checked")) === "true", "Settings has the switch for all agents, on by default");
@@ -2051,6 +2092,7 @@ await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
 // 15c. Responsibilities and the knowledge base
 await edit("Nova", async () => {
   await dialog.getByLabel("Responsibilities").fill("- Every number has a source");
+  await tab("How I think");
   const base = dialog.locator("[data-knowledge]");
   await base.locator('input[type="file"]').setInputFiles([{ name: "Otter facts.md", mimeType: "text/markdown", buffer: Buffer.from("Otters sleep in rafts.") }, { name: "photo.txt", mimeType: "text/plain", buffer: Buffer.from([0, 1, 2]) }]);
   await base.getByText("Added Otter facts. Save to keep it. photo.txt is not a text file").waitFor();

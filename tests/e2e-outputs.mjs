@@ -256,6 +256,7 @@ check(next.messages[1].content.includes("Here is the plan") && !next.messages[1]
 await page.locator("nav").getByRole("button", { name: /^Org Chart/ }).click();
 await page.getByRole("button", { name: "Edit Nova" }).click();
 await dialog.waitFor();
+await dialog.getByRole("tab", { name: "How I think", exact: true }).click();
 const own = dialog.locator("[data-own]");
 check((await own.locator("[data-memory-import]").innerText()) === "Import memory.md…" && (await own.locator("[data-memory-export]").innerText()) === "Export memory.md…" && (await own.locator("[data-memory-export]").isDisabled()), "the agent's own memory has Import memory.md… and Export memory.md…");
 const memoryFile = path.join(work, "in.md");
@@ -269,6 +270,7 @@ check(nova.memory.length === 4 && nova.memory.some((n) => n.kind === "instructio
 await own.locator("[data-memory-export]").click();
 const exported = path.join(work, "Nova-memory.md");
 check(await until(() => fs.existsSync(exported)) && fs.readFileSync(exported, "utf8") === "# Memory of Nova\n\n## Instructions\n- Keep reports to one page (Why: The CEO reads on a phone)\n\n## Facts\n- The office is in Singapore\n\n## Preferences\n- Short emails\n\n## Commitments\n- Send the quote by Friday\n", "Export memory.md… saves the four parts as a file");
+await dialog.getByRole("tab", { name: "Who am I", exact: true }).click();
 check((await dialog.getByRole("textbox", { name: "System prompt" }).count()) === 1, "the instructions box is called System prompt");
 await shot("48-memory-file.png");
 await page.keyboard.press("Escape");

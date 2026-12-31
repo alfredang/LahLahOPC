@@ -2637,3 +2637,184 @@ sees what each agent answered.
 - Ticked Mia then Rafi → lead Mia. Lead Rafi chosen, Rafi unticked → lead Mia. One ticked → "Choose at least two agents." A name of spaces → "Give the group chat a name."
 - A run of Mia with the runs Rafi (succeeded, "Three ideas"), Lin (failed) and Rafi's own hand-off to Farah (succeeded, "Checked") gives the bubbles Rafi, Farah, then Mia's answer with her name. Without hand-offs Mia's answer has no name.
 - A text of 600 characters is shown whole; one of 601 is cut at 600 with **Show more**.
+
+## 61. An agent's page in five groups
+
+The editor of an AI agent sorts what it shows into five groups, as tabs in this order. It opens on the first. A person's
+editor does not change.
+
+| Group | What is in it, in this order |
+|---|---|
+| `Who am I` | Name, Avatar, and the agent's place in the team (role, responsibilities, reports to, group, department, Active, onboarding); Persona; System prompt; Conversational style; Voice |
+| `How I think` | Model; Agent memory; Company memory; Project memory; Knowledge base; Usage; Providers |
+| `My capabilities` | Connected tools; Skills |
+| `My channels` | The chat services this agent can be reached on; Webhooks |
+| `My routines` | Its schedules, and the scheduled jobs it does |
+
+Save and Cancel are for the whole editor, whichever tab is open.
+
+### Who am I
+- **Persona** is the soul of section 11, under this title: "Who this agent is: its character, values and voice. Kept as its
+  soul.md." The field stays `soul`, and the prompt part stays `## Your soul`.
+- **System prompt** is the agent's instructions (`systemPrompt`), under this title. Desktop adds **Import instruction.md…**
+  and **Export instruction.md…**, with the rules of soul.md (a text file of up to 64 KB; the export is named
+  `<name>-instruction.md`).
+- **Conversational style** is how the agent words what it says. `style` on the member is one of the ids below. `default` is
+  left out of the file, and an id the app does not know is kept and counts as `default`.
+
+  | Id | Title | The line in the prompt |
+  |---|---|---|
+  | `default` | Default | (none) |
+  | `helpful` | Helpful | Be warm and helpful. Offer the next step when there is one. |
+  | `concise` | Concise | Be brief. Give the answer first, and leave out what was not asked. |
+  | `technical` | Technical | Be exact and technical. Use the proper terms, and give figures, names and steps. |
+  | `creative` | Creative | Be imaginative. Offer fresh angles and vivid wording. |
+  | `teacher` | Teacher | Explain like a patient teacher: step by step, with a small example. |
+  | `kawaii` | Kawaii | Talk in a cute, cheerful kawaii way, with a kaomoji now and then. |
+  | `catgirl` | Catgirl | Talk like a playful catgirl, with a "nya" now and then. |
+  | `shakespeare` | Shakespeare | Talk in the manner of Shakespeare: thee, thou and a flourish. |
+  | `surfer` | Surfer | Talk like a laid-back surfer: easy, sunny and relaxed. |
+  | `noir` | Noir | Talk like the narrator of a noir film: dry, short and moody. |
+  | `uwu` | Uwu | Tawk in uwu speak, soft and siwwy. |
+  | `philosopher` | Philosopher | Talk like a philosopher: weigh the question, then answer it. |
+  | `hype` | Hype | Talk with high energy and excitement, like a hype person. |
+
+  With a style other than `default`, the prompt has one more part, straight after the soul:
+  `## How you talk` and, on the next line, the style's line followed by
+  ` This changes your wording only: the facts, the figures and what a task asks you to write stay exact.`
+- **Voice** is the voice the agent speaks with. `voice` on the member is `gpt-live` (shown as "GPT-Live") or left out
+  ("No voice"). An id the app does not know is kept. The choice is saved with the agent; it changes nothing in a task.
+
+### How I think
+- **Model** is the choice of sections 12 and 15: a subscription (desktop) or a provider with a key, and its model.
+- **Agent memory** is the agent's own memory in the four parts of section 48, with **Export memory.md…** and
+  **Import memory.md…** on a desktop: the file and the rules of section 48.
+- **Company memory** shows the memory every agent shares (the `everyone` level of section 20): the count of each part and
+  the newest five entries. It is changed in Company ▸ Memory.
+- **Project memory** shows each project this agent is a member of (section 34), with the number of entries and the newest
+  three. A project with no assignee has everyone as a member. With no project: "Not in a project yet."
+- **Usage** shows tokens. A run keeps `tokensIn` and `tokensOut`: the sum over its own calls to the model of what the
+  provider reported (for Claude, input includes the tokens written to and read from the cache). The runs of the agents it
+  handed work to keep their own. A run that reported nothing keeps neither. Runs are kept on the device, so the page says
+  "On this device".
+  - A switch: `This agent` (the default) or `All agents`.
+  - A bar chart of the tokens (in plus out) of each of the last 14 days, today last. A run counts on the day it started.
+  - A pie chart of those 14 days by agent: the five agents with the most tokens, the largest first, and one slice
+    `Others` for the rest. Agents with no tokens are left out. With `This agent`, the chart is the same and the agent's own
+    slice is named in the line under it.
+  - Under them: the total, as `1.2M tokens in 14 days` (`0` to `999` as they are, then `1.2k`, `15k`, `1.2M`, with one
+    decimal below 10 and none from 10 up). With nothing counted: "No tokens counted yet."
+- **Providers** lists, read only, every subscription (desktop: whether it is signed in) and every API provider with
+  `Key saved` or `No key`. They are changed in Settings.
+
+### My capabilities
+- **Connected tools** are the built-in tools and the connectors of the agent (the Tools of section 15), and **Skills** its
+  skills. Each has a switch: on, this agent can use it. A switch changes this agent only.
+- **Add tool…** is at the end of Connected tools. Its menu lists the cards of Ready to connect (section 63) that are not connected
+  and that this app can connect in a dialog (the ways `key` and `none`), under their group headings in the order of section 63, and
+  last **Your own…**. A choice opens the connector dialog with the name and the address filled in. When the connector is saved it
+  is in the list with its switch on for this agent, and it is a connector of the company like any other: the other agents have
+  it switched off. Closing the dialog without saving adds nothing.
+- Under the list: "Add tool… connects a service and switches it on for this agent. The other ways to connect are in Plugins ▸ Connectors."
+
+### My channels
+- One row for each chat service (Telegram, WhatsApp and those of section 28) with `Connected` or `Not connected` for this
+  agent. They are set up in Plugins ▸ Channels. An app without channels says so in one line.
+- The agent's webhooks follow.
+
+### My routines
+- The agent's own schedules, added and changed here as before.
+- The scheduled jobs of section 27 whose agent it is, read only: name, when, the next time and `Off` when it is off.
+  They are changed in Schedules ▸ Scheduled jobs.
+
+### Test vectors
+- The groups are `Who am I`, `How I think`, `My capabilities`, `My channels`, `My routines`.
+- A member with `style: "default"` or no style is written without `style`, and its prompt has no `## How you talk`.
+- `style: "concise"` adds, straight after the soul, `## How you talk` and
+  `Be brief. Give the answer first, and leave out what was not asked. This changes your wording only: the facts, the figures and what a task asks you to write stay exact.`
+- `style: "pirate"` is written back as `pirate` and adds nothing to the prompt.
+- `voice: "gpt-live"` is written back; a member without a voice is written without `voice`.
+- Add tool… with nothing connected starts Communication: Resend, LahLah Post; Productivity: Linear. With the address of Resend
+  connected, Communication is LahLah Post only. A card of the ways `browser` and `app` is never in the menu.
+- Tokens are shown as `0`, `999`, `1.2k` (1 234), `15k` (15 499), `1.2M` (1 234 567) and `12M` (12 300 000).
+- Runs of agent A on 30 Dec (100 in, 50 out) and on 31 Dec (10 in, 5 out), and of agent B on 31 Dec (1 000 in, 0 out), seen
+  on 31 Dec: the last two bars of `All agents` are 150 and 1 015; of A, 150 and 15. The pie is B 1 000, then A 165.
+- A run without `tokensIn` and `tokensOut` adds nothing, and a run 14 days old or older is not in the charts.
+- Seven agents with 7, 6, 5, 4, 3, 2 and 1 tokens make six slices: 7, 6, 5, 4, 3 and `Others` 3.
+- Claude reports `input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 30, output_tokens: 5`: the
+  run keeps 60 in and 5 out. An OpenAI-style provider reports `prompt_tokens: 12, completion_tokens: 3`: 12 in and 3 out.
+- A memory with the instruction "Short reports" and the facts "Office in Singapore" and "Closed on Sunday" for Atlas exports as
+  the file of section 48: `# Memory of Atlas`, then the four headings, with Preferences and Commitments empty.
+
+## 62. The theme: Dark, Light or System, and Light at first
+
+- Settings ▸ General (section 50; on the phone, Settings) has **Theme** with three choices in this order: `Dark`, `Light`, `System`. System follows the
+  device's own appearance.
+- The app starts in **Light** until the owner chooses. An app that had nothing saved is Light too.
+- The choice is a device setting: it is never in the team file, and loading or clearing a sample does not touch it.
+
+### Test vectors
+- Nothing saved reads as `light`. A saved `system`, `light` or `dark` reads as it is, and anything else as `light`.
+
+## 63. Connectors in groups
+
+The Connectors page keeps what is connected at the top, as before. Under **Ready to connect** the cards are sorted into groups, each
+with its heading, in this order. A group without a card is left out.
+
+| Group | Its cards, in this order |
+|---|---|
+| `Google` | The app's own Google cards (Google Workspace; or Gmail, Google Calendar, Google Drive) |
+| `Microsoft` | Microsoft 365 |
+| `Communication` | Resend, LahLah Post, LahLah Voice |
+| `Productivity` | Linear, Jira, ClickUp, Asana, Todoist |
+| `Documents and files` | Notion, Airtable, Confluence, Box, Dropbox, PandaDoc |
+| `Design` | Canva, Higgsfield, LahLah Drama, LahLah Video |
+| `Payments` | Stripe, Shopify, Plaid |
+| `Research and web` | Firecrawl, Exa, Tavily, Apify, Context7, Hugging Face |
+| `Developer and data` | GitHub, Neon, Supabase |
+| `Other` | Every other card of the app, then the cards that add something of the owner's own (a program, an address, from a Claude account) |
+
+A card the app already had keeps its words, its address and its way to connect. The new cards:
+
+| Card | Way | Address | What the card says |
+|---|---|---|---|
+| Microsoft 365 | `browser` | `https://workiq.svc.cloud.microsoft/mcp` | Outlook mail and calendar, Teams and SharePoint. Your Microsoft 365 administrator must allow it first. |
+| Resend | `key` | `https://mcp.resend.com/mcp` | Sends email from your own domain, and reads what came back. Needs a Resend API key. |
+| Jira | `browser` | `https://mcp.atlassian.com/v2/mcp` | Finds, creates and updates your Jira issues. |
+| ClickUp | `browser` | `https://mcp.clickup.com/mcp` | Works with your ClickUp tasks, lists and docs. |
+| Asana | `browser` | `https://mcp.asana.com/v2/mcp` | Works with your Asana tasks and projects. Asana must know the app first: an app registered in its developer console. |
+| Todoist | `browser` | `https://ai.todoist.net/mcp` | Reads and adds your Todoist tasks. |
+| Confluence | `browser` | `https://mcp.atlassian.com/v2/mcp` | Finds, reads and writes your Confluence pages. |
+| Box | `browser` | `https://mcp.box.com` | Finds and reads the files in your Box. Your Box administrator must allow it first. |
+| Dropbox | `browser` | `https://mcp.dropbox.com/mcp` | Finds and reads the files in your Dropbox. Dropbox must know the app first. |
+| PandaDoc | `browser` | `https://mcp.pandadoc.com/v1/mcp` | Makes, sends and tracks documents for signing. |
+| Higgsfield | `browser` | `https://mcp.higgsfield.ai/mcp` | Makes pictures and videos with AI. |
+| Shopify | `none` | `https://mcp.shopify.com` | Sets up a new Shopify store. It does not open a store you already have. |
+| Plaid | `browser` | `https://api.dashboard.plaid.com/mcp/` | Checks how your Plaid integration is doing. It does not read bank accounts. |
+| LahLah Voice | `app` | | Speak instead of typing: your words are typed into the chat. |
+| LahLah Drama | `app` | | Makes short drama videos on this computer. |
+| LahLah Video | `app` | | Makes and edits videos on this computer. |
+
+### The ways to connect
+- `key`: the dialog with the address filled in and the field for the key. The key is kept in secure storage, as every key is.
+- `none`: the same dialog; the key is optional.
+- `browser`: the service's own sign-in in the browser. An app that cannot sign in in the browser (TIA LahLah OPC) shows the button
+  **Read from Claude** on such a card, and under the card's words: "Sign in to it in Claude first." The button reads the connectors of the
+  owner's Claude account, as the card **From your Claude account** does; the one with this name is then a card to add.
+- `app`: a LahLah app the owner downloads. The button is **Download**; it opens the app's download page in the browser. Where the app
+  can tell that it is installed, the card has the tag **Installed** and the button **Open** instead. Nothing is installed by this app.
+
+| App | Download page | On a Mac it is |
+|---|---|---|
+| LahLah Voice | `https://alfredang.github.io/lahlahvoiceapp/` | `com.tertiaryinfotech.novavoice.mac` |
+| LahLah Drama | `https://github.com/alfredang/LahLahDrama/releases/latest` | `com.tertiaryinfotech.lahlahdrama` |
+| LahLah Video | `https://github.com/alfredang/LahLahVideo/releases/latest` | `com.tertiaryinfotech.lahlahvideo` |
+
+- Jira and Confluence are one connection at one address: when one is connected both cards say **Connected**.
+- A card is **Connected** when a connector with its address is in the team file, as before.
+
+### Test vectors
+- The groups in order: Google, Microsoft, Communication, Productivity, Documents and files, Design, Payments, Research and web, Developer and data, Other.
+- Productivity is Linear, Jira, ClickUp, Asana, Todoist. Design is Canva, Higgsfield, LahLah Drama, LahLah Video. Payments is Stripe, Shopify, Plaid.
+- Resend → Communication, `key`. Confluence → Documents and files, the address of Jira. LahLah Voice → `app`, no address. A name the table does not have → Other.
+- No card twice in one app, and every address of the new cards starts with `https://`.

@@ -2,7 +2,7 @@
 import { BookOpen, Bug, Cable, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
-import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
+import { OTHER_GROUP, galleryGroups, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
 import { LIBRARY, SKILL_TEXT_MAX, WHOLE_SKILLS, type SkillText } from "../../shared/workforce/library";
 import { SHOP_NOTE, SOURCE_HELP, readSkillSource, type FoundSkills } from "../../shared/workforce/skillsShop";
 import { PROGRAM_SCHEME, isProgram } from "../../shared/workforce/program";
@@ -18,9 +18,8 @@ interface Note { text: string; state?: "sign-in" | "waiting" }
 type Target = Pick<Connector, "id" | "url">;
 interface Actions { test(c: Target, token?: string): Promise<void>; signIn(c: Target): Promise<void>; signOut(c: Target): void }
 
-export function Connectors({ state }: { state: WorkforceState }) {
-  const { team } = state;
-  const [editing, setEditing] = useState<{ connector: Connector; isNew: boolean } | null>(null);
+/** What testing and signing in a connector say, and the three things a connector dialog can do. */
+function useConnecting() {
   const [notes, setNotes] = useState<Record<string, Note | undefined>>({});
   const [error, setError] = useState("");
   const note = (id: string, n?: Note) => setNotes((all) => ({ ...all, [id]: n }));
@@ -39,6 +38,21 @@ export function Connectors({ state }: { state: WorkforceState }) {
       void attempt(window.workforce.signOut(c.id), setError);
     },
   };
+  return { notes, note, actions, error, setError };
+}
+
+/** The connector dialog on its own, for a new connector made somewhere else: Add tool… in an agent's editor (spec section 61). */
+export function AddConnector({ state, connector, onClose }: { state: WorkforceState; connector: Connector; onClose(): void }) {
+  const { notes, note, actions } = useConnecting();
+  const has = (kind: "connector" | "signin", id: string) => state.secrets.includes(`${kind}:${id}`);
+  return <ConnectorEditor connector={connector} isNew state={state} saved={state.team.connectors.find((c) => c.id === connector.id)} hasToken={has("connector", connector.id)}
+    signedIn={has("signin", connector.id)} note={notes[connector.id]} clearNote={() => note(connector.id)} actions={actions} onClose={onClose} />;
+}
+
+export function Connectors({ state }: { state: WorkforceState }) {
+  const { team } = state;
+  const [editing, setEditing] = useState<{ connector: Connector; isNew: boolean } | null>(null);
+  const { notes, note, actions, error, setError } = useConnecting();
   const open = (connector: Connector, isNew: boolean) => {
     if (notes[connector.id]?.state !== "waiting") note(connector.id);
     setEditing({ connector, isNew });
@@ -72,34 +86,49 @@ export function Connectors({ state }: { state: WorkforceState }) {
         </ul>
       )}
       <h2>Ready to connect</h2>
-      <ul className="gallery cards" aria-label="Ready to connect">
-        {GALLERY.map((item) => {
+      {galleryGroups().map((group) => (
+        <section key={group.title} className="gallery-group" data-gallery-group={group.title}>
+          <h3>{group.title}</h3>
+          <ul className="gallery cards" aria-label={group.title}>
+            {group.cards.map((item) => {
           const Icon = ICONS[item.id] ?? Cable;
-          const c = team.connectors.find((x) => x.url === item.url);
-          return (
-            <li key={item.id} data-gallery={item.name}>
-              <Icon size={18} />
-              <div><b>{item.name}</b><p>{item.about}</p></div>
-              {c && ready(item, c) ? (
-                // A connected card can be pressed again: to change the key or the address, or to disconnect.
-                <span className="gallery-connected">
-                  <span className="tag good">Connected</span>
-                  <button type="button" className="btn" aria-label={`Change ${item.name}`} title="Change the API key, the address or who may use it" onClick={() => open(c, false)}>Change…</button>
-                  <span data-gallery-disconnect title={`Removes ${item.name} and its key from this company. Agents can no longer use it.`}>
-                    <ConfirmButton label="Disconnect" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
-                  </span>
-                </span>
-              )
-                : <button type="button" className="btn" aria-label={`${c ? "Finish" : "Connect"} ${item.name}`} onClick={() => (c ? open(c, false) : add({ name: item.name, url: item.url }))}>{c ? "Finish" : "Connect"}</button>}
-            </li>
-          );
-        })}
-        <li data-gallery="own">
-          <Cable size={18} />
-          <div><b>Your own</b><p>Any MCP server by its address, or a program on {thisComputer}.</p></div>
-          <button type="button" className="btn" onClick={() => add()}>Add your own</button>
-        </li>
-      </ul>
+              // A LahLah app is downloaded, not connected (spec section 63). This app cannot tell whether it is installed.
+              if (item.connect === "app") return (
+                <li key={item.id} data-gallery={item.name} data-app>
+                  <Icon size={18} />
+                  <div><b>{item.name}</b><p>{item.about}</p></div>
+                  <button type="button" className="btn" aria-label={`Download ${item.name}`} title="Opens its download page in the browser" onClick={() => void window.planner.openLink(item.download)}>Download</button>
+                </li>
+              );
+              const c = team.connectors.find((x) => x.url === item.url);
+              return (
+                <li key={item.id} data-gallery={item.name}>
+                  <Icon size={18} />
+                  <div><b>{item.name}</b><p>{item.about}</p></div>
+                  {c && ready(item, c) ? (
+                    // A connected card can be pressed again: to change the key or the address, or to disconnect.
+                    <span className="gallery-connected">
+                      <span className="tag good">Connected</span>
+                      <button type="button" className="btn" aria-label={`Change ${item.name}`} title="Change the API key, the address or who may use it" onClick={() => open(c, false)}>Change…</button>
+                      <span data-gallery-disconnect title={`Removes ${item.name} and its key from this company. Agents can no longer use it.`}>
+                        <ConfirmButton label="Disconnect" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
+                      </span>
+                    </span>
+                  )
+                    : <button type="button" className="btn" aria-label={`${c ? "Finish" : "Connect"} ${item.name}`} onClick={() => (c ? open(c, false) : add({ name: item.name, url: item.url }))}>{c ? "Finish" : "Connect"}</button>}
+                </li>
+              );
+            })}
+            {group.title === OTHER_GROUP && (
+      <li data-gallery="own">
+                <Cable size={18} />
+                <div><b>Your own</b><p>Any MCP server by its address, or a program on {thisComputer}.</p></div>
+                <button type="button" className="btn" onClick={() => add()}>Add your own</button>
+              </li>
+            )}
+          </ul>
+        </section>
+      ))}
       {editing && (
         <ConnectorEditor key={editing.connector.id} {...editing} state={state} saved={team.connectors.find((c) => c.id === editing.connector.id)} hasToken={has("connector", editing.connector.id)}
           signedIn={has("signin", editing.connector.id)} note={notes[editing.connector.id]} clearNote={() => note(editing.connector.id)} actions={actions} onClose={() => setEditing(null)} />

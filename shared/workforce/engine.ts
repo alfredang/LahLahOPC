@@ -21,6 +21,7 @@ import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, clea
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
+import { UsageCount } from "./usage";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
 import type { PlannerData } from "../types";
@@ -107,6 +108,8 @@ export interface SubscriptionJob {
   signal?: AbortSignal;
   /** The device setting "Agents on a subscription may use the shell and edit files". The host sets it. */
   fullAccess?: boolean;
+  /** Where the host adds the tokens the program reported (spec section 61). */
+  usage?: UsageCount;
 }
 
 /** A failure with a message written for the admin. */
@@ -251,6 +254,8 @@ export class Engine {
 
   private async execute(run: Run, depth: number, tree: Tree): Promise<void> {
     let apiKey = "", toolCalls = 0;
+    /** What the provider reported over this run's own calls (spec section 61). */
+    let usage: UsageCount | null = null;
     const { signal } = tree;
     const stopped = new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new RunFailure(STOPPED)), { once: true }));
     stopped.catch(() => {});
@@ -280,7 +285,9 @@ export class Engine {
       if (subscription) {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
+        usage = new UsageCount();
         const answer = await Promise.race([this.host.subscription!({
+          usage,
           kind: subscription.kind, name: member.name, system, input: run.input, model,
           effort: model && subscription.kind === "claude-code" ? member.model.effort : "",
           tools: [...tools.values()].map((t) => t.def),
@@ -307,6 +314,7 @@ export class Engine {
         input: run.input,
       });
 
+      usage = conversation.usage;
       // A turn that only says which step the job is at is not one of the calls the agent has for its work.
       let calls = 0, free = reports ? 2 * run.flow!.length : 0;
       let lastText = "";
@@ -341,6 +349,7 @@ export class Engine {
       run.status = "failed";
       run.error = e instanceof RunFailure || e instanceof ProviderError ? e.message : scrub(`The app hit a problem while running this agent: ${cut(String((e as Error)?.message ?? e), 300)}`, apiKey);
     } finally {
+      usage?.keep(run);
       run.endedAt = iso(this.host.now());
       if (run.origin === ONBOARDING) this.confirm(run);
       else if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);

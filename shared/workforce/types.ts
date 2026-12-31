@@ -189,6 +189,10 @@ export interface Member {
   updatedAt: string;
   /** The agent's soul.md (spec section 11). Left out of the file when empty. */
   soul?: string;
+  /** How the agent words what it says (spec section 61). `default` is left out; an id the app does not know is kept. */
+  style?: string;
+  /** The voice it speaks with: `gpt-live`, or left out for none. An id the app does not know is kept. */
+  voice?: string;
   /** What the agent keeps between tasks, oldest first: standing instructions and notes. The CEO's is the handbook, which holds for every agent. Left out of the file when empty. */
   memory?: MemoryNote[];
   /** `false` switches off looking back at finished work for this agent. Left out when on. */
@@ -345,6 +349,9 @@ export interface Run {
   job?: string;
   /** The name that job had when the run started, for when the job is gone. */
   jobName?: string;
+  /** What the provider reported over this run's own model calls (spec section 61). Left out when it reported nothing. */
+  tokensIn?: number;
+  tokensOut?: number;
   /** The files its agents saved in the folders attached to the chat, by their names there (spec section 57). */
   saved?: string[];
   /** The steps of that job as they were when it started, and what the agent reported. Kept on the device with the run. */

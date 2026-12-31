@@ -1,4 +1,5 @@
 // Model providers (spec section 2): the table, the shared conversation shape, and error wording.
+import type { UsageCount } from "./usage";
 import type { Picture } from "./files";
 import type { ProviderId } from "./types";
 
@@ -35,6 +36,8 @@ export type Turn =
 
 /** One agent's exchange with its model: each `next()` is exactly one model call. */
 export interface Conversation {
+  /** What the provider reported over the calls so far (spec section 61). */
+  readonly usage: UsageCount;
   next(): Promise<Turn>;
   answer(results: ToolAnswer[]): void;
 }

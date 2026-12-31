@@ -1,6 +1,7 @@
 // OpenAI-compatible chat completions (spec section 2), used for OpenAI, DeepSeek, GLM, Kimi and OpenRouter.
 import { ProviderError, httpError, scrub, type Conversation, type ConversationSpec, type ProviderAccess, type ProviderInfo, type ToolAnswer, type ToolCall, type Turn } from "./providers";
 import { NO_PICTURES } from "./files";
+import { UsageCount } from "./usage";
 import { cut } from "./types";
 
 const TIMEOUT = 600_000;
@@ -38,6 +39,7 @@ function apiMessage(body: string): string {
 export class OpenAIConversation implements Conversation {
   /** Assistant messages are kept exactly as the API returned them (unknown fields included). */
   readonly messages: Record<string, unknown>[];
+  readonly usage = new UsageCount();
   private dropReasoning = false;
   /** The messages that carry pictures, and whether the model refused them. A tool's message can hold only text. */
   private pictures = new Set<Record<string, unknown>>();
@@ -79,7 +81,9 @@ export class OpenAIConversation implements Conversation {
     if (!res.ok) throw httpError(this.p, res.status, apiMessage(text), this.access.apiKey);
     let message: any;
     try {
-      message = JSON.parse(text)?.choices?.[0]?.message;
+      const body = JSON.parse(text);
+      this.usage.addOpenAI(body?.usage);
+      message = body?.choices?.[0]?.message;
     } catch {
       message = undefined;
     }

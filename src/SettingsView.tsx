@@ -97,7 +97,7 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
           <section>
       <h2>Appearance</h2>
       <div className="card">
-        {seg("Theme", s.theme, [["system", "System"], ["light", "Light"], ["dark", "Dark"]], (theme) => set({ theme }))}
+        {seg("Theme", s.theme, [["dark", "Dark"], ["light", "Light"], ["system", "System"]], (theme) => set({ theme }))}
         {seg("Week starts on", s.weekStart, [[1, "Monday"], [0, "Sunday"]], (weekStart) => set({ weekStart }))}
       </div>
           </section>

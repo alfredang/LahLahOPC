@@ -1,7 +1,7 @@
 // The planner's rules: what each view shows, how items sort, and reading a saved file safely.
 import type { Item, List, PlannerData, Priority, Settings } from "./types";
 
-export const defaultSettings: Settings = { theme: "system", weekStart: 1, reminders: true, leadMinutes: 15 };
+export const defaultSettings: Settings = { theme: "light", weekStart: 1, reminders: true, leadMinutes: 15 };
 export const emptyData = (): PlannerData => ({ version: 1, items: [], lists: [], settings: { ...defaultSettings } });
 
 export const priorities: Priority[] = ["none", "low", "medium", "high", "critical"];

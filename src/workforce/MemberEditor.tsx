@@ -1,15 +1,19 @@
-// The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
+// The member editor. An agent's is in five groups, as tabs (spec section 61): identity, persona, system prompt, style and voice; model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
 import { SUBSCRIPTIONS, SUBSCRIPTION_KINDS, notReady, runnerOf, subscriptionOf, type RunnerKind } from "../../shared/workforce/subscriptions";
+import { AgentChannels, GroupTabs, Providers, SharedMemory, Usage } from "./AgentPage";
 import { AvatarPick } from "./AvatarPick";
 import { Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
+import { GALLERY, addable } from "../../shared/workforce/gallery";
+import { AddConnector } from "./Library";
 import { isProgram } from "../../shared/workforce/program";
-import { ceoOf, groupOf, groupsOf, memberProblem, newKnowledge, newSchedule, newWebhook } from "../../shared/workforce/team";
+import { NO_VOICE, STYLES, VOICES, styleOf, type AgentGroup } from "../../shared/workforce/style";
+import { ceoOf, groupOf, groupsOf, memberProblem, newConnector, newKnowledge, newSchedule, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
 import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../shared/workforce/knowledge";
-import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type BuiltinTool, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
+import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type BuiltinTool, type Connector, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { LearnedSkills, Memory } from "./Memory";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
@@ -18,7 +22,7 @@ import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret }
 
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
 
-export function MemberEditor({ member, isNew, state, onClose }: { member: Member; isNew: boolean; state: WorkforceState; onClose(): void }) {
+export function MemberEditor({ member, isNew, state, group: first = "who", onClose }: { member: Member; isNew: boolean; state: WorkforceState; /** The group an agent's page opens on. */ group?: AgentGroup; onClose(): void }) {
   const { team, device } = state;
   // An agent is never at the top of the chart: a new one starts under the CEO (spec section 16).
   const ceo = ceoOf(team);
@@ -32,6 +36,18 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const [busy, setBusy] = useState(false);
   const [soulNote, setSoulNote] = useState("");
   const [textNote, setTextNote] = useState("");
+  const [promptNote, setPromptNote] = useState("");
+  const [group, setGroup] = useState<AgentGroup>(first);
+  /** Add tool…: the connector in the dialog, and the ones asked for here. One that is saved is switched on for this agent only. */
+  const [adding, setAdding] = useState<Connector | null>(null);
+  const [wanted, setWanted] = useState<string[]>([]);
+  useEffect(() => { if (adding) setWanted((ids) => [...ids, adding.id]); }, [adding]);
+  useEffect(() => {
+    const made = wanted.filter((id) => team.connectors.some((c) => c.id === id));
+    if (!made.length) return;
+    setWanted((ids) => ids.filter((id) => !made.includes(id)));
+    setDraft((d) => ({ ...d, connectorIds: [...new Set([...d.connectorIds, ...made])] }));
+  }, [wanted, team.connectors]);
   const choices = modelChoices(draft.model.provider);
   const importSoul = async (file: File | undefined) => {
     if (!file) return;
@@ -46,6 +62,20 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const exportSoul = async () => {
     const file = await attempt(window.workforce.exportSoul(draft.name, draft.soul ?? ""), setSoulNote);
     if (typeof file === "string") setSoulNote(`Saved ${file}`);
+  };
+  const importPrompt = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 64_000) return setPromptNote("That file is over 64 KB. An instruction.md is a page or two of text.");
+    try {
+      set({ systemPrompt: (await file.text()).slice(0, 20000) });
+      setPromptNote(`Loaded ${file.name}. Save to keep it.`);
+    } catch {
+      setPromptNote("That file could not be read.");
+    }
+  };
+  const exportPrompt = async () => {
+    const file = await attempt(window.workforce.exportInstruction(draft.name, draft.systemPrompt), setPromptNote);
+    if (typeof file === "string") setPromptNote(`Saved ${file}`);
   };
   const knowledge = draft.knowledge ?? [];
   const setText = (id: string, patch: Partial<Knowledge>) => set({ knowledge: knowledge.map((k) => (k.id === id ? { ...k, ...patch, updatedAt: iso() } : k)) });
@@ -66,6 +96,8 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   };
   const set = (patch: Partial<Member>) => setDraft((d) => ({ ...d, ...patch }));
   const agent = draft.kind === "agent";
+  /** Whether a part of the page is out of sight: an agent's page shows one group at a time. A person's shows everything. */
+  const away = (g: AgentGroup) => agent && group !== g;
   const claude = draft.model.provider === "anthropic";
   const runner = runnerOf(draft.runner), onSub = subscriptionOf(runner);
   const groups = groupsOf(team, draft.kind);
@@ -110,7 +142,8 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   return (
     <Modal title={isNew ? (agent ? "New agent" : "New human") : `Edit ${member.name}`} wide onClose={onClose}>
       <form className="editor" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <fieldset>
+        {agent && <GroupTabs group={group} onPick={setGroup} />}
+        <fieldset hidden={away("who")}>
           <legend>Identity</legend>
           <div className="pair">
             <label>Name<input className="field" autoFocus maxLength={80} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
@@ -148,8 +181,8 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
         {agent && (
           <>
-            <fieldset data-soul>
-              <legend>Soul</legend>
+            <fieldset data-soul hidden={away("who")}>
+              <legend>Persona</legend>
               <label>soul.md<textarea className="field" rows={6} maxLength={8000} aria-label="Soul" placeholder={"# " + (draft.name || "Agent") + "\n\nWho I am, what I value, how I speak, what I will not do."} value={draft.soul ?? ""} onChange={(e) => set({ soul: e.target.value })} />
                 <small>Who this agent is: its character, values and voice. Kept as its soul.md.</small>
               </label>
@@ -160,12 +193,36 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               {soulNote && <p role="status">{soulNote}</p>}
             </fieldset>
 
-            <fieldset>
-              <legend>Instructions</legend>
-              <label>System prompt<textarea className="field" rows={5} maxLength={20000} placeholder="What this agent does and how it should work." value={draft.systemPrompt} onChange={(e) => set({ systemPrompt: e.target.value })} /></label>
+            <fieldset data-system-prompt hidden={away("who")}>
+              <legend>System prompt</legend>
+              <label>instruction.md<textarea className="field" rows={5} maxLength={20000} aria-label="System prompt" placeholder="What this agent does and how it should work." value={draft.systemPrompt} onChange={(e) => set({ systemPrompt: e.target.value })} /></label>
+              <div className="buttons">
+                <label className="btn">Import instruction.md…<input type="file" accept=".md,.txt,text/markdown,text/plain" hidden onChange={(e) => { void importPrompt(e.target.files?.[0]); e.target.value = ""; }} /></label>
+                <button type="button" className="btn" disabled={!draft.systemPrompt.trim()} onClick={() => void exportPrompt()}>Export instruction.md…</button>
+              </div>
+              {promptNote && <p role="status">{promptNote}</p>}
             </fieldset>
 
-            <fieldset>
+            <fieldset data-manner hidden={away("who")}>
+              <legend>Conversational style and voice</legend>
+              <div className="pair">
+                <label>Conversational style
+                  <select className="field" aria-label="Conversational style" value={styleOf(draft.style)} onChange={(e) => set({ style: e.target.value === "default" ? undefined : e.target.value })}>
+                    {STYLES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+                  </select>
+                </label>
+                <label>Voice
+                  <select className="field" aria-label="Voice" value={draft.voice ?? ""} onChange={(e) => set({ voice: e.target.value || undefined })}>
+                    <option value="">{NO_VOICE}</option>
+                    {VOICES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+                    {draft.voice && !VOICES.some(([id]) => id === draft.voice) && <option value={draft.voice}>{draft.voice}</option>}
+                  </select>
+                </label>
+              </div>
+              <small>The style changes the agent's wording only: facts, figures and what a task asks it to write stay exact. The voice is saved with the agent; it changes nothing in a task.</small>
+            </fieldset>
+
+            <fieldset data-model-choice hidden={away("think")}>
               <legend>Model</legend>
               <label>Powered by
                 <select className="field" aria-label="Powered by" value={runner} onChange={(e) => {
@@ -225,8 +282,8 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               )}
             </fieldset>
 
-            <fieldset>
-              <legend>Tools</legend>
+            <fieldset data-tools hidden={away("capabilities")}>
+              <legend>Connected tools</legend>
               {([["planner", "Planner", "Read the planner and add tasks and appointments."], ["board", "Board", "Read, add and update Kanban cards."]] as [BuiltinTool, string, string][]).map(([id, label, hint]) => (
                 <Toggle key={id} label={label} hint={hint} checked={draft.builtinTools.includes(id)} onChange={(on) => set({ builtinTools: toggled(draft.builtinTools, id, on) })} />
               ))}
@@ -234,21 +291,47 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
                 <Toggle key={c.id} label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
                   onChange={(on) => set({ connectorIds: toggled(draft.connectorIds, c.id, on) })} />
               ))}
-              {team.connectors.length === 0 && <p>Add MCP servers under Plugins ▸ Connectors to give this agent more tools.</p>}
+              <label className="add-tool">Add tool…
+                <select className="field narrow" aria-label="Add tool…" data-add-tool value="" onChange={(e) => {
+                  const item = GALLERY.find((g) => g.id === e.target.value);
+                  if (e.target.value) setAdding({ ...newConnector(), ...(item ? { name: item.name, url: item.url } : {}) });
+                }}>
+                  <option value="">Choose a service…</option>
+                  {addable(team.connectors.map((c) => c.url)).map((g) => (
+                    <optgroup key={g.title} label={g.title}>{g.cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>
+                  ))}
+                  <option value="own">Your own…</option>
+                </select>
+              </label>
+              <small>Add tool… connects a service and switches it on for this agent. The other ways to connect are in Plugins ▸ Connectors.</small>
             </fieldset>
 
-            <fieldset>
+            <fieldset data-skills hidden={away("capabilities")}>
               <legend>Skills</legend>
-              <p>Company skills you give this agent. What it learned itself is under Its own memory and skills, below.</p>
+              <p>Company skills you give this agent. What it learned itself is under How I think ▸ Agent memory.</p>
               {team.skills.filter((s) => !s.learnedBy).map((s) => (
                 <Toggle key={s.id} label={s.name} hint={s.description} checked={draft.skillIds.includes(s.id)} onChange={(on) => set({ skillIds: toggled(draft.skillIds, s.id, on) })} />
               ))}
               {!team.skills.some((s) => !s.learnedBy) && <p>Skills are reusable instructions. Add them under Plugins ▸ Skills.</p>}
             </fieldset>
 
-            <fieldset data-knowledge>
+            <fieldset data-memory data-own hidden={away("think")}>
+              <legend>Agent memory</legend>
+              <p>What belongs to this agent alone, as in its own profile: what it remembers, and the skills it learned. What holds for every agent is in the handbook, on the CEO.</p>
+              <Toggle label="Learns from its work" hint="After a task it looks back once and improves its memory and skills. That is one more model call." checked={draft.learns !== false} onChange={(on) => set({ learns: on ? undefined : false })} />
+              {isNew ? <p>Save this agent first. Then it keeps its memory here between tasks, and you can add to it.</p> : (
+                <>
+                  <Memory team={team} keeper={member.id} />
+                  <LearnedSkills team={team} member={member} />
+                </>
+              )}
+            </fieldset>
+
+            <div className="group" hidden={away("think")}><SharedMemory team={team} member={draft} /></div>
+
+            <fieldset data-knowledge hidden={away("think")}>
               <legend>Knowledge base</legend>
-              <p>Texts you give this agent to look things up in, such as a price list or a policy. It sees the titles and opens or searches a text when it needs it. Memory, below, is what the agent noted itself.</p>
+              <p>Texts you give this agent to look things up in, such as a price list or a policy. It sees the titles and opens or searches a text when it needs it. Agent memory, above, is what the agent noted itself.</p>
               {knowledge.map((k) => (
                 <details key={k.id} className="sub" open={!k.text} data-text={k.title}>
                   <summary><b className="clip">{k.title || "New note"}</b>{" "}<small>{k.text.length.toLocaleString()} characters</small></summary>
@@ -266,27 +349,23 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               {textNote && <p role="status">{textNote}</p>}
             </fieldset>
 
-            <fieldset data-memory data-own>
-              <legend>Its own memory and skills</legend>
-              <p>What belongs to this agent alone, as in its own profile: what it remembers, and the skills it learned. What holds for every agent is in the handbook, on the CEO.</p>
-              <Toggle label="Learns from its work" hint="After a task it looks back once and improves its memory and skills. That is one more model call." checked={draft.learns !== false} onChange={(on) => set({ learns: on ? undefined : false })} />
-              {isNew ? <p>Save this agent first. Then it keeps its memory here between tasks, and you can add to it.</p> : (
-                <>
-                  <Memory team={team} keeper={member.id} />
-                  <LearnedSkills team={team} member={member} />
-                </>
-              )}
-            </fieldset>
+            <div className="group" hidden={away("think")}>
+              {!isNew && <Usage state={state} member={member} />}
+              <Providers state={state} />
+            </div>
 
-            <fieldset>
+            <div className="group" hidden={away("channels")}><AgentChannels state={state} member={member} /></div>
+
+            <fieldset data-schedules hidden={away("routines")}>
               <legend>Schedules</legend>
+              <p>What this agent does on its own, and when. All of them are in one list under Schedules ▸ Scheduled jobs.</p>
               {draft.schedules.map((s) => (
                 <ScheduleFields key={s.id} schedule={s} team={team} onChange={(patch) => setSchedule(s.id, patch)} onRemove={() => set({ schedules: draft.schedules.filter((x) => x.id !== s.id) })} />
               ))}
               <button type="button" className="btn" onClick={() => set({ schedules: [...draft.schedules, newSchedule()] })}>Add schedule</button>
             </fieldset>
 
-            <fieldset>
+            <fieldset data-webhooks hidden={away("channels")}>
               <legend>Webhooks</legend>
               {draft.webhooks.map((w) => (
                 <div key={w.id} className="sub" data-webhook={w.direction}>
@@ -357,6 +436,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
           <button className="btn primary" disabled={busy}>Save</button>
         </footer>
       </form>
+      {adding && <AddConnector key={adding.id} state={state} connector={adding} onClose={() => setAdding(null)} />}
     </Modal>
   );
 }

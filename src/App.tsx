@@ -108,8 +108,9 @@ export function App() {
 
   const theme = data?.settings.theme;
   useEffect(() => {
-    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-    else delete document.documentElement.dataset.theme;
+    // Light until the owner chooses (spec section 62); only System follows the computer.
+    if (theme === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
   }, [theme]);
 
   useEffect(() => {

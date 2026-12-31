@@ -2,6 +2,7 @@
 // The SDK builds the request (key header, API version 2026-10-21, JSON body) and retries transient
 // failures; this file decides what goes in the body and how each stop reason is read.
 import Anthropic from "@anthropic-ai/sdk";
+import { UsageCount } from "./usage";
 import { ProviderError, httpError, scrub, type Conversation, type ConversationSpec, type ProviderAccess, type ProviderInfo, type ToolAnswer, type ToolCall, type Turn } from "./providers";
 
 const MAX_TOKENS = 16000;
@@ -31,6 +32,7 @@ function failure(p: ProviderInfo, e: unknown, apiKey: string): ProviderError {
 export class AnthropicConversation implements Conversation {
   private client: Anthropic;
   readonly messages: Anthropic.Beta.BetaMessageParam[];
+  readonly usage = new UsageCount();
 
   constructor(private p: ProviderInfo, private access: ProviderAccess, private spec: ConversationSpec) {
     this.client = client(access);
@@ -60,6 +62,7 @@ export class AnthropicConversation implements Conversation {
     } catch (e) {
       throw failure(this.p, e, this.access.apiKey);
     }
+    this.usage.addClaude(res.usage);
     const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n\n");
     switch (res.stop_reason) {
       case "tool_use": {

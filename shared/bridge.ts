@@ -151,6 +151,8 @@ export interface WorkforceBridge {
   /** Save dialog → `<agent name>-soul.md`. The value is the path, or null when cancelled. */
   exportSoul(name: string, text: string): Promise<Result<string | null>>;
   /** Save dialog → `<agent name>-memory.md` (spec section 48). The value is the path, or null when cancelled. */
+  /** Save dialog → `<name>-instruction.md` (spec section 61). */
+  exportInstruction(name: string, text: string): Promise<Result<string | null>>;
   exportMemory(name: string, text: string): Promise<Result<string | null>>;
   /** The skills in a public GitHub repository, from what the CEO typed (spec section 59). Only each SKILL.md is read. */
   findSkills(source: string): Promise<Result<FoundSkills>>;

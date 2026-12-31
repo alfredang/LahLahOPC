@@ -53,7 +53,7 @@ export function MemoryPage({ state }: { state: WorkforceState }) {
               {agents.map((m) => (
                 <li key={m.id} data-agent-memory={m.name}>
                   <span>{m.name}<small>{instructionsOf(m).length + notesOf(m).length === 0 ? "Nothing saved yet" : `${many(instructionsOf(m).length, "instruction")}, ${many(notesOf(m).length, "note")}`}</small></span>
-                  <button type="button" className="btn slim" aria-label={`Open the memory of ${m.name}`} onClick={() => shell.editMember(m)}><Pencil size={13} />Open</button>
+                  <button type="button" className="btn slim" aria-label={`Open the memory of ${m.name}`} onClick={() => shell.editMember(m, false, "think")}><Pencil size={13} />Open</button>
                 </li>
               ))}
             </ul>

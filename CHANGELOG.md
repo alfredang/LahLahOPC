@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added
+- **An agent's page is in five groups.** Who am I, How I think, My capabilities, My channels and My routines are tabs in the
+  agent's editor. Save and Cancel are for the whole editor.
+- **Conversational style and voice.** An agent can talk in one of 14 styles (Default, Helpful, Concise, Technical, Creative,
+  Teacher, Kawaii, Catgirl, Shakespeare, Surfer, Noir, Uwu, Philosopher, Hype). A style changes the wording only: facts and
+  figures stay exact. The voice GPT-Live is saved with the agent; nothing speaks with it yet.
+- **Usage.** Each run keeps the tokens its model reported. An agent's page shows the last 14 days as bars, for this agent or
+  all agents, and a pie by agent. It counts the runs on this computer.
+- **Company memory, Project memory and Providers** are shown on the agent's page, read only. **My channels** lists each chat
+  service with Connected or Not connected for this agent.
+- **System prompt** has Import instruction.md… and Export instruction.md….
+- **Connectors in groups.** Ready to connect is sorted into Google, Microsoft, Communication, Productivity, Documents and
+  files, Design, Payments, Research and web, Developer and data, and Other.
+- **New connectors:** Microsoft 365, Resend, Jira, ClickUp, Asana, Todoist, Confluence, Box, Dropbox, PandaDoc, Higgsfield,
+  Shopify and Plaid. Some need the service to allow the app first; the card says so. Jira and Confluence are one connection.
+- **Add tool…** at the end of an agent's Connected tools connects a service with a key (or one that needs none) and switches
+  it on for that agent only. The other agents have it switched off.
+- **LahLah Voice, LahLah Drama and LahLah Video** are cards with a Download button that opens the app's download page.
+
+### Changed
+- "Soul" is now **Persona**, "Instructions" is **System prompt**, "Tools" is **Connected tools** and "Its own memory and skills"
+  is **Agent memory**. Nothing changes in the team file.
+- **Theme** is in the order Dark, Light, System, and a new installation starts in Light. A theme you chose stays.
+
 ## [4.27.0] — 2026-12-31
 
 A video has sound, a skill keeps its reference files, and an agent opens a web page for you.

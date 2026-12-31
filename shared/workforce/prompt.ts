@@ -3,6 +3,7 @@ import { ontologyText } from "./ontology";
 import { skillsOf } from "./library";
 import { levelsFor, memoryLine, noteLines } from "./memory";
 import { INSTALL_HINT } from "./skillsShop";
+import { stylePrompt } from "./style";
 import { ceoName, ceoOf, directReports, instructionsOf, learnedSkills, notesOf, projectById } from "./team";
 import { EVERYONE, crewById, reachable, type Crew } from "./teams";
 import { cut, type DiaryEntry, type Member, type MemoryNote, type Mode, type Team } from "./types";
@@ -112,6 +113,9 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   // The company in pages (spec section 26): after the company part, before memory.
   if (ontologyText(team)) parts.push(ontologyText(team));
   if (member.soul?.trim()) parts.push(`## Your soul\n${member.soul.trim()}`);
+  // How it words what it says (spec section 61): straight after the soul.
+  const style = stylePrompt(member.style);
+  if (style) parts.push(style);
   if (member.systemPrompt.trim()) parts.push(member.systemPrompt.trim());
   const { whole, listed } = skillsOf(team, member);
   for (const skill of whole) parts.push(`## Skill: ${skill.name}\n${skill.instructions.trim()}`);

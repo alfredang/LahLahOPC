@@ -49,8 +49,58 @@ export const GALLERY: GalleryItem[] = [
     command: "npx -y @notionhq/notion-mcp-server", env: "NOTION_TOKEN=",
     note: "Put your token after NOTION_TOKEN=. Make an internal integration in Notion, copy its token, then share the pages it may read with it in Notion.",
     help: { label: "Make a Notion integration token", url: "https://www.notion.so/profile/integrations" } },
+  // The cards of spec section 63. Some services must know the app first; the card says so.
+  { id: "microsoft-365", name: "Microsoft 365", about: "Outlook mail and calendar, Teams and SharePoint. Your Microsoft 365 administrator must allow it first.", url: "https://workiq.svc.cloud.microsoft/mcp", connect: "browser" },
+  { id: "resend", name: "Resend", about: "Sends email from your own domain, and reads what came back. Needs a Resend API key.", url: "https://mcp.resend.com/mcp", connect: "token", help: { label: "Create a Resend API key", url: "https://resend.com/api-keys" } },
+  { id: "jira", name: "Jira", about: "Finds, creates and updates your Jira issues.", url: "https://mcp.atlassian.com/v2/mcp", connect: "browser" },
+  { id: "clickup", name: "ClickUp", about: "Works with your ClickUp tasks, lists and docs.", url: "https://mcp.clickup.com/mcp", connect: "browser" },
+  { id: "asana", name: "Asana", about: "Works with your Asana tasks and projects. Asana must know the app first: an app registered in its developer console.", url: "https://mcp.asana.com/v2/mcp", connect: "browser" },
+  { id: "todoist", name: "Todoist", about: "Reads and adds your Todoist tasks.", url: "https://ai.todoist.net/mcp", connect: "browser" },
+  // Jira and Confluence are one connection at one address: `galleryItem` gives Jira for it.
+  { id: "confluence", name: "Confluence", about: "Finds, reads and writes your Confluence pages.", url: "https://mcp.atlassian.com/v2/mcp", connect: "browser" },
+  { id: "box", name: "Box", about: "Finds and reads the files in your Box. Your Box administrator must allow it first.", url: "https://mcp.box.com", connect: "browser" },
+  { id: "dropbox", name: "Dropbox", about: "Finds and reads the files in your Dropbox. Dropbox must know the app first.", url: "https://mcp.dropbox.com/mcp", connect: "browser" },
+  { id: "pandadoc", name: "PandaDoc", about: "Makes, sends and tracks documents for signing.", url: "https://mcp.pandadoc.com/v1/mcp", connect: "browser" },
+  { id: "higgsfield", name: "Higgsfield", about: "Makes pictures and videos with AI.", url: "https://mcp.higgsfield.ai/mcp", connect: "browser" },
+  { id: "shopify", name: "Shopify", about: "Sets up a new Shopify store. It does not open a store you already have.", url: "https://mcp.shopify.com", connect: "none" },
+  { id: "plaid", name: "Plaid", about: "Checks how your Plaid integration is doing. It does not read bank accounts.", url: "https://api.dashboard.plaid.com/mcp/", connect: "browser" },
 ];
+/** The card of an address. Jira and Confluence share one: the first is given. */
 export const galleryItem = (url: string) => GALLERY.find((g) => g.url === url);
+
+/** A LahLah app the owner downloads (spec section 63). It is no connector: the card opens its download page. */
+export interface AppCard { id: string; name: string; about: string; connect: "app"; url: ""; download: string }
+export const LAHLAH_APPS: AppCard[] = [
+  { id: "lahlah-voice", name: "LahLah Voice", about: "Speak instead of typing: your words are typed into the chat.", connect: "app", url: "", download: "https://alfredang.github.io/lahlahvoiceapp/" },
+  { id: "lahlah-drama", name: "LahLah Drama", about: "Makes short drama videos on this computer.", connect: "app", url: "", download: "https://github.com/alfredang/LahLahDrama/releases/latest" },
+  { id: "lahlah-video", name: "LahLah Video", about: "Makes and edits videos on this computer.", connect: "app", url: "", download: "https://github.com/alfredang/LahLahVideo/releases/latest" },
+];
+export type GalleryCard = GalleryItem | AppCard;
+/** Every card of Ready to connect, by its name. */
+export const galleryCard = (name: string): GalleryCard | undefined => [...GALLERY, ...LAHLAH_APPS].find((c) => c.name === name);
+
+/** The groups of Ready to connect in order, each with the names of its cards in order. `Other` holds every card no group names. */
+export const OTHER_GROUP = "Other";
+export const CONNECTOR_GROUPS: [title: string, names: string[]][] = [
+  ["Google", ["Google Workspace", "Gmail", "Google Calendar", "Google Drive"]],
+  ["Microsoft", ["Microsoft 365"]],
+  ["Communication", ["Resend", "LahLah Post", "LahLah Voice"]],
+  ["Productivity", ["Linear", "Jira", "ClickUp", "Asana", "Todoist"]],
+  ["Documents and files", ["Notion", "Airtable", "Confluence", "Box", "Dropbox", "PandaDoc"]],
+  ["Design", ["Canva", "Higgsfield", "LahLah Drama", "LahLah Video"]],
+  ["Payments", ["Stripe", "Shopify", "Plaid"]],
+  ["Research and web", ["Firecrawl", "Exa", "Tavily", "Apify", "Context7", "Hugging Face"]],
+  ["Developer and data", ["GitHub", "Neon", "Supabase"]],
+  [OTHER_GROUP, []],
+];
+export const connectorGroup = (name: string): string => CONNECTOR_GROUPS.find(([, names]) => names.includes(name))?.[0] ?? OTHER_GROUP;
+/** Where a card stands in its group, from 1; 0 for a name no group has. */
+export const connectorPlace = (name: string): number => Math.max(0, ...CONNECTOR_GROUPS.map(([, names]) => names.indexOf(name) + 1));
+/** The cards sorted into their groups. A group without a card is left out, but `Other` stays: the cards that add the owner's own follow there. */
+export function galleryGroups(cards: GalleryCard[] = [...GALLERY, ...LAHLAH_APPS]): { title: string; cards: GalleryCard[] }[] {
+  return CONNECTOR_GROUPS.map(([title]) => ({ title, cards: cards.filter((c) => connectorGroup(c.name) === title).sort((a, b) => connectorPlace(a.name) - connectorPlace(b.name)) }))
+    .filter((g) => g.cards.length > 0 || g.title === OTHER_GROUP);
+}
 
 export interface GoogleClient { id: string; secret: string }
 export function readGoogleClient(text: string | null): GoogleClient | null {
@@ -60,4 +110,10 @@ export function readGoogleClient(text: string | null): GoogleClient | null {
   } catch {
     return null;
   }
+}
+
+/** What Add tool… offers in an agent's editor (spec section 61): the cards a dialog connects with a key or with nothing, that are not connected, by group in the order of section 63. */
+export function addable(connected: string[]): { title: string; cards: GalleryItem[] }[] {
+  const open = GALLERY.filter((g) => (g.connect === "token" || g.connect === "none") && !connected.includes(g.url));
+  return galleryGroups(open).filter((g) => g.cards.length > 0) as { title: string; cards: GalleryItem[] }[];
 }

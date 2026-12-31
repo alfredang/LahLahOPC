@@ -1,4 +1,5 @@
 // Small pieces the workforce screens share.
+import type { AgentGroup } from "../../shared/workforce/style";
 import { X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PlannerBridge, Result, WorkforceBridge, WorkforceState } from "../../shared/bridge";
@@ -37,7 +38,8 @@ export function useWorkforce(): WorkforceState | null {
 export interface Shell {
   /** Shows the consent question when it has not been answered; resolves true once agents may call a model. */
   consent(): Promise<boolean>;
-  editMember(member: Member, isNew?: boolean): void;
+  /** `group` opens an agent's page on that group (spec section 61). */
+  editMember(member: Member, isNew?: boolean, group?: AgentGroup): void;
   /** Opens a page; `sub` is a view of Tasks, and `runId` the task to show there. */
   go(view: string, sub?: string, runId?: string | null): void;
 }
