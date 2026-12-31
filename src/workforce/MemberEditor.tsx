@@ -1,4 +1,8 @@
 // The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
+import { isAccount } from "../../shared/workforce/accounts";
+import { takesAccount } from "../../shared/workforce/agentAccounts";
+import { readyToAdd, type GalleryItem } from "../../shared/workforce/gallery";
+import { LIBRARY } from "../../shared/workforce/library";
 import { SUBSCRIPTIONS, SUBSCRIPTION_KINDS, notReady, runnerOf, subscriptionOf, type RunnerKind } from "../../shared/workforce/subscriptions";
 import { AvatarPick } from "./AvatarPick";
 import { Trash2 } from "lucide-react";
@@ -6,10 +10,11 @@ import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
 import { isProgram } from "../../shared/workforce/program";
-import { ceoOf, groupOf, groupsOf, memberProblem, newKnowledge, newSchedule, newWebhook } from "../../shared/workforce/team";
+import { ceoOf, groupOf, groupsOf, memberProblem, newConnector, newKnowledge, newSchedule, newSkill, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
 import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../shared/workforce/knowledge";
 import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type BuiltinTool, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
+import { AgentAccount } from "./AgentAccount";
 import { LearnedSkills, Memory } from "./Memory";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
@@ -76,6 +81,38 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
   const setSchedule = (id: string, patch: Partial<Schedule>) => set({ schedules: draft.schedules.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   const setWebhook = (id: string, patch: Partial<Webhook>) => set({ webhooks: draft.webhooks.map((w) => (w.id === id ? { ...w, ...patch } : w)) });
   const hasSecret = (id: string) => state.secrets.includes(`webhook:${id}`) && !dropped.includes(id);
+
+  // Spec section 54: everything there is to choose stands here, not only what the company already added.
+  const [adding, setAdding] = useState(false);
+  const ready = readyToAdd(team.connectors);
+  const library = LIBRARY.filter((l) => !team.skills.some((s) => s.source === "library" && s.name === l.name));
+  /** Adds a ready-made connector to the company at once, and gives it to this agent. */
+  const addConnector = async (item: GalleryItem) => {
+    setAdding(true);
+    try {
+      const connector = { ...newConnector(), name: item.name, url: item.url };
+      if (!(await attempt(window.workforce.edit({ type: "connector.save", connector }), setError))) return;
+      // A ready-made program comes with its command, as on the Connectors page.
+      if (item.connect === "program" && item.command) await attempt(window.workforce.setProgram(connector.id, item.command), setError);
+      setDraft((d) => ({ ...d, connectorIds: [...d.connectorIds, connector.id] }));
+    } finally {
+      setAdding(false);
+    }
+  };
+  /** Adds a skill of the library to the company at once, and gives it to this agent. */
+  const addSkill = async ({ id: _id, ...text }: (typeof LIBRARY)[number]) => {
+    setAdding(true);
+    try {
+      const skill = { ...newSkill(), ...text, source: "library" as const };
+      if (await attempt(window.workforce.edit({ type: "skill.save", skill }), setError)) setDraft((d) => ({ ...d, skillIds: [...d.skillIds, skill.id] }));
+    } finally {
+      setAdding(false);
+    }
+  };
+  const setAccount = (connectorId: string, name: string | undefined) => setDraft((d) => {
+    const { [connectorId]: _old, ...rest } = d.accounts ?? {};
+    return { ...d, accounts: name === undefined ? rest : { ...rest, [connectorId]: name } };
+  });
 
   const loadModels = async () => {
     setModelNote("Loading…");
@@ -225,25 +262,53 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               )}
             </fieldset>
 
-            <fieldset>
+            <fieldset data-tools>
               <legend>Tools</legend>
+              <p>This agent has the tools that are switched on here, and no others. Under a connector that is on, choose the account it works with: the company's, or one of its own, such as its own mailbox.</p>
               {([["planner", "Planner", "Read the planner and add tasks and appointments."], ["board", "Board", "Read, add and update Kanban cards."]] as [BuiltinTool, string, string][]).map(([id, label, hint]) => (
                 <Toggle key={id} label={label} hint={hint} checked={draft.builtinTools.includes(id)} onChange={(on) => set({ builtinTools: toggled(draft.builtinTools, id, on) })} />
               ))}
               {team.connectors.map((c) => (
-                <Toggle key={c.id} label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
-                  onChange={(on) => set({ connectorIds: toggled(draft.connectorIds, c.id, on) })} />
+                <div key={c.id} className="tool" data-tool={c.name}>
+                  <Toggle label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : isAccount(c.url) ? "From an AI account: for agents on a Claude or OpenAI subscription." : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
+                    onChange={(on) => { set({ connectorIds: toggled(draft.connectorIds, c.id, on) }); if (!on) setAccount(c.id, undefined); }} />
+                  {draft.connectorIds.includes(c.id) && takesAccount(c) && (
+                    <AgentAccount state={state} connector={c} memberId={draft.id} saved={!isNew} account={draft.accounts?.[c.id]} onAccount={(name) => setAccount(c.id, name)} />
+                  )}
+                </div>
               ))}
-              {team.connectors.length === 0 && <p>Add MCP servers under Plugins ▸ Connectors to give this agent more tools.</p>}
+              {ready.length > 0 && (
+                <>
+                  <h3>Ready to add</h3>
+                  <p>Switching one on adds it to the company's connectors at once and gives it to this agent.</p>
+                  {ready.map((item) => (
+                    <div key={item.id} className="tool" data-ready={item.name}>
+                      <Toggle label={item.name} hint={item.about} checked={false} disabled={adding} onChange={() => void addConnector(item)} />
+                    </div>
+                  ))}
+                </>
+              )}
+              <p>Any other MCP server or program is added under Plugins ▸ Connectors.</p>
             </fieldset>
 
-            <fieldset>
+            <fieldset data-skills>
               <legend>Skills</legend>
               <p>Company skills you give this agent. What it learned itself is under Its own memory and skills, below.</p>
               {team.skills.filter((s) => !s.learnedBy).map((s) => (
                 <Toggle key={s.id} label={s.name} hint={s.description} checked={draft.skillIds.includes(s.id)} onChange={(on) => set({ skillIds: toggled(draft.skillIds, s.id, on) })} />
               ))}
-              {!team.skills.some((s) => !s.learnedBy) && <p>Skills are reusable instructions. Add them under Plugins ▸ Skills.</p>}
+              {library.length > 0 && (
+                <>
+                  <h3>From the library</h3>
+                  <p>Switching one on adds it to the company's skills at once and gives it to this agent.</p>
+                  {library.map((l) => (
+                    <div key={l.id} className="tool" data-library-skill={l.name}>
+                      <Toggle label={l.name} hint={l.description} checked={false} disabled={adding} onChange={() => void addSkill(l)} />
+                    </div>
+                  ))}
+                </>
+              )}
+              <p>Write a skill of your own, or import a skill folder, under Plugins ▸ Skills.</p>
             </fieldset>
 
             <fieldset data-knowledge>

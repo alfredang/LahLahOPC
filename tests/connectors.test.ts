@@ -51,7 +51,8 @@ function setUp(patch: { fetch?: typeof fetch; openBrowser?: (url: string) => Pro
 
 describe("the gallery", () => {
   it("offers the ready-made connectors in order, each with an address the app accepts, and no one's keys", () => {
-    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser",
+    // Email first (spec section 54): Gmail, Resend and Microsoft Outlook, then the others.
+    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Resend:browser", "Microsoft Outlook:program", "Google Calendar:google", "Google Drive:google", "Microsoft SharePoint:program", "GitHub:token", "Tavily:browser",
       "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none",
       "Exa:none", "LahLah Post:token", "Neon:token", "Supabase:token", "Apify:token", "REA:program", "Notion with a token:program"]);
     // Notion as a program: the command, the key to fill in without a value, and a line on making the token.
@@ -67,12 +68,12 @@ describe("the gallery", () => {
     for (const g of GALLERY.filter((x) => x.scope)) expect(g.scope).not.toMatch(/mail\.google\.com|auth\/(drive|calendar|gmail\.modify)( |$)/);
     expect(parseCommand(galleryItem("mac://rea")!.command!)).toEqual({ env: { REA_GHIDRA_STARTUP_TIMEOUT_MS: "900000" }, argv: ["npx", "-y", "rea-agents@6.7.0", "mcp"] });
     // The services added in 4.7.1, by their addresses. Blender is no longer offered.
-    expect(Object.fromEntries(GALLERY.slice(5, 13).map((g) => [g.id, g.url]))).toEqual({
+    expect(Object.fromEntries(GALLERY.slice(8, 16).map((g) => [g.id, g.url]))).toEqual({
       firecrawl: "https://mcp.firecrawl.dev/v2/mcp", notion: "https://mcp.notion.com/mcp", canva: "https://mcp.canva.com/mcp", stripe: "https://mcp.stripe.com",
       linear: "https://mcp.linear.app/mcp", airtable: "https://mcp.airtable.com/mcp", huggingface: "https://huggingface.co/mcp", context7: "https://mcp.context7.com/mcp",
     });
     // The five TIA LahLah OPC also offers, added in 4.13.0, by the same addresses.
-    expect(Object.fromEntries(GALLERY.slice(13, 18).map((g) => [g.name, g.url]))).toEqual({
+    expect(Object.fromEntries(GALLERY.slice(16, 21).map((g) => [g.name, g.url]))).toEqual({
       Exa: "https://mcp.exa.ai/mcp", "LahLah Post": "https://lahlahpost.tertiaryinfotech.com/api/mcp", Neon: "https://mcp.neon.tech/mcp", Supabase: "https://mcp.supabase.com/mcp", Apify: "https://mcp.apify.com",
     });
     expect(GALLERY.some((g) => /blender/i.test(JSON.stringify(g)))).toBe(false);
@@ -304,6 +305,26 @@ describe("Google, with the person's own client", () => {
     s.host.edit({ type: "connector.delete", id: gmail.id });
     expect(s.store.secretNames()).toEqual(["client:google"]);
     expect(readGoogleClient(s.store.getSecret("client:google"))).toEqual(CLIENT);
+  });
+  it("signs an agent in to an account of its own: Google opens on its address, and the sign-in is that agent's alone (spec section 54)", async () => {
+    const g = await google();
+    const s = setUp({ fetch: g.web, openBrowser: g.openBrowser });
+    const gmail = s.add({ name: "Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1self" });
+    const { atlas: ming } = trio();
+    s.host.edit({ type: "member.save", member: ming });
+    expect(s.host.setSecret("client:google", JSON.stringify(CLIENT)).ok).toBe(true);
+    expect(await s.host.signIn(gmail.id, ming.id)).toEqual({ ok: false, error: "Type the account's name first: an email address, or any name." });
+    expect(s.host.edit({ type: "member.account", id: ming.id, connectorId: gmail.id, account: "Sales <sales@kopi.example>" }).ok).toBe(true);
+    expect(await s.host.signIn(gmail.id, ming.id)).toEqual({ ok: true, value: undefined });
+    expect([g.links[0].get("login_hint"), g.links[0].get("client_id")]).toEqual(["sales@kopi.example", CLIENT.id]);
+    // Kept under the connector and the agent: the company itself is still not signed in.
+    expect(s.store.secretNames()).toEqual(["client:google", `signin:${gmail.id}:${ming.id}`]);
+    expect(await s.host.testConnector({ ...gmail, memberId: ming.id })).toEqual({ ok: true, value: { tools: ["list_labels", "send_message"] } });
+    expect(await s.host.testConnector(gmail)).toEqual({ ok: true, value: { signIn: "This service needs you to sign in." } });
+    // The company's own sign-in has no address to open on.
+    expect(await s.host.signIn(gmail.id)).toEqual({ ok: true, value: undefined });
+    expect(g.links[1].has("login_hint")).toBe(false);
+    expect((await s.host.signOut(gmail.id, ming.id)).ok && s.store.secretNames()).toEqual(["client:google", `signin:${gmail.id}`]);
   });
   it("tells a run at once that the sign-in is missing, although Google lists its tools", async () => {
     const g = await google();

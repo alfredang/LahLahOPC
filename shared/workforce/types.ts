@@ -208,6 +208,8 @@ export interface Member {
   groupId?: string;
   /** Left out of the file when empty: the member is then in its manager's. */
   department?: string;
+  /** An agent's own account for a connector, by connector id: the name the CEO typed, such as an email address (spec section 54). Its sign-in or key stays on the device. Left out when empty. */
+  accounts?: Record<string, string>;
 }
 
 export interface Connector {

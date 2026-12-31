@@ -1,4 +1,5 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
+import { cleanAccounts } from "./agentAccounts";
 import { runnerOf, type RunnerKind } from "./subscriptions";
 import { validPhoto } from "./avatar";
 import {
@@ -85,8 +86,11 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, ...rest } = m;
+  const { soul, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, ...rest } = m;
   const out: Member = rest;
+  // Only for connectors the agent has. Which connectors take an account is checked where the team is known (`tidyAccounts`).
+  const own = cleanAccounts(accounts, m, m.connectorIds.map((id) => ({ id, url: "" })));
+  if (own) out.accounts = own;
   if (typeof claudeAgent === "string") out.claudeAgent = claudeAgent;
   const before = m.kind === "agent" ? strings(formerly).map((n) => n.trim()).filter(Boolean).slice(0, 5) : [];
   if (before.length) out.formerly = before;
@@ -106,6 +110,19 @@ export function tidyMember(m: Member): Member {
   if (typeof soul === "string" && soul.trim()) out.soul = cut(soul, SOUL_MAX);
   if (memory?.length) out.memory = memory;
   return out;
+}
+/** Drops an agent's account for a connector that is gone or that takes none (spec section 54). The same team when nothing changes. */
+export function tidyAccounts<T extends Pick<Team, "members" | "connectors">>(team: T): T {
+  let changed = false;
+  const members = team.members.map((m) => {
+    if (!m.accounts) return m;
+    const own = cleanAccounts(m.accounts, m, team.connectors);
+    if (own && Object.keys(own).length === Object.keys(m.accounts).length) return m;
+    changed = true;
+    const { accounts: _accounts, ...rest } = m;
+    return own ? { ...rest, accounts: own } : rest;
+  });
+  return changed ? { ...team, members } : team;
 }
 function tidyCompany(c: Team["company"]): Team["company"] {
   const { vision, revenueModel, about, ...rest } = c;
@@ -297,7 +314,7 @@ export function readTeam(raw: unknown): Team {
   }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes)), readOntology(raw.ontology)), readGoalLoops(raw.goalLoops)), raw.sample);
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
-  return team;
+  return tidyAccounts(team);
 }
 
 export const parseTeam = (json: string): Team => {

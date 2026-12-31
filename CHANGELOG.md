@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added
+- **An agent uses the connectors of its own AI account.** An agent on a Claude subscription reaches Gmail, Google Calendar, Google Drive,
+  Notion and the other connectors you signed in to in Claude; an agent on an OpenAI subscription reaches those of ChatGPT. There is no
+  sign-in in LahLah OPC and no Google client to make. On the Connectors page a card says "In your Claude account": press **Add**, then
+  switch it on for an agent. **Use another account…** signs in with a different account, which is then used for every agent.
+  Reading runs; a change waits for your yes. Through a ChatGPT account an agent can only read. Connectors that only your account has
+  (Microsoft 365, for example) are cards too.
+- **Each agent has its own tools and skills.** In the member editor, Tools now lists every ready-made connector under **Ready to add**
+  and Skills every skill of the library under **From the library**: switch one on and it is added to the company and given to that
+  agent in one press. An agent has what is switched on for it, and nothing else.
+- **Each agent can have its own account.** Under a connector that is on, choose **The company's** or **Its own**. Its own takes the
+  account's name (an email address, for example) and its own sign-in or key: a sales agent writes from the sales mailbox, a finance
+  agent from the finance one. The name is in the team file; the sign-in or key stays in secure storage on this computer, for that
+  agent and that connector only. An agent with an account of its own never falls back to the company's: without its sign-in the task
+  says "Sign in as sales@… for Ming". A question that waits for your yes names the account, and the agent is told which accounts are
+  its own. For Gmail, Google opens on that address.
+- **Three more ready-made connectors: Resend, Microsoft Outlook and Microsoft SharePoint.** Resend sends email from your own domain,
+  with a sign-in in the browser or an API key. Outlook (mail, calendar, contacts) and SharePoint (sites, lists, pages) run an
+  open-source program on your computer and need Node.js 20 or later: press **Sign in**, open the link, type the code, then press
+  **Check**. A sign-in for an agent's own account is kept only when it is that address.
+
 ## [4.24.0] — 2026-12-31
 
 A new chat box for the AI assistant, with a model menu.

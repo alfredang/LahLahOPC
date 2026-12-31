@@ -33,6 +33,25 @@ if (kind === "codex" && args[0] === "login" && args[1] === "status") {
   process.exit(mine.signedOut ? 1 : 0);
 }
 
+// What the account has connected (spec section 52).
+if (kind === "claude" && args[0] === "mcp" && args[1] === "list") {
+  process.stdout.write(`Checking MCP server health…\n\n${mine.mcpList ?? ""}`);
+  process.exit(0);
+}
+if (kind === "codex" && args[0] === "app-server") {
+  let buffer = "";
+  for await (const chunk of process.stdin) {
+    buffer += chunk;
+    for (let at = buffer.indexOf("\n"); at >= 0; at = buffer.indexOf("\n")) {
+      const message = JSON.parse(buffer.slice(0, at));
+      buffer = buffer.slice(at + 1);
+      if (message.method === "initialize") line({ id: message.id, result: { userAgent: "fake" } });
+      else if (message.method === "app/list") line({ id: message.id, result: { data: mine.apps ?? [], nextCursor: null } });
+    }
+  }
+  process.exit(0);
+}
+
 const chunks = [];
 for await (const chunk of process.stdin) chunks.push(chunk);
 const stdin = Buffer.concat(chunks).toString("utf8");
@@ -83,6 +102,15 @@ for (const call of mine.calls ?? []) {
   const result = await rpc("tools/call", { name: call.name, arguments: call.input ?? {} });
   results.push(`${result.isError ? "Error: " : ""}${result.content.map((c) => c.text).join("")}`);
 }
+// Calls to the account's connectors. Claude Code asks the app's check first, as the real one does; a refused call is not made.
+const used = [];
+if (kind === "claude" && args.includes("--permission-prompt-tool")) {
+  for (const call of mine.accountCalls ?? []) {
+    const said = JSON.parse((await rpc("tools/call", { name: after("--permission-prompt-tool").split("__").pop(), arguments: { tool_name: call.name, input: call.input ?? {} } })).content[0].text);
+    results.push(`${call.name}: ${said.behavior}${said.message ? ` (${said.message})` : ""}`);
+    if (said.behavior === "allow") used.push(call);
+  }
+}
 if (mine.fail) {
   if (kind === "claude") line({ type: "result", subtype: "error_during_execution", is_error: true, result: mine.fail });
   else line({ type: "turn.failed", error: { message: mine.fail } });
@@ -91,10 +119,14 @@ if (mine.fail) {
 const answer = String(mine.answer ?? `The fake ${kind} read: {task}`).replace("{task}", task.trim().split("\n")[0]).replace("{results}", results.join(" | ")).replace("{tools}", String(tools.length));
 if (kind === "claude") {
   line({ type: "system", subtype: "init", tools: tools.map((t) => `mcp__team__${t}`), mcp_servers: [{ name: "team", status: "connected" }] });
+  for (const call of used) line({ type: "assistant", message: { content: [{ type: "tool_use", name: call.name, input: call.input ?? {} }] } });
   line({ type: "assistant", message: { content: [{ type: "text", text: answer }] } });
   line({ type: "result", subtype: "success", is_error: false, result: answer });
 } else {
   line({ type: "thread.started", thread_id: "made-up" });
+  if (args.some((a) => a.startsWith("apps."))) for (const call of mine.appCalls ?? []) {
+    line({ type: "item.completed", item: { type: "mcp_tool_call", server: "codex_apps", tool: call.tool, arguments: {}, ...(call.refused ? { status: "failed", error: { message: "MCP tool call requires approval, but approval policy is never" } } : { status: "completed" }) } });
+  }
   line({ type: "item.completed", item: { id: "item_0", type: "agent_message", text: answer } });
   line({ type: "turn.completed", usage: {} });
 }

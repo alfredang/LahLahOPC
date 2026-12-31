@@ -1,4 +1,5 @@
 // The system prompt of a run (spec sections 3, 11 and 17), in the fixed order of its parts.
+import { accountsText } from "./agentAccounts";
 import { ontologyText } from "./ontology";
 import { skillsOf } from "./library";
 import { levelsFor, memoryLine, noteLines } from "./memory";
@@ -118,6 +119,9 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (member.knowledge?.length) parts.push([`## Your knowledge base\n${KNOWLEDGE_INTRO}`, ...member.knowledge.map((k) => `- ${k.title}`)].join("\n"));
   const learned = learnedSkills(team, member), ceo = ceoName(team);
   if (learned.length) parts.push([`## Skills you learned\n${LEARNED_INTRO}`, ...learned.map((s) => `- ${s.name}: ${s.description}`)].join("\n"));
+  // The agent's own accounts (spec section 54), so that it writes from its own address.
+  const accounts = accountsText(member, team.connectors);
+  if (accounts) parts.push(accounts);
   parts.push(ceoText(team));
   for (const part of [projectText(team, projectId), teamText(team, member, crew)]) if (part) parts.push(part);
   if (request.trim()) parts.push(`## What ${ceo} asked for\nYour task is one part of this request. Do your part so that it serves the whole.\n${cut(request, 2000)}`);

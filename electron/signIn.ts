@@ -7,7 +7,7 @@ import { authorizeUrl, discover, exchange, randomText, readAnswer, register, typ
 const HOST = "127.0.0.1";
 export const SIGN_IN_TIMEOUT = 5 * 60_000;
 
-export interface SignInRequest { url: string; fetch: typeof fetch; appVersion: string; open(url: string): Promise<void>; signal: AbortSignal; timeout?: number; own?: { id: string; secret: string; scope: string } }
+export interface SignInRequest { url: string; fetch: typeof fetch; appVersion: string; open(url: string): Promise<void>; signal: AbortSignal; timeout?: number; own?: { id: string; secret: string; scope: string; /** The address Google opens the sign-in on. */ hint?: string } }
 
 const page = (text: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>LahLah OPC</title><body style="font:16px system-ui,sans-serif;max-width:32em;margin:20vh auto;padding:0 20px"><p>${text}</p><p>You can close this tab and go back to LahLah OPC.</p></body></html>`;
 
@@ -63,7 +63,7 @@ export async function signIn({ url, fetch, appVersion, open, signal, timeout = S
   const wait = await listen(state, signal, timeout);
   try {
     const clientId = own?.id ?? (await register(server, wait.redirect, web));
-    const link = await authorizeUrl(server, clientId, wait.redirect, state, verifier, own ? { access_type: "offline", prompt: "consent" } : {});
+    const link = await authorizeUrl(server, clientId, wait.redirect, state, verifier, own ? { access_type: "offline", prompt: "consent", ...(own.hint ? { login_hint: own.hint } : {}) } : {});
     signal.throwIfAborted();
     await open(link).catch(() => { throw new McpError("Your browser could not be opened."); });
     const code = readAnswer(server, await wait.answer);

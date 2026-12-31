@@ -1,10 +1,12 @@
 // Every change the admin can make to the team from the window, as one checked operation.
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
+import { ACCOUNT_SCHEME, isAccount } from "./accounts";
+import { TYPE_NAME_FIRST, takesAccount } from "./agentAccounts";
 import { tellingOf } from "./telling";
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember, tidyAccounts,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
@@ -56,6 +58,8 @@ export type TeamOp =
   /** Its cards, runs and jobs stay, without a project. */
   | { type: "project.delete"; id: string }
   | { type: "member.save"; member: Member }
+  /** Gives an agent an account of its own for a connector, or with `null` takes it away (spec section 54). The connector is switched on for the agent. */
+  | { type: "member.account"; id: string; connectorId: string; account: string | null }
   | { type: "member.delete"; id: string }
   | { type: "member.manager"; id: string; managerId: string | null }
   /** Dropped on the top strip of the chart: a person goes to the top, an agent reports to the CEO. */
@@ -282,9 +286,22 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
       });
-      const next = { ...team, members: upsert(team.members, saved) };
+      const next = tidyAccounts({ ...team, members: upsert(team.members, saved) });
       // The manager goes through the same check as a drag on the org chart.
       return m.managerId === saved.managerId ? done(next) : setManager(next, m.id, m.managerId);
+    }
+    case "member.account": {
+      const m = team.members.find((x) => x.id === op.id), connector = team.connectors.find((c) => c.id === op.connectorId);
+      if (!m || m.kind !== "agent") return fail("That agent no longer exists.");
+      if (!connector) return fail("That connector no longer exists.");
+      const { accounts = {}, ...rest } = m;
+      const { [connector.id]: _old, ...others } = accounts;
+      if (op.account === null) return done({ ...team, members: upsert(team.members, tidyMember({ ...rest, accounts: others, updatedAt: iso() })) });
+      const name = typeof op.account === "string" ? op.account.trim() : "";
+      if (!takesAccount(connector)) return fail(`${connector.name} comes from an AI account, so an agent cannot have an account of its own for it.`);
+      if (!name) return fail(TYPE_NAME_FIRST);
+      const connectorIds = m.connectorIds.includes(connector.id) ? m.connectorIds : [...m.connectorIds, connector.id];
+      return done(tidyAccounts({ ...team, members: upsert(team.members, tidyMember({ ...rest, connectorIds, accounts: { ...others, [connector.id]: name }, updatedAt: iso() })) }));
     }
     case "member.delete":
       return done(deleteMember(team, op.id));
@@ -348,11 +365,11 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const c = op.connector;
       if (!c || !validId(c.id)) return fail("That connector could not be saved.");
       if (!c.name.trim()) return fail("Give the connector a name.");
-      if (!allowedUrl(c.url) && !isProgram(c.url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
-      return done({ ...team, connectors: upsert(team.connectors, { ...c, name: c.name.trim(), url: c.url.trim(), updatedAt: iso() }) });
+      if (!allowedUrl(c.url) && !isProgram(c.url) && !(isAccount(c.url) && c.url.length > ACCOUNT_SCHEME.length)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
+      return done(tidyAccounts({ ...team, connectors: upsert(team.connectors, { ...c, name: c.name.trim(), url: c.url.trim(), updatedAt: iso() }) }));
     }
     case "connector.delete":
-      return done({ ...team, connectors: team.connectors.filter((c) => c.id !== op.id), members: team.members.map((m) => (m.connectorIds.includes(op.id) ? { ...m, connectorIds: m.connectorIds.filter((x) => x !== op.id) } : m)) });
+      return done(tidyAccounts({ ...team, connectors: team.connectors.filter((c) => c.id !== op.id), members: team.members.map((m) => (m.connectorIds.includes(op.id) ? { ...m, connectorIds: m.connectorIds.filter((x) => x !== op.id) } : m)) }));
     case "skill.save": {
       const s = op.skill;
       if (!s || !validId(s.id)) return fail("That skill could not be saved.");

@@ -443,6 +443,12 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .editor fieldset section { display: grid; gap: 6px; min-width: 0; }
 .editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .editor fieldset h3 .tag { margin-left: 4px; }
+/* A tool in the member editor, with the account it works with under it (spec section 54). */
+.editor .tool { display: grid; gap: 6px; }
+.editor .account { margin: 0 0 4px 14px; }
+.editor .account .sub-row > b { font-size: 12.5px; }
+.editor .account .tag { margin-left: auto; }
+.editor .account p, .editor .account small { margin: 0; }
 label.btn { cursor: pointer; }
 .memory-parts { justify-self: start; max-width: 100%; overflow-x: auto; }
 .seg.memory-parts button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
@@ -1029,7 +1035,7 @@ button.flow:hover { background: var(--select); }
 /* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */
 .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 20px) / 3), 1fr)); }
 .gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }
-.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons { grid-column: 1 / -1; justify-self: start; }
+.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons, .gallery.cards > li > .gallery-connected { grid-column: 1 / -1; justify-self: start; }
 .gallery.cards b + .tag { margin-left: 8px; }
 @media (max-width: 900px) { .rows.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 [data-projects-page] .seg { justify-self: start; width: fit-content; }
