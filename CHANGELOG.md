@@ -47,6 +47,9 @@
   with a sign-in in the browser or an API key. Outlook (mail, calendar, contacts) and SharePoint (sites, lists, pages) run an
   open-source program on your computer and need Node.js 20 or later: press **Sign in**, open the link, type the code, then press
   **Check**. A sign-in for an agent's own account is kept only when it is that address.
+- **A report in points, with a link that opens the email.** A scheduled job's report for CEO Update is now one point for each thing: what it
+  is, when it is due, and who does what next. A point that comes from an email ends with **Email**, which opens that email in Gmail, in
+  the mailbox it is in. In the update's panel and in an execution every `https` address is a link you can press; no other kind of link opens.
 
 ### Changed
 - "Soul" is now **Persona**, "Instructions" is **System prompt**, "Tools" is **Connected tools** and "Its own memory and skills"

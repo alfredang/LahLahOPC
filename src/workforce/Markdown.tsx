@@ -1,12 +1,27 @@
-// A small reader for the Markdown of older Company Ontology pages: headings, lists, tables, paragraphs, bold, italic and code.
+// A small reader for the Markdown of reports and older Company Ontology pages: headings, lists, tables, paragraphs, bold, italic, code and links.
 // It builds elements, never HTML, so nothing a page holds can run.
 import { Fragment, type ReactNode } from "react";
+import { linked, opensLink } from "../../shared/workforce/links";
 
-function inline(text: string): ReactNode[] {
+function marks(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g).filter(Boolean).map((part, i) =>
     part.startsWith("**") && part.endsWith("**") && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong>
       : part.startsWith("`") && part.endsWith("`") && part.length > 2 ? <code key={i}>{part.slice(1, -1)}</code>
         : part.startsWith("*") && part.endsWith("*") && part.length > 2 ? <em key={i}>{part.slice(1, -1)}</em> : <Fragment key={i}>{part}</Fragment>);
+}
+
+/** A link opens in the browser when it is `https` (spec section 53); any other shows its words only. Code stays as written. */
+function inline(text: string): ReactNode[] {
+  return text.split(/(`[^`]+`|\[[^\]\n]+\]\([^)\s]*\))/g).filter(Boolean).map((part, i) => {
+    const link = /^\[([^\]\n]+)\]\(([^)\s]*)\)$/.exec(part);
+    if (!link) return <Fragment key={i}>{marks(part)}</Fragment>;
+    return opensLink(link[2]) ? <a key={i} href={link[2]} target="_blank" rel="noreferrer">{marks(link[1])}</a> : <Fragment key={i}>{marks(link[1])}</Fragment>;
+  });
+}
+
+/** A report as the agent wrote it, line breaks kept: bold and code shown, and every address a link (spec section 53). */
+export function Report({ text, bad }: { text: string; bad?: boolean }) {
+  return <div className={`output${bad ? " bad" : ""}`}>{inline(linked(text))}</div>;
 }
 
 export function Markdown({ text }: { text: string }) {
