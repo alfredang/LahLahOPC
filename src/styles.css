@@ -443,6 +443,7 @@ label.btn { cursor: pointer; }
 .memory-parts { justify-self: start; max-width: 100%; overflow-x: auto; }
 .seg.memory-parts button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 [data-panel] { display: grid; gap: 8px; }
+.level .sub > [data-panel], .level .sub > .buttons { margin-top: 8px; }
 .field.pick { width: auto; flex: none; }
 
 /* ---- Live team (Work) ---- */
