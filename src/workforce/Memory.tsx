@@ -1,7 +1,8 @@
 // What an agent keeps for itself (spec section 17): its standing instructions and notes, and the skills it learned.
 // The same list on the CEO is the handbook, which holds for every agent; a project and a team keep one too (spec section 20).
 import { Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { MEMORY_FILE_MAX, importSaid, memoryFile, planImport, readMemoryFile } from "../../shared/workforce/memoryFile";
 import type { TeamOp } from "../../shared/workforce/ops";
 import { learnedSkills, memoryOf } from "../../shared/workforce/team";
 import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, PARTS, partOf, type Keeper, type Member, type MemoryNote, type Part, type Skill, type Team } from "../../shared/workforce/types";
@@ -48,6 +49,28 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
   };
   const save = async () => {
     if (editing && (await edit({ type: "memory.edit", id: keeper, note: editing.note, text: editing.text, why: editing.why, ...asOp(editing.part) }))) setEditing(null);
+  };
+  // The agent's own memory as a file (spec section 48): memory.md with the four parts.
+  const [said, setSaid] = useState("");
+  const fileBox = useRef<HTMLInputElement>(null);
+  const name = typeof keeper === "string" ? team.members.find((m) => m.id === keeper)?.name ?? "" : "";
+  const exportFile = async () => {
+    setSaid("");
+    const file = await attempt(window.workforce.exportMemory(name, memoryFile(name, memoryOf(team, keeper) ?? [])), setError);
+    if (typeof file === "string") setSaid(`Saved ${file}`);
+  };
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setError("");
+    if (file.size > MEMORY_FILE_MAX) return setSaid("That file is over 200 KB. A memory.md is a page or two of text.");
+    try {
+      const entries = readMemoryFile(await file.text());
+      if (!entries.length) return setSaid("No entries were found. A memory.md has the headings Instructions, Facts, Preferences and Commitments, each with lines that start with \"- \".");
+      const plan = planImport(memoryOf(team, keeper) ?? [], entries, INSTRUCTION_MAX);
+      if (plan.add.length === 0 || (await edit({ type: "memory.import", id: keeper, entries: plan.add }))) setSaid(importSaid(plan));
+    } catch {
+      setSaid("That file could not be read.");
+    }
   };
   const same = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
   const row = (n: MemoryNote, i: number) => (editing && same(editing.note, n) ? (
@@ -97,7 +120,17 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
         </div>
         {shown.length > 0 && <ul className="memory">{shown.map(row)}</ul>}
       </section>
-      {memory.length > 0 && <div className="buttons"><ConfirmButton label={handbook ? "Clear whole handbook" : "Clear all memory"} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} /></div>}
+      <div className="buttons">
+        {of === "agent" && (
+          <>
+            <button type="button" className="btn" data-memory-import title="Add the entries of a memory.md. What is there already is left out." onClick={() => fileBox.current?.click()}>Import memory.md…</button>
+            <button type="button" className="btn" data-memory-export title="Save this memory as a file to read, keep or give to another agent" disabled={memory.length === 0} onClick={() => void exportFile()}>Export memory.md…</button>
+            <input ref={fileBox} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden data-memory-file onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
+          </>
+        )}
+        {memory.length > 0 && <ConfirmButton label={handbook ? "Clear whole handbook" : "Clear all memory"} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} />}
+        {said && <span className="hint" role="status" data-memory-said>{said}</span>}
+      </div>
       {error && <p className="run-error" role="alert">{error}</p>}
     </>
   );

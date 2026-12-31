@@ -387,7 +387,7 @@ export interface DeviceSettings {
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
-export interface Ask { id: string; /** The run that waits. */ runId: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string; /** The file it would replace (spec section 57). There is no "always" for that. */ replaces?: string }
+export interface Ask { id: string; /** The run that waits. */ runId: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string; /** The file it would replace (spec section 57). There is no "always" for that. */ replaces?: string; /** The skill it would add from skills.sh (spec section 59). No "always" either. */ installs?: string }
 
 export interface DefaultModel {
   provider: ProviderId;

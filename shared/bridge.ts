@@ -6,6 +6,7 @@ import type { UpdateState } from "./appUpdate";
 import type { PlannerData } from "./types";
 import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/channels";
 import type { SkillText } from "./workforce/library";
+import type { FoundSkills } from "./workforce/skillsShop";
 import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
 import type { SubscriptionStates } from "./workforce/subscriptions";
@@ -114,6 +115,8 @@ export interface WorkforceBridge {
     clear(): Promise<Result>;
     /** Opens a file an agent saved, or shows it in its folder. */
     open(name: string): Promise<Result>;
+    /** A saved picture as a small one, to show under the answer (spec section 58). Null when it is gone or not a .png. */
+    thumb(name: string): Promise<Result<string | null>>;
   };
   /** Stops a running execution of a scheduled job or of the AI assistant, with everything under it. */
   stopRun(runId: string): Promise<Result>;
@@ -147,6 +150,10 @@ export interface WorkforceBridge {
   importSkill(): Promise<Result<SkillText | null>>;
   /** Save dialog → `<agent name>-soul.md`. The value is the path, or null when cancelled. */
   exportSoul(name: string, text: string): Promise<Result<string | null>>;
+  /** Save dialog → `<agent name>-memory.md` (spec section 48). The value is the path, or null when cancelled. */
+  exportMemory(name: string, text: string): Promise<Result<string | null>>;
+  /** The skills in a public GitHub repository, from what the CEO typed (spec section 59). Only each SKILL.md is read. */
+  findSkills(source: string): Promise<Result<FoundSkills>>;
   /** The companies on this computer (spec section 42). The names are the ones on each Company Profile. */
   companies(): Promise<CompaniesView>;
   /** Adds an empty company. `keepSetup` gives it the AI model keys and default model of the open one. The value is its id. */

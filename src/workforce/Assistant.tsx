@@ -3,11 +3,13 @@
 import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, assistantInput, chatModels, chatTargets, emptyHint, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
-import { ATTACH_LABEL, LOOK } from "../../shared/workforce/files";
+import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, assistantInput, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
+import { ATTACH_LABEL, LOOK, extensionOf } from "../../shared/workforce/files";
+import { allCrews } from "../../shared/workforce/teams";
+import type { Member, Team } from "../../shared/workforce/types";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
-import { useShell } from "./ui";
+import { Modal, attempt, useShell } from "./ui";
 
 const KEY = { open: "assistant.open", agent: "assistant.agent", turns: "assistant.turns", run: "assistant.run" };
 const mac = window.planner.platform === "darwin";
@@ -88,6 +90,73 @@ function AttachMenu({ onPick }: { onPick(kind: "files" | "folder"): void }) {
   );
 }
 
+/** What an agent saved, under its answer: a .png as itself, anything else as a chip with its name (spec section 58). A press opens it. */
+function SavedFile({ name, onOpen }: { name: string; onOpen(): void }) {
+  const [picture, setPicture] = useState("");
+  useEffect(() => {
+    let gone = false;
+    if (extensionOf(name) === "png") void window.workforce.attach.thumb(name).then((r) => { if (!gone && r.ok && r.value) setPicture(r.value); });
+    return () => { gone = true; };
+  }, [name]);
+  return picture
+    ? <button type="button" className="as-thumb" data-saved={name} data-thumb title={`Open ${name}`} onClick={onOpen}><img src={picture} alt={name} /></button>
+    : <button type="button" className="as-chip" data-saved={name} title={`Open ${name}`} onClick={onOpen}><FileIcon size={12} /><span className="clip">{name}</span></button>;
+}
+
+/** The answer of an agent that was handed a part: its first 600 characters, and the rest on Show more (spec section 60). */
+function Part({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  const shown = bubbleText(text, whole);
+  return (
+    <>
+      <Markdown text={shown.text} />
+      {shown.more && <button type="button" className="link" data-more aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? "Show less" : "Show more"}</button>}
+    </>
+  );
+}
+
+/** New group chat… (spec section 60): a team of the ticked agents, made as the Teams page makes one. */
+function GroupChatDialog({ team, agents, onClose, onMade }: { team: Team; agents: Member[]; onClose(): void; onMade(crewId: string): void }) {
+  const [name, setName] = useState(() => groupChatName(allCrews(team).map((c) => c.name)));
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [chosen, setChosen] = useState("");
+  const [error, setError] = useState("");
+  const lead = groupLead(ticked, chosen);
+  const start = async () => {
+    const problem = groupChatCheck(name, ticked);
+    if (problem) return setError(problem);
+    const record = groupChat(crypto.randomUUID(), name, ticked, chosen);
+    if (await attempt(window.workforce.edit({ type: "teams.save", team: record }), setError)) onMade(record.id);
+  };
+  return (
+    <Modal title="New group chat" onClose={onClose}>
+      <form data-group-chat onSubmit={(e) => { e.preventDefault(); void start(); }}>
+        <p>Several agents in one chat. You write to the lead, who hands parts to the others, and you see what each one answered.</p>
+        <label>Name<input className="field" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <fieldset className="crew-pick">
+          <legend>Agents</legend>
+          {agents.map((m) => (
+            <label key={m.id}><input type="checkbox" checked={ticked.includes(m.id)} onChange={(e) => { setError(""); setTicked(e.target.checked ? [...ticked, m.id] : ticked.filter((id) => id !== m.id)); }} /><Avatar team={team} member={m} size={18} /><span className="clip">{m.name}{m.role && <small>{m.role}</small>}</span></label>
+          ))}
+        </fieldset>
+        <label className="to">Lead
+          <select className="field" aria-label="Lead" title="Gets your messages and hands parts to the others." value={lead} disabled={ticked.length === 0} onChange={(e) => setChosen(e.target.value)}>
+            {ticked.length === 0 && <option value="">Tick the agents first</option>}
+            {ticked.map((id) => <option key={id} value={id}>{agents.find((m) => m.id === id)?.name}</option>)}
+          </select>
+        </label>
+        <footer>
+          <span className="problem" role="alert">{error}</span>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary">Start chat</button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+const NEW_GROUP = "group:new";
+
 /**
  * The panel. It is always there, so that an answer is taken in while the panel is closed; closed, it draws nothing.
  */
@@ -104,6 +173,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [grouping, setGrouping] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -122,6 +192,8 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const target = readTarget(team, picked);
   const agent = target?.member ?? null, crew = target?.kind === "team" ? target.crew : null;
   const run = pending ? state.runs.find((r) => r.id === pending) : undefined;
+  const by = (id: string | undefined) => team.members.find((m) => m.id === id);
+  const nameNow = (id: string) => team.members.find((m) => m.id === id)?.name ?? "";
   const keep = (next: ChatTurn[]) => {
     const kept = keepTurns(next);
     localStorage.setItem(KEY.turns, JSON.stringify(kept));
@@ -173,8 +245,8 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const ended = run && run.status !== "running" ? run.id : "";
   useEffect(() => {
     if (!ended || !run) return;
-    const made = withFiles(run.saved);
-    keep([...turns, run.status === "succeeded" ? { owner: false, text: run.output.trim() || "(No answer.)", ...made } : { owner: false, text: run.error || "The run failed.", failed: true, ...made }]);
+    // Every agent that answered a part is in the chat, then the one the CEO wrote to (spec section 60).
+    keep([...turns, ...answerTurns(state.runs, run, nameNow)]);
     wait("");
   }, [ended]);
   useEffect(() => { if (open) box.current?.focus(); }, [open]);
@@ -210,7 +282,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   };
 
   if (!open) return null;
-  const step = run?.steps.at(-1)?.title;
+  const working = agent ? workingLine(state.runs, run, agent.name, nameNow) : "";
   return (
     <aside id="assistant" className={`assistant${over ? " over" : ""}`} aria-label={ASSISTANT_NAME} data-assistant
       onDragOver={(e) => { if (!agent || !holdsFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); }}
@@ -219,9 +291,10 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
       <div className="as-head">
         {agent && <Avatar team={team} member={agent} size={24} />}
         {agents.length > 0 ? (
-          <select className="field" aria-label="Agent that answers" value={target?.id ?? ""} disabled={!!pending} onChange={(e) => pick(e.target.value)}>
+          <select className="field" aria-label="Agent that answers" value={target?.id ?? ""} disabled={!!pending} onChange={(e) => (e.target.value === NEW_GROUP ? setGrouping(true) : pick(e.target.value))}>
             {agents.map((m) => <option key={m.id} value={m.id}>{m.name}{m.role ? `, ${m.role}` : ""}</option>)}
             {crews.length > 0 && <optgroup label="Teams">{crews.map((c) => <option key={c.id} value={teamTarget(c.id)}>{teamLabel(c)}</option>)}</optgroup>}
+            {agents.length > 1 && <optgroup label="Group chat"><option value={NEW_GROUP} data-new-group>{GROUP_NEW}</option></optgroup>}
           </select>
         ) : <b className="as-title">{ASSISTANT_NAME}</b>}
         <button type="button" className="btn slim" disabled={!!pending || (turns.length === 0 && attached.length === 0)} onClick={() => newChat()}><Plus size={12} />New chat</button>
@@ -245,13 +318,14 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             ) : (
               <ol className="as-turns" aria-label="The chat" aria-live="polite">
                 {turns.map((t, i) => (
-                  <li key={i} className={`as-turn ${t.owner ? "owner" : "agent"}`} data-turn={t.owner ? "owner" : t.failed ? "error" : "agent"}>
-                    {t.owner ? t.text : t.failed ? <p className="run-error" role="alert">{t.text}</p> : <Markdown text={t.text} />}
+                  <li key={i} className={`as-turn ${t.owner ? "owner" : "agent"}${t.part ? " part" : ""}`} data-turn={t.owner ? "owner" : t.failed ? "error" : t.part ? "part" : "agent"}>
+                    {!t.owner && t.name && <span className="as-who" data-turn-by={t.name}>{by(t.memberId) && <Avatar team={team} member={by(t.memberId)!} size={20} />}<b>{t.name}</b></span>}
+                    {t.owner ? t.text : t.failed ? <p className="run-error" role="alert">{t.text}</p> : t.part ? <Part text={t.text} /> : <Markdown text={t.text} />}
                     {t.files && (
                       <span className="as-files" data-turn-files>
                         {t.files.map((name) => (t.owner
                           ? <span key={name} className="as-chip"><Paperclip size={12} /><span className="clip">{name}</span></span>
-                          : <button key={name} type="button" className="as-chip" data-saved={name} title={`Open ${name}`} onClick={() => void attach(window.workforce.attach.open(name))}><FileIcon size={12} /><span className="clip">{name}</span></button>))}
+                          : <SavedFile key={name} name={name} onOpen={() => void attach(window.workforce.attach.open(name))} />))}
                       </span>
                     )}
                   </li>
@@ -261,7 +335,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             {pending && (
               <div className="as-working" role="status" data-assistant-working>
                 <span className="as-dot" aria-hidden="true" />
-                <span className="clip" data-assistant-step>{step || `${agent.name} is thinking…`}</span>
+                <span className="clip" data-assistant-step>{working}</span>
                 <button type="button" className="btn slim" onClick={() => void window.workforce.stopRun(pending).then((r) => { if (!r.ok) setError(r.error); })}><Square size={11} />Stop</button>
               </div>
             )}
@@ -299,6 +373,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             <button type="button" className="icon as-mic" data-assistant-mic data-voice={voice} aria-label="Speak" aria-pressed={micOn} title={micOn ? "Stop and type what you said" : "Speak into the box"} disabled={voice === "starting"} onMouseDown={(e) => e.preventDefault()} onClick={speak}><Mic size={16} /></button>
             <button className="as-send" title="Send (Enter)" disabled={(!text.trim() && !attached.length) || !!pending || sending}>Send</button>
           </form>
+          {grouping && <GroupChatDialog team={team} agents={agents} onClose={() => setGrouping(false)} onMade={(id) => { setGrouping(false); pick(teamTarget(id)); }} />}
           {said && (
             <p className="hint as-speak" role="status" data-assistant-speak>
               {said} {(!mac || voice === "missing" || voice === "noAnswer") && <button type="button" className="link" onClick={() => void window.planner.openLink(VOICE_PAGE)}>Get LahLah Voice</button>}

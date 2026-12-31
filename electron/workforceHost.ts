@@ -31,6 +31,8 @@ import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
 import path from "node:path";
 import type { ChatFiles } from "./chatFiles";
+import { findSkills } from "./skillsShop";
+import { SHOP_OFFLINE, SOURCE_HELP, ShopProblem, readSkillSource, type FoundSkills } from "../shared/workforce/skillsShop";
 import { Problem, type ChatDeps, type WhatsAppLine } from "./chatApps";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
@@ -63,6 +65,8 @@ export interface HostDeps {
   subscriptions?: SubscriptionRunner;
   /** What is attached to the chat (spec section 57). Without it a chat has no files. */
   chatFiles?: ChatFiles;
+  /** Another address for the zip of a repository (spec section 59), for tests. */
+  skillsApi?: string;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -119,6 +123,7 @@ export class WorkforceHost {
       learning: () => store.device.agentsLearn,
       ...(deps.subscriptions ? { subscription: (job: SubscriptionJob) => this.onSubscription(job) } : {}),
       allRuns: () => store.runs,
+      findSkills: (source) => findSkills(source, deps.fetch, deps.skillsApi),
       fetch: deps.fetch,
       now: () => new Date(),
       deviceName: deps.deviceName,
@@ -562,10 +567,22 @@ export class WorkforceHost {
     });
   }
 
+  /** The skills in what the CEO typed on the Skills page (spec section 59). */
+  async findSkills(given: unknown): Promise<Result<FoundSkills>> {
+    const source = readSkillSource(given);
+    if (!source) return fail(SOURCE_HELP);
+    try {
+      return ok(await findSkills(source, this.deps.fetch, this.deps.skillsApi));
+    } catch (e) {
+      return fail(e instanceof ShopProblem ? e.message : SHOP_OFFLINE);
+    }
+  }
+
   answerAsk(id: string, answer: "once" | "always" | "no") {
     const one = this.asks.get(id);
     if (!one) return;
-    if (answer !== "always") return one.settle(answer === "once" ? "yes" : "no");
+    // Replacing a file and adding a skill are asked each time.
+    if (answer !== "always" || one.ask.replaces || one.ask.installs) return one.settle(answer === "once" ? "yes" : "no");
     const { connectorId, tool } = one.ask;
     const { allowedTools } = this.deps.store.device;
     this.saveDevice({ allowedTools: { ...allowedTools, [connectorId]: [...new Set([...(allowedTools[connectorId] ?? []), tool])] } });

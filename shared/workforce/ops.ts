@@ -4,7 +4,7 @@
 import { tellingOf } from "./telling";
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, memoryOf, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
@@ -13,7 +13,8 @@ import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
 import { runnerOf } from "./subscriptions";
-import { ABOUT_MAX, REVENUE_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type NoteColor, type OntologyPage, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
+import { planImport, type MemoryEntry } from "./memoryFile";
+import { ABOUT_MAX, INSTRUCTION_MAX, PARTS, REVENUE_MAX, MODES, SOUL_MAX, VISION_MAX, cut, iso, newAgentModel, readDefaultModel, CEO_NOTES_MAX, GOALS_MAX, type Card, type CardStatus, type CeoNote, type NoteColor, type OntologyPage, type Connector, type Goal, type DefaultModel, type Group, type Keeper, type Member, type MemoryNote, type Project, type Schedule, type Skill, type Mode, type Team, type TeamRecord } from "./types";
 
 export type TeamOp =
   | { type: "settings"; patch: Partial<Pick<Team, "company" | "mode" | "coordinatorId" | "reviewBeforeDone">> }
@@ -31,6 +32,8 @@ export type TeamOp =
   | { type: "memory.edit"; id: Keeper; note: MemoryNote; text: string; kind?: "instruction"; why?: string; section?: string }
   /** `note: null` clears the whole memory of that member, project or team. */
   | { type: "memory.drop"; id: Keeper; note: MemoryNote | null }
+  /** The entries of a memory.md (spec section 48): each is added as the owner's own; one that is there already is left out. */
+  | { type: "memory.import"; id: Keeper; entries: MemoryEntry[] }
   /** Adds a project, or changes its name and what it is about. Its memory and whether it is archived stay. */
   | { type: "project.save"; project: Pick<Project, "id" | "name" | "about" | "goal"> }
   /** Company goals (spec section 24). Adds one, or renames the one with this id: its projects follow the new name. */
@@ -170,6 +173,17 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const saved = editMemory(team, op.id, op.note, op);
       if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
       return saved ? done(saved) : fail(String(op.text ?? "").trim() ? "That entry is no longer there." : "Write a note first.");
+    }
+    case "memory.import": {
+      const memory = memoryOf(team, op.id);
+      if (!memory || !keepsMemory(team, op.id)) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
+      if (!Array.isArray(op.entries) || op.entries.length > 2000) return fail("That file could not be read.");
+      let next = team;
+      for (const e of planImport(memory, op.entries.filter((x) => x && typeof x.text === "string" && (PARTS as readonly string[]).includes(x.part)), INSTRUCTION_MAX).add) {
+        const saved = addMemory(next, op.id, e.text, iso(), { kind: e.part === "instruction" ? "instruction" : undefined, why: typeof e.why === "string" ? e.why : "", section: e.part === "preference" || e.part === "commitment" ? e.part : undefined });
+        if (saved && saved !== "full") next = saved.team;
+      }
+      return done(next);
     }
     case "memory.drop":
       return done(dropMemory(team, op.id, op.note ?? null));

@@ -6,7 +6,7 @@ import { loopAgents } from "./goalLoop";
 import { coordinator } from "./team";
 import { subscriptionOf } from "./subscriptions";
 import { allCrews, type Crew } from "./teams";
-import { modelChoices, type Member, type Mode, type Team } from "./types";
+import { isReview, modelChoices, type Member, type Mode, type Run, type Team, type TeamRecord } from "./types";
 
 /** The panel's width, and the window width under which it lies over the pages. */
 export const ASSISTANT_WIDTH = 380;
@@ -31,6 +31,11 @@ export interface ChatTurn extends Turn {
   failed?: true;
   /** The names of what was newly attached with a message, and of the files the agents saved for an answer (spec section 57). */
   files?: string[];
+  /** Who answered, when more than one agent did (spec section 60): the name is the one it had then. */
+  memberId?: string;
+  name?: string;
+  /** The answer of an agent that was handed a part. It is shown, and not sent again with the next message. */
+  part?: true;
 }
 
 /** The newest 50 turns. */
@@ -41,7 +46,7 @@ export const keepTurns = (turns: ChatTurn[]): ChatTurn[] => (turns.length > TURN
  * (section 28), at most 24 turns. An error was not said by anyone, so it is left out.
  */
 export function assistantInput(text: string, turns: ChatTurn[]): string {
-  return withEarlier(text.trim(), turns.filter((t) => !t.failed).slice(-TURN_LIMIT));
+  return withEarlier(text.trim(), turns.filter((t) => !t.failed && !t.part).slice(-TURN_LIMIT));
 }
 
 /** Left out when there are none. */
@@ -52,13 +57,16 @@ export const withFiles = (files: unknown): { files?: string[] } => {
 /** What was attached since the last message: the names no earlier message has. */
 export const newlyAttached = (attached: Attached[], turns: ChatTurn[]): string[] => attached.map((a) => a.name).filter((name) => !turns.some((t) => t.owner && t.files?.includes(name)));
 
+const who = (t: ChatTurn): Pick<ChatTurn, "memberId" | "name" | "part"> => (typeof t.name === "string" && t.name && !t.owner
+  ? { name: t.name, ...(typeof t.memberId === "string" ? { memberId: t.memberId } : {}), ...(t.part === true ? { part: true as const } : {}) } : {});
+
 /** What is stored on the device read back: anything that is not a turn is dropped. */
 export function readTurns(raw: string | null | undefined): ChatTurn[] {
   try {
     const list: unknown = JSON.parse(raw ?? "[]");
     if (!Array.isArray(list)) return [];
     return keepTurns(list.flatMap((t): ChatTurn[] => (t && typeof t === "object" && typeof (t as ChatTurn).text === "string" && typeof (t as ChatTurn).owner === "boolean"
-      ? [{ owner: (t as ChatTurn).owner, text: (t as ChatTurn).text, ...((t as ChatTurn).failed === true ? { failed: true as const } : {}), ...withFiles((t as ChatTurn).files) }] : [])));
+      ? [{ owner: (t as ChatTurn).owner, text: (t as ChatTurn).text, ...((t as ChatTurn).failed === true ? { failed: true as const } : {}), ...withFiles((t as ChatTurn).files), ...who(t as ChatTurn) }] : [])));
   } catch {
     return [];
   }
@@ -140,3 +148,59 @@ export function readTarget(team: Team, raw: string | null | undefined): ChatTarg
 
 /** A chat has no card, so a Kanban team is asked as hub and spoke. */
 export const chatMode = (mode: Mode): Mode => (mode === "kanban" ? "hub" : mode);
+
+// ---- A group chat (spec section 60) ----
+
+export const GROUP_CHAT = "Group chat";
+export const GROUP_NEW = "New group chat…";
+export const GROUP_TWO = "Choose at least two agents.";
+export const GROUP_NAME = "Give the group chat a name.";
+/** "Group chat", then "Group chat 2": the first that no team has, without case. */
+export function groupChatName(taken: string[]): string {
+  const used = new Set(taken.map((n) => n.trim().toLowerCase()));
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? GROUP_CHAT : `${GROUP_CHAT} ${n}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
+/** The lead is the first one ticked until another is chosen; a lead that is unticked gives way to the next. */
+export const groupLead = (ticked: string[], chosen: string): string => (ticked.includes(chosen) ? chosen : ticked[0] ?? "");
+/** What stops Start chat; null when nothing does. */
+export const groupChatCheck = (name: string, ticked: string[]): string | null => (!name.trim() ? GROUP_NAME : ticked.length < 2 ? GROUP_TWO : null);
+/** The team a group chat is: those members, that lead, hub and spoke. */
+export const groupChat = (id: string, name: string, ticked: string[], chosen: string): TeamRecord => ({ id, name: name.trim(), memberIds: ticked, leadId: groupLead(ticked, chosen), mode: "hub" });
+
+/** The most of a hand-off answer that is shown before Show more. */
+export const BUBBLE_MAX = 600;
+export const bubbleText = (text: string, whole: boolean): { text: string; more: boolean } => (text.length > BUBBLE_MAX ? { text: whole ? text : `${text.slice(0, BUBBLE_MAX)}…`, more: true } : { text, more: false });
+
+/** The runs under one run, at any depth, in the order they started; a run before the runs it started. Looking back is left out. */
+export function runsUnder(runs: Run[], top: Run): Run[] {
+  const by = new Map(runs.map((r) => [r.id, r]));
+  const depth = (r: Run): number => {
+    let at: Run | undefined = r;
+    for (let n = 0; at && n <= 20; at = at.parentRunId ? by.get(at.parentRunId) : undefined, n++) if (at.id === top.id) return n;
+    return -1;
+  };
+  return runs.map((run) => ({ run, depth: depth(run) })).filter((x) => x.depth > 0 && !isReview(x.run))
+    .sort((a, b) => a.run.startedAt.localeCompare(b.run.startedAt) || a.depth - b.depth).map((x) => x.run);
+}
+
+/**
+ * What the chat gains when a run ends: the answer of every agent that was handed a part and finished, then the answer
+ * of the agent the CEO wrote to, with its name when someone else answered too. `name` gives an agent's name now.
+ */
+export function answerTurns(runs: Run[], top: Run, name: (memberId: string) => string): ChatTurn[] {
+  const made = withFiles(top.saved);
+  if (top.status !== "succeeded") return [{ owner: false, text: top.error || "The run failed.", failed: true, ...made }];
+  const parts = runsUnder(runs, top).filter((r) => r.status === "succeeded" && r.output.trim() && name(r.memberId))
+    .map((r): ChatTurn => ({ owner: false, text: r.output.trim(), memberId: r.memberId, name: name(r.memberId), part: true }));
+  const lead = parts.length && name(top.memberId) ? { memberId: top.memberId, name: name(top.memberId) } : {};
+  return [...parts, { owner: false, text: top.output.trim() || "(No answer.)", ...lead, ...made }];
+}
+
+/** The line under the chat while the answer is made: who works now, or the last step of the agent the CEO wrote to. */
+export function workingLine(runs: Run[], top: Run | undefined, lead: string, name: (memberId: string) => string): string {
+  const busy = top ? runsUnder(runs, top).filter((r) => r.status === "running" && name(r.memberId)).at(-1) : undefined;
+  return busy ? `${name(busy.memberId)} is working…` : top?.steps.at(-1)?.title || `${lead} is thinking…`;
+}

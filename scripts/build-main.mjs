@@ -16,6 +16,8 @@ await build({ ...common, entryPoints: [path.join(root, "electron", "main.ts")], 
 // runs. The library asks for these four only to make pictures and previews, which this app never sends.
 await build({ ...common, entryPoints: [path.join(root, "electron", "whatsappProcess.ts")], outfile: path.join(out, "whatsapp.mjs"), format: "esm", banner, external: ["electron", "sharp", "jimp", "link-preview-js", "audio-decode"] });
 await build({ ...common, entryPoints: [path.join(root, "electron", "preload.ts")], outfile: path.join(out, "preload.cjs"), format: "cjs" });
+// The script of the hidden window that puts a video together (spec section 58). It runs in a page, so it is a browser file.
+await build({ bundle: true, platform: "browser", target: "chrome130", format: "iife", legalComments: "none", logLevel: "info", entryPoints: [path.join(root, "electron", "encoderPage.ts")], outfile: path.join(out, "encoder.js") });
 fs.copyFileSync(path.join(root, "resources", "icon-256.png"), path.join(out, "icon.png"));
 fs.copyFileSync(path.join(root, "resources", "icon.ico"), path.join(out, "icon.ico"));
 // Mac menu bar: Electron picks the @2x file by name and tints a "Template" image to match the bar.

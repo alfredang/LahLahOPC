@@ -60,19 +60,20 @@ async function pdf(bytes: Buffer): Promise<string> {
 // ---- zip ----
 
 /** The files in a zip, by name; each is unpacked when it is asked for. */
-export function unzip(bytes: Buffer): { names: string[]; text(name: string): string | null } {
+export function unzip(bytes: Buffer): { names: string[]; text(name: string): string | null; /** Unpacked, as the zip says. */ size(name: string): number } {
   let end = bytes.length - 22;
   while (end >= 0 && bytes.readUInt32LE(end) !== 0x06054b50) end--;
   if (end < 0) throw new FileProblem(DAMAGED);
-  const entries = new Map<string, { method: number; size: number; at: number }>();
+  const entries = new Map<string, { method: number; size: number; whole: number; at: number }>();
   let at = bytes.readUInt32LE(end + 16);
   for (let left = bytes.readUInt16LE(end + 10); left > 0 && bytes.readUInt32LE(at) === 0x02014b50; left--) {
     const length = bytes.readUInt16LE(at + 28);
-    entries.set(bytes.toString("utf8", at + 46, at + 46 + length), { method: bytes.readUInt16LE(at + 10), size: bytes.readUInt32LE(at + 20), at: bytes.readUInt32LE(at + 42) });
+    entries.set(bytes.toString("utf8", at + 46, at + 46 + length), { method: bytes.readUInt16LE(at + 10), size: bytes.readUInt32LE(at + 20), whole: bytes.readUInt32LE(at + 24), at: bytes.readUInt32LE(at + 42) });
     at += 46 + length + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
   }
   return {
     names: [...entries.keys()],
+    size: (name) => entries.get(name)?.whole ?? 0,
     text(name) {
       const e = entries.get(name);
       if (!e) return null;

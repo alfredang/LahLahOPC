@@ -4,11 +4,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  ATTACH_MAX, FILE_MAX, FileProblem, LIST_MAX, TOO_MANY_ATTACHED, TOO_WIDE, WRITE_MAX, newPlace, opens, partOf, placeName, placesOf, sizeText, uniqueName,
+  ATTACH_MAX, FILE_MAX, FileProblem, LIST_MAX, TOO_MANY_ATTACHED, TOO_WIDE, WRITE_MAX, extensionOf, newPlace, opens, partOf, placeName, placesOf, sizeText, uniqueName,
   type Attached, type AttachedAt, type FileSpace, type Place,
 } from "../shared/workforce/files";
+import { INLINE_MAX, NOT_OPENED, PICTURE_TYPES, WEBM_INSTEAD, about, checkName, pageOf, pictureSize, picturesIn, whatOf, withPictures, type Output, type OutputKind, type Page } from "../shared/workforce/outputs";
 import { readJson, replaceFile, writeAtomic } from "./files";
 import { readable, type Fit } from "./readable";
+import { makeDeck, type SlidePicture } from "./slides";
 
 const SKIP = new Set(["node_modules"]);
 const inside = (root: string, file: string) => file === root || file.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
@@ -32,7 +34,14 @@ export interface ChatFilesDeps {
   data: string;
   fit: Fit;
   changed(): void;
+  /** Draws a page and puts pictures together as a video (spec section 58). Without it there is no picture_write or video_write. */
+  render?: { picture(html: string, width: number, height: number): Promise<Buffer>; video(stills: Buffer[], seconds: number[], width: number, height: number): Promise<{ bytes: Buffer; webm: boolean }> };
+  /** Opens a file with its own app. Without it there is no file_open. */
+  open?(file: string): Promise<void>;
 }
+type Replace = (name: string) => Promise<"yes" | "no" | "late">;
+/** The bytes of a new file. `ext` when the file had to be of another kind than its name says. */
+type Made = { bytes: Buffer | string; ext?: string; note?: string };
 
 export class ChatFiles {
   private list: AttachedAt[] = [];
@@ -115,6 +124,9 @@ export class ChatFiles {
       list: (name) => this.listing(attached, name),
       read: (name, from) => this.read(attached, name, from),
       write: (name, text, replace) => this.write(attached, name, text, replace),
+      makes: ["slides", ...(this.deps.render ? ["picture", "video"] as OutputKind[] : [])],
+      make: (name, what, replace) => this.make(attached, name, what, replace),
+      ...(this.deps.open ? { open: (name: string) => this.open(attached, name) } : {}),
     };
   }
 
@@ -225,26 +237,44 @@ export class ChatFiles {
 
   private mark = (stat: fs.Stats) => `${stat.mtimeMs} ${stat.size}`;
 
-  private async write(attached: AttachedAt[], name: string, text: string, replace: (name: string) => Promise<"yes" | "no" | "late">) {
+  private async write(attached: AttachedAt[], name: string, text: string, replace: Replace) {
     if (Buffer.byteLength(text) > WRITE_MAX) throw new FileProblem(`The text is too long: at most ${sizeText(WRITE_MAX)}.`);
-    const places = placesOf(attached, name, true);
+    return this.put(attached, name, async () => ({ bytes: text }), replace);
+  }
+
+  /**
+   * Saves a file in an attached folder. A file that is there, and that no agent of this chat left as it is, is only
+   * replaced after the CEO's yes; `bytes` is asked for after that, so nothing is made for a no.
+   */
+  private async put(attached: AttachedAt[], name: string, bytes: () => Promise<Made>, replace: Replace, about = ""): Promise<{ name: string; text: string } | { refused: "no" | "late" }> {
     try {
-      const old = await this.look(places.filter((p) => p.at.kind === "folder" && p.parts.length), name);
-      const place = old?.place ?? newPlace(places, name), shown = placeName(place);
-      const root = await fs.promises.realpath(place.at.path);
-      let file: string, mode = 0o644;
-      if (old) {
-        file = old.file;
-        const stat = await fs.promises.stat(file);
+      /** Where the name leads, after the CEO's yes when a file is there. */
+      const settle = async (given: string): Promise<{ refused: "no" | "late" } | { place: Place; shown: string; file: string; mode: number; old: boolean }> => {
+        const places = placesOf(attached, given, true);
+        const old = await this.look(places.filter((p) => p.at.kind === "folder" && p.parts.length), given);
+        const place = old?.place ?? newPlace(places, given), shown = placeName(place);
+        if (!old) return { place, shown, file: "", mode: 0o644, old: false };
+        const stat = await fs.promises.stat(old.file);
         if (!stat.isFile()) throw new FileProblem(`${shown} is a folder. Give the file another name.`);
-        mode = stat.mode & 0o777;
-        if (this.written.get(file) !== this.mark(stat)) {
+        if (this.written.get(old.file) !== this.mark(stat)) {
           const answer = await replace(shown);
           if (answer !== "yes") return { refused: answer };
         }
-      } else {
+        return { place, shown, file: old.file, mode: stat.mode & 0o777, old: true };
+      };
+      let at = await settle(name);
+      if ("refused" in at) return { refused: at.refused };
+      const made = await bytes();
+      // A video this computer cannot make as its name says: the same name with the other ending.
+      if (made.ext && made.ext !== extensionOf(name)) {
+        at = await settle(name.replace(/\.[^./\\]+$/, `.${made.ext}`));
+        if ("refused" in at) return { refused: at.refused };
+      }
+      const { place, shown, mode, old } = at;
+      let file = at.file;
+      if (!old) {
         // The folders that are there already must be in the attached folder, whatever links are on the way.
-        let there = root, below = [...place.parts];
+        let there = await fs.promises.realpath(place.at.path), below = [...place.parts];
         while (below.length > 1) {
           const next = path.join(there, below[0]);
           if (!fs.existsSync(next)) break;
@@ -256,16 +286,81 @@ export class ChatFiles {
       }
       const tmp = path.join(path.dirname(file), `.${crypto.randomUUID()}.tmp`);
       try {
-        await fs.promises.writeFile(tmp, text, { flag: "wx", mode });
+        await fs.promises.writeFile(tmp, made.bytes, { flag: "wx", mode });
         replaceFile(tmp, file);
       } finally {
         await fs.promises.rm(tmp, { force: true });
       }
       const stat = await fs.promises.stat(file);
       this.written.set(await fs.promises.realpath(file), this.mark(stat));
-      return { name: shown, text: `${old ? "Replaced" : "Saved"} ${shown} (${sizeText(stat.size)}).` };
+      return { name: shown, text: `${made.note ? `${made.note} ` : ""}${old ? "Replaced" : "Saved"} ${shown} (${about ? `${about}, ` : ""}${sizeText(stat.size)}).` };
     } catch (e) {
       throw code(e) === "EEXIST" || code(e) === "ENOTDIR" ? new FileProblem(`A part of "${name}" is a file, not a folder.`) : trouble(e, name);
     }
+  }
+
+  // ---- slides, pictures and videos (spec section 58) ----
+
+  /** The bytes of an attached file, or of one in an attached folder, that is at most `max` long. */
+  private async bytesOf(attached: AttachedAt[], name: string, max: number): Promise<{ bytes: Buffer; shown: string }> {
+    const places = placesOf(attached, name);
+    if (!places.length) throw new FileProblem("Say which file.");
+    const { place, file } = await this.find(places, name), shown = placeName(place);
+    try {
+      const stat = await fs.promises.stat(file);
+      if (!stat.isFile()) throw new FileProblem(`${shown} is a folder. Name a picture in it.`);
+      if (stat.size > max) throw new FileProblem(`${shown} is larger than ${sizeText(max)}.`);
+      return { bytes: await fs.promises.readFile(file), shown };
+    } catch (e) {
+      throw trouble(e, shown);
+    }
+  }
+
+  /** The page with every picture it names from what is attached put into it. */
+  private async whole(attached: AttachedAt[], { html, width, height }: Page): Promise<string> {
+    const data = new Map<string, string>();
+    for (const src of picturesIn(html)) {
+      const { bytes, shown } = await this.bytesOf(attached, src, INLINE_MAX), type = PICTURE_TYPES[extensionOf(shown)];
+      if (!type) throw new FileProblem(`${shown} is not a picture a page can show. Use PNG, JPEG, GIF, WebP or SVG.`);
+      data.set(src, `data:${type};base64,${bytes.toString("base64")}`);
+    }
+    return pageOf(withPictures(html, data), width, height);
+  }
+
+  private async make(attached: AttachedAt[], name: string, what: Output, replace: Replace) {
+    checkName(what.kind, name);
+    const render = this.deps.render;
+    if (what.kind !== "slides" && !render) throw new FileProblem(`This computer cannot make a ${whatOf(what.kind)}.`);
+    // What can be refused is refused before the CEO is asked anything, and before anything is drawn.
+    if (what.kind === "picture") picturesIn(what.page.html);
+    if (what.kind === "video") for (const scene of what.film.scenes) picturesIn(scene.html);
+    const bytes = async (): Promise<Made> => {
+      if (what.kind === "slides") {
+        const pictures = new Map<number, SlidePicture>();
+        for (const [i, slide] of what.deck.slides.entries()) {
+          if (!slide.picture) continue;
+          const found = await this.bytesOf(attached, slide.picture, INLINE_MAX), size = pictureSize(found.bytes);
+          if (!size || !size.width || !size.height) throw new FileProblem(`Slide ${i + 1}: ${found.shown} is not a PNG or JPEG picture.`);
+          pictures.set(i, { bytes: found.bytes, ...size });
+        }
+        return { bytes: await makeDeck(what.deck, pictures) };
+      }
+      if (what.kind === "picture") return { bytes: await render!.picture(await this.whole(attached, what.page), what.page.width, what.page.height) };
+      const { scenes, width, height } = what.film, stills: Buffer[] = [];
+      for (const scene of scenes) stills.push(await render!.picture(await this.whole(attached, { html: scene.html, width, height }), width, height));
+      const made = await render!.video(stills, scenes.map((x) => x.seconds), width, height);
+      return { bytes: made.bytes, ...(made.webm ? { ext: "webm", note: WEBM_INSTEAD } : {}) };
+    };
+    return this.put(attached, name, bytes, replace, about(what).said);
+  }
+
+  private async open(attached: AttachedAt[], name: string): Promise<string> {
+    const places = placesOf(attached, name);
+    if (!places.length) throw new FileProblem("Say which file.");
+    const { place, file } = await this.find(places, name), shown = placeName(place);
+    if ((await fs.promises.stat(file).catch((e) => { throw trouble(e, shown); })).isDirectory()) throw new FileProblem(`${shown} is a folder. Name a file in it.`);
+    if (!opens(file)) throw new FileProblem(NOT_OPENED);
+    await this.deps.open!(file);
+    return shown;
   }
 }

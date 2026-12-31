@@ -2,6 +2,7 @@
 import { ontologyText } from "./ontology";
 import { skillsOf } from "./library";
 import { levelsFor, memoryLine, noteLines } from "./memory";
+import { INSTALL_HINT } from "./skillsShop";
 import { ceoName, ceoOf, directReports, instructionsOf, learnedSkills, notesOf, projectById } from "./team";
 import { EVERYONE, crewById, reachable, type Crew } from "./teams";
 import { cut, type DiaryEntry, type Member, type MemoryNote, type Mode, type Team } from "./types";
@@ -98,7 +99,7 @@ const withRole = (m: Member) => {
 
 /** `work` is the team the task is for and its structure; the whole company in its own when left out. */
 /** `request` is the owner's whole request, for an agent that was handed a part of it; `diary` is the agent's, oldest first; `projectId` is the project of the task. */
-export function systemPrompt(team: Team, member: Member, now: Date, work: { crew: Crew; mode: Mode } = { crew: crewById(team, EVERYONE), mode: team.mode }, { request = "", diary = [], projectId }: { request?: string; diary?: DiaryEntry[]; projectId?: string | null } = {}): string {
+export function systemPrompt(team: Team, member: Member, now: Date, work: { crew: Crew; mode: Mode } = { crew: crewById(team, EVERYONE), mode: team.mode }, { request = "", diary = [], projectId, install = false }: { request?: string; diary?: DiaryEntry[]; projectId?: string | null; /** It has skill_install (spec section 59). */ install?: boolean } = {}): string {
   const { crew, mode } = work, oneTeam = crew.id !== EVERYONE;
   const parts: string[] = [];
   const company = team.company.name.trim(), role = member.role.trim();
@@ -118,6 +119,7 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (member.knowledge?.length) parts.push([`## Your knowledge base\n${KNOWLEDGE_INTRO}`, ...member.knowledge.map((k) => `- ${k.title}`)].join("\n"));
   const learned = learnedSkills(team, member), ceo = ceoName(team);
   if (learned.length) parts.push([`## Skills you learned\n${LEARNED_INTRO}`, ...learned.map((s) => `- ${s.name}: ${s.description}`)].join("\n"));
+  if (install) parts.push(INSTALL_HINT);
   parts.push(ceoText(team));
   for (const part of [projectText(team, projectId), teamText(team, member, crew)]) if (part) parts.push(part);
   if (request.trim()) parts.push(`## What ${ceo} asked for\nYour task is one part of this request. Do your part so that it serves the whole.\n${cut(request, 2000)}`);

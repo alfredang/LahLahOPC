@@ -3,7 +3,8 @@ import { BookOpen, Bug, Cable, CalendarDays, Cpu, CreditCard, Database, Database
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
-import { LIBRARY, SKILL_TEXT_MAX, WHOLE_SKILLS } from "../../shared/workforce/library";
+import { LIBRARY, SKILL_TEXT_MAX, WHOLE_SKILLS, type SkillText } from "../../shared/workforce/library";
+import { SHOP_NOTE, SOURCE_HELP, readSkillSource, type FoundSkills } from "../../shared/workforce/skillsShop";
 import { PROGRAM_SCHEME, isProgram } from "../../shared/workforce/program";
 import { newConnector, newSkill } from "../../shared/workforce/team";
 import type { Connector, Skill } from "../../shared/workforce/types";
@@ -248,6 +249,7 @@ export function Skills({ state }: { state: WorkforceState }) {
   const { team } = state;
   const [editing, setEditing] = useState<{ skill: Skill; isNew: boolean } | null>(null);
   const [picking, setPicking] = useState(false);
+  const [shopping, setShopping] = useState(false);
   const [error, setError] = useState("");
   const importOne = async () => {
     const text = await attempt(window.workforce.importSkill(), setError);
@@ -258,6 +260,7 @@ export function Skills({ state }: { state: WorkforceState }) {
       <div className="wf-bar">
         <p>A skill is a set of instructions you give to any agent. It is added to that agent's instructions. An agent with more than {WHOLE_SKILLS} skills opens those from the library or a folder when it needs them. A skill an agent learned from its own work is marked with the agent's name: it belongs to that agent, and a lock keeps agents from changing it.</p>
         <button className="btn" onClick={() => setPicking(true)}>Add from library</button>
+        <button className="btn" data-skills-shop onClick={() => setShopping(true)}>Add from skills.sh…</button>
         <button className="btn" onClick={() => void importOne()}>Import a skill folder…</button>
         <button className="btn" onClick={() => setEditing({ skill: newSkill(), isNew: true })}>Add skill</button>
       </div>
@@ -284,6 +287,7 @@ export function Skills({ state }: { state: WorkforceState }) {
         </ul>
       )}
       {editing && <SkillEditor key={editing.skill.id} {...editing} onClose={() => setEditing(null)} />}
+      {shopping && <SkillsShop skills={team.skills} onClose={() => setShopping(false)} />}
       {picking && (
         <Modal title="Skills library" wide onClose={() => setPicking(false)}>
           <p>Add the ones you need, then switch them on per agent in the member editor. Each becomes your own copy to change.</p>
@@ -300,6 +304,56 @@ export function Skills({ state }: { state: WorkforceState }) {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Skills from skills.sh (spec section 59): a public GitHub repository is fetched, and only each SKILL.md is read. */
+function SkillsShop({ skills, onClose }: { skills: Skill[]; onClose(): void }) {
+  const [source, setSource] = useState("");
+  const [found, setFound] = useState<FoundSkills | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const has = (name: string) => skills.some((s) => s.source === "imported" && s.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const find = async () => {
+    if (!readSkillSource(source)) return setError(SOURCE_HELP);
+    setError("");
+    setFound(null);
+    setBusy(true);
+    const got = await attempt(window.workforce.findSkills(source), setError);
+    setBusy(false);
+    if (got) setFound(got);
+  };
+  // One after the other: each is a change to the team file.
+  const add = async (list: SkillText[]) => {
+    setError("");
+    for (const text of list) if (!(await attempt(window.workforce.edit({ type: "skill.save", skill: { ...newSkill(), name: text.name, description: text.description.slice(0, 500), instructions: text.instructions, source: "imported" } }), setError))) return;
+  };
+  const left = found?.skills.filter((s) => !has(s.name)) ?? [];
+  return (
+    <Modal title="Skills from skills.sh" wide onClose={onClose}>
+      <form data-skills-shop-form onSubmit={(e) => { e.preventDefault(); void find(); }}>
+        <label>Skill or repository<input className="field" autoFocus maxLength={400} placeholder="owner/repo, a skills.sh link, or npx skills add owner/repo" value={source} onChange={(e) => setSource(e.target.value)} /></label>
+        <div className="buttons">
+          <button className="btn primary" disabled={busy || !source.trim()}>{busy ? "Looking…" : "Find skills"}</button>
+          {found && found.skills.length > 1 && <button type="button" className="btn" data-add-all disabled={left.length === 0} onClick={() => void add(left)}>Add all</button>}
+        </div>
+        <p className="hint">{SHOP_NOTE}</p>
+      </form>
+      {found && (
+        <>
+          <p role="status" data-found>{found.skills.length === 1 ? "1 skill" : `${found.skills.length} skills`} in {found.from}. Add the ones you need, then switch them on per agent in the member editor.</p>
+          <ul className="gallery" aria-label="Skills found">
+            {found.skills.map((text) => (
+              <li key={text.name} data-found-skill={text.name}>
+                <div><b>{text.name}</b><p>{text.description || "No description"}</p></div>
+                {has(text.name) ? <span className="tag good">Added</span> : <button type="button" className="btn" aria-label={`Add ${text.name}`} onClick={() => void add([text])}>Add</button>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <footer><span className="problem" role="alert">{error}</span><button type="button" className="btn primary" onClick={onClose}>Done</button></footer>
+    </Modal>
   );
 }
 

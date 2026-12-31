@@ -19,6 +19,7 @@ import { companyLabel, profileFileName, profileFileText, readProfileFile, sample
 import { sampleInfo } from "../shared/workforce/templates";
 import { FileProblem, PICTURE_SIDE } from "../shared/workforce/files";
 import { ChatFiles } from "./chatFiles";
+import { Renderer } from "./render";
 import { Companies } from "./companies";
 import type { Fit } from "./readable";
 import type { Result } from "../shared/bridge";
@@ -283,7 +284,15 @@ if (!app.requestSingleInstanceLock()) {
       decrypt: (bytes) => safeStorage.decryptString(bytes),
     });
     const warning = workforceStore.load();
-    const chatFiles: ChatFiles = new ChatFiles({ dir: userData, data: app.getPath("userData"), fit: fitPicture, changed: () => workforce?.sendAttached() });
+    // A page an agent wrote is drawn, and a video put together, in windows nobody sees (spec section 58).
+    const render = new Renderer({ encoder: () => fs.readFileSync(path.join(here, "encoder.js"), "utf8"), noH264: !app.isPackaged && process.env.LAHLAH_OPC_NO_H264 === "1" });
+    // Tests never open a file on the screen of the person who works on this computer: a quiet run only notes what it would have opened.
+    const noted = (what: string) => void ((globalThis as { opened?: string[] }).opened ??= []).push(what);
+    const openFile = async (file: string): Promise<void> => {
+      if (QUIET) return noted(file);
+      if (await shell.openPath(file)) shell.showItemInFolder(file);
+    };
+    const chatFiles: ChatFiles = new ChatFiles({ dir: userData, data: app.getPath("userData"), fit: fitPicture, changed: () => workforce?.sendAttached(), render, open: openFile });
     workforce = new WorkforceHost({
       store: workforceStore,
       chatFiles,
@@ -297,6 +306,7 @@ if (!app.requestSingleInstanceLock()) {
       fetch: agentFetch,
       // Tests only: the app that people install talks to the real ones.
       chatApi: app.isPackaged ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CHAT_API ?? "{}") as object),
+      skillsApi: app.isPackaged ? undefined : process.env.LAHLAH_OPC_SKILLS_API || undefined,
       signalCli: app.isPackaged || !process.env.LAHLAH_OPC_SIGNAL_CLI ? undefined : (JSON.parse(process.env.LAHLAH_OPC_SIGNAL_CLI) as string[]),
       whatsApp: whatsAppLine,
       subscriptions: new SubscriptionRunner({
@@ -445,9 +455,21 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:attach-clear", () => attach(() => chatFiles.clear()));
     handle("wf:attach-open", (name: unknown) => attach(async () => {
       const { file, open } = await chatFiles.saved(String(name));
-      if (!open) return shell.showItemInFolder(file);
-      if (await shell.openPath(file)) shell.showItemInFolder(file);
+      if (!open) return QUIET ? noted(`folder of ${file}`) : shell.showItemInFolder(file);
+      await openFile(file);
     }));
+    // A saved picture as a small one, for under the answer (spec section 58). Null when it is gone or not a picture.
+    handle("wf:attach-thumb", async (name: unknown): Promise<Result<string | null>> => {
+      try {
+        const { file } = await chatFiles.saved(String(name));
+        if (path.extname(file).toLowerCase() !== ".png" || fs.statSync(file).size > 10 * 1024 * 1024) return { ok: true, value: null };
+        const image = nativeImage.createFromPath(file);
+        return { ok: true, value: image.isEmpty() ? null : image.resize({ height: Math.min(192, image.getSize().height), quality: "good" }).toDataURL() };
+      } catch {
+        return { ok: true, value: null };
+      }
+    });
+    handle("wf:skills-find", (source: unknown) => wf.findSkills(source));
     handle("wf:stop-run", (runId) => wf.stopRun(runId));
     handle("wf:onboard", (memberId) => wf.onboard(memberId));
     handle("wf:goal", (action) => wf.goal(action));
@@ -573,18 +595,21 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: (e as NodeJS.ErrnoException).code ? "This SKILL.md could not be read." : (e as Error).message };
       }
     });
-    handle("wf:soul-export", async (name: unknown, text: unknown) => {
-      if (typeof text !== "string" || text.length > 64_000) return { ok: false, error: "This soul is too long to save." };
+    /** Save dialog → `<agent name>-<what>.md`. */
+    const exportText = (what: "soul" | "memory", max: number) => async (name: unknown, text: unknown): Promise<Result<string | null>> => {
+      if (typeof text !== "string" || text.length > max) return { ok: false, error: `This ${what} is too long to save.` };
       const safe = String(typeof name === "string" ? name : "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 60) || "agent";
-      const r = await dialog.showSaveDialog(win!, { defaultPath: `${safe}-soul.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
-      if (r.canceled || !r.filePath) return { ok: true, value: null };
+      const to = await dialog.showSaveDialog(win!, { defaultPath: `${safe}-${what}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
+      if (to.canceled || !to.filePath) return { ok: true, value: null };
       try {
-        fs.writeFileSync(r.filePath, text.endsWith("\n") ? text : `${text}\n`);
-        return { ok: true, value: r.filePath };
+        fs.writeFileSync(to.filePath, text.endsWith("\n") ? text : `${text}\n`);
+        return { ok: true, value: to.filePath };
       } catch {
         return { ok: false, error: "The file could not be saved there." };
       }
-    });
+    };
+    handle("wf:soul-export", exportText("soul", 64_000));
+    handle("wf:memory-export", exportText("memory", 200_000));
 
     // The app draws its own controls; keep only the editing shortcuts.
     Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]) : null);

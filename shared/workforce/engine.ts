@@ -13,6 +13,8 @@ import { systemPrompt } from "./prompt";
 import { FILES_MODEL_CALLS, FILE_TOOLS, FileProblem, NOTHING_ATTACHED, attachedText, fileTools, type FileSpace, type Picture } from "./files";
 import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
+import { OUTPUT_TOOLS, about, checkName, outputTools, readDeck, readFilm, readPage as readPicture, type Output, type OutputKind } from "./outputs";
+import { ALREADY, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
@@ -82,6 +84,8 @@ export interface EngineHost {
    * (a phone) runs such an agent on its model with an API key.
    */
   subscription?(job: SubscriptionJob): Promise<string>;
+  /** The skills in a public GitHub repository (spec section 59). It throws a ShopProblem with the words to say. A host without it has no skill_install. */
+  findSkills?(source: SkillSource): Promise<FoundSkills>;
   deviceName: string;
   appVersion: string;
 }
@@ -270,7 +274,7 @@ export class Engine {
       const tools = await this.tools(run, member, team, depth, tree);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
-      const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
+      const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
       if (subscription) {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
@@ -449,8 +453,9 @@ export class Engine {
         return ok(r.message);
       });
     }
-    if (tree.files) this.fileTools(add, run, member, tree.files, tree.top ?? run);
+    if (tree.files) this.fileTools(add, run, member, tree.files, tree.top ?? run, depth === 0 && tree.fromOwner);
     this.memoryTools(add, member, depth, tree);
+    if (this.mayInstall(depth, tree)) add(SKILL_INSTALL, "tool", (i) => this.installSkill(run, member, i));
     // The agent says where it is only when there is more than one step to be at (spec section 40).
     if ((run.flow?.length ?? 0) > 1) add(stepTool(run.flow!.length), "note", (i) => {
       const note = text(i.note), done = stepReport(run.flow!, Number(i.step), text(i.status), note, iso(this.host.now()));
@@ -512,12 +517,12 @@ export class Engine {
 
   private aboutFiles(tree: Tree, depth: number, shell: boolean): string {
     if (!tree.files) return "";
-    if (tree.files.attached.length) return `\n\n${attachedText(tree.files.attached, shell)}`;
+    if (tree.files.attached.length) return `\n\n${attachedText(tree.files.attached, shell, { make: !!tree.files.make && !!tree.files.makes?.length, open: depth === 0 && tree.fromOwner && !!tree.files.open })}`;
     return depth === 0 && !shell ? `\n\n${NOTHING_ATTACHED}` : "";
   }
 
   /** files_list, file_read and file_write (spec section 57): only what the CEO attached to the chat. What was saved is kept on `top`, the run the CEO started: the chat shows it under the answer. */
-  private fileTools(add: (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => void, run: Run, member: Member, files: FileSpace, top: Run) {
+  private fileTools(add: (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => void, run: Run, member: Member, files: FileSpace, top: Run, owner: boolean) {
     const offered = new Set(fileTools(files.attached).map((t) => t.name));
     if (!offered.size) return;
     add(FILE_TOOLS.files_list, "tool", async (i) => ({ ...ok(await files.list(text(i.path))), title: text(i.path) ? `Looked in ${cut(text(i.path), 120)}` : "Looked at what is attached" }));
@@ -535,6 +540,62 @@ export class Engine {
       this.host.updateRun(top);
       return { ...ok(done.text), title: `Saved ${cut(done.name, 120)}` };
     });
+    // A deck, a picture, a video, and opening a file (spec section 58).
+    const more = new Set(outputTools(files.attached, { makes: files.make ? files.makes : [], open: owner && !!files.open }).map((t) => t.name));
+    const maker = (def: ToolDef, kind: OutputKind, read: (i: Record<string, unknown>) => Output) => more.has(def.name) && add(def, "tool", async (i) => {
+      checkName(kind, text(i.path));
+      const what = read(i);
+      const done = await files.make!(text(i.path), what, (name) => {
+        this.step(run, "note", `Waits for your yes: replace ${name}`, "");
+        return this.host.ask({ runId: run.id, agent: member.name, connectorId: "", connector: "your files", tool: def.name, details: [{ name, value: about(what).ask }], replaces: name });
+      });
+      if ("refused" in done) return err(done.refused === "no" ? SAID_NO : NO_ANSWER);
+      top.saved = [...new Set([...(top.saved ?? []), done.name])];
+      this.host.updateRun(top);
+      return { ...ok(done.text), title: `Made ${cut(done.name, 120)}`, detail: `${about(what).ask}\n→ ${done.text}` };
+    });
+    maker(OUTPUT_TOOLS.slides_write, "slides", (i) => ({ kind: "slides", deck: readDeck(i) }));
+    maker(OUTPUT_TOOLS.picture_write, "picture", (i) => ({ kind: "picture", page: readPicture(i) }));
+    maker(OUTPUT_TOOLS.video_write, "video", (i) => ({ kind: "video", film: readFilm(i) }));
+    if (more.has(OUTPUT_TOOLS.file_open.name)) add(OUTPUT_TOOLS.file_open, "tool", async (i) => {
+      if (!text(i.path)) return err("Name the file to open, such as outputs/website/index.html.");
+      const name = await files.open!(text(i.path));
+      return { ...ok(`Opened ${name}.`), title: `Opened ${cut(name, 120)}` };
+    });
+  }
+
+  /** Only the agent the CEO wrote to adds a skill from skills.sh, and never while it looks back (spec section 59). */
+  private mayInstall(depth: number, tree: Tree): boolean {
+    return depth === 0 && tree.fromOwner && !tree.reviewing && !!this.host.findSkills;
+  }
+
+  private async installSkill(run: Run, member: Member, i: Record<string, unknown>): Promise<ToolOutcome> {
+    const given = readSkillSource(text(i.source));
+    if (!given) return err(SOURCE_HELP);
+    const source = text(i.skill) ? { ...given, skill: text(i.skill) } : given;
+    let found: FoundSkills;
+    try {
+      found = await this.host.findSkills!(source);
+    } catch (e) {
+      if (e instanceof ShopProblem) return err(e.message);
+      throw e;
+    }
+    if (found.skills.length > 1) return ok(whichSkill(found));
+    const one = found.skills[0], same = (x: Skill) => x.name.trim().toLowerCase() === one.name.trim().toLowerCase();
+    const taken = this.host.team().skills.find(same);
+    if (taken && (taken.source !== "imported" || taken.learnedBy)) return err(ALREADY(taken.name));
+    this.step(run, "note", `Waits for your yes: add the skill ${one.name}`, "");
+    const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: "", connector: "skills.sh", tool: SKILL_INSTALL.name, details: [{ name: "What it is for", value: cut(one.description || "It has no description.", 1000) }, { name: "Where it comes from", value: sourceLabel(source) }], installs: one.name });
+    if (answer !== "yes") return err(answer === "no" ? SAID_NO : NO_ANSWER);
+    // The team may have changed while the CEO read the question.
+    const team = this.host.team(), old = team.skills.find(same), now = iso(this.host.now());
+    if (old && (old.source !== "imported" || old.learnedBy)) return err(ALREADY(old.name));
+    const skill: Skill = { ...(old ?? newSkill()), name: old?.name ?? one.name, description: cut(one.description, 500), instructions: one.instructions, source: "imported", updatedAt: now };
+    this.host.setTeam({
+      ...team, skills: old ? team.skills.map((x) => (x.id === old.id ? skill : x)) : [...team.skills, skill],
+      members: team.members.map((m) => (m.id === member.id && !m.skillIds.includes(skill.id) ? { ...m, skillIds: [...m.skillIds, skill.id], updatedAt: now } : m)),
+    });
+    return { ...ok(INSTALLED(skill.name)), title: `Added the skill ${cut(skill.name, 120)}`, detail: sourceLabel(source) };
   }
 
   /** remember, forget, recall, memory_read, skill_read and skill_save (spec sections 17 and 20). */

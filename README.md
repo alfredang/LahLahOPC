@@ -9,6 +9,12 @@ add to.
 
 - **Company**: your mission, vision and business in one place, read by every agent before each task.
 - **AI assistant**: a panel beside every page where you chat with one of your agents. Open it from the top bar, from the strip at the right edge of the window, or with Ctrl+J (⌘J on a Mac). Press **Chat** on an agent or on a team to talk to that one; a microphone in the box shows how to speak instead of typing.
+- **Files and folders in the chat**: attach a file or a folder with **+**, and the agent reads it and saves its work there.
+- **Agents that make things**: with a folder attached an agent builds a website, a PowerPoint deck, a picture for a social media post and
+  a short video, saves each in your folder and opens it for you when you ask. All of it is made on your computer.
+- **A group chat**: choose **New group chat…** in the AI assistant, tick the agents, and see what each one answered.
+- **Skills from skills.sh**: on the Skills page, or by asking an agent, add a skill from a public GitHub repository. Only its text is
+  read, and nothing in the repository is run.
 - **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
 - **Memory in four levels**: the company, a project, a team and each agent keep their own instructions, facts, preferences and commitments.
@@ -30,7 +36,7 @@ add to.
   of Claude, OpenAI, DeepSeek, Kimi, GLM or OpenRouter), connect it, and press the model you want.
 - **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
   computer ([how](#use-your-claude-or-openai-subscription)).
-- **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
+- **A soul and a memory for every agent**, each a file you can export and import (`soul.md`, `memory.md`), plus skills and MCP connectors for tools.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
@@ -44,10 +50,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.25.0
+· Windows 10 or 11, 64-bit · version 4.26.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.25.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.26.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.

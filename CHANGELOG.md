@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+## [4.26.0] — 2026-12-31
+
+Agents make a deck, a picture and a short video, and several agents answer in one chat.
+
+### Added
+- **An agent makes a PowerPoint deck, a picture and a short video.** With a folder attached to the chat, ask for a presentation, a
+  picture for a social media post or a short video. The agent saves a `.pptx`, a `.png` or an `.mp4` in your folder, for example
+  `outputs/deck/kopi-kaki.pptx`. Everything is made on your computer: no service is called, and a page the agent draws cannot reach
+  the internet or run a script.
+  - A deck has a title slide and up to 40 slides with bullets, speaker notes and pictures from your folder, in three looks: ember,
+    dark and light. PowerPoint opens it without a Repair question.
+  - A picture is 1080 × 1080 unless the agent is told another size, up to 2160 pixels a side.
+  - A video is up to 20 scenes and 90 seconds, 1080 × 1920 unless told otherwise, without sound. Each scene zooms slowly and fades
+    into the next. A computer that cannot make H.264 saves a WebM file and says so.
+- **"Open it for me."** The agent you write to can open a file it made, or one you attached, with its own app: a page in the browser,
+  a deck in PowerPoint, a picture or a video.
+- **A saved picture is shown under the answer**, small, in place of its name. Press it to open it.
+- **New group chat…** in the AI assistant's menu. Give it a name, tick two or more agents and choose the lead. It becomes a team
+  you can change on the Teams page.
+- **You see what each agent answered.** When an agent hands a part to another one, that answer is in the chat with the agent's face
+  and name, before the final answer. A long one shows its start, with **Show more**.
+- **Add from skills.sh…** on the Skills page. Type `owner/repo`, paste a skills.sh or GitHub link, or paste the whole
+  `npx skills add …` line, press **Find skills** and add the ones you want. Only each skill's `SKILL.md` text is read: nothing in the
+  repository is run.
+- **Ask an agent to add a skill.** "Add the skill web-design from vercel-labs/agent-skills": the agent finds it, the app asks you
+  first, and on **Add skill** it joins your skills and is switched on for that agent.
+- **Export memory.md… and Import memory.md…** in an agent's own memory, beside its soul.md: the four parts as one text file. An
+  import adds what is not there yet.
+
+### Changed
+- A question before a file is replaced by a deck, a picture or a video says what the new file will be, not its text.
+- While an answer is being made, the line under the chat names the agent that is working: "Nova is working…".
+
 ## [4.25.0] — 2026-12-31
 
 Give an agent your files and folders in the chat.
