@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [4.27.0] — 2026-12-31
+
+A video has sound, a skill keeps its reference files, and an agent opens a web page for you.
+
+### Added
+- **A video has a voice and music.** The agent gives each scene the words to say, and your computer's own voice says them over
+  music: `say` on a Mac, the speech engine of Windows. No key is needed and nothing is sent to the web. The music is calm, upbeat or
+  none, and the app makes it itself. It goes quieter while the voice speaks. The answer says "with a voice", "with music" or
+  "without sound". A scene must be long enough for its words: about two words a second.
+- **A skill from skills.sh keeps its reference files.** The text files in a skill's folder (references, templates, examples) are
+  added with it, up to 40 files, and the agent opens one with `skill_read` when the skill's instructions point to it. A script among
+  them is text to read: nothing is ever run.
+- **"Open LinkedIn for me."** The agent you write to can open a web page in your browser with the new tool `page_open`. Only an
+  https address, and the app asks you each time: **Open page** or **No**.
+
+### Changed
+- **Add from skills.sh…** lists up to 300 skills of a repository (was 50), so large collections show in full.
+- The Skills dialog and the ask box say what is read: each skill's `SKILL.md` and the text files in its folder.
+
+### Limits
+- A skill's scripts are not run, so a skill that only works by running a program does less here than in a coding agent.
+- A skill whose `SKILL.md` is longer than 40,000 characters is left out of the list.
+- The voice is the computer's own: its language and sound depend on the voices installed. A computer without one makes the video
+  with music only, and says so.
+- On iPhone, iPad and in TIA LahLah OPC these parts are not there yet.
+
 ## [4.26.0] — 2026-12-31
 
 Agents make a deck, a picture and a short video, and several agents answer in one chat.

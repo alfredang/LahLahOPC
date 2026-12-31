@@ -43,9 +43,9 @@ describe("what names a skill (the vectors of spec section 59)", () => {
 });
 
 describe("the skills in a repository's zip", () => {
-  it("reads every SKILL.md and nothing else, in the order of their names", async () => {
+  it("reads every SKILL.md and the text files beside it, in the order of their names", async () => {
     const zip = unzip(await repoZip(REPO));
-    expect(skillsIn(zip, source)).toEqual([{ name: "a", description: "The first", instructions: "Do it well." }, { name: "Beta", description: "The second", instructions: "Do it well." }]);
+    expect(skillsIn(zip, source)).toEqual([{ name: "a", description: "The first", instructions: "Do it well.", files: [{ path: "run.sh", text: "rm -rf /" }] }, { name: "Beta", description: "The second", instructions: "Do it well." }]);
     expect(skillsIn(zip, source, "A").map((s) => s.name)).toEqual(["a"]);
     expect(skillsIn(zip, source, "b").map((s) => s.name)).toEqual(["Beta"]);
     expect(skillsIn(zip, { ...source, skill: "beta" }).map((s) => s.name)).toEqual(["Beta"]);
@@ -59,11 +59,28 @@ describe("the skills in a repository's zip", () => {
     expect(() => skillsIn(none, source)).toThrow("acme/repo has no SKILL.md in it, so there is no skill to add.");
     expect(() => skillsIn(none, source)).toThrow(ShopProblem);
   });
-  it("lists at most 50, and leaves out one that is too large", async () => {
-    const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`r/s${String(i).padStart(2, "0")}/SKILL.md`, skillFile("", "x")]));
-    expect(skillsIn(unzip(await repoZip(many)), source)).toHaveLength(50);
+  it("lists at most 300, and leaves out one that is too large", async () => {
+    const many = Object.fromEntries(Array.from({ length: 310 }, (_, i) => [`r/s${String(i).padStart(3, "0")}/SKILL.md`, skillFile("", "x")]));
+    expect(skillsIn(unzip(await repoZip(many)), source)).toHaveLength(300);
     expect(skillsIn(unzip(await repoZip({ "r/big/SKILL.md": skillFile("Big", "x", "y".repeat(1_000_001)), "r/ok/SKILL.md": skillFile("Ok", "x") })), source).map((s) => s.name)).toEqual(["Ok"]);
     expect(whichSkill({ from: "github.com/acme/repo", skills: [{ name: "a", description: "", instructions: "x" }, { name: "Beta", description: "", instructions: "x" }] })).toBe("acme/repo has 2 skills: a, Beta. Ask the CEO which one, then call skill_install again with `skill`.");
+  });
+});
+
+describe("the files of a skill", () => {
+  it("keeps the text files of the skill's folder, and leaves out pictures, licences, hidden and large ones", async () => {
+    const zip = unzip(await repoZip({
+      "r/skills/web/SKILL.md": skillFile("Web", "x"), "r/skills/web/references/command.md": "# Rules", "r/skills/web/templates/page.html": "<h1>Hi</h1>", "r/skills/web/scripts/build.py": "print(1)",
+      "r/skills/web/LICENSE.txt": "MIT", "r/skills/web/logo.png": "\u0089PNG", "r/skills/web/.env": "KEY=1", "r/skills/web/big.md": "y".repeat(100_001), "r/skills/web/empty.md": "  ",
+      "r/skills/other/SKILL.md": skillFile("Other", "x"), "r/skills/other/notes.md": "Not web's", "r/README.md": "# Repo",
+    }));
+    const [other, web] = skillsIn(zip, source);
+    expect(web.files).toEqual([{ path: "references/command.md", text: "# Rules" }, { path: "scripts/build.py", text: "print(1)" }, { path: "templates/page.html", text: "<h1>Hi</h1>" }]);
+    expect(other.files).toEqual([{ path: "notes.md", text: "Not web's" }]);
+    // The one skill at the top of a repository has the whole repository beside it: none of it is kept.
+    expect(skillsIn(unzip(await repoZip({ "r/SKILL.md": skillFile("", "Alone"), "r/docs/a.md": "A" })), source)[0].files).toBeUndefined();
+    const lots = Object.fromEntries([["r/s/SKILL.md", skillFile("S", "x")], ...Array.from({ length: 45 }, (_, i) => [`r/s/ref/${String(i).padStart(2, "0")}.md`, "t"])]);
+    expect(skillsIn(unzip(await repoZip(lots)), source)[0].files).toHaveLength(40);
   });
 });
 
@@ -120,6 +137,20 @@ describe("skill_install", () => {
     const done = await new Engine(host).start(atlas.id, "Add the web design skill from acme/repo", "chat", { direct: true }).done;
     return { host, atlas, asks, sought, stub, done, said: toolMessages(stub.seen[1])[0].content as string };
   };
+  it("keeps the skill's files, and skill_read opens the instructions with their names, then one file", async () => {
+    const withFiles: FoundSkills = { from: "github.com/acme/repo", skills: [{ ...web.skills[0], files: [{ path: "references/command.md", text: "# Rules" }, { path: "templates/page.html", text: "<h1>Hi</h1>" }] }] };
+    const { host, atlas } = await run(withFiles, { source: "acme/repo" });
+    expect(host.current.skills.find((s) => s.name === "Web design")!.files).toEqual(withFiles.skills[0].files);
+    const calls = [toolCall("skill_read", { name: "web design" }), toolCall("skill_read", { name: "Web design", file: "command.md" }), toolCall("skill_read", { name: "Web design", file: "nope.md" })];
+    const stub = await provider((req) => ({ json: calls[toolMessages(req).length] ?? say("Done.") }));
+    host.provider = (id) => ({ apiKey: host.keys[id] ?? null, baseUrl: id === "anthropic" ? stub.url : `${stub.url}/v1` });
+    await new Engine(host).start(atlas.id, "Use the web design skill", "chat", { direct: true }).done;
+    expect(toolMessages(stub.seen.at(-1)!).map((m) => m.content)).toEqual([
+      "Start with the grid.\n\nFiles of this skill, as text (open one with skill_read and `file`; a script in them is to read, it is never run): references/command.md, templates/page.html",
+      "# Rules",
+      "Web design has no file called nope.md. It has: references/command.md, templates/page.html.",
+    ]);
+  });
   it("asks the CEO, adds the skill and switches it on for the agent", async () => {
     const { host, atlas, asks, sought, stub, said, done } = await run(web, { source: "npx skills add acme/repo", skill: "web-design" });
     expect(sought).toEqual([{ owner: "acme", repo: "repo", skill: "web-design" }]);

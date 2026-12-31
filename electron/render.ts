@@ -10,6 +10,8 @@ import type { EncodeJob, Encoded } from "./encoderPage";
 const PARTITION = "lahlah-render";
 const HOME = "app://lahlah-render/";
 const DRAW_MS = 20_000, ENCODE_MS = 10 * 60_000;
+/** A multiple of four bytes, so a part never cuts a sample in two. */
+const SOUND_PART = 1_500_000;
 /** Nothing but inline styles and pictures that are already in the page. */
 const PAGE_RULES = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:";
 const SCRIPT_RULES = "default-src 'none'; script-src 'self'";
@@ -96,7 +98,7 @@ export class Renderer {
   }
 
   /** The pictures as a video: each for its seconds, with a slow zoom, one fading into the next. */
-  video(stills: Buffer[], seconds: number[], width: number, height: number): Promise<{ bytes: Buffer; webm: boolean }> {
+  video(stills: Buffer[], seconds: number[], width: number, height: number, sound?: Int16Array): Promise<{ bytes: Buffer; webm: boolean; sound: "aac" | "opus" | null }> {
     return this.queue(async () => {
       this.pages.set("/encoder.html", { body: '<!doctype html><meta charset="utf-8"><script src="encoder.js"></script>', type: "text/html; charset=utf-8", rules: SCRIPT_RULES });
       this.pages.set("/encoder.js", { body: this.deps.encoder(), type: "text/javascript; charset=utf-8", rules: SCRIPT_RULES });
@@ -105,9 +107,12 @@ export class Renderer {
         return await within((async () => {
           await win.loadURL(`${HOME}encoder.html`);
           for (const still of stills) await win.webContents.executeJavaScript(`lahlahEncoder.add(${JSON.stringify(still.toString("base64"))})`);
+          // The sound goes over in parts: one message of a whole film's samples would be too long.
+          const heard = sound ? Buffer.from(sound.buffer, sound.byteOffset, sound.byteLength) : Buffer.alloc(0);
+          for (let at = 0; at < heard.length; at += SOUND_PART) await win.webContents.executeJavaScript(`lahlahEncoder.sound(${JSON.stringify(heard.subarray(at, at + SOUND_PART).toString("base64"))})`);
           const job: EncodeJob = { seconds, width, height, ...(this.deps.noH264 ? { noH264: true } : {}) };
           const made = await win.webContents.executeJavaScript(`lahlahEncoder.run(${JSON.stringify(job)})`) as Encoded;
-          return { bytes: Buffer.from(made.bytes), webm: made.webm };
+          return { bytes: Buffer.from(made.bytes), webm: made.webm, sound: made.sound };
         })(), ENCODE_MS, "The video took too long to make. Use fewer or shorter scenes.");
       } catch (e) {
         if (e instanceof FileProblem) throw e;

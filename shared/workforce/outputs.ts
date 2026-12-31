@@ -2,6 +2,7 @@
 // before anything is drawn. Pure: electron/slides.ts writes the deck, electron/render.ts draws pages and makes the video.
 import { FileProblem, extensionOf, type Attached } from "./files";
 import type { ToolDef } from "./providers";
+import { MUSICS, VOICE_MAX, voiceSeconds, type Music } from "./sound";
 
 export const SLIDES_MAX = 40;
 export const BULLETS_MAX = 8;
@@ -26,7 +27,9 @@ export type Theme = (typeof THEMES)[number];
 export interface Slide { title: string; bullets: string[]; text: string; notes: string; /** The name of a picture in what is attached. */ picture: string }
 export interface Deck { title: string; subtitle: string; slides: Slide[]; theme: Theme }
 export interface Page { html: string; width: number; height: number }
-export interface Film { scenes: { html: string; seconds: number }[]; width: number; height: number }
+export interface Film { scenes: { html: string; seconds: number; /** The words said while it shows; "" when none. */ voice: string }[]; music: Music; width: number; height: number }
+/** A film has sound when a scene has words, or when it has music. */
+export const hasSound = (film: Film) => film.music !== "none" || film.scenes.some((x) => x.voice);
 export type Output = { kind: "slides"; deck: Deck } | { kind: "picture"; page: Page } | { kind: "video"; film: Film };
 export type OutputKind = Output["kind"];
 
@@ -50,18 +53,38 @@ export const OUTPUT_TOOLS = {
     schema: { type: "object", required: ["path", "html"], properties: { path: s("Where to save it, such as outputs/social/post.png."), html: s(HTML), width: side("Width", 1080), height: side("Height", 1080) } },
   },
   video_write: {
-    name: "video_write", description: `Make a short video (.mp4, no sound) and save it in an attached folder. Each scene is a still page shown with a slow zoom, and one scene fades into the next. At most ${SCENES_MAX} scenes and ${VIDEO_MAX} seconds. Replacing a file you did not make asks the CEO first.`,
+    name: "video_write", description: `Make a short video (.mp4) with sound and save it in an attached folder. Each scene is a still page shown with a slow zoom, and one scene fades into the next. Give each scene the words to say as voice: the computer says them over the music. At most ${SCENES_MAX} scenes and ${VIDEO_MAX} seconds. Replacing a file you did not make asks the CEO first.`,
     schema: {
       type: "object", required: ["path", "scenes"],
       properties: {
         path: s("Where to save it, such as outputs/video/launch.mp4."),
-        scenes: { type: "array", description: "The scenes, in order.", items: { type: "object", required: ["html", "seconds"], properties: { html: s(HTML), seconds: { type: "number", description: `How long it shows, ${SCENE_MIN} to ${SCENE_MAX}.` } } } },
+        scenes: { type: "array", description: "The scenes, in order.", items: { type: "object", required: ["html", "seconds"], properties: { html: s(HTML), seconds: { type: "number", description: `How long it shows, ${SCENE_MIN} to ${SCENE_MAX}.` }, voice: s(`The words said while the scene shows, at most ${VOICE_MAX} characters. A voice says about 2 words a second: 5 seconds take about 10 words.`) } } },
+        music: { type: "string", enum: [...MUSICS], description: "The music under the words. calm (default), upbeat, or none." },
         width: side("Width", 1080), height: side("Height", 1920),
       },
     },
   },
   file_open: { name: "file_open", description: "Open a file that is attached, or in an attached folder, on the CEO's screen with its own app: a page in the browser, a deck in PowerPoint, a picture or a video. Use it when the CEO asks to see or open a file.", schema: { type: "object", required: ["path"], properties: { path: s("The file's name, such as outputs/website/index.html.") } } },
 } satisfies Record<string, ToolDef>;
+
+/** Opens a web page in the CEO's browser (spec section 58): only an https address, and the CEO is asked each time. */
+export const PAGE_OPEN: ToolDef = {
+  name: "page_open", description: "Open a web page in the CEO's browser: a site, a social network, a page you were given. Only an https address. The CEO is asked first. Use it when the CEO asks to see or open a page on the web; a file you made is opened with file_open.",
+  schema: { type: "object", required: ["url"], properties: { url: s("The page's address, such as https://www.linkedin.com/feed/.") } },
+};
+export const LINK_HELP = "Give the page as an https address, such as https://www.linkedin.com/.";
+/** The address as the browser will get it, or null when it is not a plain https page. A bare name such as linkedin.com gets https:// in front. */
+export function readLink(raw: unknown): string | null {
+  const given = str(raw).trim();
+  if (!given || given.length > 2000 || /\s/.test(given)) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(given) ? given : `https://${given}`);
+    if (url.protocol !== "https:" || url.username || url.password || !url.hostname.includes(".") || /^[\d.]+$|^\[/.test(url.hostname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
 
 const MAKES: Record<OutputKind, { tool: ToolDef; ext: string; what: string; example: string }> = {
   slides: { tool: OUTPUT_TOOLS.slides_write, ext: "pptx", what: "deck", example: "outputs/deck/kopi-kaki.pptx" },
@@ -133,13 +156,19 @@ export function readFilm(input: Record<string, unknown>): Film {
     const one = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
     const html = readHtml(one.html, `Scene ${i + 1} needs its html.`), seconds = Math.round(Number(one.seconds) * 10) / 10;
     if (!Number.isFinite(seconds) || seconds < SCENE_MIN || seconds > SCENE_MAX) throw new FileProblem(`Scene ${i + 1}: a scene lasts from ${SCENE_MIN} to ${SCENE_MAX} seconds.`);
-    return { html, seconds };
+    const voice = cleanText(one.voice, VOICE_MAX + 1).replace(/\s+/g, " ");
+    if (voice.length > VOICE_MAX) throw new FileProblem(`Scene ${i + 1}: the words are at most ${VOICE_MAX} characters.`);
+    const needs = voice ? voiceSeconds(voice) : 0;
+    if (needs > seconds) throw new FileProblem(`Scene ${i + 1}: its words take about ${needs} seconds to say. Give the scene ${needs} seconds or more, or fewer words.`);
+    return { html, seconds, voice };
   });
+  const music = str(input.music).trim().toLowerCase() || "calm";
+  if (!(MUSICS as readonly string[]).includes(music)) throw new FileProblem("The music is calm, upbeat or none.");
   const total = filmSeconds(scenes.map((x) => x.seconds));
   if (total > VIDEO_MAX) throw new FileProblem(`A video is at most ${VIDEO_MAX} seconds long: these scenes add up to ${total}.`);
   // H.264 takes even sides only.
   const even = (n: number) => n - (n % 2);
-  return { scenes, width: even(readSide(input.width, 1080)), height: even(readSide(input.height, 1920)) };
+  return { scenes, music: music as Music, width: even(readSide(input.width, 1080)), height: even(readSide(input.height, 1920)) };
 }
 
 export const filmSeconds = (seconds: number[]) => Math.round(seconds.reduce((a, b) => a + b, 0) * 10) / 10;

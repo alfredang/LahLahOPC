@@ -326,7 +326,7 @@ function SkillsShop({ skills, onClose }: { skills: Skill[]; onClose(): void }) {
   // One after the other: each is a change to the team file.
   const add = async (list: SkillText[]) => {
     setError("");
-    for (const text of list) if (!(await attempt(window.workforce.edit({ type: "skill.save", skill: { ...newSkill(), name: text.name, description: text.description.slice(0, 500), instructions: text.instructions, source: "imported" } }), setError))) return;
+    for (const text of list) if (!(await attempt(window.workforce.edit({ type: "skill.save", skill: { ...newSkill(), name: text.name, description: text.description.slice(0, 500), instructions: text.instructions, source: "imported", ...(text.files?.length ? { files: text.files } : {}) } }), setError))) return;
   };
   const left = found?.skills.filter((s) => !has(s.name)) ?? [];
   return (

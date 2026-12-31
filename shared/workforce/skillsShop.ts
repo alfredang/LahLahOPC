@@ -4,6 +4,7 @@ import { SKILL_TEXT_MAX, readSkillFile, type SkillText } from "./library";
 import type { ToolDef } from "./providers";
 
 /** A refusal with words for the CEO or the agent. */
+import type { SkillFile } from "./types";
 export class ShopProblem extends Error {}
 export interface SkillSource { owner: string; repo: string; /** The one skill that was named. */ skill?: string }
 /** What was found: where it is from, in words, and the skills. */
@@ -11,17 +12,21 @@ export interface FoundSkills { from: string; skills: SkillText[] }
 
 export const SHOP_MAX_BYTES = 30 * 1024 * 1024;
 export const SHOP_SECONDS = 20;
-export const SHOP_LIST_MAX = 50;
+export const SHOP_LIST_MAX = 300;
+/** The text files kept with a skill: how many, how long each, and how long together. */
+export const SKILL_FILES_MAX = 40, SKILL_FILE_TEXT_MAX = 100_000, SKILL_FILES_TEXT_MAX = 600_000;
+const TEXT_FILE = /\.(md|mdx|txt|json|ya?ml|csv|tsv|html?|css|xml|svg|toml|js|mjs|cjs|ts|tsx|jsx|py|sh|rb|go|sql)$/i;
+export const FILES_HINT = (paths: string[]) => `Files of this skill, as text (open one with skill_read and \`file\`; a script in them is to read, it is never run): ${paths.join(", ")}`;
 export const SKILL_FILE_MAX = 1_000_000;
 export const SOURCE_HELP = "Give a skill as owner/repo, a skills.sh or GitHub link, or the npx skills add line.";
 export const SHOP_OFFLINE = "GitHub could not be reached. Check the internet connection and try again.";
 export const SHOP_SLOW = `GitHub did not answer in ${SHOP_SECONDS} seconds. Try again.`;
-export const SHOP_NOTE = "Only the SKILL.md text of each skill is read. Nothing in the repository is run.";
+export const SHOP_NOTE = "Only text is read: each skill's SKILL.md and the text files in its folder. Nothing in the repository is run.";
 export const INSTALL_HINT = "When the CEO asks you to add a skill from skills.sh or GitHub, use skill_install with what they gave you. It asks them first.";
 
 const s = (description: string) => ({ type: "string", description });
 export const SKILL_INSTALL: ToolDef = {
-  name: "skill_install", description: "Add a skill from skills.sh or a public GitHub repository to the company's skills and switch it on for you. Only its SKILL.md text is read; nothing in the repository is run. The CEO is asked first.",
+  name: "skill_install", description: "Add a skill from skills.sh or a public GitHub repository to the company's skills and switch it on for you. Only text is read: its SKILL.md and the text files in its folder. Nothing in the repository is run. The CEO is asked first.",
   schema: { type: "object", required: ["source"], properties: { source: s("What the CEO gave: owner/repo, owner/repo@skill, a skills.sh or GitHub link, or the whole npx skills add line."), skill: s("The skill's name, when the repository has several.") } },
 };
 
@@ -89,7 +94,19 @@ export function skillsIn(zip: ZipFiles, source: SkillSource, only = source.skill
       const text = zip.text(name);
       if (text === null || text.length > SKILL_FILE_MAX) continue;
       const skill = readSkillFile(text.slice(0, SKILL_FILE_MAX), folder);
-      if (!found.some((x) => x.name.toLowerCase() === skill.name.toLowerCase())) found.push({ ...skill, instructions: skill.instructions.slice(0, SKILL_TEXT_MAX), folder });
+      if (found.some((x) => x.name.toLowerCase() === skill.name.toLowerCase())) continue;
+      // The text files beside it: its references and templates. A SKILL.md at the top of the repository has the whole repository beside it, so none are kept.
+      const home = `${parts.slice(0, -1).join("/")}/`, files: SkillFile[] = [];
+      let room = SKILL_FILES_TEXT_MAX;
+      for (const other of parts.length > 2 ? zip.names.filter((n) => n.startsWith(home)).sort() : []) {
+        const rel = other.slice(home.length);
+        if (files.length >= SKILL_FILES_MAX || !TEXT_FILE.test(rel) || /(^|\/)(SKILL\.md|LICEN[SC]E[^/]*|node_modules\/.*|\.[^/]*)$/i.test(rel) || rel.split("/").includes("..") || (zip.size?.(other) ?? 0) > SKILL_FILE_TEXT_MAX) continue;
+        const body = zip.text(other);
+        if (body === null || !body.trim() || body.length > SKILL_FILE_TEXT_MAX || body.length > room || body.includes("\u0000")) continue;
+        room -= body.length;
+        files.push({ path: rel, text: body });
+      }
+      found.push({ ...skill, instructions: skill.instructions.slice(0, SKILL_TEXT_MAX), ...(files.length ? { files } : {}), folder });
     } catch {
       // A SKILL.md that cannot be read is left out.
     }

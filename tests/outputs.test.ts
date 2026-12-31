@@ -10,7 +10,8 @@ import type { Fit } from "../electron/readable";
 import { FADE, inOrder, makeDeck, withFade } from "../electron/slides";
 import { Engine, SAID_NO, type SubscriptionJob } from "../shared/workforce/engine";
 import { attachedText, opens, type AttachedAt } from "../shared/workforce/files";
-import { NOT_OPENED, WEBM_INSTEAD, about, checkName, cleanText, fitBox, frameAt, frameCount, h264Codec, outputTools, pageOf, pictureSize, picturesIn, readDeck, readFilm, readPage, videoBitrate, withPictures } from "../shared/workforce/outputs";
+import { LINK_HELP, PAGE_OPEN, readLink, NOT_OPENED, WEBM_INSTEAD, about, checkName, cleanText, fitBox, frameAt, frameCount, h264Codec, outputTools, pageOf, pictureSize, picturesIn, readDeck, readFilm, readPage, videoBitrate, withPictures } from "../shared/workforce/outputs";
+import { NOT_SAID, NOT_SAID_SILENT, NO_SOUND, RATE, mix, music, pcm16, readWav, toRate, trimmed, voiceSeconds, voiceStarts, wordCount } from "../shared/workforce/sound";
 import type { Ask } from "../shared/workforce/types";
 import { fakeHost, say, serve, systemOf, toolCall, toolMessages, trio, type Stub } from "./stub";
 
@@ -54,6 +55,11 @@ describe("what a tool is given (the vectors of spec section 58)", () => {
     for (const seconds of [0.5, 16, "long"]) expect(() => readFilm({ scenes: [{ html: "a", seconds: 2 }, { html: "b", seconds }] }), String(seconds)).toThrow("Scene 2: a scene lasts from 1 to 15 seconds.");
     expect(() => readFilm({ scenes: Array.from({ length: 7 }, () => ({ html: "a", seconds: 15 })) })).toThrow("A video is at most 90 seconds long: these scenes add up to 105.");
     expect(readFilm({ scenes: [{ html: "a", seconds: 2.04 }] }).scenes[0].seconds).toBe(2);
+    expect(readFilm({ scenes: [{ html: "a", seconds: 2 }] })).toMatchObject({ music: "calm", scenes: [{ voice: "" }] });
+    expect(readFilm({ scenes: [{ html: "a", seconds: 5, voice: "  Cold brew,\nmeet gula melaka. " }], music: "Upbeat" })).toMatchObject({ music: "upbeat", scenes: [{ voice: "Cold brew, meet gula melaka." }] });
+    expect(() => readFilm({ scenes: [{ html: "a", seconds: 2 }], music: "jazz" })).toThrow("The music is calm, upbeat or none.");
+    expect(() => readFilm({ scenes: [{ html: "a", seconds: 3 }, { html: "b", seconds: 3, voice: "one two three four five six seven eight nine ten eleven twelve" }] })).toThrow("Scene 2: its words take about 5.9 seconds to say. Give the scene 5.9 seconds or more, or fewer words.");
+    expect(() => readFilm({ scenes: [{ html: "a", seconds: 15, voice: "x".repeat(401) }] })).toThrow("Scene 1: the words are at most 400 characters.");
   });
   it("what the CEO is shown, and what the answer says", () => {
     expect(about({ kind: "slides", deck: readDeck({ title: "Kopi Kaki launch", slides: [slide("a"), slide("b"), slide("c")] }) })).toEqual({ ask: "A deck of 4 slides: Kopi Kaki launch", said: "4 slides" });
@@ -158,10 +164,22 @@ const drawn: { html: string; width: number; height: number }[] = [], opened: str
 let webm = false;
 const render = {
   picture: async (html: string, width: number, height: number) => { drawn.push({ html, width, height }); return PNG; },
-  video: async (stills: Buffer[], seconds: number[]) => ({ bytes: Buffer.from(`video ${stills.length} ${seconds.join("+")}`), webm }),
+  video: async (stills: Buffer[], seconds: number[], _w?: number, _h?: number, sound?: Int16Array) => { heard.push(sound ? sound.length : 0); return { bytes: Buffer.from(`video ${stills.length} ${seconds.join("+")}`), webm, sound: sound && !deaf ? "aac" as const : null }; },
 };
+/** What the fake video maker was given as sound, in samples; and a computer that encodes no sound, or has no voice. */
+const heard: number[] = [];
+let deaf = false, mute = false;
+const wav = (seconds: number, rate = 22_050) => {
+  const n = Math.round(seconds * rate), b = Buffer.alloc(44 + n * 2);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(8000 * Math.sin(i / 7)), 44 + i * 2);
+  return b;
+};
+const said: string[] = [];
+const speak = async (words: string) => { if (mute) throw new Error("no voice"); said.push(words); return wav(1); };
 const chat = (more: { render?: typeof render | null; open?: boolean } = {}) => {
-  const files = new ChatFiles({ dir: path.join(root, "data", "company"), data: path.join(root, "data"), fit, changed: () => {}, ...(more.render === null ? {} : { render }), ...(more.open === false ? {} : { open: async (file: string) => void opened.push(file) }) });
+  const files = new ChatFiles({ dir: path.join(root, "data", "company"), data: path.join(root, "data"), fit, changed: () => {}, speak, ...(more.render === null ? {} : { render }), ...(more.open === false ? {} : { open: async (file: string) => void opened.push(file) }) });
   files.add([lab]);
   return files;
 };
@@ -191,7 +209,8 @@ describe("the disk", () => {
     expect(await space.make!("outputs/social/post.png", { kind: "picture", page: readPage({ html: "<h1>Kopi</h1>" }) }, never)).toEqual({ name: "kopi-kaki/outputs/social/post.png", text: "Saved kopi-kaki/outputs/social/post.png (1080 × 1080, 70 B)." });
     expect(fs.readFileSync(path.join(lab, "outputs/social/post.png")).equals(PNG)).toBe(true);
     const video = await space.make!("outputs/video/launch.mp4", { kind: "video", film: readFilm({ scenes: [{ html: "<h1>A</h1>", seconds: 2 }, { html: "<h1>B</h1>", seconds: 3 }], width: 720, height: 1280 }) }, never);
-    expect(video).toEqual({ name: "kopi-kaki/outputs/video/launch.mp4", text: "Saved kopi-kaki/outputs/video/launch.mp4 (720 × 1280, 5 seconds, 11 B)." });
+    expect(video).toEqual({ name: "kopi-kaki/outputs/video/launch.mp4", text: "Saved kopi-kaki/outputs/video/launch.mp4 (720 × 1280, 5 seconds, with music, 11 B)." });
+    expect(heard.at(-1)).toBe(5 * 48_000 * 2);
     expect(fs.readFileSync(path.join(lab, "outputs/video/launch.mp4"), "utf8")).toBe("video 2 2+3");
     expect(drawn.map((d) => [d.width, d.height])).toEqual([[1080, 1080], [720, 1280], [720, 1280]]);
     expect(drawn[0].html).toContain("<body><h1>Kopi</h1></body>");
@@ -228,12 +247,26 @@ describe("the disk", () => {
     expect(await space.make!("post.png", page, never)).toMatchObject({ text: "Replaced kopi-kaki/post.png (1080 × 1080, 70 B)." });
     expect(asked).toEqual(["kopi-kaki/post.png", "kopi-kaki/post.png"]);
   });
+  it("a video has the words of its scenes over music, and says so when it has less", async () => {
+    const space = chat().space(), film = (music?: string, voice = "Kopi Kaki opens on the first of February.") => ({ kind: "video" as const, film: readFilm({ scenes: [{ html: "a", seconds: 5, voice }, { html: "b", seconds: 2 }], ...(music ? { music } : {}) }) });
+    expect(await space.make!("a.mp4", film(), never)).toMatchObject({ text: "Saved kopi-kaki/a.mp4 (1080 × 1920, 7 seconds, with a voice, 11 B)." });
+    expect(said).toEqual(["Kopi Kaki opens on the first of February."]);
+    expect(heard.at(-1)).toBe(7 * 48_000 * 2);
+    expect(await space.make!("b.mp4", film("none", ""), never)).toMatchObject({ text: "Saved kopi-kaki/b.mp4 (1080 × 1920, 7 seconds, without sound, 11 B)." });
+    expect(heard.at(-1)).toBe(0);
+    mute = true;
+    expect(await space.make!("c.mp4", film(), never)).toMatchObject({ text: `${NOT_SAID} Saved kopi-kaki/c.mp4 (1080 × 1920, 7 seconds, with music, 11 B).` });
+    expect(await space.make!("d.mp4", film("none"), never)).toMatchObject({ text: `${NOT_SAID_SILENT} Saved kopi-kaki/d.mp4 (1080 × 1920, 7 seconds, without sound, 11 B).` });
+    mute = false; deaf = true;
+    expect(await space.make!("e.mp4", film(), never)).toMatchObject({ text: `${NO_SOUND} Saved kopi-kaki/e.mp4 (1080 × 1920, 7 seconds, without sound, 11 B).` });
+    deaf = false;
+  });
   it("a computer without H.264 makes a WebM file with the same name, and says so", async () => {
     webm = true;
     put("launch.webm", "mine");
     const space = chat().space(), film = { kind: "video" as const, film: readFilm({ scenes: [{ html: "a", seconds: 1 }] }) }, asked: string[] = [];
     const made = await space.make!("launch.mp4", film, async (name) => { asked.push(name); return "yes"; });
-    expect(made).toEqual({ name: "kopi-kaki/launch.webm", text: `${WEBM_INSTEAD} Replaced kopi-kaki/launch.webm (1080 × 1920, 1 seconds, 9 B).` });
+    expect(made).toEqual({ name: "kopi-kaki/launch.webm", text: `${WEBM_INSTEAD} Replaced kopi-kaki/launch.webm (1080 × 1920, 1 seconds, with music, 9 B).` });
     expect(asked).toEqual(["kopi-kaki/launch.webm"]);
     expect(fs.existsSync(path.join(lab, "launch.mp4"))).toBe(false);
   });
@@ -261,6 +294,27 @@ describe("the disk", () => {
 describe("a chat that makes things", () => {
   const provider = async (handler: Parameters<typeof serve>[0]) => { const s = await serve(handler); stubs.push(s); return s; };
   const toolsOf = (req: { body: any }): string[] => req.body.tools.map((t: any) => t.function.name);
+  it("opens a page on the web when the CEO says yes, and only for the agent the CEO wrote to", async () => {
+    const { team, atlas } = trio(), went: string[] = [], asks: any[] = [];
+    const calls = [toolCall("page_open", { url: "linkedin.com/feed" }), toolCall("page_open", { url: "http://example.com" })];
+    const stub = await provider((req) => ({ json: calls[toolMessages(req).length] ?? say("Done.") }));
+    let answer: "yes" | "no" = "yes";
+    const host = fakeHost(team, stub.url, { ask: async (a) => { asks.push(a); return answer; }, openLink: async (url) => void went.push(url) });
+    const run = await new Engine(host).start(atlas.id, "Open LinkedIn", "chat", { direct: true }).done;
+    expect(went).toEqual(["https://linkedin.com/feed"]);
+    expect(asks).toEqual([{ runId: run.id, agent: "Atlas", connectorId: "", connector: "the browser", tool: "page_open", visits: "linkedin.com", details: [{ name: "The page", value: "https://linkedin.com/feed" }] }]);
+    expect(toolMessages(stub.seen.at(-1)!).map((m) => m.content)).toEqual(["Opened https://linkedin.com/feed in the browser.", LINK_HELP]);
+    expect(toolsOf(stub.seen[0])).toContain("page_open");
+    answer = "no";
+    const no = await provider((req) => ({ json: toolMessages(req).length ? say("Ok.") : calls[0] }));
+    host.provider = (id) => ({ apiKey: host.keys[id] ?? null, baseUrl: id === "anthropic" ? no.url : `${no.url}/v1` });
+    await new Engine(host).start(atlas.id, "Open LinkedIn", "chat", { direct: true }).done;
+    expect(went).toHaveLength(1);
+    const plain = await provider(() => ({ json: say("Ok.") }));
+    const fresh = trio();
+    await new Engine(fakeHost(fresh.team, plain.url)).start(fresh.atlas.id, "Hello", "chat", { direct: true }).done;
+    expect(toolsOf(plain.seen[0])).not.toContain("page_open");
+  });
   it("makes a deck, a picture and a video, opens one, and keeps what was saved on the run", async () => {
     const { team, atlas } = trio();
     const replies = [
@@ -348,5 +402,72 @@ describe("a chat that makes things", () => {
     expect(asks).toMatchObject([{ agent: "Atlas", tool: "picture_write", replaces: "kopi-kaki/post.png", details: [{ name: "kopi-kaki/post.png", value: "A picture of 1080 × 1080 pixels" }] }]);
     expect(run.saved).toBeUndefined();
     expect(fs.readFileSync(path.join(lab, "post.png"), "utf8")).toBe("mine");
+  });
+});
+
+describe("the sound of a video", () => {
+  const peakOf = (x: Float32Array) => x.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+  const tone = (seconds: number) => Float32Array.from({ length: Math.round(seconds * RATE) }, (_, i) => 0.5 * Math.sin(i / 9));
+  it("works out how long words take", () => {
+    expect(wordCount("Cold brew, meet gula melaka.")).toBe(5);
+    expect(wordCount("冷萃咖啡")).toBe(2);
+    expect(voiceSeconds("one two three four five six seven eight nine ten")).toBe(5);
+    expect(voiceSeconds("Hi")).toBe(1.1);
+  });
+  it("reads a WAV file, of one channel or two, and refuses what is not one", () => {
+    const b = Buffer.alloc(44 + 8);
+    b.write("RIFF", 0); b.writeUInt32LE(44, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(8000, 24); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(8, 40);
+    [16384, 0, -32768, -32768].forEach((v, i) => b.writeInt16LE(v, 44 + i * 2));
+    const read = readWav(b);
+    expect(read.rate).toBe(8000);
+    expect([...read.samples]).toEqual([0.25, -1]);
+    expect(() => readWav(Buffer.from("not a wav file, but long enough to be looked at twice over"))).toThrow("Not a WAV file.");
+    b.writeUInt16LE(8, 34);
+    expect(() => readWav(b)).toThrow("This kind of WAV file is not read.");
+  });
+  it("changes the rate, and takes the silence off", () => {
+    expect(toRate(new Float32Array([0, 1]), 24_000)).toHaveLength(4);
+    expect([...toRate(new Float32Array([0, 1, 0]), 24_000).slice(0, 3)]).toEqual([0, 0.5, 1]);
+    const cut = trimmed(new Float32Array([0, 0, 0.2, -0.45, 0.1, 0, 0]));
+    expect(cut).toHaveLength(3);
+    expect(Math.max(...[...cut].map(Math.abs))).toBeCloseTo(0.9, 6);
+  });
+  it("makes music that is heard, and none when none is asked for", () => {
+    for (const kind of ["calm", "upbeat"] as const) {
+      const m = music(kind, 4), peak = peakOf(m);
+      expect(m).toHaveLength(4 * RATE);
+      expect(peak, kind).toBeGreaterThan(0.2);
+      expect(peak, kind).toBeLessThan(1.6);
+    }
+    expect(music("calm", 2)).toEqual(music("calm", 2));
+    expect(peakOf(music("none", 1))).toBe(0);
+  });
+  it("starts each scene's words a breath after the scene, and never over the words before", () => {
+    expect(voiceStarts([4, 4], [{ scene: 0, samples: tone(2) }, { scene: 1, samples: tone(1) }])).toEqual([0.3, 4.3]);
+    const late = voiceStarts([2, 4], [{ scene: 0, samples: tone(3) }, { scene: 1, samples: tone(1) }]);
+    expect(late[1]).toBeCloseTo(3.45, 6);
+  });
+  it("mixes the words over quieter music, fades out, and never clips", () => {
+    const rms = (x: Float32Array, from: number, to: number) => Math.sqrt(x.slice(Math.round(from * RATE), Math.round(to * RATE)).reduce((a, v) => a + v * v, 0) / ((to - from) * RATE));
+    const alone = mix([6], "calm", []), both = mix([6], "calm", [{ scene: 0, samples: tone(2) }]), silent = mix([3], "none", []);
+    expect(alone).toHaveLength(6 * RATE);
+    expect(rms(both, 1, 2)).toBeGreaterThan(2 * rms(alone, 1, 2));
+    expect(rms(both, 3.5, 4.5)).toBeCloseTo(rms(alone, 3.5, 4.5), 2);
+    expect(Math.abs(alone[alone.length - 1])).toBeLessThan(0.001);
+    expect(peakOf(both)).toBeLessThanOrEqual(1);
+    expect(peakOf(silent)).toBe(0);
+    const out = pcm16(new Float32Array([0, 1, -1, 0.5]));
+    expect([...out]).toEqual([0, 0, 32767, 32767, -32767, -32767, 16384, 16384]);
+  });
+});
+
+describe("a page on the web", () => {
+  it("takes an https address, with or without https:// in front, and nothing else", () => {
+    expect(readLink("https://www.linkedin.com/feed/")).toBe("https://www.linkedin.com/feed/");
+    expect(readLink(" linkedin.com ")).toBe("https://linkedin.com/");
+    expect(readLink("www.facebook.com/kopikaki?ref=1")).toBe("https://www.facebook.com/kopikaki?ref=1");
+    for (const bad of ["", "http://example.com", "file:///etc/passwd", "javascript:alert(1)", "https://user:pw@example.com", "https://localhost", "https://192.168.1.1/", "https://[::1]/", "two words.com", "x".repeat(2001)]) expect(readLink(bad), bad).toBeNull();
+    expect(PAGE_OPEN.name).toBe("page_open");
+    expect(LINK_HELP).toBe("Give the page as an https address, such as https://www.linkedin.com/.");
   });
 });

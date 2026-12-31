@@ -8,6 +8,7 @@ import {
   type Attached, type AttachedAt, type FileSpace, type Place,
 } from "../shared/workforce/files";
 import { INLINE_MAX, NOT_OPENED, PICTURE_TYPES, WEBM_INSTEAD, about, checkName, pageOf, pictureSize, picturesIn, whatOf, withPictures, type Output, type OutputKind, type Page } from "../shared/workforce/outputs";
+import { NOT_SAID, NOT_SAID_SILENT, NO_SOUND, mix, pcm16, readWav, toRate, trimmed, type Voice } from "../shared/workforce/sound";
 import { readJson, replaceFile, writeAtomic } from "./files";
 import { readable, type Fit } from "./readable";
 import { makeDeck, type SlidePicture } from "./slides";
@@ -34,14 +35,16 @@ export interface ChatFilesDeps {
   data: string;
   fit: Fit;
   changed(): void;
+  /** Says words into a WAV file with the computer's own voice. Without it a video has music only. */
+  speak?: (words: string) => Promise<Buffer>;
   /** Draws a page and puts pictures together as a video (spec section 58). Without it there is no picture_write or video_write. */
-  render?: { picture(html: string, width: number, height: number): Promise<Buffer>; video(stills: Buffer[], seconds: number[], width: number, height: number): Promise<{ bytes: Buffer; webm: boolean }> };
+  render?: { picture(html: string, width: number, height: number): Promise<Buffer>; video(stills: Buffer[], seconds: number[], width: number, height: number, sound?: Int16Array): Promise<{ bytes: Buffer; webm: boolean; sound?: "aac" | "opus" | null }> };
   /** Opens a file with its own app. Without it there is no file_open. */
   open?(file: string): Promise<void>;
 }
 type Replace = (name: string) => Promise<"yes" | "no" | "late">;
 /** The bytes of a new file. `ext` when the file had to be of another kind than its name says. */
-type Made = { bytes: Buffer | string; ext?: string; note?: string };
+type Made = { bytes: Buffer | string; ext?: string; note?: string; /** What is said of the file, in place of what was worked out before it was made. */ about?: string };
 
 export class ChatFiles {
   private list: AttachedAt[] = [];
@@ -293,7 +296,7 @@ export class ChatFiles {
       }
       const stat = await fs.promises.stat(file);
       this.written.set(await fs.promises.realpath(file), this.mark(stat));
-      return { name: shown, text: `${made.note ? `${made.note} ` : ""}${old ? "Replaced" : "Saved"} ${shown} (${about ? `${about}, ` : ""}${sizeText(stat.size)}).` };
+      return { name: shown, text: `${made.note ? `${made.note} ` : ""}${old ? "Replaced" : "Saved"} ${shown} (${made.about ?? about ? `${made.about ?? about}, ` : ""}${sizeText(stat.size)}).` };
     } catch (e) {
       throw code(e) === "EEXIST" || code(e) === "ENOTDIR" ? new FileProblem(`A part of "${name}" is a file, not a folder.`) : trouble(e, name);
     }
@@ -348,8 +351,20 @@ export class ChatFiles {
       if (what.kind === "picture") return { bytes: await render!.picture(await this.whole(attached, what.page), what.page.width, what.page.height) };
       const { scenes, width, height } = what.film, stills: Buffer[] = [];
       for (const scene of scenes) stills.push(await render!.picture(await this.whole(attached, { html: scene.html, width, height }), width, height));
-      const made = await render!.video(stills, scenes.map((x) => x.seconds), width, height);
-      return { bytes: made.bytes, ...(made.webm ? { ext: "webm", note: WEBM_INSTEAD } : {}) };
+      const seconds = scenes.map((x) => x.seconds), notes: string[] = [];
+      // The words of each scene, said by this computer. One that cannot be said leaves the film its music.
+      const voices: Voice[] = [];
+      try {
+        for (const [scene, x] of scenes.entries()) if (x.voice) { if (!this.deps.speak) throw new Error("no voice"); const wav = readWav(await this.deps.speak(x.voice)); voices.push({ scene, samples: trimmed(toRate(wav.samples, wav.rate)) }); }
+      } catch {
+        voices.length = 0;
+        notes.push(what.film.music === "none" ? NOT_SAID_SILENT : NOT_SAID);
+      }
+      const sound = voices.length || what.film.music !== "none" ? pcm16(mix(seconds, what.film.music, voices)) : undefined;
+      const made = await render!.video(stills, seconds, width, height, sound);
+      if (made.webm) notes.unshift(WEBM_INSTEAD);
+      if (sound && !made.sound) notes.push(NO_SOUND);
+      return { bytes: made.bytes, ...(made.webm ? { ext: "webm" } : {}), ...(notes.length ? { note: notes.join(" ") } : {}), about: `${about(what).said}, ${made.sound ? (voices.length ? "with a voice" : "with music") : "without sound"}` };
     };
     return this.put(attached, name, bytes, replace, about(what).said);
   }

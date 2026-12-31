@@ -13,8 +13,8 @@ import { systemPrompt } from "./prompt";
 import { FILES_MODEL_CALLS, FILE_TOOLS, FileProblem, NOTHING_ATTACHED, attachedText, fileTools, type FileSpace, type Picture } from "./files";
 import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
-import { OUTPUT_TOOLS, about, checkName, outputTools, readDeck, readFilm, readPage as readPicture, type Output, type OutputKind } from "./outputs";
-import { ALREADY, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
+import { OUTPUT_TOOLS, about, checkName, outputTools, readDeck, readFilm, readPage as readPicture, type Output, type OutputKind, LINK_HELP, PAGE_OPEN, readLink } from "./outputs";
+import { ALREADY, FILES_HINT, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
@@ -86,6 +86,8 @@ export interface EngineHost {
   subscription?(job: SubscriptionJob): Promise<string>;
   /** The skills in a public GitHub repository (spec section 59). It throws a ShopProblem with the words to say. A host without it has no skill_install. */
   findSkills?(source: SkillSource): Promise<FoundSkills>;
+  /** Opens an https page in the CEO's browser (spec section 58). Without it there is no page_open. */
+  openLink?(url: string): Promise<void>;
   deviceName: string;
   appVersion: string;
 }
@@ -158,7 +160,7 @@ export const TOOL_DEFS = {
   board_update: { name: "board_update", description: "Update a card: add a comment, change its status (todo, blocked or review) or assign it.", schema: schema({ card: s("The card's id (the first 8 characters are enough)."), status: s("todo, blocked or review."), assignee: s("The name or id of a team member."), comment: s("A progress note.") }, ["card"]) },
   planner_list: { name: "planner_list", description: "Read the planner: open to-dos and the coming appointments. An item that belongs to a project has its name in `project`.", schema: schema({ days: { type: "integer", description: "How many days of appointments to include (default 7, at most 60)." } }, []) },
   planner_add: { name: "planner_add", description: "Add a to-do or an appointment to the planner. `project` is optional: the name of the project the item belongs to; a name no project has yet creates the project.", schema: schema({ title: s("What it is."), kind: { type: "string", enum: ["task", "appointment"] }, date: s("Local time as yyyy-MM-dd or yyyy-MM-dd HH:mm. An appointment needs one."), project: s("The project's name.") }, ["title", "kind"]) },
-  skill_read: { name: "skill_read", description: "Open one of your skills and get its instructions.", schema: schema({ name: s("The skill's name.") }, ["name"]) },
+  skill_read: { name: "skill_read", description: "Open one of your skills and get its instructions. A skill from skills.sh may have files: name one as `file` to read it.", schema: schema({ name: s("The skill's name."), file: s("One of the skill's files, as its instructions list them, such as references/guide.md.") }, ["name"]) },
   ontology_read: { name: "ontology_read", description: "Open one page of the company ontology: the company described in pages.", schema: schema({ title: s("The page's title.") }, ["title"]) },
   ontology_search: { name: "ontology_search", description: "Search every page of the company ontology by words. Returns up to 5 passages that match best, each with the title of its page.", schema: schema({ query: s("The words to look for.") }, ["query"]) },
   knowledge_read: { name: "knowledge_read", description: "Open one text of your knowledge base.", schema: schema({ title: s("The text's title or id.") }, ["title"]) },
@@ -456,6 +458,16 @@ export class Engine {
     if (tree.files) this.fileTools(add, run, member, tree.files, tree.top ?? run, depth === 0 && tree.fromOwner);
     this.memoryTools(add, member, depth, tree);
     if (this.mayInstall(depth, tree)) add(SKILL_INSTALL, "tool", (i) => this.installSkill(run, member, i));
+    // Only the agent the CEO wrote to opens a page on the web, and the CEO says yes to each one.
+    if (depth === 0 && tree.fromOwner && !tree.reviewing && this.host.openLink) add(PAGE_OPEN, "tool", async (i) => {
+      const url = readLink(i.url);
+      if (!url) return err(LINK_HELP);
+      this.step(run, "note", `Waits for your yes: open ${cut(url, 120)}`, "");
+      const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: "", connector: "the browser", tool: PAGE_OPEN.name, details: [{ name: "The page", value: cut(url, 1000) }], visits: new URL(url).hostname });
+      if (answer !== "yes") return err(answer === "no" ? SAID_NO : NO_ANSWER);
+      await this.host.openLink!(url);
+      return { ...ok(`Opened ${url} in the browser.`), title: `Opened ${cut(new URL(url).hostname, 120)}` };
+    });
     // The agent says where it is only when there is more than one step to be at (spec section 40).
     if ((run.flow?.length ?? 0) > 1) add(stepTool(run.flow!.length), "note", (i) => {
       const note = text(i.note), done = stepReport(run.flow!, Number(i.step), text(i.status), note, iso(this.host.now()));
@@ -591,6 +603,7 @@ export class Engine {
     const team = this.host.team(), old = team.skills.find(same), now = iso(this.host.now());
     if (old && (old.source !== "imported" || old.learnedBy)) return err(ALREADY(old.name));
     const skill: Skill = { ...(old ?? newSkill()), name: old?.name ?? one.name, description: cut(one.description, 500), instructions: one.instructions, source: "imported", updatedAt: now };
+    if (one.files?.length) skill.files = one.files; else delete skill.files;
     this.host.setTeam({
       ...team, skills: old ? team.skills.map((x) => (x.id === old.id ? skill : x)) : [...team.skills, skill],
       members: team.members.map((m) => (m.id === member.id && !m.skillIds.includes(skill.id) ? { ...m, skillIds: [...m.skillIds, skill.id], updatedAt: now } : m)),
@@ -671,7 +684,11 @@ export class Engine {
     add(TOOL_DEFS.skill_read, "tool", (i) => {
       const team = this.host.team(), mine = me(team).skillIds.flatMap((id) => team.skills.find((x) => x.id === id) ?? []);
       const skill = mine.find((x) => x.name.trim().toLowerCase() === text(i.name).toLowerCase());
-      return skill ? ok(skill.instructions) : err(mine.length ? `No skill with that name. You have: ${mine.map((x) => x.name).join(", ")}.` : "You have no skills yet.");
+      if (!skill) return err(mine.length ? `No skill with that name. You have: ${mine.map((x) => x.name).join(", ")}.` : "You have no skills yet.");
+      const files = skill.files ?? [], want = text(i.file).replace(/^\.?\//, "");
+      if (!want) return ok(files.length ? `${skill.instructions}\n\n${FILES_HINT(files.map((f) => f.path))}` : skill.instructions);
+      const file = files.find((f) => f.path === want) ?? files.find((f) => f.path.toLowerCase() === want.toLowerCase()) ?? files.find((f) => f.path.toLowerCase().endsWith(`/${want.toLowerCase()}`));
+      return file ? ok(file.text) : err(files.length ? `${skill.name} has no file called ${want}. It has: ${files.map((f) => f.path).join(", ")}.` : `${skill.name} has no files: its instructions are all of it.`);
     });
     add(TOOL_DEFS.skill_save, "note", (i) => {
       if (!tree.mayLearn) return err("A skill can only be saved in work the CEO started.");

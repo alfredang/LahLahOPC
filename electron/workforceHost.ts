@@ -67,6 +67,8 @@ export interface HostDeps {
   chatFiles?: ChatFiles;
   /** Another address for the zip of a repository (spec section 59), for tests. */
   skillsApi?: string;
+  /** Opens an https page in the browser of the person at this computer. */
+  openLink?: (url: string) => Promise<void>;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -124,6 +126,7 @@ export class WorkforceHost {
       ...(deps.subscriptions ? { subscription: (job: SubscriptionJob) => this.onSubscription(job) } : {}),
       allRuns: () => store.runs,
       findSkills: (source) => findSkills(source, deps.fetch, deps.skillsApi),
+      ...(deps.openLink ? { openLink: deps.openLink } : {}),
       fetch: deps.fetch,
       now: () => new Date(),
       deviceName: deps.deviceName,
@@ -582,7 +585,7 @@ export class WorkforceHost {
     const one = this.asks.get(id);
     if (!one) return;
     // Replacing a file and adding a skill are asked each time.
-    if (answer !== "always" || one.ask.replaces || one.ask.installs) return one.settle(answer === "once" ? "yes" : "no");
+    if (answer !== "always" || one.ask.replaces || one.ask.installs || one.ask.visits) return one.settle(answer === "once" ? "yes" : "no");
     const { connectorId, tool } = one.ask;
     const { allowedTools } = this.deps.store.device;
     this.saveDevice({ allowedTools: { ...allowedTools, [connectorId]: [...new Set([...(allowedTools[connectorId] ?? []), tool])] } });

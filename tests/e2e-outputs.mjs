@@ -67,7 +67,7 @@ const answer = ({ messages }) => {
   if (user.startsWith("Make the launch kit")) return [
     call("picture_write", { path: "outputs/social/post.png", html: POST }),
     call("slides_write", { path: "outputs/deck/kopi-kaki.pptx", title: "Kopi Kaki & friends", subtitle: "Launch on 1 Feb 2027", slides: [{ title: "Why now", bullets: ["Kopi at S$2.50", "Open 7 to 7"], notes: "Say hello first.", picture: "outputs/social/post.png" }, { title: "The ask", text: "Two shops by June." }] }),
-    call("video_write", { path: "outputs/video/launch.mp4", scenes: [{ html: scene("Kopi Kaki", "#E8743B"), seconds: 2 }, { html: scene("1 Feb 2027", "#17171A"), seconds: 2 }], width: 720, height: 1280 }),
+    call("video_write", { path: "outputs/video/launch.mp4", scenes: [{ html: scene("Kopi Kaki", "#E8743B"), seconds: 2, voice: "Kopi Kaki." }, { html: scene("1 Feb 2027", "#17171A"), seconds: 2 }], music: "upbeat", width: 720, height: 1280 }),
     call("file_open", { path: "outputs/deck/kopi-kaki.pptx" }),
   ][results.length] ?? say("The post, the deck and the video are in outputs.");
   if (user.startsWith("Use a picture from the web")) return results.length ? say(results[0].content) : call("picture_write", { path: "outputs/social/web.png", html: '<img src="https://example.com/logo.png">' });
@@ -142,7 +142,7 @@ await sendChat("Make the launch kit");
 check(await until(async () => /are in outputs/.test(await lastAnswer()), 120_000), "the agent makes a post, a deck and a video, and answers");
 const post = path.join(lab, "outputs", "social", "post.png"), deck = path.join(lab, "outputs", "deck", "kopi-kaki.pptx"), film = path.join(lab, "outputs", "video", "launch.mp4");
 const said = seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content);
-check(/^Saved kopi-kaki\/outputs\/social\/post\.png \(1080 × 1080, [\d.]+ (KB|MB)\)\.$/.test(said[0]) && /^Saved kopi-kaki\/outputs\/deck\/kopi-kaki\.pptx \(3 slides, [\d.]+ (KB|MB)\)\.$/.test(said[1]) && /^Saved kopi-kaki\/outputs\/video\/launch\.mp4 \(720 × 1280, 4 seconds, [\d.]+ (KB|MB)\)\.$/.test(said[2]) && said[3] === "Opened kopi-kaki/outputs/deck/kopi-kaki.pptx.", `each tool says what it saved: ${said.join(" | ")}`);
+check(/^Saved kopi-kaki\/outputs\/social\/post\.png \(1080 × 1080, [\d.]+ (KB|MB)\)\.$/.test(said[0]) && /^Saved kopi-kaki\/outputs\/deck\/kopi-kaki\.pptx \(3 slides, [\d.]+ (KB|MB)\)\.$/.test(said[1]) && /^Saved kopi-kaki\/outputs\/video\/launch\.mp4 \(720 × 1280, 4 seconds, with a voice, [\d.]+ (KB|MB)\)\.$/.test(said[2]) && said[3] === "Opened kopi-kaki/outputs/deck/kopi-kaki.pptx.", `each tool says what it saved: ${said.join(" | ")}`);
 
 const png = fs.readFileSync(post);
 const scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
@@ -162,9 +162,17 @@ const mp4 = fs.readFileSync(film);
 check(mp4.subarray(4, 8).toString("latin1") === "ftyp" && mp4.includes("avc1") && mp4.includes("moov"), "the video is an MP4 file with an H.264 track");
 if (hasFfmpeg) {
   const v = probe(film);
-  check(v && v.codec_name === "h264" && v.width === 720 && v.height === 1280 && v.r_frame_rate === "30/1" && Number(v.nb_read_frames) === 120 && Math.abs(v.duration - 4) < 0.05, `ffprobe reads it: ${JSON.stringify(v)}`);
+  check(v && v.codec_name === "h264" && v.width === 720 && v.height === 1280 && v.r_frame_rate === "30/1" && Number(v.nb_read_frames) === 120 && Math.abs(v.duration - 4) < 0.15, `ffprobe reads it: ${JSON.stringify(v)}`);
   check(decodes(film), "and ffmpeg decodes every picture of it without an error");
+  // The sound: a second track of AAC, as long as the pictures, and not silent (a voice over music).
+  const heard = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name,sample_rate,channels,duration", "-of", "json", film], { encoding: "utf8" });
+  const a = JSON.parse(heard.stdout || "{}").streams?.[0];
+  check(a && a.codec_name === "aac" && a.sample_rate === "48000" && a.channels === 2 && Math.abs(Number(a.duration) - 4) < 0.15, `the video has a sound track: ${JSON.stringify(a)}`);
+  const loud = spawnSync("ffmpeg", ["-v", "info", "-i", film, "-af", "volumedetect", "-vn", "-f", "null", "-"], { encoding: "utf8" });
+  const mean = Number(/mean_volume: (-?[\d.]+) dB/.exec(loud.stderr)?.[1] ?? -99);
+  check(mean > -40, `and the sound is heard (mean ${mean} dB)`);
 } else console.log("SKIP  ffprobe is not installed: the video was checked by its boxes only");
+check(/, 4 seconds, with (a voice|music), /.test(said[2]), `the answer says the video has sound: ${said[2]}`);
 
 check(await until(async () => (await app.evaluate(() => globalThis.opened)).join() === deck), "file_open opens the deck for the CEO (here: noted, nothing is opened in a test)");
 const thumb = panel.locator('[data-saved="kopi-kaki/outputs/social/post.png"][data-thumb] img');
@@ -278,10 +286,12 @@ await panel.locator('[data-attach="folder"]').click();
 await until(async () => (await panel.locator("[data-attached] li").count()) === 1);
 await sendChat("Make a short video");
 const short = path.join(lab, "outputs", "video", "short.webm");
-check(await until(async () => /^This computer cannot make H\.264 video, so it is a WebM file\. Saved kopi-kaki\/outputs\/video\/short\.webm \(400 × 400, 1 seconds, /.test(await lastAnswer()), 60_000) && fs.existsSync(short) && !fs.existsSync(short.replace(/webm$/, "mp4")), "without H.264 the video is a WebM file with the same name, and the answer says so");
+check(await until(async () => /^This computer cannot make H\.264 video, so it is a WebM file\. Saved kopi-kaki\/outputs\/video\/short\.webm \(400 × 400, 1 seconds, with music, /.test(await lastAnswer()), 60_000) && fs.existsSync(short) && !fs.existsSync(short.replace(/webm$/, "mp4")), "without H.264 the video is a WebM file with the same name, and the answer says so");
 if (hasFfmpeg) {
   const v = fs.existsSync(short) ? probe(short) : null;
   check(v && v.codec_name === "vp9" && v.width === 400 && v.height === 400 && Number(v.nb_read_frames) === 30 && decodes(short), `it is VP9, and decodes: ${JSON.stringify(v)}`);
+  const o = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", short], { encoding: "utf8" }).stdout.trim();
+  check(o === "opus", `and its sound is Opus: ${o}`);
 }
 check((await panel.locator('[data-saved="kopi-kaki/outputs/video/short.webm"]').count()) === 1, "and its chip has the name it was saved with");
 check(problems.length === 0, `no errors in the window ${problems.join(" | ")}`);

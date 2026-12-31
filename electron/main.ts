@@ -20,6 +20,7 @@ import { sampleInfo } from "../shared/workforce/templates";
 import { FileProblem, PICTURE_SIDE } from "../shared/workforce/files";
 import { ChatFiles } from "./chatFiles";
 import { Renderer } from "./render";
+import { speak } from "./speech";
 import { Companies } from "./companies";
 import type { Fit } from "./readable";
 import type { Result } from "../shared/bridge";
@@ -292,7 +293,7 @@ if (!app.requestSingleInstanceLock()) {
       if (QUIET) return noted(file);
       if (await shell.openPath(file)) shell.showItemInFolder(file);
     };
-    const chatFiles: ChatFiles = new ChatFiles({ dir: userData, data: app.getPath("userData"), fit: fitPicture, changed: () => workforce?.sendAttached(), render, open: openFile });
+    const chatFiles: ChatFiles = new ChatFiles({ dir: userData, data: app.getPath("userData"), fit: fitPicture, changed: () => workforce?.sendAttached(), render, speak, open: openFile });
     workforce = new WorkforceHost({
       store: workforceStore,
       chatFiles,
@@ -306,6 +307,8 @@ if (!app.requestSingleInstanceLock()) {
       fetch: agentFetch,
       // Tests only: the app that people install talks to the real ones.
       chatApi: app.isPackaged ? undefined : (JSON.parse(process.env.LAHLAH_OPC_CHAT_API ?? "{}") as object),
+      // A quiet run never opens a browser on the screen of the person who works on this computer.
+      openLink: async (url: string) => { if (QUIET) return noted(url); if (isHttps(url)) await shell.openExternal(url); },
       skillsApi: app.isPackaged ? undefined : process.env.LAHLAH_OPC_SKILLS_API || undefined,
       signalCli: app.isPackaged || !process.env.LAHLAH_OPC_SIGNAL_CLI ? undefined : (JSON.parse(process.env.LAHLAH_OPC_SIGNAL_CLI) as string[]),
       whatsApp: whatsAppLine,

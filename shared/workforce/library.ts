@@ -2,7 +2,7 @@
 import library from "./library.json";
 import type { Member, Skill, Team } from "./types";
 
-export type SkillText = Pick<Skill, "name" | "description" | "instructions">;
+export type SkillText = Pick<Skill, "name" | "description" | "instructions" | "files">;
 export const LIBRARY: (SkillText & { id: string })[] = library;
 export const SKILL_TEXT_MAX = 40_000;
 

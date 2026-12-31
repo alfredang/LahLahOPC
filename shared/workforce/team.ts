@@ -145,10 +145,11 @@ function readCard(raw: Obj): Card {
 }
 
 /** `source`, `learnedBy` and `locked` are left out when they say nothing. */
-function readSkill({ source, learnedBy, locked, ...s }: Obj): Skill {
+function readSkill({ source, learnedBy, locked, files, ...s }: Obj): Skill {
+  const kept = (Array.isArray(files) ? files : []).flatMap((f) => (f && typeof f === "object" && str((f as Obj).path) && typeof (f as Obj).text === "string" ? [{ path: str((f as Obj).path), text: (f as Obj).text as string }] : [])).slice(0, 40);
   return {
     ...s, id: s.id, name: str(s.name), description: str(s.description), instructions: str(s.instructions), updatedAt: str(s.updatedAt) || iso(),
-    ...(source === "library" || source === "imported" ? { source } : {}), ...(str(learnedBy) ? { learnedBy } : {}), ...(locked === true ? { locked } : {}),
+    ...(source === "library" || source === "imported" ? { source } : {}), ...(str(learnedBy) ? { learnedBy } : {}), ...(locked === true ? { locked } : {}), ...(kept.length ? { files: kept } : {}),
   };
 }
 
