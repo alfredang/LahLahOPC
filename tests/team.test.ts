@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { WorkforceHost } from "../electron/workforceHost";
 import { WorkforceStore, secretName, trimRuns, type Cipher } from "../electron/workforceStore";
 import { emptyData } from "../shared/planner";
-import { FEATURED, FEATURED_PROVIDERS, MORE_PROVIDERS } from "../shared/workforce/providers";
+import { PROVIDERS } from "../shared/workforce/providers";
 import {
   TeamFileError, addCard, allowedUrl, capCards, cardText, chartProblem, coordinator, deleteMember, duplicateMember, emptyTeam, managersAbove, memberProblem,
   addMemory, newCard, newConnector, newMember, newSchedule, newWebhook, parseTeam, serializeTeam, setManager, starterTeam,
@@ -310,11 +310,8 @@ describe("device-local store", () => {
     for (const bad of [undefined, null, "openai", [], {}, { provider: "openai" }, { provider: "openai", model: 5 }, { provider: "openai", model: " " }, { provider: "gemini", model: "x" }, { provider: "openai", model: "x".repeat(201) }]) {
       expect(readDefaultModel(bad)).toBeNull();
     }
-    expect([FEATURED, FEATURED_PROVIDERS.map((p) => p.keyUrl), MORE_PROVIDERS.map((p) => [p.id, p.keyUrl])]).toEqual([
-      ["anthropic", "openai", "deepseek"],
-      ["https://platform.claude.com/settings/keys", "https://platform.openai.com/api-keys", "https://platform.deepseek.com/api_keys"],
-      [["glm", undefined], ["kimi", undefined], ["openrouter", undefined]],
-    ]);
+    expect(PROVIDERS.map((p) => p.keyUrl)).toHaveLength(6);
+    expect(PROVIDERS.every((p) => /^https:\/\//.test(p.keyUrl ?? ""))).toBe(true);
 
     const dir = tmp();
     const open = () => {

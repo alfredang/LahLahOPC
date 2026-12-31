@@ -293,7 +293,8 @@ export function App() {
         {unfolded("Plugins") && PLUGIN_VIEWS.map(areaRow)}
         </div>
         <div className="version">{versionLabel}</div>
-        {update.status === "ready" && <button className="btn primary update-ready" data-update-ready title={`Version ${update.version} is ready. Restarting stops runs that are still going.`} onClick={() => void window.planner.update.install()}>Restart to update</button>}
+        {update.status === "ready" && <div className="update-note" role="status" data-update-note>New version {update.version} is available.</div>}
+        {update.status === "ready" && <button className="btn primary update-ready" data-update-ready title={`New version ${update.version} is available. Restarting stops runs that are still going.`} onClick={() => void window.planner.update.install()}>Restart to update</button>}
       </nav>
 
       <main>

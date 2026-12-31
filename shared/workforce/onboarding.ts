@@ -4,7 +4,8 @@ import { cut, type Member, type Run, type Team } from "./types";
 
 export const ONBOARDING = "onboarding";
 export const ONBOARDING_NOTE_MAX = 600;
-export const ONBOARDING_PAGE_MAX = 6000;
+/** Pages are given whole. Only when all of them together are longer than this, each is cut to an equal share. */
+export const ONBOARDING_PAGES_MAX = 400_000;
 export const CONFIRM_WORD = "CONFIRMED";
 
 /** What a run started for a stopped agent fails with. */
@@ -12,7 +13,7 @@ export const stoppedAgent = (name: string) => `${name} is stopped. Set it to Act
 export const statusName = (m: Pick<Member, "enabled">) => (m.enabled ? "Active" : "Stopped");
 
 export type OnboardingState = "none" | "running" | "confirmed" | "stale";
-export const ONBOARDING_LABEL: Record<OnboardingState, string> = { none: "Not onboarded", running: "Onboarding…", confirmed: "Confirmed", stale: "Pages changed" };
+export const ONBOARDING_LABEL: Record<OnboardingState, string> = { none: "Not onboarded", running: "Onboarding…", confirmed: "Onboarded", stale: "Pages changed" };
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
@@ -26,7 +27,7 @@ export function onboardingSteps(team: Team): { title: string; points: string[] }
     { title: "Company Ontology", points: [pages.length ? `${many(pages.length, "page")}: ${pages.slice(0, 8).join(", ")}${pages.length > 8 ? "…" : ""}` : "No pages yet"] },
     { title: "What the CEO told all agents", points: [told === 0 ? "Nothing yet" : `${told} instruction${told === 1 ? "" : "s"} and note${told === 1 ? "" : "s"}`] },
     { title: "Role and team", points: ["Its role, what it answers for, its manager and its teams"] },
-    { title: "Confirmation", points: [`The agent answers ${CONFIRM_WORD} and says what it will do because of what it read`, "It is then shown as Confirmed"] },
+    { title: "Confirmation", points: [`The agent answers ${CONFIRM_WORD} and says what it will do because of what it read`, "It is then shown as Onboarded"] },
   ];
 }
 
@@ -40,7 +41,9 @@ export function onboardingInput(team: Team): string {
     "4. Read your role, what you answer for, who you report to and your teams.",
     `Then answer with the word ${CONFIRM_WORD} alone on the first line, followed by at most five short points: what you will do, and what you will never do, because of what you read. If something you need for your role is missing, end with one line that starts with "Question:". Use no tools.`,
   ].join("\n")];
-  for (const page of team.ontology ?? []) parts.push(`## ${page.title}\n${page.text.slice(0, ONBOARDING_PAGE_MAX)}`);
+  const pages = team.ontology ?? [];
+  const long = pages.reduce((n, p) => n + p.text.length, 0) > ONBOARDING_PAGES_MAX, share = Math.floor(ONBOARDING_PAGES_MAX / Math.max(1, pages.length));
+  for (const page of pages) parts.push(`## ${page.title}\n${long ? page.text.slice(0, share) : page.text}`);
   return parts.join("\n\n");
 }
 
@@ -72,7 +75,12 @@ export function onboardingState(member: Member, team: Team, running = false): On
 export const isOnboarding = (run: { origin: string }) => run.origin === ONBOARDING;
 /** The onboarding runs, newest first as the runs are. */
 export const onboardingRuns = (runs: Run[]) => runs.filter((r) => isOnboarding(r) && !r.parentRunId);
-/** The active agents, and how many of them are confirmed. */
+/** `1 of 4 active agents onboarded`. */
+export function onboardedLine(team: Team): string {
+  const { confirmed, active } = onboardingCount(team);
+  return active ? `${confirmed} of ${active} active ${active === 1 ? "agent" : "agents"} onboarded` : "No active agent yet";
+}
+/** The active agents, and how many of them are onboarded. */
 export function onboardingCount(team: Team): { confirmed: number; active: number } {
   const active = team.members.filter((m) => m.kind === "agent" && m.enabled);
   return { confirmed: active.filter((m) => onboardingState(m, team) === "confirmed").length, active: active.length };

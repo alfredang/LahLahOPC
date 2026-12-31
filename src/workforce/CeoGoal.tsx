@@ -7,6 +7,7 @@ import { GOAL_COMMENT_MAX, goalBoxes, goalsInOrder, loopAgents, loopEnded, loopO
 import { coordinator, newGoal } from "../../shared/workforce/team";
 import { GOAL_NAME_MAX, type Goal, type GoalLoop, type GoalState, type Team } from "../../shared/workforce/types";
 import { Avatar } from "./Avatar";
+import { GoalPicture } from "./GoalPicture";
 import { Markdown } from "./Markdown";
 import { attempt, clock, useShell } from "./ui";
 
@@ -32,6 +33,7 @@ export function CeoGoal({ state }: { state: WorkforceState }) {
         <button type="button" className="btn primary" disabled={!name.trim()} onClick={() => void add()}>Add goal</button>
       </span>
       {error && <p className="run-error" role="alert">{error}</p>}
+      <GoalPicture team={team} goal={goals.find((g) => g.id === open) ?? null} />
       {goals.length === 0 ? <p className="empty">No goals yet. Add the first thing the company should reach.</p> : (
         <ul className="goal-cards">
           {goals.map((g) => <GoalCard key={g.id} goal={g} state={state} open={open === g.id} onToggle={() => setOpen(open === g.id ? "" : g.id)} onEdit={edit} />)}

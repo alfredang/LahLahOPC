@@ -120,9 +120,11 @@ export function cronWords(cron: string): string {
     const hours = /^\*\/(\d+)$/.exec(hour);
     if (hours && min === "0") return every(Number(hours[1]), "hour");
   }
-  const m = num(min, 59), h = num(hour, 23);
-  if (m === null || h === null) return asIs;
-  const at = hm(h, m);
+  // One hour, or a list of them: 9:00, 12:00 and 15:00.
+  const m = num(min, 59), hs = hour.split(",").map((v) => num(v, 23));
+  if (m === null || hs.some((h) => h === null)) return asIs;
+  const times = hs.map((h) => hm(h!, m));
+  const at = times.length === 1 ? times[0] : `${times.slice(0, -1).join(", ")} and ${times.at(-1)}`;
   if (dom === "*" && dow === "*") return `Every day at ${at}`;
   if (dom === "*") {
     if (dow === "1-5") return `Monday to Friday at ${at}`;

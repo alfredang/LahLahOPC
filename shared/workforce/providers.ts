@@ -8,7 +8,7 @@ export interface ProviderInfo {
   baseUrl: string;
   /** Other official endpoints offered as a one-click choice. */
   alternatives?: { label: string; url: string }[];
-  /** Where the admin creates an API key. Set for the featured providers. */
+  /** Where the admin creates an API key. */
   keyUrl?: string;
 }
 
@@ -16,16 +16,12 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: "anthropic", label: "Claude", wire: "anthropic", baseUrl: "https://api.anthropic.com", keyUrl: "https://platform.claude.com/settings/keys" },
   { id: "openai", label: "OpenAI", wire: "openai", baseUrl: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys" },
   { id: "deepseek", label: "DeepSeek", wire: "openai", baseUrl: "https://api.deepseek.com/v1", keyUrl: "https://platform.deepseek.com/api_keys" },
-  { id: "glm", label: "GLM", wire: "openai", baseUrl: "https://api.z.ai/api/paas/v4", alternatives: [{ label: "China", url: "https://open.bigmodel.cn/api/paas/v4" }] },
-  { id: "kimi", label: "Kimi", wire: "openai", baseUrl: "https://api.moonshot.ai/v1", alternatives: [{ label: "China", url: "https://api.moonshot.cn/v1" }] },
-  { id: "openrouter", label: "OpenRouter", wire: "openai", baseUrl: "https://openrouter.ai/api/v1" },
+  { id: "glm", label: "GLM", wire: "openai", baseUrl: "https://api.z.ai/api/paas/v4", alternatives: [{ label: "China", url: "https://open.bigmodel.cn/api/paas/v4" }], keyUrl: "https://z.ai/manage-apikey/apikey-list" },
+  { id: "kimi", label: "Kimi", wire: "openai", baseUrl: "https://api.moonshot.ai/v1", alternatives: [{ label: "China", url: "https://api.moonshot.cn/v1" }], keyUrl: "https://platform.moonshot.ai/console/api-keys" },
+  { id: "openrouter", label: "OpenRouter", wire: "openai", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/settings/keys" },
 ];
 
 export const providerInfo = (id: string): ProviderInfo | undefined => PROVIDERS.find((p) => p.id === id);
-/** The three providers Settings shows open, in this order (spec section 12). The rest sit under "More providers". */
-export const FEATURED: ProviderId[] = ["anthropic", "openai", "deepseek"];
-export const FEATURED_PROVIDERS = FEATURED.map((id) => providerInfo(id)!);
-export const MORE_PROVIDERS = PROVIDERS.filter((p) => !FEATURED.includes(p.id));
 
 export interface ToolDef { name: string; description: string; schema: Record<string, unknown> }
 /** `inputError` is set when the model's arguments could not be read; the call is answered with that text. */

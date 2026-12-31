@@ -31,8 +31,8 @@ describe("spec section 15: the value of `runner`", () => {
   it("a card says what the agent runs on", () => {
     expect(runsOn({ runner: "api", model: { provider: "anthropic", model: "claude-haiku-5-5" } })).toBe("Claude · Claude Haiku 5.5");
     expect(runsOn({ runner: "claude-code", model: { provider: "anthropic", model: "claude-haiku-5-5" } })).toBe("Claude subscription · Claude Haiku 5.5");
-    expect(runsOn({ runner: "codex", model: { provider: "anthropic", model: "claude-haiku-5-5" } })).toBe("ChatGPT subscription");
-    expect(runsOn({ runner: "codex", model: { provider: "openai", model: "gpt-6.2-sol" } })).toBe("ChatGPT subscription · GPT-6.2 Sol");
+    expect(runsOn({ runner: "codex", model: { provider: "anthropic", model: "claude-haiku-5-5" } })).toBe("OpenAI subscription");
+    expect(runsOn({ runner: "codex", model: { provider: "openai", model: "gpt-6.2-sol" } })).toBe("OpenAI subscription · GPT-6.2 Sol");
     expect(runsOn({ model: { provider: "openrouter", model: "" } })).toBe("OpenRouter · no model chosen");
   });
 
@@ -46,9 +46,9 @@ describe("spec section 15: the value of `runner`", () => {
   });
 
   it("the sentences for a program that is missing or signed out", () => {
-    expect(notInstalled("claude-code")).toBe("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.");
+    expect(notInstalled("claude-code")).toBe("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.");
     expect(notSignedIn("claude-code")).toBe("Claude Code is not signed in. In a terminal, run: claude auth login");
-    expect(notInstalled("codex")).toBe("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.");
+    expect(notInstalled("codex")).toBe("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.");
     expect(notSignedIn("codex")).toBe("Codex is not signed in. In a terminal, run: codex login");
     expect(tookTooLong("Atlas")).toBe("Atlas did not finish within 30 minutes.");
     expect(notReady("codex", { state: "ready" })).toBe("");
@@ -293,8 +293,8 @@ describe("spec section 15: the engine", () => {
 
   it("a program that is missing fails the run with the one sentence, and consent is still needed", async () => {
     const { team, atlas } = onSubscription("codex");
-    const host = fakeHost(team, "http://127.0.0.1:9", { keys: {}, subscription: async () => { throw new RunFailure("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions."); } });
-    expect(await new Engine(host).start(atlas.id, "Hello", "task").done).toMatchObject({ status: "failed", error: "Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions." });
+    const host = fakeHost(team, "http://127.0.0.1:9", { keys: {}, subscription: async () => { throw new RunFailure("Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI models."); } });
+    expect(await new Engine(host).start(atlas.id, "Hello", "task").done).toMatchObject({ status: "failed", error: "Codex is not installed on this computer. Install it, then press Check again in Settings ▸ AI models." });
     host.consented = false;
     expect((await new Engine(host).start(atlas.id, "Hello", "task").done).error).toMatch(/consent/);
   });

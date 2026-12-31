@@ -33,7 +33,7 @@ export const SUBSCRIPTIONS: Record<SubscriptionKind, SubscriptionInfo> = {
     page: "https://claude.com/product/claude-code",
   },
   codex: {
-    kind: "codex", title: "ChatGPT subscription", app: "Codex", command: "codex", provider: "openai", signIn: "codex login",
+    kind: "codex", title: "OpenAI subscription", app: "Codex", command: "codex", provider: "openai", signIn: "codex login",
     install: { windows: "npm install -g @openai/codex", mac: "npm install -g @openai/codex" },
     page: "https://developers.openai.com/codex/cli",
   },
@@ -51,7 +51,7 @@ export function subscriptionModel(kind: SubscriptionKind, model: { provider: str
   return model.provider === SUBSCRIPTIONS[kind].provider ? model.model.trim() : "";
 }
 
-/** What a card or a row says the agent runs on: "Claude · Claude Haiku 5.5", "Claude subscription · Claude Haiku 5.5", "ChatGPT subscription". */
+/** What a card or a row says the agent runs on: "Claude · Claude Haiku 5.5", "Claude subscription · Claude Haiku 5.5", "OpenAI subscription". */
 export function runsOn(m: { runner?: string; model: { provider: string; model: string } }): string {
   const sub = subscriptionOf(m.runner);
   if (sub) {
@@ -65,7 +65,7 @@ export function runsOn(m: { runner?: string; model: { provider: string; model: s
 export interface SubscriptionStatus { state: "missing" | "signedOut" | "ready"; /** "Max", "Pro"… when the program says it. */ plan?: string; /** Signed in, but with an API key and not a subscription. */ note?: string }
 export type SubscriptionStates = Record<SubscriptionKind, SubscriptionStatus>;
 export const noSubscriptions = (): SubscriptionStates => ({ "claude-code": { state: "missing" }, codex: { state: "missing" } });
-/** What a row of Settings ▸ AI subscriptions says at its right (spec section 15). */
+/** What a row of Settings ▸ AI models says at its right (spec section 15). */
 export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | undefined): string {
   if (!status || status.state === "missing") return "Not installed";
   if (status.state === "signedOut") return "Not signed in";
@@ -74,7 +74,7 @@ export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | 
   return kind === "codex" ? "Signed in with ChatGPT" : "Signed in";
 }
 
-export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Settings ▸ AI subscriptions.`;
+export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.`;
 export const notSignedIn = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not signed in. In a terminal, run: ${SUBSCRIPTIONS[kind].signIn}`;
 export const TIME_LIMIT_MINUTES = 30;
 export const tookTooLong = (name: string) => `${name} did not finish within ${TIME_LIMIT_MINUTES} minutes.`;

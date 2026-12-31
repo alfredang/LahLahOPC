@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { MAIN_COMPANY, addCompany, companyFolder, nameCompany, openCompany, readCompanies, removeCompany, type CompanyList, type Listed } from "../shared/workforce/companies";
+import { MAIN_COMPANY, addCompany, companyFolder, markCompany, nameCompany, openCompany, readCompanies, removeCompany, type CompanyList, type Listed } from "../shared/workforce/companies";
 import { writeAtomic } from "./files";
 
 /** What a new company takes from the open one when asked: nothing of the company, only what the person set up on this computer. */
@@ -35,16 +35,17 @@ export class Companies {
     this.list = next;
   }
 
-  /** The open company's name on Company Profile is the name it is listed under. */
-  setName(name: string) {
-    const next = nameCompany(this.list, this.list.active, name);
+  /** The open company's name on Company Profile is the name it is listed under, and the sample in its team file is its mark. */
+  sync(name: string, sample: string | undefined) {
+    const next = nameCompany(markCompany(this.list, this.list.active, sample, name), this.list.active, name);
     if (next !== this.list) this.save(next);
   }
 
-  /** Adds a company with an empty folder. `keepSetup` copies the AI model keys and the default model of the open company. */
-  add(name: unknown, keepSetup: boolean): Listed<string> {
+  /** Adds a company with an empty folder. `keepSetup` copies the AI model keys and the default model of the open company.
+   *  With `sample` the app fills it with that sample when it first opens. */
+  add(name: unknown, keepSetup: boolean, sample?: string): Listed<string> {
     const id = randomBytes(6).toString("hex");
-    const r = addCompany(this.list, name, id, new Date().toISOString());
+    const r = addCompany(this.list, name, id, new Date().toISOString(), sample);
     if (!r.ok) return r;
     const dir = this.dir(id);
     try {

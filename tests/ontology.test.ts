@@ -1,7 +1,7 @@
 // Spec section 26: the Company Ontology.
 import { afterEach, describe, expect, it } from "vitest";
 import { Engine } from "../shared/workforce/engine";
-import { ONTOLOGY_MAX, STARTERS, fileOfPage, ontologyText, pageSummary, readPage, searchPages, startersLeft, titleOfFile } from "../shared/workforce/ontology";
+import { ONTOLOGY_MAX, STARTERS, fileOfPage, isHeading, isMarkdown, ontologyText, pageSummary, readPage, searchPages, startersLeft, titleOfFile } from "../shared/workforce/ontology";
 import { applyOp, type TeamOp } from "../shared/workforce/ops";
 import { systemPrompt } from "../shared/workforce/prompt";
 import { emptyTeam, newMember, parseTeam, readTeam, serializeTeam } from "../shared/workforce/team";
@@ -40,6 +40,11 @@ describe("spec section 26: the Company Ontology", () => {
     expect(prompt.indexOf("## Company ontology")).toBeLessThan(prompt.indexOf("## Your team"));
     expect(pageSummary("# Only\n\n## Headings\n")).toBe("");
     expect(ontologyText(apply(base(), { type: "ontology.save", page: { id: "p", title: "Glossary", text: "# Glossary\n" } }))).toMatch(/\n- Glossary$/);
+    // A line in capitals is a heading as well; a list line never is.
+    expect(pageSummary("1. ALWAYS\n\nAsk first.")).toBe("Ask first.");
+    expect(pageSummary("- WSQ")).toBe("- WSQ");
+    expect([isHeading("WHO THEY ARE"), isHeading("## Who"), isHeading("Who they are"), isHeading("2026"), isHeading("")]).toEqual([true, true, false, false, false]);
+    expect([isMarkdown("Text.\n\n## Head\n"), isMarkdown("A **bold** word"), isMarkdown("| a | b |\n|---|---|"), isMarkdown("Text.\n\nHEAD\n\n- a\n    b: #1 | 2")]).toEqual([true, true, true, false]);
     expect(pageSummary(`# T\n\n${"a".repeat(200)}`).length).toBe(120);
   });
 
@@ -82,13 +87,16 @@ describe("spec section 26: the Company Ontology", () => {
     expect("ontology" in team).toBe(false);
   });
 
-  it("Add page offers the seven starters that are not there yet, and files become pages by their names", () => {
-    expect(STARTERS.map((s) => s.title)).toEqual(["Customers", "Suppliers", "Products and Services", "Processes", "Policies", "People and Roles", "Glossary"]);
-    for (const s of STARTERS) expect(s.text).toMatch(new RegExp(`^# ${s.title}\\n\\n## `));
+  it("test vector: ten default pages, without those that are there already, and files become pages by their names", () => {
+    expect(startersLeft([]).map((s) => s.title)).toEqual(["Business", "Customers", "Suppliers", "Products and Services", "Processes", "Rules", "Policies", "Systems", "People and Roles", "Glossary"]);
+    expect(STARTERS.at(-1)!.text).toBe("The words and short forms used here.\n\nWORDS WE USE\n\nSHORT FORMS\n\n");
+    for (const s of STARTERS) expect(s.about.length).toBeGreaterThan(10);
+    for (const s of STARTERS) expect([s.text.startsWith(`${s.about}.\n\n`), pageSummary(s.text), isMarkdown(s.text)]).toEqual([true, `${s.about}.`, false]);
     expect(startersLeft(withPages().ontology!).map((s) => s.title)).not.toContain("Customers");
-    expect(startersLeft(withPages().ontology!).length).toBe(6);
+    expect(startersLeft(withPages().ontology!).length).toBe(9);
     expect(titleOfFile("/somewhere/Price list.md")).toBe("Price list");
+    expect(titleOfFile("Price list.txt")).toBe("Price list");
     expect(titleOfFile("C:\\docs\\Policies.MD")).toBe("Policies");
-    expect(fileOfPage("Costs: 2026/27?")).toBe("Costs 2026 27.md");
+    expect(fileOfPage("Costs: 2026/27?")).toBe("Costs 2026 27.txt");
   });
 });

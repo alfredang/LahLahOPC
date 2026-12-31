@@ -72,10 +72,22 @@ export const teamTarget = (crewId: string) => `${TEAM_MARK}${crewId}`;
 export const teamLabel = (crew: Crew) => `Team: ${crew.name}`;
 export const teamEmptyHint = (crew: Crew) => `Ask the ${crew.name} team. ${crew.lead?.name ?? "Its lead"} answers and can hand parts to the team.`;
 export const teamBoxHint = (crew: Crew) => `Ask the ${crew.name} team.`;
-/** How to speak into the box, by platform, and where LahLah Voice is. */
-export const speakHint = (mac: boolean) => (mac ? "Hold Fn and speak with LahLah Voice. Your words are typed here."
-  : "Hold Alt+1 and speak with LahLah Voice, or press Windows + H for Windows voice typing. Your words are typed here.");
-export const VOICE_PAGE = "https://alfredang.github.io/lahlahvoice/";
+/** On Windows LahLah Voice is started with its own keys, so the microphone says which. */
+export const SPEAK_WINDOWS = "Hold Alt+1 and speak with LahLah Voice, or press Windows + H for Windows voice typing. Your words are typed here.";
+export const VOICE_PAGE = "https://alfredang.github.io/lahlahvoiceapp/";
+/** Where dictation stands on a Mac. "missing": LahLah Voice is not installed. "noAnswer": it did not react to the press. */
+export type VoiceState = "idle" | "starting" | "listening" | "working" | "noAnswer" | "missing";
+/** What is said under the box while the microphone is in use; empty when there is nothing to say. */
+export function voiceText(state: VoiceState): string {
+  switch (state) {
+    case "starting": return "Starting LahLah Voice…";
+    case "listening": return "LahLah Voice is listening. Press the microphone again when you have finished.";
+    case "working": return "LahLah Voice is writing what you said…";
+    case "missing": return "LahLah Voice is not installed on this Mac. Install it, then press the microphone again.";
+    case "noAnswer": return "LahLah Voice did not answer. Update it and check that it has the Microphone and Accessibility permissions, or hold Fn and speak.";
+    default: return "";
+  }
+}
 
 /** The panel's menu: the active agents, the coordinator first, then every team that has a lead. */
 export function chatTargets(team: Team): { agents: Member[]; crews: Crew[] } {

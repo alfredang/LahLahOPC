@@ -33,7 +33,7 @@ const STEP_MAX = 4000;
 export const LIST_LIMIT = 60;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 
-export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Workforce before any task is sent to a model provider.";
+export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Agents before any task is sent to a model provider.";
 export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
 export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
 export { STOPPED };

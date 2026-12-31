@@ -196,6 +196,10 @@ export interface Member {
   /** When the agent confirmed its onboarding (spec section 29), and what it said after the word. Left out until then. */
   onboardedAt?: string;
   onboardingNote?: string;
+  /** The names an agent had before, newest first (spec section 51). Left out of the file when empty. */
+  formerly?: string[];
+  /** The Claude Code agent file a Mac made this agent from. Kept as it is. */
+  claudeAgent?: string;
   /** What the member answers for, a person or an agent. Left out of the file when empty. */
   responsibilities?: string;
   /** Texts a person gave the agent to look things up in. Left out of the file when empty. */
@@ -271,7 +275,7 @@ export type GoalStepKind = (typeof GOAL_STEP_KINDS)[number];
 export interface GoalStep { id: string; kind: GoalStepKind; at: string; text: string; run?: string }
 /** `goal` is the goal's id, `name` its name when the loop last started a run, `agent` the id of the agent that works on it. `phase` is left out before the first run. */
 export interface GoalLoop { goal: string; name: string; agent: string; state: GoalState; phase?: GoalPhase; steps: GoalStep[] }
-/** A page of the Company Ontology (spec section 26). `text` is Markdown. */
+/** A page of the Company Ontology (spec section 26). `text` is plain text. */
 export interface OntologyPage { id: string; title: string; text: string; updatedAt: string }
 
 export interface Team {

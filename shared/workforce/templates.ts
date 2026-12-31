@@ -109,7 +109,7 @@ export interface Sample {
   goals?: string[];
   /** `goal` is the name of a goal above. `memory` is what the project's agents should know. */
   projects?: { name: string; goal?: string; about?: string; memory?: string[] }[];
-  /** Pages of the Company Ontology, in Markdown. */
+  /** Pages of the Company Ontology, in plain text. */
   ontology?: { title: string; text: string }[];
   /** Company memory: what every agent knows about the CEO and the company. */
   handbook?: SampleNote[];

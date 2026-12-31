@@ -4,7 +4,7 @@
 import { tellingOf } from "./telling";
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
+  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
@@ -144,7 +144,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     case "team.sample": {
       const sample = sampleInfo(op.sample);
       if (!sample) return fail("That sample company is not known.");
-      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Settings ▸ Team file to replace them.");
+      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Settings ▸ Data to replace them.");
       return done(withSample(sampleCompany(team, sample, iso(), model), sample.id));
     }
     case "member.template": {
@@ -277,7 +277,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       const { soul: _soul, memory: _memory, knowledge, groupId, department, learns, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       const saved: Member = tidyMember({
-        ...rest, name: m.name.trim(), schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
+        ...rest, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
         ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), ...(m.kind === "agent" && learns === false ? { learns } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),

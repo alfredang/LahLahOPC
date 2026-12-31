@@ -1,5 +1,50 @@
 # Changelog
 
+## [Unreleased]
+
+## [4.22.0] — 2026-12-31
+
+Settings in tabs, the AI set up in two steps, companies and samples one press away, and workflows that show how they are doing.
+
+### Added
+- **Settings ▸ AI models is made new.** Eight cards: Claude subscription, Claude API key, OpenAI subscription, OpenAI API key, and the keys
+  of DeepSeek, Kimi, GLM and OpenRouter. Each says whether it is ready. Press one, connect it, and its models are there at once: press
+  the model you want and new agents run on it. At the top is always what new agents run on, and whether it works.
+- **Connect** saves an API key and tries it in one press. The first one that works is put in use by itself.
+- **The microphone in the chat box works with LahLah Voice on a Mac**: one press starts dictation, a second press ends it, and your words
+  are typed in the box. It needs LahLah Voice 1.2.0. On Windows the button shows how to speak, as before.
+- **The company's name at the top of the sidebar is a menu.** It lists your companies and, under **Sample companies**, Kopi Kaki
+  Co. and Drama Mama. Choose a sample and it opens already filled, as a company of its own: nothing is asked and nothing of your
+  company is replaced. **Add or manage companies…** opens the window with Open, Remove and New company.
+- **CEO Goal: a moving picture of the loop.** The agent recommends actions, you approve, the agent acts, you review and give the
+  next actions, until the goal is reached. It plays a short example, and follows the real loop of the goal you open: whose turn it
+  is, which round, and what is needed from you. Pause it or hide it; it stays still when your computer asks for reduced motion.
+- **Edit and delete an agent from the org chart**: every agent's box has a pencil and a bin. The bin asks first, and offers to stop
+  the agent instead.
+- **Agentic workflows ▸ Workflow: status and last executions.** Each workflow shows Running, Completed, Failed, Stopped or Not run
+  yet, when it last ran and how long that took, and up to 7 marks for its last executions. A failed one says why. Click the
+  status to open its executions.
+- **Company Ontology: ten default pages** from the start: Business, Customers, Suppliers, Products and Services, Processes,
+  Rules, Policies, Systems, People and Roles, Glossary. Each says what it holds and has headings to fill in. Agents see one
+  once you have saved it.
+- **Agent onboarding is a built-in workflow** with its status and last executions in the list, also before there is an agent.
+  Its runs are in Agentic workflows ▸ Execution too.
+- **One line for all of them** above the list, for example "10 workflows: 1 running, 8 completed, 1 failed".
+
+### Changed
+- **When an update is ready, the app says so**: "New version … is available. Restart to update.", at the foot of the side bar and in Settings.
+- **Settings has tabs**: AI models, Agents, General, Data and About. A tab with something to do has a dot.
+- **Company Profile**: your companies and the sample companies are cards that say what is in them, in place of three boxes of buttons.
+- **Pages use the whole window.** When you close the AI assistant, the page takes its room.
+- "ChatGPT subscription" is now called "OpenAI subscription". It is the same thing: your ChatGPT plan, through Codex.
+- A company whose sample data was cleared no longer keeps the sample's name.
+- **The pages of the Company Ontology are plain text.** The first line says what the page holds and a line in capitals is a
+  heading. Pages are saved as `.txt` files; `.md` files can still be brought in, and pages in Markdown look as before.
+- **An agent reads every ontology page whole in its onboarding** (each was cut to 6,000 characters).
+- **An agent that went through its onboarding has the badge Onboarded** (it said Confirmed).
+- **An agent you rename still answers to its old name** in tasks, chats and boards, and a name can be in Chinese.
+- **The times of a workflow are in words**: "Every day at 9:00, 12:00 and 15:00" instead of "Cron 0 9,12,15 * * *".
+
 ## [4.21.0] — 2026-12-31
 
 LahLah OPC keeps itself up to date.

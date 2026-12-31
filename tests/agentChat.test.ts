@@ -1,6 +1,6 @@
 // Spec section 44: chat with one agent or with a team.
 import { describe, expect, it } from "vitest";
-import { chatMode, chatTargets, readTarget, speakHint, teamBoxHint, teamEmptyHint, teamLabel, teamTarget } from "../shared/workforce/assistant";
+import { chatMode, chatTargets, readTarget, SPEAK_WINDOWS, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText } from "../shared/workforce/assistant";
 import { emptyTeam, newMember } from "../shared/workforce/team";
 import type { Member, Team } from "../shared/workforce/types";
 
@@ -39,7 +39,7 @@ describe("spec section 44: chat with one agent or with a team", () => {
     const crew = chatTargets(company()).crews[1];
     expect(teamEmptyHint(crew)).toBe("Ask the Marketing team. Nova answers and can hand parts to the team.");
     expect(teamBoxHint(crew)).toBe("Ask the Marketing team.");
-    expect(speakHint(true)).toBe("Hold Fn and speak with LahLah Voice. Your words are typed here.");
-    expect(speakHint(false)).toBe("Hold Alt+1 and speak with LahLah Voice, or press Windows + H for Windows voice typing. Your words are typed here.");
+    expect(SPEAK_WINDOWS).toBe("Hold Alt+1 and speak with LahLah Voice, or press Windows + H for Windows voice typing. Your words are typed here.");
+    expect([voiceText("idle"), voiceText("listening"), voiceText("working")]).toEqual(["", "LahLah Voice is listening. Press the microphone again when you have finished.", "LahLah Voice is writing what you said…"]);
   });
 });

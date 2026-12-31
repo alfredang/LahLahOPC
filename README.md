@@ -26,10 +26,10 @@ add to.
   agent (A2A).
 - **Your choice of model per agent**: Claude (Haiku 5.5 by default, Opus, Sonnet, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
-- **Set up AI models in a minute**: paste a Claude, OpenAI or DeepSeek API key, test it, pick the default
-  model for new agents, and put every AI agent on it with one button.
-- **Or no API key at all**: an agent can work on your Claude or ChatGPT subscription, through Claude Code or Codex on your
-  computer ([how](#use-your-claude-or-chatgpt-subscription)).
+- **Set up the AI in a minute**: in **Settings ▸ AI models** choose one of eight cards (a Claude or OpenAI subscription, or an API key
+  of Claude, OpenAI, DeepSeek, Kimi, GLM or OpenRouter), connect it, and press the model you want.
+- **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
+  computer ([how](#use-your-claude-or-openai-subscription)).
 - **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
@@ -44,14 +44,14 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.21.0
+· Windows 10 or 11, 64-bit · version 4.22.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.21.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.22.0
 
-From version 4.21.0 the app updates itself: it downloads a newer version in the background and shows **Restart to update**
-(Settings ▸ Updates). An older version is updated once by hand: download it again with the buttons above; your data is kept.
-The version you have is at the foot of the side bar and in Settings ▸ Updates.
+From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
+(at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
+The version you have is at the foot of the side bar and in Settings ▸ About.
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
@@ -95,10 +95,10 @@ then in this app import that file in **Settings**. Tasks and appointments do not
 it? Your earlier data is still on the Mac: install
 [version 4.2](https://github.com/alfredang/tialahlahopc/releases/tag/v4.2) again to open and export it.
 
-## Use your Claude or ChatGPT subscription
+## Use your Claude or OpenAI subscription
 
 An agent can work on a subscription you already pay for, with no API key. LahLah OPC starts the subscription's own program on your
-computer, **Claude Code** for a Claude subscription or **Codex** for a ChatGPT subscription, and that program talks to the model.
+computer, **Claude Code** for a Claude subscription or **Codex** for an OpenAI subscription (your ChatGPT plan), and that program talks to the model.
 API keys still work, and you can mix them: one agent on a subscription, another on a key.
 
 **1. Install the program and sign in.**
@@ -106,19 +106,18 @@ API keys still work, and you can mix them: one agent on a subscription, another 
 | | Windows (PowerShell) | Mac (Terminal) |
 |---|---|---|
 | Claude subscription | `irm https://claude.ai/install.ps1 \| iex` then `claude auth login` | `curl -fsSL https://claude.ai/install.sh \| bash` then `claude auth login` |
-| ChatGPT subscription | `npm install -g @openai/codex` then `codex login` (needs [Node.js](https://nodejs.org)) | `npm install -g @openai/codex` then `codex login` |
+| OpenAI subscription | `npm install -g @openai/codex` then `codex login` (needs [Node.js](https://nodejs.org)) | `npm install -g @openai/codex` then `codex login` |
 
 Sign in with the account that has the subscription, then open a new terminal window so the program is found.
 
-**2. Check it in LahLah OPC.** Open **Settings**. **AI subscriptions** at the top shows *Not installed*, *Not signed in* or
-*Signed in* (with the plan's name when the program gives it) for each, with these same steps. Press **Check again** after you
-install or sign in.
+**2. Check it in LahLah OPC.** Open **Settings ▸ AI models** and press the card **Claude subscription** or **OpenAI subscription**. It shows
+*Not installed*, *Not signed in* or *Signed in* (with the plan's name when the program gives it), with these same steps. Press
+**Check again** after you install or sign in.
 
-**3. Choose it for an agent.** In the agent's editor, set **Powered by** to *Claude subscription* or *ChatGPT subscription*. To start
-every new agent on it, choose it under **New agents are powered by** in Settings ▸ AI subscriptions; **Use this for all AI agents…**
-moves the agents you have. The cards of the org chart and the agent list say what each agent runs on.
+**3. Press the model you want.** New agents then run on it; **Use for all AI agents…** moves the agents you have. One agent can have its
+own: set **Powered by** in its editor. The cards of the org chart and the agent list say what each agent runs on.
 
-**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Settings ▸ Agents on this computer ▸
+**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Settings ▸ Agents ▸
 Agents on a subscription may use the shell and edit files** lets it run commands and change files on this computer without asking.
 Leave it off unless you want that.
 
@@ -161,8 +160,9 @@ What to know:
   pays and how often) and what the business does once, on the Company page at the top of the sidebar (Company Profile).
   Every agent reads it before each task.
 - **Several companies.** One app can hold more than one company, each with its own CEO, workforce, projects, tasks,
-  memory, settings and API keys. Press the company's name at the top of the sidebar, or **Companies…** on Company
-  Profile, to add one or open another. One company is open at a time: the app starts again on the one you open, and only
+  memory, settings and API keys. Choose one from the menu under the company's name at the top of the sidebar; **Add or
+  manage companies…** there, or **Companies…** on Company Profile, adds and removes them. The menu also has the **sample
+  companies**, Kopi Kaki Co. and Drama Mama: choose one and it opens already filled, and your own company stays as it is. One company is open at a time: the app starts again on the one you open, and only
   its agents and scheduled jobs run. A removed company's files are kept in the folder "removed companies".
 - **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
@@ -182,7 +182,8 @@ What to know:
   choose: **Goal → Evaluate and plan → Approve → Act → Review**. The agent evaluates the goal and recommends a plan, and
   waits. You approve the plan or ask for changes. It then does the next part with its tools and its team, reports, and
   waits again. You continue with a comment, ask for a new plan, or say the goal is reached. Nothing runs between rounds
-  without you. The sidebar counts the goals that wait for you, and each round is an entry of CEO Update.
+  without you. The sidebar counts the goals that wait for you, and each round is an entry of CEO Update. A moving picture
+  at the top shows the loop with an example, and follows the goal you open. Pause or hide it when you like.
 - **Projects** (under Work). A project has a name, the goal it serves, what it is about and a memory of its own. The
   page lists each project's tasks, newest first, with their state, and "New task" starts one with the project chosen.
   Pick a project for a task, a card or a scheduled job from the Project menu. An archived project keeps its memory and
@@ -199,8 +200,9 @@ What to know:
 - **CEO Notes** (under Company). A board of sticky notes in six colours: add, drag, edit in place, search, and delete
   with one Undo. "Make it a task" opens the new-task box with the note as its text. Notes are saved in the team file,
   are never put in a prompt, and no agent has a tool that reads them.
-- **Company Ontology** (under Company). The company in pages of Markdown: customers, suppliers, processes, policies and
-  more, from seven starters or your own. Bring in `.md` files or save all pages as files. Every agent sees the list of
+- **Company Ontology** (under Company). The company in pages of plain text: it shows ten default pages from
+  the start (Business, Customers, Suppliers, Products and Services, Processes, Rules, Policies, Systems, People and Roles,
+  Glossary), each with headings to fill in, and you can add your own. A default page reaches your agents once you save it. Bring in `.txt` or `.md` files or save all pages as files. Every agent sees the list of
   pages in its prompt and opens or searches them with `ontology_read` and `ontology_search`. Only you change them.
   Its first row, About the CEO, is what your agents know about you.
 - **Avatars.** Every member has a face: one of 12 robots for an agent and one of 8 drawn people for a person, chosen in
@@ -276,10 +278,10 @@ What to know:
   Execution tab lists that job's runs with the same steps, where a running one can be stopped.
 - **Execution of all workflows** (Agentic workflows ▸ Execution). The runs of every scheduled job in one table, newest
   first, with a search and filters.
-- **Agent onboarding** (the first row of Agentic workflows). Each agent reads the company profile and goals, every page
+- **Agent onboarding** (built in, the first row of Agentic workflows, with its status and last executions). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
-  The page shows where each agent stands (Not onboarded, Onboarding…, Confirmed, or Pages changed when a page was
-  changed after it confirmed) and its onboarding runs.
+  The page shows where each agent stands (Not onboarded, Onboarding…, Onboarded, or Pages changed when a page was
+  changed after it confirmed) and its onboarding runs. The Agent page shows the same badge.
 - **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
   removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead". The
   editor of an agent or a person has the same button (Terminate or Remove) at its foot. A ready-made role is listed by
