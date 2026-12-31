@@ -3,7 +3,7 @@
 import { EARLIER } from "./channels";
 import { ceoOf, cleanNote, memoryOf, projectById } from "./team";
 import { memoryCrew, type Crew } from "./teams";
-import { PROMPT_NOTES, PROMPT_NOTE_MAX, cut, type DiaryEntry, type Keeper, type Level, type Member, type MemoryNote, type Run, type Team } from "./types";
+import { PROMPT_NOTES, PROMPT_NOTE_MAX, cut, partOf, type DiaryEntry, type Keeper, type Level, type Member, type MemoryNote, type Run, type Team } from "./types";
 
 const plain = (text: string) => text.toLowerCase().replace(/’/g, "'");
 const STANDING = ["remember that ", "remember to ", "remember this", "remember:", "remember,", "please remember ", "from now on", "going forward",
@@ -56,7 +56,7 @@ export function levelsFor(team: Team, member: Member, crew: Crew, projectId?: st
   ];
 }
 /** Every entry of one level, with its date and kind. */
-export const levelText = (l: MemoryLevel) => l.notes.map((n) => `- ${n.at.slice(0, 10)}, ${n.kind ?? "note"}: ${n.text}${n.why ? ` (Why: ${n.why})` : ""}`).join("\n");
+export const levelText = (l: MemoryLevel) => l.notes.map((n) => `- ${n.at.slice(0, 10)}, ${partOf(n)}: ${n.text}${n.why ? ` (Why: ${n.why})` : ""}`).join("\n");
 
 const SMALL = new Set(["the", "and", "for", "what", "when", "did", "was", "were", "that", "this", "with", "about", "you", "our", "how", "who", "are", "from"]);
 /**

@@ -113,7 +113,13 @@ export interface MemoryNote {
   why?: string;
   /** The name of the agent that saved it. Left out when the owner wrote it. */
   by?: string;
+  /** Where a note belongs (spec section 48): "preference" or "commitment". Left out for a fact; another value is kept and counts as a fact. */
+  section?: string;
 }
+/** The four parts of a memory. The last three are all notes. */
+export const PARTS = ["instruction", "fact", "preference", "commitment"] as const;
+export type Part = (typeof PARTS)[number];
+export const partOf = (n: MemoryNote): Part => (n.kind === "instruction" ? "instruction" : n.section === "preference" || n.section === "commitment" ? n.section : "fact");
 
 /** A piece of work across teams, with a memory of its own (spec section 20). Only a person makes, renames, archives or deletes one. */
 export interface Project {

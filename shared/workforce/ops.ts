@@ -26,9 +26,9 @@ export type TeamOp =
   /** "Use this model for all AI agents": every agent goes to this provider and model, effort reset. Humans are not touched. */
   | { type: "members.model"; model: DefaultModel; /** What they run on. Left out: each agent keeps its own. */ runner?: string }
   /** For an agent, the CEO (whose memory is the handbook), a project or a team. `kind: "instruction"` makes it a standing instruction. */
-  | { type: "memory.add"; id: Keeper; text: string; kind?: "instruction"; why?: string }
+  | { type: "memory.add"; id: Keeper; text: string; kind?: "instruction"; why?: string; section?: string }
   /** Changes one entry where it is. */
-  | { type: "memory.edit"; id: Keeper; note: MemoryNote; text: string; kind?: "instruction"; why?: string }
+  | { type: "memory.edit"; id: Keeper; note: MemoryNote; text: string; kind?: "instruction"; why?: string; section?: string }
   /** `note: null` clears the whole memory of that member, project or team. */
   | { type: "memory.drop"; id: Keeper; note: MemoryNote | null }
   /** Adds a project, or changes its name and what it is about. Its memory and whether it is archived stay. */
@@ -161,7 +161,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     }
     case "memory.add": {
       if (!keepsMemory(team, op.id)) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
-      const saved = addMemory(team, op.id, op.text, iso(), { kind: op.kind === "instruction" ? "instruction" : undefined, why: typeof op.why === "string" ? op.why : "" });
+      const saved = addMemory(team, op.id, op.text, iso(), { kind: op.kind === "instruction" ? "instruction" : undefined, why: typeof op.why === "string" ? op.why : "", section: op.section === "preference" || op.section === "commitment" ? op.section : undefined });
       if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
       return saved ? done(saved.team) : fail("Write a note first.");
     }

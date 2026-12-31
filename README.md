@@ -11,7 +11,7 @@ add to.
 - **AI assistant**: a panel beside every page where you chat with one of your agents. Open it from the top bar, from the strip at the right edge of the window, or with Ctrl+J (⌘J on a Mac). Press **Chat** on an agent or on a team to talk to that one; a microphone in the box shows how to speak instead of typing.
 - **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
-- **Memory in four levels**: the company, a project, a team and each agent keep their own instructions and notes.
+- **Memory in four levels**: the company, a project, a team and each agent keep their own instructions, facts, preferences and commitments.
 - **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, drawn the way the
   team works: a hub, a circle or a board.
 - **Org Chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
@@ -44,10 +44,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.22.0
+· Windows 10 or 11, 64-bit · version 4.23.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.22.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.23.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -142,11 +142,11 @@ What to know:
   a ready-made role: Chief of Staff, Strategy, Market Research, Product Development, Customer Service,
   Marketing, Sales or Finance.
 - **Soul and memory.** An agent's soul.md says who it is: its character, values and voice. Import or
-  export it as a file. Its memory has two parts: standing instructions, which are what you told it to do from now on,
-  and notes it keeps as background. Each entry shows who saved it and why, and you can add, change and delete them in
+  export it as a file. Its memory has four tabs: **Instructions**, which are what you told it to do from now on, and
+  **Facts**, **Preferences** and **Commitments**, which it keeps as background. Each entry shows who saved it and why, and you can add, change and delete them in
   the agent's editor. Say "from now on…" or "remember that…" in a task or a chat and it is kept as an instruction.
   Text from a webhook, a card or a scheduled job can only become a plain note.
-- **Handbook.** The CEO's editor has the handbook: instructions and notes that hold for every agent. Each agent reads
+- **Handbook.** The CEO's editor has the handbook: instructions, facts, preferences and commitments that hold for every agent. Each agent reads
   it before its own instructions, and what you say in a task still wins.
 - **Agents that learn.** After a task in which you corrected an agent, or one that took real work, the agent looks back
   at it once and may save an instruction or a skill of its own (up to 15 per agent). Learned skills are listed in the

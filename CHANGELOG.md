@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [4.23.0] — 2026-12-31
+
+A memory is in four parts.
+
+### Changed
+- **A memory has four tabs: Instructions, Facts, Preferences and Commitments**, each with its own text box and its count. It is the
+  same for the company's handbook, a project, a team and an agent. What you type goes into the open tab, and an entry can be moved
+  to another one with Edit.
+- Nothing you saved is lost or changed: your instructions are under Instructions, and your notes are under Facts.
+- An agent can save into a part too: what you like goes to Preferences, and what was promised goes to Commitments.
+- **Clear memory** now says **Clear all memory**, because it empties all four parts.
+
 ## [4.22.0] — 2026-12-31
 
 Settings in tabs, the AI set up in two steps, companies and samples one press away, and workflows that show how they are doing.

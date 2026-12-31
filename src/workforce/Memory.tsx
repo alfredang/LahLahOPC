@@ -4,22 +4,18 @@ import { Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { TeamOp } from "../../shared/workforce/ops";
 import { learnedSkills, memoryOf } from "../../shared/workforce/team";
-import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, type Keeper, type Member, type MemoryNote, type Skill, type Team } from "../../shared/workforce/types";
+import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, PARTS, partOf, type Keeper, type Member, type MemoryNote, type Part, type Skill, type Team } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { attempt, clock } from "./ui";
 
-type Kind = "note" | "instruction";
-const kindOf = (n: MemoryNote): Kind => (n.kind === "instruction" ? "instruction" : "note");
-const asOp = (kind: Kind) => (kind === "instruction" ? { kind } : {});
-
-function KindPick({ value, onPick }: { value: Kind; onPick(kind: Kind): void }) {
-  return (
-    <select className="field pick" aria-label="Kind of entry" value={value} onChange={(e) => onPick(e.target.value as Kind)}>
-      <option value="note">Note</option>
-      <option value="instruction">Standing instruction</option>
-    </select>
-  );
-}
+const PART: Record<Part, { tab: string; one: string; example: string }> = {
+  instruction: { tab: "Instructions", one: "instruction", example: "Add an instruction, e.g. Keep reports to one page" },
+  fact: { tab: "Facts", one: "fact", example: "Add a fact, e.g. The office is in Singapore" },
+  preference: { tab: "Preferences", one: "preference", example: "Add a preference, e.g. I like short emails" },
+  commitment: { tab: "Commitments", one: "commitment", example: "Add a commitment, e.g. Send the quote by Friday" },
+};
+/** A part as an operation takes it: an instruction is a kind, the rest are notes with a section. */
+const asOp = (part: Part) => (part === "instruction" ? { kind: part } : { section: part });
 
 /** Whose list it is: an agent's own, the handbook, a project's or a team's. */
 export type MemoryOf = "agent" | "handbook" | "project" | "team";
@@ -29,11 +25,10 @@ const TOLD: Record<MemoryOf, string> = {
   project: "What every agent follows in a task of this project.",
   team: "How this team works. Every agent follows them in a task of this team.",
 };
-const KNOWN: Record<MemoryOf, string> = {
-  agent: "Facts it keeps as background. It adds to them with its remember tool.",
-  handbook: "What the whole company should know. Background, not instructions.",
-  project: "What everyone on this project should know. Background, not instructions.",
-  team: "What the team should know. Background, not instructions.",
+const KNOWN: Record<Exclude<Part, "instruction">, string> = {
+  fact: "What is true. Background, not instructions.",
+  preference: "What you like. Background, not instructions.",
+  commitment: "What was promised, and by when. Background, not instructions.",
 };
 
 /** One memory list, read live from the team: an agent may save an entry while it is open. */
@@ -41,17 +36,18 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
   const handbook = of === "handbook";
   const [text, setText] = useState("");
   const [why, setWhy] = useState("");
-  const [kind, setKind] = useState<Kind>(handbook ? "instruction" : "note");
-  const [editing, setEditing] = useState<{ note: MemoryNote; text: string; why: string; kind: Kind } | null>(null);
+  const [part, setPart] = useState<Part>("instruction");
+  const [editing, setEditing] = useState<{ note: MemoryNote; text: string; why: string; part: Part } | null>(null);
   const [error, setError] = useState("");
   const edit = (op: TeamOp) => attempt(window.workforce.edit(op), setError);
   const memory = [...(memoryOf(team, keeper) ?? [])].reverse();
-  const told = memory.filter((n) => n.kind === "instruction"), notes = memory.filter((n) => n.kind !== "instruction");
+  const inPart = (p: Part) => memory.filter((n) => partOf(n) === p);
+  const shown = inPart(part);
   const add = async () => {
-    if (await edit({ type: "memory.add", id: keeper, text, why, ...asOp(kind) })) { setText(""); setWhy(""); }
+    if (await edit({ type: "memory.add", id: keeper, text, why, ...asOp(part) })) { setText(""); setWhy(""); }
   };
   const save = async () => {
-    if (editing && (await edit({ type: "memory.edit", id: keeper, note: editing.note, text: editing.text, why: editing.why, ...asOp(editing.kind) }))) setEditing(null);
+    if (editing && (await edit({ type: "memory.edit", id: keeper, note: editing.note, text: editing.text, why: editing.why, ...asOp(editing.part) }))) setEditing(null);
   };
   const same = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
   const row = (n: MemoryNote, i: number) => (editing && same(editing.note, n) ? (
@@ -60,7 +56,9 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }} />
       <input className="field" aria-label="Why" maxLength={500} placeholder="Why (optional)" value={editing.why} onChange={(e) => setEditing({ ...editing, why: e.target.value })} />
       <span className="sub-row">
-        <KindPick value={editing.kind} onPick={(k) => setEditing({ ...editing, kind: k })} />
+        <select className="field pick" aria-label="Part of the memory" value={editing.part} onChange={(e) => setEditing({ ...editing, part: e.target.value as Part })}>
+          {PARTS.map((p) => <option key={p} value={p}>{PART[p].tab}</option>)}
+        </select>
         <button type="button" className="btn primary" disabled={!editing.text.trim()} onClick={() => void save()}>Save entry</button>
         <button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>
       </span>
@@ -72,32 +70,34 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
         {n.text}
         {n.why && <small data-why>Why: {n.why}</small>}
       </span>
-      <button type="button" className="icon" aria-label="Edit note" title="Edit" onClick={() => setEditing({ note: n, text: n.text, why: n.why ?? "", kind: kindOf(n) })}><Pencil size={15} /></button>
+      <button type="button" className="icon" aria-label="Edit note" title="Edit" onClick={() => setEditing({ note: n, text: n.text, why: n.why ?? "", part: partOf(n) })}><Pencil size={15} /></button>
       <button type="button" className="icon" aria-label="Delete note" title="Delete" onClick={() => void edit({ type: "memory.drop", id: keeper, note: n })}><Trash2 size={15} /></button>
     </li>
   ));
   return (
     <>
-      <div className="memory-add">
-        <span className="secret">
-          <input className="field" aria-label="New memory note" maxLength={500} placeholder={kind === "instruction" ? "Add an instruction, e.g. Keep reports to one page" : "Add a note, e.g. The owner prefers short reports"}
-            value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
-          <KindPick value={kind} onPick={setKind} />
-          <button type="button" className="btn" disabled={!text.trim()} onClick={() => void add()}>{kind === "instruction" ? "Add instruction" : "Add note"}</button>
-        </span>
-        {text.trim() && <input className="field" aria-label="Why (optional)" maxLength={500} placeholder="Why (optional). The reason helps in cases the words do not cover." value={why} onChange={(e) => setWhy(e.target.value)} />}
+      <div className="seg memory-parts" role="tablist" aria-label="Parts of the memory">
+        {PARTS.map((p) => (
+          <button key={p} type="button" role="tab" data-part={p} aria-selected={p === part} onClick={() => setPart(p)}>
+            {PART[p].tab}{inPart(p).length > 0 && <span className="count">{inPart(p).length}</span>}
+          </button>
+        ))}
       </div>
-      <section data-instructions>
-        <h3>Standing instructions <span className="tag">{told.length} of {INSTRUCTION_MAX}</span></h3>
-        <p>{TOLD[of]} They are never dropped to make room.</p>
-        {told.length > 0 && <ul className="memory">{told.map(row)}</ul>}
+      <section role="tabpanel" aria-label={PART[part].tab} data-panel={part}>
+        <p>{part === "instruction"
+          ? <>{TOLD[of]} They are never dropped to make room. <span data-room>{shown.length} of {INSTRUCTION_MAX}</span></>
+          : <>{KNOWN[part]} With more than {MEMORY_MAX_NOTES} entries in all, the oldest notes go.</>}</p>
+        <div className="memory-add">
+          <span className="secret">
+            <input className="field" aria-label="New memory note" maxLength={500} placeholder={PART[part].example}
+              value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void add(); } }} />
+            <button type="button" className="btn" disabled={!text.trim()} onClick={() => void add()}>Add {PART[part].one}</button>
+          </span>
+          {text.trim() && <input className="field" aria-label="Why (optional)" maxLength={500} placeholder="Why (optional). The reason helps in cases the words do not cover." value={why} onChange={(e) => setWhy(e.target.value)} />}
+        </div>
+        {shown.length > 0 && <ul className="memory">{shown.map(row)}</ul>}
       </section>
-      <section data-notes>
-        <h3>Notes <span className="tag">{notes.length}</span></h3>
-        <p>{KNOWN[of]} With more than {MEMORY_MAX_NOTES} entries the oldest notes go.</p>
-        {notes.length > 0 && <ul className="memory">{notes.map(row)}</ul>}
-      </section>
-      {memory.length > 0 && <div className="buttons"><ConfirmButton label={handbook ? "Clear handbook" : "Clear memory"} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} /></div>}
+      {memory.length > 0 && <div className="buttons"><ConfirmButton label={handbook ? "Clear whole handbook" : "Clear all memory"} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} /></div>}
       {error && <p className="run-error" role="alert">{error}</p>}
     </>
   );

@@ -314,13 +314,13 @@ export const parseTeam = (json: string): Team => {
 export const serializeTeam = (team: Team) =>
   JSON.stringify({ ...withSample(withGoalLoops(withOntology(withLadders(withLevels(withTeams(withGroups(team, team.groups ?? []), team.teams ?? []), team.projects ?? [], team.teamMemory ?? {}), team.goals ?? [], team.ceoNotes ?? []), team.ontology ?? []), team.goalLoops ?? []), team.sample), company: tidyCompany(team.company), members: team.members.map(tidyMember) }, null, 2) + "\n";
 
-export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by">;
+export type MemoryMore = Pick<MemoryNote, "kind" | "why" | "by" | "section">;
 /** The message when the 41st standing instruction is refused. */
 export const INSTRUCTIONS_FULL = `There is room for ${INSTRUCTION_MAX} standing instructions, and it is full.`;
 
-const entry = (at: string, text: string, { kind, why, by }: MemoryMore): MemoryNote => {
+const entry = (at: string, text: string, { kind, why, by, section }: MemoryMore): MemoryNote => {
   const reason = cleanNote(why), who = cleanName(by);
-  return { at, text, ...(kind === "instruction" ? { kind } : {}), ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}) };
+  return { at, text, ...(kind === "instruction" ? { kind } : section && section !== "fact" ? { section } : {}), ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}) };
 };
 /** The key a team's memory is stored under: the one in the file when it differs only in upper and lower case. */
 const teamKey = (team: Team, id: string) => Object.keys(team.teamMemory ?? {}).find((k) => k === id) ?? Object.keys(team.teamMemory ?? {}).find((k) => k.toLowerCase() === id.toLowerCase()) ?? id;
@@ -358,14 +358,14 @@ export function dropMemory(team: Team, memberId: Keeper, note: MemoryNote | null
   const i = note ? memory.findIndex((n) => sameNote(n, note)) : -1;
   return withMemory(team, memberId, note ? memory.filter((_, k) => k !== i) : []);
 }
-/** Changes one entry where it is: its text, whether it is an instruction, and the reason. Null when it is gone or the text is empty; "full" when there is no room for another instruction. */
-export function editMemory(team: Team, memberId: Keeper, old: MemoryNote, to: { text: unknown; kind?: unknown; why?: unknown }): Team | "full" | null {
+/** Changes one entry where it is: its text, its part (instruction, or a note's section; a section not given stays), and the reason. Null when it is gone or the text is empty; "full" when there is no room for another instruction. */
+export function editMemory(team: Team, memberId: Keeper, old: MemoryNote, to: { text: unknown; kind?: unknown; why?: unknown; section?: unknown }): Team | "full" | null {
   const memory = memoryOf(team, memberId) ?? [];
   const i = memory.findIndex((n) => sameNote(n, old));
   const text = cleanNote(to.text);
   if (i < 0 || !text) return null;
-  const { kind: _kind, why: _why, by, ...kept } = memory[i];
-  const next: MemoryNote = { ...kept, ...entry(kept.at, text, { kind: to.kind === "instruction" ? "instruction" : undefined, why: typeof to.why === "string" ? to.why : "", by }) };
+  const { kind: _kind, why: _why, by, section, ...kept } = memory[i];
+  const next: MemoryNote = { ...kept, ...entry(kept.at, text, { kind: to.kind === "instruction" ? "instruction" : undefined, why: typeof to.why === "string" ? to.why : "", by, section: typeof to.section === "string" ? to.section : section }) };
   if (next.kind === "instruction" && memory[i].kind !== "instruction" && memory.filter((n) => n.kind === "instruction").length >= INSTRUCTION_MAX) return "full";
   return withMemory(team, memberId, memory.map((n, k) => (k === i ? next : n)));
 }
