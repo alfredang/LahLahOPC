@@ -3,15 +3,25 @@
 ## [Unreleased]
 
 ### Added
+- **Rules for the memory.** On the Company Memory page, **Memory rules** says after how long old entries are deleted: never, or 1, 3,
+  6, 12 or 24 months. **It is 6 months until you change it.** Facts, preferences and commitments go; instructions stay. An entry in
+  its last 30 days shows the day it goes, and a shorter time that deletes something at once asks first. You can also write your
+  own rules in words, and every agent reads them.
+- **Keep.** Press Keep on an important entry and it stays: age does not delete it, a full memory does not drop it, and no agent can
+  change or forget it.
+- **Rules for one agent's memory.** Open an agent on the Company Memory page, or its editor, to read and change its own memory and
+  to give it another time and rules of its own.
 - **An agent uses the connectors of its own AI account.** An agent on a Claude subscription reaches Gmail, Google Calendar, Google Drive,
   Notion and the other connectors you signed in to in Claude; an agent on an OpenAI subscription reaches those of ChatGPT. There is no
   sign-in in LahLah OPC and no Google client to make. On the Connectors page a card says "In your Claude account": press **Add**, then
   switch it on for an agent. **Use another account…** signs in with a different account, which is then used for every agent.
   Reading runs; a change waits for your yes. Through a ChatGPT account an agent can only read. Connectors that only your account has
   (Microsoft 365, for example) are cards too.
-- **Each agent has its own tools and skills.** In the member editor, Tools now lists every ready-made connector under **Ready to add**
-  and Skills every skill of the library under **From the library**: switch one on and it is added to the company and given to that
-  agent in one press. An agent has what is switched on for it, and nothing else.
+- **An allow list of tools and skills for each agent.** In the member editor, Tools and Skills each show what this agent may use, with a
+  switch on every line. Switch one off and the agent cannot use it, while it keeps its place and its account; the ✕ takes it off the
+  list. **Add to the list** has the rest: the company's own, every ready-made connector under **Ready to add** and every skill under
+  **From the library**, which are added to the company and to that agent in one press. An agent has what is on its list and switched
+  on, and nothing else.
 - **Each agent can have its own account.** Under a connector that is on, choose **The company's** or **Its own**. Its own takes the
   account's name (an email address, for example) and its own sign-in or key: a sales agent writes from the sales mailbox, a finance
   agent from the finance one. The name is in the team file; the sign-in or key stays in secure storage on this computer, for that
@@ -22,6 +32,10 @@
   with a sign-in in the browser or an API key. Outlook (mail, calendar, contacts) and SharePoint (sites, lists, pages) run an
   open-source program on your computer and need Node.js 20 or later: press **Sign in**, open the link, type the code, then press
   **Check**. A sign-in for an agent's own account is kept only when it is that address.
+
+### Changed
+- **The Company Memory page has a new layout**: Company, Projects, Teams and Agents, each with its number of entries.
+  A project, a team or an agent is one row that opens in place, and each entry shows why it was saved, who saved it and when.
 
 ## [4.24.0] — 2026-12-31
 

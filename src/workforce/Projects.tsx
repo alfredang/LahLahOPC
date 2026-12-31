@@ -52,7 +52,7 @@ export function ProjectRow({ project, team, state, open = false }: { project: Pr
   };
   return (
     <details className="sub" data-project={project.name} open={open || undefined}>
-      <summary><b className="clip">{project.name}</b>{project.archived && <span className="tag">Archived</span>}{project.goal && <span className="tag good clip" data-project-goal>{project.goal}</span>}{state && <span className="tag" data-project-assignee>{assigneeName(assigned)}</span>} <small>{state ? `${many(work.length, "task")} · ` : ""}{counts(team, { project: project.id })}</small></summary>
+      <summary><b className="clip">{project.name}</b>{project.archived && <span className="tag">Archived</span>}{project.goal && <span className="tag good clip" data-project-goal>{project.goal}</span>}{state && <span className="tag" data-project-assignee>{assigneeName(assigned)}</span>} <small>{state ? `${many(work.length, "task")} · ` : ""}{state ? counts(team, { project: project.id }) : project.memory?.length ? many(project.memory.length, "entry").replace("entrys", "entries") : "Empty"}</small></summary>
       <label>Name<input className="field" aria-label="Project name" maxLength={80} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onBlur={() => save()} /></label>
       {(goals.length > 0 || project.goal) && (
         <label>Goal it serves

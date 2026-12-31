@@ -443,6 +443,24 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .editor fieldset section { display: grid; gap: 6px; min-width: 0; }
 .editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .editor fieldset h3 .tag { margin-left: 4px; }
+/* The entries of a memory as plain rows, the text first (spec section 56). */
+.memory.entries { gap: 0; max-height: none; overflow: visible; }
+.memory.entries li { border: 0; border-radius: 0; background: none; padding: 9px 0; align-items: flex-start; }
+.memory.entries li + li { border-top: 1px solid var(--line); }
+.memory.entries small { margin-top: 2px; }
+.memory .icon:disabled { opacity: 0.35; }
+.level .buttons + details.sub { margin-top: 10px; }
+.goes { color: var(--ember-ink); font-weight: 600; }
+.btn.keep { font-weight: 500; color: var(--muted); }
+.btn.keep.on { color: var(--ember-ink); border-color: var(--ember); background: var(--ember-soft); }
+.memory-rules { display: grid; gap: 10px; min-width: 0; }
+.memory-rules label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+.memory-rules label.inline-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rules-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.level summary .role { color: var(--muted); margin-left: 6px; }
+.editor .tool[data-on="false"] .setting > span { color: var(--muted); }
+/* The switches stand under each other, whatever the length of the name. */
+.editor .tool .setting > span:first-child { flex: 1; min-width: 0; }
 /* A tool in the member editor, with the account it works with under it (spec section 54). */
 .editor .tool { display: grid; gap: 6px; }
 .editor .account { margin: 0 0 4px 14px; }

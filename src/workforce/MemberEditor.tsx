@@ -1,6 +1,7 @@
 // The member editor: identity, soul, instructions, model, tools, skills, knowledge base, the agent's own memory and skills, schedules, webhooks and contact. On the CEO: the handbook.
 import { isAccount } from "../../shared/workforce/accounts";
 import { takesAccount } from "../../shared/workforce/agentAccounts";
+import { placeOf, put, type ListName, type Place } from "../../shared/workforce/allowList";
 import { readyToAdd, type GalleryItem } from "../../shared/workforce/gallery";
 import { LIBRARY } from "../../shared/workforce/library";
 import { SUBSCRIPTIONS, SUBSCRIPTION_KINDS, notReady, runnerOf, subscriptionOf, type RunnerKind } from "../../shared/workforce/subscriptions";
@@ -13,9 +14,11 @@ import { isProgram } from "../../shared/workforce/program";
 import { ceoOf, groupOf, groupsOf, memberProblem, newConnector, newKnowledge, newSchedule, newSkill, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
 import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../shared/workforce/knowledge";
-import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type BuiltinTool, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
+import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type Connector, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { AgentAccount } from "./AgentAccount";
+import { AddRow, AllowRow } from "./AllowRow";
 import { LearnedSkills, Memory } from "./Memory";
+import { AgentMemoryRules } from "./MemoryRules";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
@@ -94,7 +97,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
       if (!(await attempt(window.workforce.edit({ type: "connector.save", connector }), setError))) return;
       // A ready-made program comes with its command, as on the Connectors page.
       if (item.connect === "program" && item.command) await attempt(window.workforce.setProgram(connector.id, item.command), setError);
-      setDraft((d) => ({ ...d, connectorIds: [...d.connectorIds, connector.id] }));
+      setDraft((d) => ({ ...d, ...put(d, "connectorIds", connector.id, "on") }));
     } finally {
       setAdding(false);
     }
@@ -104,11 +107,21 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
     setAdding(true);
     try {
       const skill = { ...newSkill(), ...text, source: "library" as const };
-      if (await attempt(window.workforce.edit({ type: "skill.save", skill }), setError)) setDraft((d) => ({ ...d, skillIds: [...d.skillIds, skill.id] }));
+      if (await attempt(window.workforce.edit({ type: "skill.save", skill }), setError)) setDraft((d) => ({ ...d, ...put(d, "skillIds", skill.id, "on") }));
     } finally {
       setAdding(false);
     }
   };
+  // Spec section 56: the allow list, each entry switched on or off, and what is not on it.
+  const move = (list: ListName, id: string, to: Place) => setDraft((d) => ({ ...d, ...put(d, list, id, to) }));
+  const tools: { list: ListName; id: string; label: string; hint: string; place: Place; connector?: Connector }[] = [
+    ...([["planner", "Planner", "Read the planner and add tasks and appointments."], ["board", "Board", "Read, add and update Kanban cards."]] as const).map(([id, label, hint]) => ({ list: "builtinTools" as const, id, label, hint, place: placeOf(draft, "builtinTools", id) })),
+    ...team.connectors.map((c) => ({
+      list: "connectorIds" as const, id: c.id, label: c.name, place: placeOf(draft, "connectorIds", c.id), connector: c,
+      hint: c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : isAccount(c.url) ? "From an AI account: for agents on a Claude or OpenAI subscription." : c.url) : "This connector is switched off for the whole company.",
+    })),
+  ];
+  const skills = team.skills.map((skill) => ({ skill, place: placeOf(draft, "skillIds", skill.id) })).filter(({ skill, place }) => place !== "gone" || !skill.learnedBy);
   const setAccount = (connectorId: string, name: string | undefined) => setDraft((d) => {
     const { [connectorId]: _old, ...rest } = d.accounts ?? {};
     return { ...d, accounts: name === undefined ? rest : { ...rest, [connectorId]: name } };
@@ -264,51 +277,49 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
 
             <fieldset data-tools>
               <legend>Tools</legend>
-              <p>This agent has the tools that are switched on here, and no others. Under a connector that is on, choose the account it works with: the company's, or one of its own, such as its own mailbox.</p>
-              {([["planner", "Planner", "Read the planner and add tasks and appointments."], ["board", "Board", "Read, add and update Kanban cards."]] as [BuiltinTool, string, string][]).map(([id, label, hint]) => (
-                <Toggle key={id} label={label} hint={hint} checked={draft.builtinTools.includes(id)} onChange={(on) => set({ builtinTools: toggled(draft.builtinTools, id, on) })} />
-              ))}
-              {team.connectors.map((c) => (
-                <div key={c.id} className="tool" data-tool={c.name}>
-                  <Toggle label={c.name} hint={c.enabled ? (isProgram(c.url) ? `A program on ${thisComputer}.` : isAccount(c.url) ? "From an AI account: for agents on a Claude or OpenAI subscription." : c.url) : "This connector is switched off."} checked={draft.connectorIds.includes(c.id)}
-                    onChange={(on) => { set({ connectorIds: toggled(draft.connectorIds, c.id, on) }); if (!on) setAccount(c.id, undefined); }} />
-                  {draft.connectorIds.includes(c.id) && takesAccount(c) && (
-                    <AgentAccount state={state} connector={c} memberId={draft.id} saved={!isNew} account={draft.accounts?.[c.id]} onAccount={(name) => setAccount(c.id, name)} />
+              <p>The allow list of this agent. It has the tools that are on this list and switched on, and no others. A tool that is switched off keeps its place and its account.</p>
+              {tools.filter((t) => t.place !== "gone").map((t) => (
+                <AllowRow key={t.id} label={t.label} hint={t.hint} on={t.place === "on"} onSwitch={(on) => move(t.list, t.id, on ? "on" : "off")} onRemove={() => { move(t.list, t.id, "gone"); setAccount(t.id, undefined); }}>
+                  {t.connector && t.place === "on" && takesAccount(t.connector) && (
+                    <AgentAccount state={state} connector={t.connector} memberId={draft.id} saved={!isNew} account={draft.accounts?.[t.id]} onAccount={(name) => setAccount(t.id, name)} />
                   )}
-                </div>
+                </AllowRow>
               ))}
-              {ready.length > 0 && (
-                <>
-                  <h3>Ready to add</h3>
-                  <p>Switching one on adds it to the company's connectors at once and gives it to this agent.</p>
-                  {ready.map((item) => (
-                    <div key={item.id} className="tool" data-ready={item.name}>
-                      <Toggle label={item.name} hint={item.about} checked={false} disabled={adding} onChange={() => void addConnector(item)} />
-                    </div>
-                  ))}
-                </>
-              )}
-              <p>Any other MCP server or program is added under Plugins ▸ Connectors.</p>
+              {tools.every((t) => t.place === "gone") && <p className="hint">No tools on the list. This agent can only use its memory and hand work over.</p>}
+              <details className="sub" data-add-tools>
+                <summary><b>Add to the list</b> <small>{tools.filter((t) => t.place === "gone").length + ready.length} more</small></summary>
+                {tools.filter((t) => t.place === "gone").map((t) => <AddRow key={t.id} label={t.label} hint={t.hint} onAdd={() => move(t.list, t.id, "on")} />)}
+                {ready.length > 0 && (
+                  <>
+                    <h3>Ready to add</h3>
+                    <p>Adding one gives it to the company at once, and to this agent.</p>
+                    {ready.map((item) => <AddRow key={item.id} label={item.name} hint={item.about} disabled={adding} onAdd={() => void addConnector(item)} />)}
+                  </>
+                )}
+                <p>Any other MCP server or program is added under Plugins ▸ Connectors.</p>
+              </details>
             </fieldset>
 
             <fieldset data-skills>
               <legend>Skills</legend>
-              <p>Company skills you give this agent. What it learned itself is under Its own memory and skills, below.</p>
-              {team.skills.filter((s) => !s.learnedBy).map((s) => (
-                <Toggle key={s.id} label={s.name} hint={s.description} checked={draft.skillIds.includes(s.id)} onChange={(on) => set({ skillIds: toggled(draft.skillIds, s.id, on) })} />
+              <p>The allow list of this agent's skills. It has the ones that are on this list and switched on.</p>
+              {skills.filter((s) => s.place !== "gone").map(({ skill, place }) => (
+                <AllowRow key={skill.id} label={skill.name} hint={skill.learnedBy === draft.id ? `It learned this one itself. ${skill.description}` : skill.description} on={place === "on"}
+                  onSwitch={(on) => move("skillIds", skill.id, on ? "on" : "off")} onRemove={skill.learnedBy === draft.id ? undefined : () => move("skillIds", skill.id, "gone")} />
               ))}
-              {library.length > 0 && (
-                <>
-                  <h3>From the library</h3>
-                  <p>Switching one on adds it to the company's skills at once and gives it to this agent.</p>
-                  {library.map((l) => (
-                    <div key={l.id} className="tool" data-library-skill={l.name}>
-                      <Toggle label={l.name} hint={l.description} checked={false} disabled={adding} onChange={() => void addSkill(l)} />
-                    </div>
-                  ))}
-                </>
-              )}
-              <p>Write a skill of your own, or import a skill folder, under Plugins ▸ Skills.</p>
+              {skills.every((s) => s.place === "gone") && <p className="hint">No skills on the list.</p>}
+              <details className="sub" data-add-skills>
+                <summary><b>Add to the list</b> <small>{skills.filter((s) => s.place === "gone").length + library.length} more</small></summary>
+                {skills.filter((s) => s.place === "gone").map(({ skill }) => <AddRow key={skill.id} label={skill.name} hint={skill.description} onAdd={() => move("skillIds", skill.id, "on")} />)}
+                {library.length > 0 && (
+                  <>
+                    <h3>From the library</h3>
+                    <p>Adding one gives it to the company at once, and to this agent.</p>
+                    {library.map((l) => <AddRow key={l.id} label={l.name} hint={l.description} disabled={adding} onAdd={() => void addSkill(l)} />)}
+                  </>
+                )}
+                <p>Write a skill of your own, or import a skill folder, under Plugins ▸ Skills.</p>
+              </details>
             </fieldset>
 
             <fieldset data-knowledge>
@@ -338,6 +349,7 @@ export function MemberEditor({ member, isNew, state, onClose }: { member: Member
               {isNew ? <p>Save this agent first. Then it keeps its memory here between tasks, and you can add to it.</p> : (
                 <>
                   <Memory team={team} keeper={member.id} />
+                  <AgentMemoryRules team={team} member={team.members.find((m) => m.id === member.id) ?? member} />
                   <LearnedSkills team={team} member={member} />
                 </>
               )}

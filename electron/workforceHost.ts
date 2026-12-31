@@ -9,6 +9,7 @@ import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, ProgramSi
 import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
+import { pruneMemory } from "../shared/workforce/memoryRules";
 import { Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
 import { ownConnection, type Accounts } from "../shared/workforce/accounts";
 import { NOBODY_SIGNED_IN, TYPE_NAME_FIRST, accountOf, addressIn, connectionKey, ownSecret, readCheck, readMark, readSignIn, signInMark, signInTools, takesAccount, wrongAccount } from "../shared/workforce/agentAccounts";
@@ -41,6 +42,8 @@ import { secretName, type WorkforceStore } from "./workforceStore";
 
 export const ASK_TIMEOUT = 10 * 60_000;
 const SCHEDULE_CHECK_MS = 20_000;
+/** How often entries of the memory whose time has ended are looked for (spec section 56). */
+const MEMORY_CHECK_MS = 3_600_000;
 const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|openrouter)|(connector|webhook|env):[0-9A-Za-z-]{1,64}|client:google)$/;
 /** The key or the settings of an agent's own account for a connector (spec section 54): the connector's id, then the agent's. */
 const OWN_SECRET = /^(connector|env):([0-9A-Za-z-]{1,64}):([0-9A-Za-z-]{1,64})$/;
@@ -219,7 +222,8 @@ export class WorkforceHost {
   async start() {
     // A loop whose run was going when the app closed did not get its answer (spec section 36).
     this.recoverGoals();
-    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS));
+    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS), setInterval(() => this.pruneMemory(), MEMORY_CHECK_MS));
+    this.pruneMemory();
     this.channels.sync();
     void this.checkSubscriptions().catch(() => {});
     await this.restartListener();
@@ -294,6 +298,19 @@ export class WorkforceHost {
       this.dispatcher.tick();
     } catch {
       // A pass that fails (a full disk) is tried again on the next one.
+    }
+  }
+
+  /** Deletes what the memory rules no longer keep (spec section 56). */
+  private pruneMemory() {
+    const { store } = this.deps;
+    // A team file that could not be read is not written over: the owner may want it back.
+    if (this.stopped || this.deps.warning) return;
+    try {
+      const { team, gone } = pruneMemory(store.team, Date.now());
+      if (gone) this.saveTeam(team);
+    } catch {
+      // A disk that is full: tried again in an hour.
     }
   }
 

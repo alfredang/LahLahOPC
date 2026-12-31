@@ -13,15 +13,15 @@ export type AccountNames = Record<string, string>;
 export const takesAccount = (connector: Pick<Connector, "url">) => !isAccount(connector.url);
 
 /**
- * An agent's accounts as they are kept: by connector id, the name trimmed and cut, only for connectors the agent
- * has and that take one. A person has none. `undefined` when nothing is left, so the field is left out of the file.
+ * An agent's accounts as they are kept: by connector id, the name trimmed and cut, only for connectors on the
+ * agent's allow list, switched on or not (spec section 56), that take one. A person has none. `undefined` when nothing is left, so the field is left out of the file.
  */
-export function cleanAccounts(raw: unknown, member: Pick<Member, "kind" | "connectorIds">, connectors: Pick<Connector, "id" | "url">[]): AccountNames | undefined {
+export function cleanAccounts(raw: unknown, member: Pick<Member, "kind" | "connectorIds" | "switchedOff">, connectors: Pick<Connector, "id" | "url">[]): AccountNames | undefined {
   if (member.kind !== "agent" || !raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const out: AccountNames = {};
+  const out: AccountNames = {}, has = [...member.connectorIds, ...(member.switchedOff?.connectorIds ?? [])];
   for (const [id, name] of Object.entries(raw as Record<string, unknown>)) {
     const connector = connectors.find((c) => c.id === id);
-    if (typeof name !== "string" || !name.trim() || !member.connectorIds.includes(id) || !connector || !takesAccount(connector)) continue;
+    if (typeof name !== "string" || !name.trim() || !has.includes(id) || !connector || !takesAccount(connector)) continue;
     out[id] = cut(name.trim(), ACCOUNT_NAME_MAX);
   }
   return Object.keys(out).length ? out : undefined;

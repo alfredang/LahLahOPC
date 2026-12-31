@@ -6,7 +6,8 @@ import { CONSENT_NEEDED, Engine, HUMAN_APPROVES, MAX_MODEL_CALLS, TOO_DEEP } fro
 import { listModels } from "../shared/workforce/models";
 import { COLLABORATION, KNOWLEDGE_INTRO, MEMORY_INTRO, REMEMBER_HINT, ceoText, systemPrompt } from "../shared/workforce/prompt";
 import { providerInfo } from "../shared/workforce/providers";
-import { addCard, newCard, newConnector, newKnowledge, newMember, newSkill, newWebhook } from "../shared/workforce/team";
+import { addCard, emptyTeam, newCard, newConnector, newKnowledge, newMember, newSkill, newWebhook } from "../shared/workforce/team";
+import { rulesText } from "../shared/workforce/memoryRules";
 import { id8, type Team } from "../shared/workforce/types";
 import { claude, fakeHost, say, serve, systemOf, toolCall, toolMessages, trio, type Seen, type Stub } from "./stub";
 
@@ -22,6 +23,9 @@ afterEach(async () => {
 });
 const chats = (s: Stub) => s.seen.filter((r) => r.path.endsWith("/chat/completions"));
 const isAgent = (req: Seen, name: string) => systemOf(req).startsWith(`You are ${name},`);
+
+/** "Using your memory" as a prompt has it when nobody changed the rules (spec section 56). */
+const MEMORY_PART = `${REMEMBER_HINT}\n${rulesText(emptyTeam(), newMember("agent"))}`;
 
 describe("spec section 10 (a): a hub run with a hand-off", () => {
   it("the coordinator delegates to a report, gets the answer back and replies", async () => {
@@ -80,7 +84,7 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       ceoText(t),
       `## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]\n${CHART}`,
       COLLABORATION.hubWithReports,
-      REMEMBER_HINT,
+      MEMORY_PART,
       "Today is Thursday 24 December 2026.",
     ].join("\n\n"));
     // Spec section 11: the business profile, the soul and the memory, each in its place.
@@ -100,11 +104,11 @@ describe("spec section 10 (a): a hub run with a hand-off", () => {
       `## Your memory\n${MEMORY_INTRO}\n- 2026-12-20: The owner prefers short reports\n- 2026-12-23: Kites sell best in March.`,
       `## Your team\nYou report to Sam (Owner).\nYour direct reports: Nova (Researcher), Quill [human]\n${CHART}`,
       COLLABORATION.hubWithReports,
-      REMEMBER_HINT,
+      MEMORY_PART,
       "Today is Thursday 24 December 2026.",
     ].join("\n\n"));
     const bare: Team = { ...t, company: { name: "", mission: "" }, mode: "a2a" };
-    expect(systemPrompt(bare, { ...human, kind: "agent", role: "" }, now)).toBe(["You are Sam.", ceoText(bare), `## Your team\nYou are at the top of the org chart.\nYour direct reports: Atlas (Coordinator)\n${CHART}`, COLLABORATION.a2a, REMEMBER_HINT, "Today is Thursday 24 December 2026."].join("\n\n"));
+    expect(systemPrompt(bare, { ...human, kind: "agent", role: "" }, now)).toBe(["You are Sam.", ceoText(bare), `## Your team\nYou are at the top of the org chart.\nYour direct reports: Atlas (Coordinator)\n${CHART}`, COLLABORATION.a2a, MEMORY_PART, "Today is Thursday 24 December 2026."].join("\n\n"));
     expect(systemPrompt({ ...t, mode: "kanban" }, nova, now)).toContain(COLLABORATION.kanban);
   });
 

@@ -11,7 +11,7 @@ add to.
 - **AI assistant**: a panel beside every page where you chat with one of your agents. Open it from the top bar, from the strip at the right edge of the window, or with Ctrl+J (⌘J on a Mac). Press **Chat** on an agent or on a team to talk to that one; a microphone in the box shows how to speak instead of typing.
 - **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
-- **Memory in four levels**: the company, a project, a team and each agent keep their own instructions, facts, preferences and commitments.
+- **Memory in four levels**: the company, a project, a team and each agent keep their own instructions, facts, preferences and commitments. You set when old entries are deleted, and what is kept for good.
 - **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, drawn the way the
   team works: a hub, a circle or a board.
 - **Org Chart** you build by dragging, with as many layers as you like: add agents, draw the lines and give out connectors on the chart.
@@ -30,7 +30,7 @@ add to.
   of Claude, OpenAI, DeepSeek, Kimi, GLM or OpenRouter), connect it, and press the model you want.
 - **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
   computer ([how](#use-your-claude-or-openai-subscription)).
-- **A soul and a memory for every agent**, plus skills and MCP connectors for tools.
+- **A soul and a memory for every agent**, plus an allow list of skills and tools (MCP connectors) with a switch for each.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
@@ -146,6 +146,8 @@ What to know:
   **Facts**, **Preferences** and **Commitments**, which it keeps as background. Each entry shows who saved it and why, and you can add, change and delete them in
   the agent's editor. Say "from now on…" or "remember that…" in a task or a chat and it is kept as an instruction.
   Text from a webhook, a card or a scheduled job can only become a plain note.
+- **Allow list.** Tools and Skills in an agent's editor show what this agent may use, with a switch on every line. One that is
+  switched off keeps its place and its account, and the agent cannot use it. **Add to the list** has everything else.
 - **Handbook.** The CEO's editor has the handbook: instructions, facts, preferences and commitments that hold for every agent. Each agent reads
   it before its own instructions, and what you say in a task still wins.
 - **Agents that learn.** After a task in which you corrected an agent, or one that took real work, the agent looks back
@@ -192,6 +194,9 @@ What to know:
   agent. An agent reads them in that order before a task, and what you say in the task still wins. In a task you gave
   yourself, an agent can save to the project or the team with `remember`; text from a webhook, a card or a scheduled
   job can only become a note of the agent's own. `memory_read` lets an agent open a level in full.
+  **Memory rules** at the top say after how long facts, preferences and commitments are deleted (6 months until you change
+  it, or never) and hold your own rules in words, which every agent reads. An agent can have rules of its own. Press **Keep**
+  on an entry and it stays: no agent can change it. Instructions are never deleted because of their age.
 - **CEO Update** (under CEO). What matters to you, grouped by day with today open. The agent of a scheduled job names
   each opportunity, risk and important schedule in its report in one sentence, and each is a row of its own; the answers to
   your tasks are there too. Show all, opportunities, risks, schedules or tasks, search by words, and open a row for the

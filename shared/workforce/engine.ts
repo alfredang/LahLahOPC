@@ -5,6 +5,8 @@
 import { readPage, searchPages } from "./ontology";
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
+import { placeOf } from "./allowList";
+import { KEPT_BY_CEO } from "./memoryRules";
 import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, levelText, levelsFor, meantForAll, recall, reviewText, standingInstructions, type MemoryLevel } from "./memory";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
@@ -14,7 +16,7 @@ import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
+import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, allLearnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
@@ -592,6 +594,7 @@ export class Engine {
         const older = entryOf(team, i.replaces);
         if ("problem" in older) return err(older.problem);
         if ((older.note.kind === "instruction" || older.at.level !== "me") && !fromOwner) return err("Only the CEO can change that, in a message to you.");
+        if (older.note.keep) return err(KEPT_BY_CEO);
         section ||= older.note.section ?? "";
         from = dropMemory(team, older.at.keeper, older.note);
       }
@@ -609,6 +612,7 @@ export class Engine {
       const team = this.host.team(), found = entryOf(team, i.text);
       if ("problem" in found) return err(found.problem);
       if (!fromOwner && (found.note.kind === "instruction" || found.at.level !== "me")) return err("Only the CEO can remove that, in a message to you.");
+      if (found.note.keep) return err(KEPT_BY_CEO);
       this.host.setTeam(dropMemory(team, found.at.keeper, found.note));
       return { text: `Removed: ${found.note.text}`, isError: false, title: FORGOT, detail: found.note.text };
     });
@@ -638,10 +642,11 @@ export class Engine {
       const name = cleanName(i.name), steps = text(i.steps);
       if (!name || !steps) return err("A skill needs a name and its steps.");
       if (steps.length > LEARNED_TEXT_MAX) return err(`Keep it under ${LEARNED_TEXT_MAX} characters: ${steps.length} is too long.`);
-      const team = this.host.team(), mine = learnedSkills(team, me(team));
+      const team = this.host.team(), mine = allLearnedSkills(team, me(team));
       const old = team.skills.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
       if (old) {
         if (!old.learnedBy || old.locked) return err(`The CEO wrote or locked ${old.name}. Suggest the change in your answer instead.`);
+        if (placeOf(me(team), "skillIds", old.id) === "off") return err(`The CEO switched off ${old.name}. Suggest the change in your answer instead.`);
         if (!mine.some((x) => x.id === old.id)) return err(`Another agent has a skill called ${old.name}. Choose another name.`);
       } else if (mine.length >= LEARNED_MAX) return err(`You have ${LEARNED_MAX} learned skills, the most you can keep. Improve one of them instead: ${mine.map((x) => x.name).join(", ")}.`);
       const now = iso(this.host.now());

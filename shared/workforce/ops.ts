@@ -6,10 +6,12 @@ import { TYPE_NAME_FIRST, takesAccount } from "./agentAccounts";
 import { tellingOf } from "./telling";
 import { isProgram } from "./program";
 import {
-  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, memberProblem, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember, tidyAccounts,
+  INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, keepMemory, memberProblem, memoryOf, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember, tidyAccounts,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
+import { put, placeOf } from "./allowList";
+import { KEPT_FULL, MEMORY_MONTHS_MAX, STILL_KEPT, changeRules, pruneMemory } from "./memoryRules";
 import { dropLoop } from "./goalLoop";
 import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
@@ -31,8 +33,12 @@ export type TeamOp =
   | { type: "memory.add"; id: Keeper; text: string; kind?: "instruction"; why?: string; section?: string }
   /** Changes one entry where it is. */
   | { type: "memory.edit"; id: Keeper; note: MemoryNote; text: string; kind?: "instruction"; why?: string; section?: string }
-  /** `note: null` clears the whole memory of that member, project or team. */
+  /** `note: null` clears the whole memory of that member, project or team, but for its kept entries. */
   | { type: "memory.drop"; id: Keeper; note: MemoryNote | null }
+  /** Keeps an entry for good, or no longer (spec section 56). */
+  | { type: "memory.keep"; id: Keeper; note: MemoryNote; keep: boolean }
+  /** How long entries are kept and the CEO's own rules, for the company (`id: null`) or one agent. What is not given stays; an agent's `months: null` is the company's time. Entries whose time has ended go at once. */
+  | { type: "memory.rules"; id: string | null; months?: number | null; text?: string }
   /** Adds a project, or changes its name and what it is about. Its memory and whether it is archived stay. */
   | { type: "project.save"; project: Pick<Project, "id" | "name" | "about" | "goal"> }
   /** Company goals (spec section 24). Adds one, or renames the one with this id: its projects follow the new name. */
@@ -173,10 +179,23 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       if (!keepsMemory(team, op.id) || !op.note) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
       const saved = editMemory(team, op.id, op.note, op);
       if (saved === "full") return fail(`${INSTRUCTIONS_FULL} Delete one first.`);
+      if (saved === "kept") return fail(KEPT_FULL);
       return saved ? done(saved) : fail(String(op.text ?? "").trim() ? "That entry is no longer there." : "Write a note first.");
     }
     case "memory.drop":
+      if (op.note && memoryOf(team, op.id)?.some((n) => n.keep && n.at === op.note!.at && n.text === op.note!.text)) return fail(STILL_KEPT);
       return done(dropMemory(team, op.id, op.note ?? null));
+    case "memory.keep": {
+      if (!keepsMemory(team, op.id) || !op.note) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
+      const saved = keepMemory(team, op.id, op.note, op.keep === true);
+      if (saved === "kept") return fail(KEPT_FULL);
+      return saved ? done(saved) : fail("That entry is no longer there.");
+    }
+    case "memory.rules": {
+      if (op.id !== null && !team.members.some((m) => m.id === op.id && m.kind === "agent")) return fail("That agent no longer exists.");
+      if (typeof op.months === "number" && !(Number.isInteger(op.months) && op.months >= 0 && op.months <= MEMORY_MONTHS_MAX)) return fail(`Choose a time from 1 to ${MEMORY_MONTHS_MAX} months, or never.`);
+      return done(pruneMemory(changeRules(team, op.id, { months: op.months, text: op.text }), Date.now()).team);
+    }
     case "project.save": {
       const p = op.project;
       if (!p || !validId(p.id)) return fail("That project could not be saved.");
@@ -278,11 +297,13 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, knowledge, groupId, department, learns, ...rest } = m;
+      const { soul: _soul, memory: _memory, memoryRules, knowledge, groupId, department, learns, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
+      // So may a skill have been learned: it is on the agent's list until it is deleted or switched off (spec section 56).
+      const learnt = old ? old.skillIds.filter((id) => placeOf(m, "skillIds", id) === "gone" && team.skills.some((s) => s.id === id && s.learnedBy === m.id)) : [];
       const saved: Member = tidyMember({
-        ...rest, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, managerId: old ? old.managerId : null, updatedAt: iso(),
-        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), ...(m.kind === "agent" && learns === false ? { learns } : {}),
+        ...rest, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
+        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), memoryRules: old ? old.memoryRules : memoryRules, ...(m.kind === "agent" && learns === false ? { learns } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
       });
@@ -369,7 +390,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       return done(tidyAccounts({ ...team, connectors: upsert(team.connectors, { ...c, name: c.name.trim(), url: c.url.trim(), updatedAt: iso() }) }));
     }
     case "connector.delete":
-      return done(tidyAccounts({ ...team, connectors: team.connectors.filter((c) => c.id !== op.id), members: team.members.map((m) => (m.connectorIds.includes(op.id) ? { ...m, connectorIds: m.connectorIds.filter((x) => x !== op.id) } : m)) }));
+      return done(tidyAccounts({ ...team, connectors: team.connectors.filter((c) => c.id !== op.id), members: team.members.map((m) => (placeOf(m, "connectorIds", op.id) !== "gone" ? tidyMember({ ...m, ...put(m, "connectorIds", op.id, "gone") }) : m)) }));
     case "skill.save": {
       const s = op.skill;
       if (!s || !validId(s.id)) return fail("That skill could not be saved.");
@@ -380,7 +401,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       return done({ ...team, skills: upsert(team.skills, { ...rest, name: s.name.trim(), updatedAt: iso(), ...(learnedBy ? { learnedBy } : {}), ...(locked === true ? { locked } : {}) }) });
     }
     case "skill.delete":
-      return done({ ...team, skills: team.skills.filter((s) => s.id !== op.id), members: team.members.map((m) => (m.skillIds.includes(op.id) ? { ...m, skillIds: m.skillIds.filter((x) => x !== op.id) } : m)) });
+      return done({ ...team, skills: team.skills.filter((s) => s.id !== op.id), members: team.members.map((m) => (placeOf(m, "skillIds", op.id) !== "gone" ? tidyMember({ ...m, ...put(m, "skillIds", op.id, "gone") }) : m)) });
     case "card.save": {
       const c = op.card;
       if (!c || !validId(c.id)) return fail("That card could not be saved.");

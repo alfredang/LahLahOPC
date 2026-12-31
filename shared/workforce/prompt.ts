@@ -3,6 +3,7 @@ import { accountsText } from "./agentAccounts";
 import { ontologyText } from "./ontology";
 import { skillsOf } from "./library";
 import { levelsFor, memoryLine, noteLines } from "./memory";
+import { rulesText } from "./memoryRules";
 import { ceoName, ceoOf, directReports, instructionsOf, learnedSkills, notesOf, projectById } from "./team";
 import { EVERYONE, crewById, reachable, type Crew } from "./teams";
 import { cut, type DiaryEntry, type Member, type MemoryNote, type Mode, type Team } from "./types";
@@ -139,7 +140,8 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (ceoOf(team)) lines.push(`The CEO is a person${ceo === "the CEO" ? "" : `, ${ceo}`}. Only they decide who is on the team and who reports to whom. You may suggest a change to the org chart; never present one as made.`);
   parts.push(lines.join("\n"));
   parts.push(collaborationText(mode, reachable(member, crew, mode).length > 0, oneTeam));
-  parts.push(REMEMBER_HINT);
+  // How long entries are kept, and the CEO's own rules for the memory (spec section 56).
+  parts.push(`${REMEMBER_HINT}\n${rulesText(team, member)}`);
   parts.push(`Today is ${longDate(now)}.`);
   return parts.join("\n\n");
 }

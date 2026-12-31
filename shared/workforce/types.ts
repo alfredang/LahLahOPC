@@ -115,7 +115,13 @@ export interface MemoryNote {
   by?: string;
   /** Where a note belongs (spec section 48): "preference" or "commitment". Left out for a fact; another value is kept and counts as a fact. */
   section?: string;
+  /** The CEO keeps it (spec section 56): it is not deleted by age, not dropped to make room, and no agent changes it. Left out when not kept. */
+  keep?: true;
 }
+/** How long facts, preferences and commitments are kept, in months (0 is never), and the CEO's own rules for the memory (spec section 56). Each is left out when not set. */
+export interface MemoryRules { months?: number; text?: string }
+/** What is on an agent's allow list and switched off (spec section 56). Each list is left out when empty. */
+export interface SwitchedOff { connectorIds?: string[]; builtinTools?: BuiltinTool[]; skillIds?: string[] }
 /** The four parts of a memory. The last three are all notes. */
 export const PARTS = ["instruction", "fact", "preference", "commitment"] as const;
 export type Part = (typeof PARTS)[number];
@@ -210,6 +216,10 @@ export interface Member {
   department?: string;
   /** An agent's own account for a connector, by connector id: the name the CEO typed, such as an email address (spec section 54). Its sign-in or key stays on the device. Left out when empty. */
   accounts?: Record<string, string>;
+  /** On this agent's allow list, and switched off. What is on is in `connectorIds`, `builtinTools` and `skillIds`. Left out when empty. */
+  switchedOff?: SwitchedOff;
+  /** An agent's own rules for its memory. Without `months` the company's time holds. Left out when empty. */
+  memoryRules?: MemoryRules;
 }
 
 export interface Connector {
@@ -296,6 +306,8 @@ export interface Team {
   projects?: Project[];
   /** How each team works, by the id of the team (spec section 18). Left out of the file when empty. */
   teamMemory?: Record<string, MemoryNote[]>;
+  /** The rules for the whole company's memory. Left out of the file when none is set: 6 months. */
+  memoryRules?: MemoryRules;
   /** Left out of the file when there are none. */
   goals?: Goal[];
   /** Newest first. Left out of the file when there are none. */
