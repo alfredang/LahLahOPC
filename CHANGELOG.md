@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.29.0] — 2027-01-01
+
+Sign in to a ChatGPT or Claude subscription from the app, MiniMax, Providers, and Remove company.
+
+### Added
+- **Sign in from the app.** On the ChatGPT card, **Sign in with ChatGPT** shows a link and a one-time code: open the link,
+  enter the code, and the app sees the sign-in by itself. The Claude card opens the sign-in page in your browser and takes
+  the code it gives you. No Terminal is needed. The program of the plan (Codex or Claude Code) must be installed.
+- **MiniMax** is a ninth provider: MiniMax-M4, M4 Highspeed and M3.1 Flash. Use an API key, or the Subscription Key of an
+  M Plan.
+- **Remove company**, beside **New company** on Company Profile. It asks first. The first company cannot be removed.
+
+### Changed
+- The sidebar's **Settings** page is now **Providers**.
+- Choosing a company opens its **Company Profile**. The row of company cards is gone; the company menu at the top does it.
+
 ## [4.28.0] — 2027-01-01
 
 An agent's page in five groups, connectors in groups, an allow list of tools and skills, rules for the memory, and one theme for the whole app.

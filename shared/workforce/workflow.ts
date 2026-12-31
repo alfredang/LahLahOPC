@@ -161,7 +161,7 @@ export function flowChart({ agent, prompt, times, next, device, phone, tells }: 
   const decision = (title: string, mark: BoxMark, branch: Partial<FlowBranch> & { title: string }): FlowNode => ({ kind: "decision", title, tag: "", points: [], mark, branch: { label: "No", lines: [], alert: false, taken: false, ...branch } });
   return [
     { kind: "trigger", title: "Trigger", tag: "Schedule", points: [times, next].filter(Boolean), mark: started },
-    decision("Ready to start?", started, { title: "It does not start", alert: true, lines: [`${agent} is stopped, or agents are switched off on ${device}`, `Set ${agent} to Active, or turn agents on in Settings`] }),
+    decision("Ready to start?", started, { title: "It does not start", alert: true, lines: [`${agent} is stopped, or agents are switched off on ${device}`, `Set ${agent} to Active, or turn agents on in Providers`] }),
     ...steps.flatMap((s, i): FlowNode[] => {
       const mark: BoxMark = same ? markOf(work[i]) : whole === "failed" && i > 0 ? "none" : whole;
       return [{ kind: "step", title: s.title, tag: agent, points: s.points, mark }, ...s.decisions.map((d) => decision(d.question, mark === "done" ? "done" : "none", { label: "Yes", title: d.action }))];

@@ -108,7 +108,7 @@ describe("spec section 15: a run through the program", () => {
 
   it("a program that is not there, or not signed in, fails with its one sentence and starts nothing", async () => {
     runner = make({ programs: { "claude-code": null, codex: fake.programs.codex } });
-    await expect(runner.run(job("claude-code"))).rejects.toThrow("Claude Code is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.");
+    await expect(runner.run(job("claude-code"))).rejects.toThrow("Claude Code is not installed on this computer. Install it, then press Check again in Providers ▸ AI models.");
     fake.script({ codex: { signedOut: true } });
     await expect(runner.run(job("codex"))).rejects.toThrow("Codex is not signed in. In a terminal, run: codex login");
     expect(fake.seen()).toEqual([]);
@@ -147,4 +147,37 @@ describe("spec section 15: a run through the program", () => {
     expect(late).toHaveLength(2);
     expect(await until(() => !late.some(alive))).toBe(true);
   }, 60_000);
+
+  it("signs in with the program's own sign-in (spec section 64): the link, the code, and the end", async () => {
+    fake.script({ claude: { signedOut: true }, codex: { signedOut: true } });
+    const seen: { phase: string; url: string; code: string; error: string }[] = [];
+    await runner.signIn("codex", (s) => seen.push(s));
+    expect(await until(() => seen.at(-1)?.phase === "done")).toBe(true);
+    expect(seen.find((s) => s.phase === "waiting")).toMatchObject({ url: "https://auth.openai.com/codex/device", code: "X8OU-OVZAQ" });
+    expect(runner.status.codex).toEqual({ state: "ready" });
+
+    seen.length = 0;
+    await runner.signIn("claude-code", (s) => seen.push(s));
+    expect(await until(() => seen.at(-1)?.phase === "waiting")).toBe(true);
+    expect(runner.signInCode("not a code")).toBe("That does not look like the code. Copy it again from the page.");
+    expect(runner.signInCode(" good#code ")).toBe("");
+    expect(await until(() => seen.at(-1)?.phase === "done")).toBe(true);
+    expect(runner.signInCode("good#code")).toBe("The sign-in is no longer waiting. Try again.");
+  });
+
+  it("a sign-in that is cancelled says nothing more; one that runs out of time says the code has expired", async () => {
+    fake.script({ codex: { signedOut: true, signInWaits: true } });
+    const seen: { phase: string; error: string }[] = [];
+    await runner.signIn("codex", (s) => seen.push(s));
+    expect(await until(() => seen.at(-1)?.phase === "waiting")).toBe(true);
+    runner.cancelSignIn();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(seen.at(-1)?.phase).toBe("waiting");
+
+    runner = make({ limitMs: 1500 });
+    seen.length = 0;
+    await runner.signIn("codex", (s) => seen.push(s));
+    expect(await until(() => seen.at(-1)?.phase === "failed")).toBe(true);
+    expect(seen.at(-1)?.error).toBe("The code has expired. Try again.");
+  });
 });

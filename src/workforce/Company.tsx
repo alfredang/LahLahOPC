@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { ABOUT_MAX, REVENUE_MAX, VISION_MAX } from "../../shared/workforce/types";
 import { Download, Upload } from "lucide-react";
-import { CompanyCards, useCompanies } from "./Companies";
+import { CompanyActions, useCompanies } from "./Companies";
 import { SampleCards } from "./SampleLoader";
 import { attempt } from "./ui";
 
@@ -32,7 +32,7 @@ export function Company({ state }: { state: WorkforceState }) {
   );
   return (
     <div className="settings company-page" data-company>
-      <CompanyCards all={all} />
+      <CompanyActions all={all} name={saved.name} />
       <section data-company-file>
         <div className="section-head">
           <h2>Company profile</h2>

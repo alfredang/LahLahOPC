@@ -95,7 +95,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
             : <button className="btn primary" onClick={() => setEditing({ memberId: (coordinator(team) ?? agents[0]).id, schedule: newSchedule(), isNew: true })}>New scheduled job</button>
           : team.members.length === 0 ? <StartTeam onError={setError} /> : <button className="btn" onClick={() => shell.go("agent")}>Add an agent first</button>}
       </div>
-      {!device.runOnThisDevice && <p className="run-error" role="status">Agents are switched off on {thisComputer}, so no job starts here. Turn on “Run agents on {thisComputer}” in Settings.</p>}
+      {!device.runOnThisDevice && <p className="run-error" role="status">Agents are switched off on {thisComputer}, so no job starts here. Turn on “Run agents on {thisComputer}” in Providers.</p>}
       {device.runOnThisDevice && !device.consent && jobs.length > 0 && (
         <div className="wf-bar"><p className="run-error" role="status">Jobs start after you agree to what agents send to your model provider.</p><button className="btn" onClick={() => void shell.consent()}>Review and agree</button></div>
       )}

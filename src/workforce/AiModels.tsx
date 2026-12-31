@@ -1,11 +1,11 @@
-// Settings ▸ AI models (spec section 50): choose what powers the agents (a subscription or an API key), connect it,
+// Providers ▸ AI models (spec section 50): choose what powers the agents (a subscription or an API key), connect it,
 // and pick its model. Picking a choice opens its own steps and its models; picking a model puts it in use.
 import { Check, ExternalLink, KeyRound, BadgeCheck, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { AI_OPTIONS, aiOption, modelsFor, optionInUse, optionState, optionToOpen, connectDefault, type AiOption, type AiSetup } from "../../shared/workforce/aiChoice";
 import { providerInfo } from "../../shared/workforce/providers";
-import { SUBSCRIPTIONS, runnerOf, runsOn, statusText, type RunnerKind, type SubscriptionKind } from "../../shared/workforce/subscriptions";
+import { SUBSCRIPTIONS, runnerOf, runsOn, statusText, type SignInState, type RunnerKind, type SubscriptionKind } from "../../shared/workforce/subscriptions";
 import { agentsOffModel } from "../../shared/workforce/team";
 import { newAgentModel, type DefaultModel } from "../../shared/workforce/types";
 import { isMac, secureStorage, thisComputer } from "../platform";
@@ -49,12 +49,83 @@ function ApplyAll({ state, onNote, onClose }: { state: WorkforceState; onNote(te
   );
 }
 
+/** The program's own sign-in (spec section 64): its link, Codex's one-time code, or a box for the code of Claude's page. */
+function SignIn({ kind, live, onClose }: { kind: SubscriptionKind; live: SignInState | null; onClose(): void }) {
+  const info = SUBSCRIPTIONS[kind];
+  const [code, setCode] = useState("");
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState(false);
+  const failed = live?.phase === "failed";
+  const again = () => { setCode(""); setNote(""); setSent(false); void attempt(window.workforce.signInToSubscription(kind), setNote); };
+  return (
+    <Modal title={`Sign in with ${info.title}`} onClose={onClose}>
+      <div className="sign-in" data-sign-in={kind} data-phase={live?.phase ?? "starting"}>
+        {failed ? (
+          <p className="problem" role="alert" data-sign-in-error>{live!.error}</p>
+        ) : kind === "codex" ? (
+          <>
+            <p>Open the page and enter this code:</p>
+            {live?.code ? (
+              <div className="sign-in-code" data-sign-in-code={live.code} role="text" aria-label={`Code ${live.code.split("").join(" ")}`}>
+                {[...live.code].map((c, i) => (c === "-" ? <i key={i} aria-hidden>–</i> : <b key={i} aria-hidden>{c}</b>))}
+              </div>
+            ) : <p role="status">Asking for a code…</p>}
+          </>
+        ) : (
+          <p>{live?.url ? "Sign in in the browser window that opened." : "Opening the sign-in page…"}</p>
+        )}
+        {!failed && (
+          <div className="buttons">
+            <button type="button" className="btn" data-sign-in-open disabled={!live?.url} onClick={() => void window.planner.openLink(live!.url)}><ExternalLink size={14} />Open the sign-in page</button>
+            {kind === "codex" && <button type="button" className="btn" disabled={!live?.code} onClick={() => void navigator.clipboard.writeText(live!.code).then(() => setNote("Code copied."))}>Copy code</button>}
+          </div>
+        )}
+        {!failed && kind === "claude-code" && live?.url && (
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            setNote("");
+            if (await attempt(window.workforce.signInCodeForSubscription(code), setNote)) setSent(true);
+          }}>
+            <label className="stack">Paste the code, if the page shows one
+              <span className="secret">
+                <input className="field" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
+                <button className="btn primary" disabled={!code.trim() || sent}>Submit</button>
+              </span>
+            </label>
+          </form>
+        )}
+        {note && <p role="status" data-sign-in-note>{note}</p>}
+        {!failed && <p role="status">Waiting for you to authorize…</p>}
+        {kind === "codex" && <small>If ChatGPT refuses the code, switch on device code sign-in in ChatGPT ▸ Settings ▸ Security, then try again.</small>}
+        <footer>
+          <span className="problem" />
+          <button type="button" className="btn" onClick={onClose}>{failed ? "Close" : "Cancel"}</button>
+          {failed && <button type="button" className="btn primary" onClick={again}>Try again</button>}
+        </footer>
+      </div>
+    </Modal>
+  );
+}
+
 /** Step 1 of a subscription: is the program there and signed in, and if not, the lines to run. */
 function ConnectSubscription({ kind, state, onConnected }: { kind: SubscriptionKind; state: WorkforceState; onConnected(): void }) {
   const info = SUBSCRIPTIONS[kind], status = state.subscriptions[kind];
   const install = isMac ? info.install.mac : info.install.windows;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [signing, setSigning] = useState(false);
+  const live = state.signIn?.kind === kind ? state.signIn : null;
+  const signedIn = status.state === "ready" && !status.note;
+  const start = () => { setSigning(true); setNote(""); void attempt(window.workforce.signInToSubscription(kind), setNote); };
+  const stop = () => { setSigning(false); void window.workforce.cancelSignInToSubscription(); };
+  useEffect(() => {
+    if (!signing || live?.phase !== "done") return;
+    stop();
+    setNote("Signed in.");
+    onConnected();
+  }, [signing, live?.phase]);
+  // Leaving the card ends a sign-in that is waiting.
+  useEffect(() => () => void window.workforce.cancelSignInToSubscription(), []);
   const check = async () => {
     setBusy(true);
     setNote("Checking…");
@@ -78,10 +149,12 @@ function ConnectSubscription({ kind, state, onConnected }: { kind: SubscriptionK
         </ol>
       )}
       <div className="buttons">
-        <button type="button" className={status.state === "ready" ? "btn" : "btn primary"} data-check-subscriptions disabled={busy} onClick={() => void check()}><RefreshCw size={14} />Check again</button>
+        {status.state !== "missing" && <button type="button" className={signedIn ? "btn" : "btn primary"} data-subscription-sign-in onClick={start}>{signedIn ? "Sign in again" : `Sign in with ${kind === "codex" ? "ChatGPT" : "Claude"}`}</button>}
+        <button type="button" className="btn" data-check-subscriptions disabled={busy} onClick={() => void check()}><RefreshCw size={14} />Check again</button>
         <button type="button" className="link" aria-label={`About ${info.app}`} onClick={() => void window.planner.openLink(info.page)}>About {info.app}<ExternalLink size={13} /></button>
       </div>
       {note && <p role="status" data-subscriptions-note>{note}</p>}
+      {signing && <SignIn kind={kind} live={live} onClose={stop} />}
       <p data-subscriptions-about>The agents' work counts towards the plan's usage limits. LahLah OPC only starts {info.app}: it never reads, stores or shows your sign-in. A phone runs the same agents with an API key.</p>
     </div>
   );
@@ -226,7 +299,11 @@ export function AiModels({ state }: { state: WorkforceState }) {
   const store = async (next: { defaultRunner: RunnerKind; defaultModel: DefaultModel }) => {
     if (await attempt(window.workforce.setDevice(next), setNote)) setNote(`New agents now run on ${modelLabel(next.defaultModel, next.defaultRunner)}.`);
   };
-  const connected = () => { const next = connectDefault(option, setup); if (next) void store(next); };
+  const connected = () => {
+    const now = option.runner === "api" ? setup : { ...setup, subscriptions: { ...subscriptions, [option.runner]: { state: "ready" as const } } };
+    const next = connectDefault(option, now);
+    if (next) void store(next);
+  };
   const pick = (id: string) => { setOpenId(id); setNote(""); };
   // A key that is set brings its models by itself, once for each time the page is open.
   const wanted = option.runner === "api" && ready && !models[option.provider] ? option.provider : "";

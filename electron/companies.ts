@@ -6,6 +6,8 @@ import { randomBytes } from "node:crypto";
 import { MAIN_COMPANY, addCompany, companyFolder, firstTheme, isTheme, markCompany, nameCompany, openCompany, readCompanies, removeCompany, type CompanyList, type Listed, type Theme } from "../shared/workforce/companies";
 import { writeAtomic } from "./files";
 
+const ON_PROFILE = "open-on-profile";
+
 /** What a new company takes from the open one when asked: nothing of the company, only what the person set up on this computer. */
 const DEVICE_KEEPS = ["baseUrls", "defaultModel", "runOnThisDevice", "keepInBackground", "agentsLearn"] as const;
 
@@ -111,7 +113,20 @@ export class Companies {
     } catch {
       return { ok: false, error: "The company could not be opened. Try again." };
     }
+    try {
+      fs.writeFileSync(path.join(this.dir(id), ON_PROFILE), "");
+    } catch {
+      // It opens where it always does.
+    }
     return { ok: true, value: undefined };
+  }
+
+  /** True once after a company was chosen: the app then starts on its Company Profile (spec section 64). */
+  takeProfile(): boolean {
+    const mark = path.join(this.activeDir(), ON_PROFILE);
+    if (!fs.existsSync(mark)) return false;
+    fs.rmSync(mark, { force: true });
+    return true;
   }
 
   /** Takes a company off the list. Its folder is not deleted: it moves to `removed companies`, so a mistake can be undone by hand. */

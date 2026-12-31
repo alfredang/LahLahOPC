@@ -33,6 +33,27 @@ if (kind === "codex" && args[0] === "login" && args[1] === "status") {
   process.exit(mine.signedOut ? 1 : 0);
 }
 
+// The program's own sign-in (spec section 64). It ends signed in; with `signInWaits` Codex waits to be stopped.
+const signedIn = () => {
+  const all = read("script.json");
+  if (all[kind]) delete all[kind].signedOut;
+  fs.writeFileSync(path.join(dir, "script.json"), JSON.stringify(all));
+};
+if (kind === "claude" && args[0] === "auth" && args[1] === "login") {
+  process.stdout.write("Opening browser to sign in…\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?code=true&x=1\nPaste code here if prompted > ");
+  for await (const chunk of process.stdin) {
+    if (String(chunk).trim() !== "good#code") process.exit(1);
+    signedIn();
+    process.exit(0);
+  }
+}
+if (kind === "codex" && args[0] === "login" && args[1] === "--device-auth") {
+  process.stdout.write("1. Open this link\n   \u001b[94mhttps://auth.openai.com/codex/device\u001b[0m\n2. Enter this one-time code\n   \u001b[94mX8OU-OVZAQ\u001b[0m\n");
+  await new Promise((resolve) => setTimeout(resolve, mine.signInWaits ? 600_000 : 300));
+  signedIn();
+  process.exit(0);
+}
+
 // What the account has connected (spec section 52).
 if (kind === "claude" && args[0] === "mcp" && args[1] === "list") {
   process.stdout.write(`Checking MCP server health…\n\n${mine.mcpList ?? ""}`);

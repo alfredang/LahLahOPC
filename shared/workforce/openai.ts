@@ -1,4 +1,4 @@
-// OpenAI-compatible chat completions (spec section 2), used for OpenAI, DeepSeek, GLM, Kimi and OpenRouter.
+// OpenAI-compatible chat completions (spec section 2), used for OpenAI, DeepSeek, GLM, Kimi, MiniMax and OpenRouter.
 import { ProviderError, httpError, scrub, type Conversation, type ConversationSpec, type ProviderAccess, type ProviderInfo, type ToolAnswer, type ToolCall, type Turn } from "./providers";
 import { NO_PICTURES } from "./files";
 import { UsageCount } from "./usage";

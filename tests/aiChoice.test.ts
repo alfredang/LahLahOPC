@@ -1,4 +1,4 @@
-// Spec section 50: Settings ▸ AI models, the ways to power the agents and what each one still needs.
+// Spec section 50: Providers ▸ AI models, the ways to power the agents and what each one still needs.
 import { describe, expect, it } from "vitest";
 import { AI_OPTIONS, aiOption, connectDefault, modelsFor, optionInUse, optionState, optionToOpen, type AiSetup } from "../shared/workforce/aiChoice";
 
@@ -8,8 +8,8 @@ const claudePlan: AiSetup = { ...none, subscriptions: { "claude-code": { state: 
 
 describe("spec section 50: choosing the AI", () => {
   it("test vector: eight choices, each company's subscription beside its API key", () => {
-    expect(AI_OPTIONS.map((o) => o.title)).toEqual(["Claude subscription", "Claude API key", "OpenAI subscription", "OpenAI API key", "DeepSeek API key", "Kimi API key", "GLM API key", "OpenRouter API key"]);
-    expect(AI_OPTIONS.map((o) => o.id)).toEqual(["claude-code", "anthropic", "codex", "openai", "deepseek", "kimi", "glm", "openrouter"]);
+    expect(AI_OPTIONS.map((o) => o.title)).toEqual(["Claude subscription", "Claude API key", "OpenAI subscription", "OpenAI API key", "DeepSeek API key", "Kimi API key", "GLM API key", "MiniMax API key", "OpenRouter API key"]);
+    expect(AI_OPTIONS.map((o) => o.id)).toEqual(["claude-code", "anthropic", "codex", "openai", "deepseek", "kimi", "glm", "minimax", "openrouter"]);
     expect(aiOption("gone").id).toBe("claude-code");
   });
 
@@ -17,7 +17,7 @@ describe("spec section 50: choosing the AI", () => {
     expect(optionInUse(none).id).toBe("anthropic");
     expect(optionInUse({ ...none, defaultRunner: "codex" }).id).toBe("codex");
     expect(optionInUse({ ...none, defaultRunner: "hermes", defaultModel: { provider: "glm", model: "glm-5" } }).id).toBe("glm");
-    expect(AI_OPTIONS.map((o) => optionState(o, claudePlan).text)).toEqual(["Signed in, Max plan", "No key", "Not signed in", "No key", "No key", "No key", "No key", "No key"]);
+    expect(AI_OPTIONS.map((o) => optionState(o, claudePlan).text)).toEqual(["Signed in, Max plan", "No key", "Not signed in", "No key", "No key", "No key", "No key", "No key", "No key"]);
     expect(optionState(aiOption("kimi"), withKey("kimi"))).toEqual({ ready: true, text: "Key set" });
   });
 

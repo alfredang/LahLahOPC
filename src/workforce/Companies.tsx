@@ -1,7 +1,7 @@
 // The companies on this computer (spec sections 42 and 50): the menu under the wordmark, the window that lists them, and
-// the same companies as cards at the top of Company Profile.
+// New company and Remove company on Company Profile (section 64).
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
 import type { CompaniesView, Result } from "../../shared/bridge";
 import { COMPANY_NAME_MAX, MAIN_COMPANY, ownCompanies, sampleEntry } from "../../shared/workforce/companies";
 import { SAMPLES } from "../../shared/workforce/templates";
@@ -36,7 +36,12 @@ export function useCompanies(name: string) {
     setMessage(`Removed ${called}. Its files were moved to the folder “removed companies” in the app's data folder.`);
     load();
   };
-  return { view, message, setMessage, opening, open, openSample, add, remove };
+  const removeOpen = async (called: string) => {
+    setOpening(true);
+    if (await attempt(window.workforce.removeOpenCompany(), setMessage)) setMessage(`Removing ${called}. LahLah OPC starts again in a moment.`);
+    else setOpening(false);
+  };
+  return { view, message, setMessage, opening, open, openSample, add, remove, removeOpen };
 }
 type Companies = ReturnType<typeof useCompanies>;
 
@@ -101,7 +106,7 @@ function CompaniesWindow({ name, onClose }: { name: string; onClose(): void }) {
 }
 
 /** Under the wordmark: the open company's name. A press drops down your companies and the sample companies; choosing one opens it. */
-export function CompanySwitch({ name }: { name: string }) {
+export function CompanySwitch({ name, onProfile }: { name: string; onProfile(): void }) {
   const [menu, setMenu] = useState(false);
   const [managing, setManaging] = useState(false);
   const [view, setView] = useState<CompaniesView | null>(null);
@@ -135,7 +140,7 @@ export function CompanySwitch({ name }: { name: string }) {
     rows[to]?.focus();
   };
   const choose = async (label: string, isOpen: boolean, call: () => Promise<Result>) => {
-    if (isOpen) { close(); return; }
+    if (isOpen) { close(); onProfile(); return; }
     if (opening) return;
     setOpening(true);
     if (await attempt(call(), setMessage)) setMessage(`Opening ${label}. LahLah OPC starts again in a moment.`);
@@ -174,17 +179,51 @@ export function CompanySwitch({ name }: { name: string }) {
   );
 }
 
-/** At the top of Company Profile: every company as a card, and New company beside them. */
-export function CompanyCards({ all }: { all: Companies }) {
-  const [adding, setAdding] = useState(false);
+/** At the top of Company Profile (spec section 64): New company and, beside it, Remove company for the open one. */
+export function CompanyActions({ all, name }: { all: Companies; name: string }) {
+  const [asking, setAsking] = useState<"new" | "remove" | null>(null);
+  const [called, setCalled] = useState("");
+  const [keepSetup, setKeepSetup] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const first = !all.view || all.view.active === MAIN_COMPANY;
+  const open = name.trim() || "this company";
+  const shut = () => { setAsking(null); setCalled(""); all.setMessage(""); };
   return (
-    <section data-company-others>
-      <div className="section-head">
-        <h2>Your companies</h2>
-        <button type="button" className="btn slim" data-company-new aria-expanded={adding} onClick={() => setAdding(!adding)}><Plus size={14} />New company</button>
+    <section className="company-actions" data-company-actions>
+      <div className="buttons">
+        <button type="button" className="btn slim" data-company-new aria-expanded={asking === "new"} onClick={() => (asking === "new" ? shut() : setAsking("new"))}><Plus size={14} />New company</button>
+        {/* The span keeps the hint when the button cannot be pressed. */}
+        <span title={first ? "The first company cannot be removed." : undefined}>
+          <button type="button" className="btn slim danger" data-company-remove disabled={first || all.opening} onClick={() => setAsking("remove")}><Trash2 size={14} />Remove company</button>
+        </span>
       </div>
-      <CompanyRows all={all} />
-      {adding ? <div className="card"><AddCompany all={all} onClose={() => { setAdding(false); all.setMessage(""); }} closeLabel="Close" /></div> : <p role="status" data-company-others-message>{all.message}</p>}
+      {asking === "new" && (
+        <form className="card company-add" onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          const id = await all.add(called, keepSetup);
+          setBusy(false);
+          // A new company is chosen at once, and starts on its profile.
+          if (id) await all.open(id);
+        }}>
+          <label className="stack">New company<input className="field" autoFocus maxLength={COMPANY_NAME_MAX} placeholder="Name of the company" value={called} onChange={(e) => setCalled(e.target.value)} /></label>
+          <label className="inline"><input type="checkbox" checked={keepSetup} onChange={(e) => setKeepSetup(e.target.checked)} /> Use the AI model keys and default model of the open company</label>
+          <footer>
+            <button type="button" className="btn" onClick={shut}>Cancel</button>
+            <button className="btn primary" disabled={!called.trim() || busy || all.opening}>Add company</button>
+          </footer>
+        </form>
+      )}
+      {asking === "remove" && !first && (
+        <div className="card asking" data-company-removing>
+          <p>Remove <strong>{open}</strong>? Its CEO, workforce, projects, tasks, memory and settings leave the app, and the first company opens. The files are kept in the folder “removed companies” in the app's data folder.</p>
+          <div className="buttons">
+            <button type="button" className="btn danger" data-company-remove-yes disabled={all.opening} onClick={() => void all.removeOpen(open)}>Remove {open}</button>
+            <button type="button" className="btn" onClick={shut}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {all.message && <p role="status" data-company-others-message>{all.message}</p>}
     </section>
   );
 }

@@ -1225,3 +1225,12 @@ fieldset.write-from label { display: flex; flex-direction: row; align-items: cen
 
 /* Connectors in groups (spec section 63) */
 .gallery-group h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+
+/* Company Profile: New company and Remove company (spec section 64). */
+.company-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.company-actions > .card { align-self: stretch; }
+/* Signing in to a subscription (spec section 64). */
+.sign-in { display: flex; flex-direction: column; gap: 12px; }
+.sign-in-code { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.sign-in-code b { display: grid; place-items: center; width: 36px; height: 44px; border: 1px solid var(--line-strong); border-radius: 9px; font-size: 20px; user-select: text; }
+.sign-in-code i { font-style: normal; color: var(--muted); }

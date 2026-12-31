@@ -141,6 +141,9 @@ export function App() {
     setQuery("");
   }, [setTasksView]);
 
+  // A company that was just chosen starts on its profile (spec section 64).
+  useEffect(() => { void window.workforce.startOnProfile().then((yes) => yes && openArea("company")); }, [openArea]);
+
   const fold = (id: string) => {
     const next = folded.includes(id) ? folded.filter((f) => f !== id) : [...folded, id];
     localStorage.setItem("side.folded", next.join(","));
@@ -183,7 +186,7 @@ export function App() {
     setQuery("");
   };
   const openGroup = area === "human" || area === "agent" ? groupsOf(workforce.team, area).find((g) => g.id === group) : undefined;
-  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Settings" : views.find((v) => v.type === view.type)?.title ?? "";
+  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Providers" : views.find((v) => v.type === view.type)?.title ?? "";
   const todos = tasksFor("all", data.items, now);
   const projects = (workforce.team.projects ?? []).filter((p) => !p.archived);
   const projectName = (i: Item) => (i.kind === "task" ? taskFacts(i, workforce).project ?? "No project" : undefined);
@@ -252,14 +255,14 @@ export function App() {
         <div className="wordmark">
           <span className="disc"><Network size={14} strokeWidth={2.6} /></span>LahLah OPC
         </div>
-        <CompanySwitch name={workforce.team.company.name} />
+        <CompanySwitch name={workforce.team.company.name} onProfile={() => openArea("company")} />
         <div className="side-scroll">
         {heading("Company")}
         {unfolded("Company") && COMPANY_VIEWS.map((v) => (
           <Fragment key={v.id}>
             {areaRow(v)}
-            {/* Settings is the second row of Company (spec section 36). */}
-            {v.id === "company" && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Settings</button>}
+            {/* Providers is the second row of Company (spec section 36). */}
+            {v.id === "company" && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Providers</button>}
           </Fragment>
         ))}
         {heading("CEO")}

@@ -116,7 +116,7 @@ export function WorkforceShell({ state, go, children }: { state: WorkforceState;
             if (await attempt(window.workforce.setDevice({ consent: true }), setError)) answer(true);
           }}>
             <p data-consent-text>{CONSENT_TEXT}</p>
-            <p>You can withdraw this in Settings at any time.</p>
+            <p>You can withdraw this in Providers at any time.</p>
             <footer>
               <span className="problem" role="alert">{error}</span>
               <button type="button" className="btn" onClick={() => answer(false)}>Not now</button>

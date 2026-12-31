@@ -20,6 +20,7 @@ export const PROVIDERS: ProviderInfo[] = [
   { id: "deepseek", label: "DeepSeek", wire: "openai", baseUrl: "https://api.deepseek.com/v1", keyUrl: "https://platform.deepseek.com/api_keys" },
   { id: "glm", label: "GLM", wire: "openai", baseUrl: "https://api.z.ai/api/paas/v4", alternatives: [{ label: "China", url: "https://open.bigmodel.cn/api/paas/v4" }], keyUrl: "https://z.ai/manage-apikey/apikey-list" },
   { id: "kimi", label: "Kimi", wire: "openai", baseUrl: "https://api.moonshot.ai/v1", alternatives: [{ label: "China", url: "https://api.moonshot.cn/v1" }], keyUrl: "https://platform.moonshot.ai/console/api-keys" },
+  { id: "minimax", label: "MiniMax", wire: "openai", baseUrl: "https://api.minimax.io/v1", alternatives: [{ label: "China", url: "https://api.minimaxi.com/v1" }], keyUrl: "https://platform.minimax.io/user-center/basic-information/interface-key" },
   { id: "openrouter", label: "OpenRouter", wire: "openai", baseUrl: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/settings/keys" },
 ];
 
@@ -48,8 +49,8 @@ export interface ConversationSpec { model: string; effort: string; system: strin
 /** An error whose message is safe to show and store: it never contains the API key. */
 export class ProviderError extends Error {}
 
-export const KEY_HINT = "Check the API key in Settings ▸ AI models.";
-export const missingKey = (p: ProviderInfo) => `Add a ${p.label} API key in Settings ▸ AI models.`;
+export const KEY_HINT = "Check the API key in Providers ▸ AI models.";
+export const missingKey = (p: ProviderInfo) => `Add a ${p.label} API key in Providers ▸ AI models.`;
 
 /** "<Provider> <status>: <the API's message>", with the key hint on 401/403 and the key scrubbed out. */
 export function httpError(p: ProviderInfo, status: number, apiMessage: string, apiKey: string): ProviderError {

@@ -1,4 +1,4 @@
-// Settings ▸ AI models (spec section 50): the ways to power the agents, as one row of choices, and what each one
+// Providers ▸ AI models (spec section 50): the ways to power the agents, as one row of choices, and what each one
 // still needs. Pure rules: nothing is stored or started here.
 import { providerInfo } from "./providers";
 import { SUBSCRIPTIONS, notReady, runnerOf, statusText, subscriptionOf, type RunnerKind, type SubscriptionStates } from "./subscriptions";
@@ -16,13 +16,14 @@ export interface AiOption {
 }
 
 const sub = (kind: "claude-code" | "codex", about: string, mark: string): AiOption => ({ id: kind, title: SUBSCRIPTIONS[kind].title, about, runner: kind, provider: SUBSCRIPTIONS[kind].provider, mark });
-const key = (provider: ProviderId, mark: string): AiOption => ({ id: provider, title: `${providerInfo(provider)!.label} API key`, about: "Pay for what you use", runner: "api", provider, mark });
+const key = (provider: ProviderId, mark: string, about = "Pay for what you use"): AiOption => ({ id: provider, title: `${providerInfo(provider)!.label} API key`, about, runner: "api", provider, mark });
 
 /** In the order they are shown: each company's subscription beside its API key, then the other API keys. */
 export const AI_OPTIONS: AiOption[] = [
   sub("claude-code", "Your Claude plan, through Claude Code", "C"), key("anthropic", "C"),
   sub("codex", "Your ChatGPT plan, through Codex", "O"), key("openai", "O"),
-  key("deepseek", "D"), key("kimi", "K"), key("glm", "G"), key("openrouter", "R"),
+  key("deepseek", "D"), key("kimi", "K"), key("glm", "G"),
+  key("minimax", "M", "Pay for what you use, or an M Plan Subscription Key"), key("openrouter", "R"),
 ];
 export const aiOption = (id: string): AiOption => AI_OPTIONS.find((o) => o.id === id) ?? AI_OPTIONS[0];
 

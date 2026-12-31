@@ -372,7 +372,7 @@ describe("spec section 10 (f): provider errors", () => {
     const host = fakeHost(team, stub.url);
     const run = await new Engine(host).start(atlas.id, "Hello", "task").done;
     expect(run.status).toBe("failed");
-    expect(run.error).toBe("OpenAI 401: Incorrect API key provided: [key removed]. Check the API key in Settings ▸ AI models.");
+    expect(run.error).toBe("OpenAI 401: Incorrect API key provided: [key removed]. Check the API key in Providers ▸ AI models.");
     expect(JSON.stringify(host.runs)).not.toContain("sk-test-dummy-key");
     expect(chats(stub)).toHaveLength(1);
   });
@@ -383,7 +383,7 @@ describe("spec section 10 (f): provider errors", () => {
       const stub = await provider(() => ({ status, json: { type: "error", error: { type, message: "invalid x-api-key" } } }));
       const host = fakeHost(team, stub.url);
       const run = await new Engine(host).start(atlas.id, "Hello", "task").done;
-      expect(run).toMatchObject({ status: "failed", error: `Claude ${status}: invalid x-api-key Check the API key in Settings ▸ AI models.` });
+      expect(run).toMatchObject({ status: "failed", error: `Claude ${status}: invalid x-api-key Check the API key in Providers ▸ AI models.` });
       expect(JSON.stringify(host.runs)).not.toContain("sk-ant-test-dummy-key");
     }
   });
@@ -414,9 +414,9 @@ describe("spec section 10 (f): provider errors", () => {
     const { team, atlas } = trio();
     const stub = await provider(() => ({ json: say("never") }));
     const host = fakeHost(team, stub.url, { keys: {} });
-    expect((await new Engine(host).start(atlas.id, "Hello", "task").done).error).toBe("Add a OpenAI API key in Settings ▸ AI models.");
+    expect((await new Engine(host).start(atlas.id, "Hello", "task").done).error).toBe("Add a OpenAI API key in Providers ▸ AI models.");
     const c = trio("anthropic", "claude-opus-5-6");
-    expect((await new Engine(fakeHost(c.team, stub.url, { keys: {} })).start(c.atlas.id, "Hello", "task").done).error).toBe("Add a Claude API key in Settings ▸ AI models.");
+    expect((await new Engine(fakeHost(c.team, stub.url, { keys: {} })).start(c.atlas.id, "Hello", "task").done).error).toBe("Add a Claude API key in Providers ▸ AI models.");
     expect(stub.seen).toHaveLength(0);
   });
 
@@ -545,7 +545,7 @@ describe("model lists, connectors and outgoing webhooks in a run", () => {
     expect(stub.seen[0].headers.authorization).toBe("Bearer k-1");
     expect(await listModels(providerInfo("anthropic")!, { apiKey: "k-2", baseUrl: stub.url, fetch })).toEqual(["claude-opus-5-6", "claude-sonnet-5-6"]);
     const denied = await provider(() => ({ status: 401, json: { error: { message: "bad key k-1" } } }));
-    await expect(listModels(providerInfo("kimi")!, { apiKey: "k-1", baseUrl: denied.url, fetch })).rejects.toThrow("Kimi 401: bad key [key removed] Check the API key in Settings ▸ AI models.");
+    await expect(listModels(providerInfo("kimi")!, { apiKey: "k-1", baseUrl: denied.url, fetch })).rejects.toThrow("Kimi 401: bad key [key removed] Check the API key in Providers ▸ AI models.");
   });
 
   it("offers a connector's tools as <slug>__<tool>, lists them once per top-level run, and survives a dead connector", async () => {

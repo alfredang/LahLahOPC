@@ -41,7 +41,7 @@ const STEP_MAX = 4000;
 export const LIST_LIMIT = 60;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 
-export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Settings ▸ Agents before any task is sent to a model provider.";
+export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Providers ▸ Agents before any task is sent to a model provider.";
 export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
 export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
 export { STOPPED };
@@ -295,7 +295,7 @@ export class Engine {
         if (!access.apiKey) throw new RunFailure(missingKey(info));
         apiKey = access.apiKey;
         if (!member.model.model.trim()) throw new RunFailure(`Choose a model for ${member.name} in the member editor.`);
-        if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
+        if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Providers ▸ AI models must start with https://.`);
       }
 
       const uses: AccountUses = { items: [], others: [] };

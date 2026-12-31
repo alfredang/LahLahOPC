@@ -140,7 +140,7 @@ export function Tasks({ state, view, run, onView }: { state: WorkforceState; vie
           <button className="btn primary" disabled={!text.trim() || busy}>{board ? "Add card" : "Send"}</button>
         </div>
       </form>
-      {board && !people && !device.runOnThisDevice && <p className="hint">Agents are switched off on {thisComputer}, so cards wait. Turn on “Run agents on {thisComputer}” in Settings.</p>}
+      {board && !people && !device.runOnThisDevice && <p className="hint">Agents are switched off on {thisComputer}, so cards wait. Turn on “Run agents on {thisComputer}” in Providers.</p>}
       {board && !people && device.runOnThisDevice && !device.consent && (
         <p className="hint">Cards wait until you agree to send tasks to your model provider. <button type="button" className="link" onClick={() => void shell.consent()}>Review and agree</button></p>
       )}

@@ -139,7 +139,7 @@ export function Providers({ state }: { state: WorkforceState }) {
           return <li key={p.id} data-provider={p.id}><span>{p.label}<small>API key</small></span><small className={saved ? "on" : undefined}>{saved ? "Key saved" : "No key"}</small></li>;
         })}
       </ul>
-      <small>Change them in Settings ▸ AI models.</small>
+      <small>Change them in Providers ▸ AI models.</small>
     </fieldset>
   );
 }

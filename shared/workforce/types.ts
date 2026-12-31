@@ -25,6 +25,11 @@ export const MODEL_CHOICES: Partial<Record<string, { id: string; label: string }
     { id: "deepseek-flash", label: "DeepSeek V4.1 Flash (1214)" },
     { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" },
   ],
+  minimax: [
+    { id: "MiniMax-M4", label: "MiniMax M4" },
+    { id: "MiniMax-M4-Highspeed", label: "MiniMax M4 Highspeed" },
+    { id: "MiniMax-M3.1-Flash", label: "MiniMax M3.1 Flash" },
+  ],
 };
 export const modelChoices = (provider: string) => MODEL_CHOICES[provider] ?? [];
 export const defaultModel = (provider: string) => modelChoices(provider)[0]?.id ?? "";
@@ -65,7 +70,7 @@ export const isReview = (run: { origin: string }) => run.origin === REVIEW;
 export type Mode = (typeof MODES)[number];
 export type CardStatus = (typeof STATUSES)[number];
 export type Origin = (typeof ORIGINS)[number];
-export const PROVIDER_IDS = ["anthropic", "openai", "deepseek", "glm", "kimi", "openrouter"] as const;
+export const PROVIDER_IDS = ["anthropic", "openai", "deepseek", "glm", "kimi", "minimax", "openrouter"] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 export type BuiltinTool = "planner" | "board";
 

@@ -10,7 +10,7 @@ import type { FoundSkills } from "./workforce/skillsShop";
 import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
 import type { Accounts } from "./workforce/accounts";
-import type { SubscriptionStates } from "./workforce/subscriptions";
+import type { SignInState, SubscriptionKind, SubscriptionStates } from "./workforce/subscriptions";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
 export interface PlannerBridge {
@@ -58,6 +58,8 @@ export interface WorkforceState {
   channels: Record<string, ChannelStatus>;
   /** Whether the Claude Code and Codex programs are on this computer and signed in (spec section 15). Nothing of the sign-in itself. */
   subscriptions: SubscriptionStates;
+  /** A sign-in to a subscription that is open in the window (spec section 64). */
+  signIn?: SignInState | null;
   /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). Empty until asked. */
   accounts: Accounts;
   deviceName: string;
@@ -91,6 +93,11 @@ export interface WorkforceBridge {
   loadModels(provider: ProviderId): Promise<Result<string[]>>;
   /** Asks the Claude Code and Codex programs again whether they are there and signed in. */
   checkSubscriptions(): Promise<Result<SubscriptionStates>>;
+  /** Starts the program's own sign-in; the link, code and end come with the state as `signIn`. */
+  signInToSubscription(kind: SubscriptionKind): Promise<Result>;
+  /** The code pasted from Claude's sign-in page. */
+  signInCodeForSubscription(code: string): Promise<Result>;
+  cancelSignInToSubscription(): Promise<Result>;
   /** Asks Claude Code and Codex again what the owner's accounts have connected. It can take a minute. */
   checkAccounts(): Promise<Result<Accounts>>;
   /** Connects to an MCP server and lists its tools. `token` is one just typed and not yet saved. */
@@ -177,6 +184,10 @@ export interface WorkforceBridge {
   /** Opens a sample company as a company of its own, already filled. Added the first time; nothing of the open company changes. */
   openSample(sample: string): Promise<Result>;
   removeCompany(id: string): Promise<Result>;
+  /** Removes the open company and opens the first one (spec section 64). */
+  removeOpenCompany(): Promise<Result>;
+  /** True when the app started because a company was chosen: it shows Company Profile. */
+  startOnProfile(): Promise<boolean>;
   /** Save dialog → the company profile file (spec section 43). The value is the path, or null when cancelled. */
   exportProfile(): Promise<Result<string | null>>;
   /** Open dialog → the profile in a file, for the page to show before it replaces anything. Null when cancelled. */

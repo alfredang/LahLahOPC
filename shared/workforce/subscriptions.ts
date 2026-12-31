@@ -65,7 +65,7 @@ export function runsOn(m: { runner?: string; model: { provider: string; model: s
 export interface SubscriptionStatus { state: "missing" | "signedOut" | "ready"; /** "Max", "Pro"… when the program says it. */ plan?: string; /** Signed in, but with an API key and not a subscription. */ note?: string }
 export type SubscriptionStates = Record<SubscriptionKind, SubscriptionStatus>;
 export const noSubscriptions = (): SubscriptionStates => ({ "claude-code": { state: "missing" }, codex: { state: "missing" } });
-/** What a row of Settings ▸ AI models says at its right (spec section 15). */
+/** What a row of Providers ▸ AI models says at its right (spec section 15). */
 export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | undefined): string {
   if (!status || status.state === "missing") return "Not installed";
   if (status.state === "signedOut") return "Not signed in";
@@ -74,13 +74,56 @@ export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | 
   return kind === "codex" ? "Signed in with ChatGPT" : "Signed in";
 }
 
-export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Settings ▸ AI models.`;
+export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Providers ▸ AI models.`;
 export const notSignedIn = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not signed in. In a terminal, run: ${SUBSCRIPTIONS[kind].signIn}`;
 export const TIME_LIMIT_MINUTES = 30;
 export const tookTooLong = (name: string) => `${name} did not finish within ${TIME_LIMIT_MINUTES} minutes.`;
 /** Why a subscription cannot be picked for an agent on this computer. Empty when it can. */
 export const notReady = (kind: SubscriptionKind, status: SubscriptionStatus | undefined): string =>
   !status || status.state === "missing" ? notInstalled(kind) : status.state === "signedOut" ? notSignedIn(kind) : "";
+
+// ---------------------------------------------------------------------------------------------------------------
+// Signing in from the app (spec section 64): the program's own sign-in, of which only the link and the code are read.
+
+export const signInArgs = (kind: SubscriptionKind): string[] => (kind === "claude-code" ? ["auth", "login"] : ["login", "--device-auth"]);
+
+/** Where each program's sign-in page may be. Any other link is not opened. */
+const SIGN_IN_HOSTS: Record<SubscriptionKind, string[]> = {
+  "claude-code": ["claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com"],
+  codex: ["auth.openai.com"],
+};
+export const SIGN_IN_MINUTES = 15;
+
+/** The link and, for Codex, the one-time code in what the program has written so far. Empty until they are there. */
+export function readSignIn(kind: SubscriptionKind, output: string): { url: string; code: string } {
+  // eslint-disable-next-line no-control-regex
+  const text = output.replace(/\u001b\[[0-9;]*[A-Za-z]/g, "");
+  let url = "";
+  // Only a whole line's link: a link still being written has nothing after it yet.
+  for (const found of text.match(/https:\/\/[^\s"'<>]+(?=\s)/g) ?? []) {
+    try {
+      const at = new URL(found);
+      if (SIGN_IN_HOSTS[kind].includes(at.hostname) && !at.username && !at.port) { url = found; break; }
+    } catch {
+      // Not an address.
+    }
+  }
+  const after = kind === "codex" ? text.slice(Math.max(0, text.search(/one-time code/i))) : "";
+  const code = /one-time code/i.test(after) ? /^[ \t]*([A-Z0-9]{4,8}-[A-Z0-9]{4,8})[ \t]*\r?$/m.exec(after)?.[1] ?? "" : "";
+  return { url, code };
+}
+
+/** The code pasted from Claude's page, as it goes to the program, or null when it is not one. */
+export function pastedCode(value: unknown): string | null {
+  const code = typeof value === "string" ? value.trim() : "";
+  return code && code.length <= 2000 && !/\s/.test(code) ? code : null;
+}
+export const NOT_A_CODE = "That does not look like the code. Copy it again from the page.";
+export const signInFailed = (kind: SubscriptionKind) => `The sign-in did not finish. Try again, or run ${SUBSCRIPTIONS[kind].signIn} in a terminal.`;
+export const SIGN_IN_EXPIRED = "The code has expired. Try again.";
+
+/** What the sign-in window shows. `id` tells one try from the next. */
+export interface SignInState { id: number; kind: SubscriptionKind; phase: "starting" | "waiting" | "done" | "failed"; url: string; code: string; error: string }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Finding the program

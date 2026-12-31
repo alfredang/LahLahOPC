@@ -310,7 +310,7 @@ describe("device-local store", () => {
     for (const bad of [undefined, null, "openai", [], {}, { provider: "openai" }, { provider: "openai", model: 5 }, { provider: "openai", model: " " }, { provider: "gemini", model: "x" }, { provider: "openai", model: "x".repeat(201) }]) {
       expect(readDefaultModel(bad)).toBeNull();
     }
-    expect(PROVIDERS.map((p) => p.keyUrl)).toHaveLength(6);
+    expect(PROVIDERS.map((p) => p.keyUrl)).toHaveLength(7);
     expect(PROVIDERS.every((p) => /^https:\/\//.test(p.keyUrl ?? ""))).toBe(true);
 
     const dir = tmp();

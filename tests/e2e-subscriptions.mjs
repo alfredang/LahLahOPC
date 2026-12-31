@@ -76,9 +76,9 @@ const finished = (id) => until(async () => {
 }, 30000);
 const thisComputer = process.platform === "darwin" ? "this Mac" : "this PC";
 
-// 1. Settings ▸ AI models: the subscription that is signed in is ready, with its models
+// 1. Providers ▸ AI models: the subscription that is signed in is ready, with its models
 const settings = async (tab = "AI models") => {
-  await nav("Settings");
+  await nav("Providers");
   await page.locator(".settings [role=tab]").filter({ hasText: new RegExp(`^${tab}`) }).click();
 };
 const ai = page.locator("[data-ai-models]");
@@ -100,9 +100,20 @@ await card("codex").click();
 const codexSteps = (await open("codex").locator("ol li").allInnerTexts()).join(" | ");
 check(/run codex login and sign in/.test(codexSteps) && /Press Check again/.test(codexSteps) && !/Install Codex/.test(codexSteps) && /(Terminal|PowerShell)/.test(codexSteps) && (await open("codex").locator("[data-model]:not(:disabled)").count()) === 0,
   `a program that is not signed in shows how to sign in, and its models wait: ${codexSteps}`);
+// Signing in from the app (spec section 64): the code window, cancelled, then finished.
+fake.script({ codex: { signedOut: true, signInWaits: true } });
+await open("codex").getByRole("button", { name: "Sign in with ChatGPT" }).click();
+await dialog.locator('[data-sign-in-code="X8OU-OVZAQ"]').waitFor();
+check((await dialog.locator(".sign-in-code b").count()) === 9 && /Waiting for you to authorize/.test(await dialog.innerText()), "Sign in with ChatGPT shows the one-time code, a box for each character, and waits");
+await shot("sub-signin-codex.png");
+await dialog.getByRole("button", { name: "Cancel" }).click();
+check((await dialog.count()) === 0 && (await card("codex").locator("[data-ai-state]").innerText()) === "Not signed in", "Cancel closes it and nothing is signed in");
+fake.script({ codex: { signedOut: true } });
+await open("codex").getByRole("button", { name: "Sign in with ChatGPT" }).click();
+check(await until(async () => (await dialog.count()) === 0 && /^(Signed in with ChatGPT|In use)$/.test(await card("codex").locator("[data-ai-state]").innerText()), 15000), "when the sign-in finishes the window closes and Codex is signed in");
 fake.script({});
 await open("codex").getByRole("button", { name: "Check again" }).click();
-check(await until(async () => /^(Signed in with ChatGPT|In use)$/.test(await card("codex").locator("[data-ai-state]").innerText()), 8000) && /^Checked at /.test(await open("codex").locator("[data-subscriptions-note]").innerText()), "after signing in, Check again shows Codex as signed in");
+check(await until(async () => /^Checked at /.test(await open("codex").locator("[data-subscriptions-note]").innerText()), 8000) && (await open("codex").getByRole("button", { name: "Sign in again" }).count()) === 1, "Check again still works, and a signed-in subscription offers Sign in again");
 check(await until(() => readJson("device.json").defaultRunner === "codex" && readJson("device.json").defaultModel?.model === "gpt-6.2-sol", 4000) && (await ai.locator('[data-model][aria-checked="true"]').getAttribute("data-model")) === "gpt-6.2-sol",
   "nothing worked before, so new agents now run on the one that was just connected, on its first model");
 await card("claude-code").click();

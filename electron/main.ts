@@ -15,7 +15,7 @@ import { dueReminders, emptyData, readData } from "../shared/planner";
 import type { PlannerData } from "../shared/types";
 import { readSkillFile } from "../shared/workforce/library";
 import { allowedUrl } from "../shared/workforce/team";
-import { companyLabel, profileFileName, profileFileText, readProfileFile, sampleEntry } from "../shared/workforce/companies";
+import { MAIN_COMPANY, companyLabel, profileFileName, profileFileText, readProfileFile, sampleEntry } from "../shared/workforce/companies";
 import { sampleInfo } from "../shared/workforce/templates";
 import { FileProblem, PICTURE_SIDE } from "../shared/workforce/files";
 import { ChatFiles } from "./chatFiles";
@@ -430,6 +430,9 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:secret", (name, value) => wf.setSecret(name, value));
     handle("wf:models", (provider) => wf.loadModels(provider));
     handle("wf:subscriptions", () => wf.checkSubscriptions());
+    handle("wf:sub-sign-in", (kind) => wf.subscriptionSignIn(kind));
+    handle("wf:sub-sign-in-code", (code) => wf.subscriptionCode(code));
+    handle("wf:sub-sign-in-cancel", () => wf.cancelSubscriptionSignIn());
     handle("wf:accounts", () => wf.checkAccounts());
     handle("wf:test-connector", (input) => wf.testConnector(input));
     handle("wf:sign-in", (id, memberId) => wf.signIn(id, memberId));
@@ -535,7 +538,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     handle("companies:remove", (id: unknown) => companies.remove(String(id)));
     const WORKING = "An agent is working. Wait until it has finished or stop it, then open the other company.";
-    const openOther = (id: string): Result => {
+    const openOther = (id: string, then?: () => void): Result => {
       if (id === companies.list.active) return { ok: true, value: undefined };
       if (wf.busy()) return { ok: false, error: WORKING };
       const r = companies.open(id);
@@ -545,12 +548,25 @@ if (!app.requestSingleInstanceLock()) {
         quitting = true;
         void wf.stop().finally(() => {
           session.fromPartition(WINDOW_SESSION).flushStorageData();
+          then?.();
           if (app.isPackaged || !process.env.LAHLAH_OPC_NO_RELAUNCH) app.relaunch();
           app.exit(0);
         });
       }, 150);
       return { ok: true, value: undefined };
     };
+    // Remove company on Company Profile (spec section 64): the open one. Its folder moves only once nothing writes in it.
+    handle("companies:remove-open", () => {
+      const id = companies.list.active;
+      if (id === MAIN_COMPANY) return { ok: false, error: "The first company cannot be removed." };
+      return openOther(MAIN_COMPANY, () => {
+        const r = companies.remove(id);
+        if (!r.ok) console.error("The company could not be removed:", r.error);
+      });
+    });
+    // A company that was just chosen starts on Company Profile.
+    const onProfile = companies.takeProfile();
+    handle("companies:start-on-profile", () => onProfile);
     handle("companies:open", (id: unknown) => {
       syncCompany();
       return openOther(String(id));

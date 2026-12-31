@@ -171,10 +171,10 @@ const shot = (name) => page.screenshot({ path: path.join(shots, name), scale: "c
 const tab = async (name) => { const t = dialog.getByRole("tab", { name, exact: true }); if (await t.count()) await t.click(); };
 /** Opens Settings on one of its tabs (spec section 50). */
 const settings = async (tab = "AI models") => {
-  await nav("Settings");
+  await nav("Providers");
   await page.locator(".settings [role=tab]").filter({ hasText: new RegExp(`^${tab}`) }).click();
 };
-/** Opens one of the choices of Settings ▸ AI models and gives its panel. */
+/** Opens one of the choices of Providers ▸ AI models and gives its panel. */
 const choice = async (id) => {
   await page.locator(`[data-ai-option="${id}"]`).click();
   const open = page.locator(`[data-ai-open="${id}"]`);
@@ -226,14 +226,14 @@ await sleep(400);
 check((await page.locator(".node").count()) === 6 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows six members under one root");
 await shot("screenshot.png");
 
-// 2. Settings ▸ AI models (spec section 50): the ways to power the agents as cards; the one that is picked shows its steps and models
+// 2. Providers ▸ AI models (spec section 50): the ways to power the agents as cards; the one that is picked shows its steps and models
 await settings();
 const ai = page.locator("[data-ai-models]");
 const tabNames = await page.locator(".settings [role=tab]").allInnerTexts();
 check(tabNames.map((t) => t.trim()).join("|") === "AI models|Agents|General|Data|About" && (await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "AI models"
   && (await page.locator('.settings [role=tab] .tab-dot[aria-label="not connected yet"]').count()) === 1, `Settings has five tabs, opens on AI models, and that tab has a dot while nothing is connected: ${tabNames.join("|")}`);
-check((await ai.locator("[data-ai-option] b").allInnerTexts()).join("|") === "Claude subscription|Claude API key|OpenAI subscription|OpenAI API key|DeepSeek API key|Kimi API key|GLM API key|OpenRouter API key"
-  && (await ai.locator("[data-ai-state]").allInnerTexts()).join("|") === "Not installed|No key|Not installed|No key|No key|No key|No key|No key", "the eight ways to power the agents are cards, each with where it stands");
+check((await ai.locator("[data-ai-option] b").allInnerTexts()).join("|") === "Claude subscription|Claude API key|OpenAI subscription|OpenAI API key|DeepSeek API key|Kimi API key|GLM API key|MiniMax API key|OpenRouter API key"
+  && (await ai.locator("[data-ai-state]").allInnerTexts()).join("|") === "Not installed|No key|Not installed|No key|No key|No key|No key|No key|No key", "the nine ways to power the agents are cards, each with where it stands");
 const nowCard = ai.locator("[data-default-model]");
 check((await ai.locator("[data-ai-open]").getAttribute("data-ai-open")) === "anthropic" && (await nowCard.getAttribute("data-works")) === "false" && (await nowCard.innerText()).includes("Not connected yet.")
   && (await ai.locator("[data-default-note]").innerText()) === "Claude · Claude Haiku 5.5" && (await ai.locator("[data-use-for-all]").count()) === 0 && !(fs.existsSync(path.join(dataDir, "device.json")) && readJson("device.json").defaultModel),
@@ -241,12 +241,12 @@ check((await ai.locator("[data-ai-open]").getAttribute("data-ai-open")) === "ant
 check((await ai.locator("[data-model]").count()) === 4 && (await ai.locator("[data-model]:disabled").count()) === 4 && (await ai.locator("[data-more-models]").count()) === 0, "its models are shown already, and can be pressed once it is connected");
 check(!(await ai.locator('input[type="url"]').isVisible()) && await ai.locator("[data-connect]").isDisabled(), "the address of the API is under Advanced, and Connect waits for a key");
 const keyPages = {};
-for (const [id, name] of [["anthropic", "Claude"], ["openai", "OpenAI"], ["deepseek", "DeepSeek"], ["kimi", "Kimi"], ["glm", "GLM"], ["openrouter", "OpenRouter"]]) {
+for (const [id, name] of [["anthropic", "Claude"], ["openai", "OpenAI"], ["deepseek", "DeepSeek"], ["kimi", "Kimi"], ["glm", "GLM"], ["minimax", "MiniMax"], ["openrouter", "OpenRouter"]]) {
   const box = await choice(id);
   await box.getByRole("button", { name: `Get a ${name} API key` }).click();
   keyPages[id] = await until(async () => { const all = await app.evaluate(() => globalThis.__links); return all.length > Object.keys(keyPages).length && all.at(-1); }, 4000);
 }
-check(Object.values(keyPages).slice(0, 3).join(" ") === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys" && Object.values(keyPages).every((u) => /^https:/.test(u || "")) && new Set(Object.values(keyPages)).size === 6,
+check(Object.values(keyPages).slice(0, 3).join(" ") === "https://platform.claude.com/settings/keys https://platform.openai.com/api-keys https://platform.deepseek.com/api_keys" && Object.values(keyPages).every((u) => /^https:/.test(u || "")) && new Set(Object.values(keyPages)).size === 7,
   `“Get a key” opens each provider's own key page in the browser: ${Object.values(keyPages).join(" ")}`);
 const plan = await choice("claude-code");
 check((await plan.locator("[data-subscription-status]").innerText()).startsWith("Not installed on this ") && (await plan.locator("ol li").count()) === 3 && /Install Claude Code\. In (Terminal|PowerShell), run/.test(await plan.locator("ol").innerText())
@@ -269,7 +269,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 47), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 52), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -322,7 +322,7 @@ await shot("2-settings-agents.png");
 await settings("Data");
 check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Team file|Planner data", "Data has the team file and the planner's backup");
 await nav("CEO Update");
-await nav("Settings");
+await nav("Providers");
 check((await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "Data", "Settings comes back on the tab that was open last");
 await settings("About");
 // Spec section 45: the version, the switch and the update that was found, downloaded and waits for a restart.
@@ -340,8 +340,8 @@ await settings("About");
     `a newer version is downloaded by itself and waits behind Restart to update, in Settings and under the version: ${await card.locator("[data-update-status]").innerText()}`);
 }
 check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Schedules|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Schedules, Workflows and Plugins, and no Lists (spec section 36)");
-check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Settings" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
-  && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Settings is the second row of Company, and the foot of the sidebar has only the version line");
+check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Providers" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
+  && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Providers is the second row of Company, and the foot of the sidebar has only the version line");
 await nav("Company Profile");
 for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["Revenue model", "Class sets sold to schools each term."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
 await page.getByLabel("Company name").click();
@@ -349,8 +349,10 @@ check(await until(() => JSON.stringify(team().company) === JSON.stringify({ name
 await shot("2b-company.png");
 // Spec section 50: the companies and the samples are cards on the page, and the page uses the width there is.
 {
-  const cards = page.locator("[data-company-others] [data-company-row]");
-  check((await cards.count()) === 1 && (await cards.first().innerText()).replace(/\s+/g, " ").includes("Kite Works Open now") && (await page.locator("[data-company-new]").getAttribute("aria-expanded")) === "false", "Company Profile starts with your companies as cards, the open one marked");
+  const actions = page.locator("[data-company-actions]");
+  check((await page.locator("[data-company-row]").count()) === 0 && (await actions.locator("button").allInnerTexts()).map((t) => t.trim()).join("|") === "New company|Remove company"
+    && await actions.locator("[data-company-remove]").isDisabled() && (await actions.locator("[data-company-remove]").locator("..").getAttribute("title")) === "The first company cannot be removed.",
+    "Company Profile has New company and Remove company side by side and no list of companies; the first company cannot be removed");
   await page.locator("[data-company-new]").click();
   check(await page.getByLabel("New company", { exact: true }).isVisible() && await page.getByRole("button", { name: "Add company" }).isDisabled(), "New company opens its form right there");
   await page.locator("[data-company-new]").click();
@@ -468,7 +470,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Settings|Company Ontology|Company Memory|CEO Update|CEO Goal|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Scheduled jobs|Archive|Agentic workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 36: Company with Settings second, the CEO's rows with the diary, Workforce, Work, Schedules, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Providers|Company Ontology|Company Memory|CEO Update|CEO Goal|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Scheduled jobs|Archive|Agentic workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 36: Company with Settings second, the CEO's rows with the diary, Workforce, Work, Schedules, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -502,7 +504,7 @@ const rows = () => page.locator(".side-scroll .nav").allInnerTexts().then((all) 
 await headButton("Schedules").click();
 await headButton("Company").focus();
 await page.keyboard.press("Enter");
-check(!(await rows()).some((t) => ["Settings", "Company Memory", "Scheduled jobs", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
+check(!(await rows()).some((t) => ["Providers", "Company Memory", "Scheduled jobs", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
 await page.waitForTimeout(250); // the arrows turn
 await shot("3d-folded.png");
 await page.reload();
@@ -644,7 +646,7 @@ const before = seen.length;
 await page.getByLabel("What should the team do?").fill("Tell me something about sea otters");
 await page.getByRole("button", { name: "Send", exact: true }).click();
 const consentText = await dialog.locator("[data-consent-text]").innerText();
-check(consentText === "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech."
+check(consentText === "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi, MiniMax or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech."
   && seen.length === before && readJson("device.json").consent === false, "the consent question is shown before any model call");
 await dialog.getByRole("button", { name: "Not now" }).click();
 await page.getByText("Nothing was sent").waitFor();
@@ -2980,6 +2982,7 @@ await shot("17-small.png");
   check(await leave("Second Co"), "Open closes the app so that it starts again on the other company");
   check(list().active === second.id, "and the company that was opened is remembered");
   ({ app, page } = await start());
+  check(await until(async () => (await page.locator("main header h1").innerText()) === "Company Profile", 6000), "a company that was chosen starts on its Company Profile");
   const secondTeam = () => JSON.parse(fs.readFileSync(path.join(dataDir, "companies", second.id, "workforce.json"), "utf8"));
   check((await page.locator("[data-company-switch]").innerText()).trim() === "Second Co" && (await until(() => fs.existsSync(path.join(dataDir, "companies", second.id, "workforce.json")) && secondTeam().company.name === "Second Co", 4000))
     && secondTeam().members.length === 0 && team().members.length === membersBefore && team().company.name === companyName,
@@ -3049,9 +3052,8 @@ await shot("17-small.png");
   check(await until(async () => (await barLook()).window === "rgb(241, 241, 243)", 4000), "in the theme that was chosen while the sample was open");
   const count = list().companies.length;
   check(await pick(other.name) && list().companies.length === count && list().active === entry.id, "choosing the sample again opens the same one, not another copy");
-  // Spec section 50: the same from the cards on Company Profile.
-  await nav("Company Profile");
-  check(await until(async () => (await page.locator("[data-company-row]").count()) === count && (await page.locator(`[data-sample-card="${other.id}"]`).innerText().catch(() => "")).includes("Loaded here"), 6000), "every company is a card on Company Profile, and the sample's card says it is loaded here");
+  // Spec section 64: a company that was chosen starts on its profile, and New company and Remove company are there.
+  check(await until(async () => (await page.locator("main header h1").innerText()) === "Company Profile" && (await page.locator(`[data-sample-card="${other.id}"]`).innerText().catch(() => "")).includes("Loaded here"), 6000), "the sample starts on its Company Profile, and its card says it is loaded here");
   await shot("50-sample-company.png");
   const pressed = async (button) => {
     const gone = new Promise((r) => app.process().once("exit", r));
@@ -3062,9 +3064,16 @@ await shot("17-small.png");
     if (ok) ({ app, page } = await start());
     return ok;
   };
-  check(await pressed(page.locator("[data-company-row]", { hasText: companyName }).getByRole("button", { name: "Open", exact: true })) && list().active === "main", "Open on the own company's card goes back");
-  await nav("Company Profile");
-  check((await page.locator(`[data-sample-card="${other.id}"] [data-sample-open]`).innerText()) === "Open again" && await pressed(page.locator(`[data-sample-card="${other.id}"] [data-sample-open]`)) && list().active === entry.id, "and the sample's card opens the sample again");
+  await page.locator("[data-company-new]").click();
+  await page.locator("[data-company-actions]").getByLabel("New company").fill("Third Co");
+  check(await pressed(page.getByRole("button", { name: "Add company" })) && list().companies.find((c) => c.id === list().active)?.name === "Third Co", "New company on the profile adds the company and opens it");
+  const third = list().active;
+  await page.locator("[data-company-remove]").click();
+  check(/Remove Third Co\?/.test(await page.locator("[data-company-removing]").innerText()), "Remove company asks first");
+  await shot("64-remove-company.png");
+  check(await pressed(page.locator("[data-company-remove-yes]")) && list().active === "main" && !list().companies.some((c) => c.id === third) && !fs.existsSync(path.join(dataDir, "companies", third))
+    && fs.readdirSync(path.join(dataDir, "removed companies")).some((n) => n.startsWith(`${third}-`)), "it opens the first company and moves the removed one to “removed companies”");
+  check(await pick(other.name) && list().active === entry.id, "the sample opens from the menu again");
   check(await pick(companyName), "and back");
 }
 const exited = new Promise((r) => app.process().once("exit", r));

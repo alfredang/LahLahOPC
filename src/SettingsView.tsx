@@ -83,7 +83,7 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
 
   return (
     <div className="settings" data-settings-tab={tab}>
-      <div className="tabs" role="tablist" aria-label="Settings" onKeyDown={onKey}>
+      <div className="tabs" role="tablist" aria-label="Providers" onKeyDown={onKey}>
         {SETTINGS_TABS.map(([id, name]) => (
           <button key={id} type="button" role="tab" id={`settings-${id}`} aria-selected={tab === id} aria-controls="settings-page" tabIndex={tab === id ? 0 : -1} onClick={() => pick(id)}>
             {name}{todo[id] && <span className="tab-dot" role="img" aria-label={todo[id]} title={todo[id]} />}

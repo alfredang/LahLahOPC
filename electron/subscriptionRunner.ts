@@ -14,7 +14,7 @@ import { RunFailure, type SubscriptionJob } from "../shared/workforce/engine";
 import type { ToolDef } from "../shared/workforce/providers";
 import {
   ArgumentError, CLAUDE_ACCOUNT_SETTINGS, MCP_NAME, SUBSCRIPTIONS, SUBSCRIPTION_KINDS, TIME_LIMIT_MINUTES, TOKEN_ENV, TOOL_SECONDS, claudeArgs, claudeMcpConfig, claudeStatus, codexArgs, codexInput,
-  codexStatus, countUsage, findProgram, meansSignedOut, noSubscriptions, notInstalled, notSignedIn, pathFor, readClaude, readCodex, startOf, stopCommand, tookTooLong,
+  codexStatus, countUsage, findProgram, readSignIn, signInArgs, signInFailed, pastedCode, SIGN_IN_EXPIRED, SIGN_IN_MINUTES, NOT_A_CODE, type SignInState, meansSignedOut, noSubscriptions, notInstalled, notSignedIn, pathFor, readClaude, readCodex, startOf, stopCommand, tookTooLong,
   type Computer, type SubscriptionKind, type SubscriptionStates, type SubscriptionStatus,
 } from "../shared/workforce/subscriptions";
 import { APPROVE_TOOL, NOT_GIVEN, accountCalls, accountTool, claudeAccount, codexAccount, savedAnswer, verdict, type AccountList, type Accounts } from "../shared/workforce/accounts";
@@ -253,6 +253,85 @@ export class SubscriptionRunner {
     return this.status;
   }
 
+  /** The one sign-in that is waiting (spec section 64). */
+  private signing: { id: number; child: ChildProcess; end(): void } | null = null;
+  private signs = 0;
+
+  /**
+   * Starts the program's own sign-in. `changed` gets the link and code as they appear, then `done` or `failed`. What the
+   * program writes is read for those two and kept nowhere. The program itself keeps the sign-in.
+   */
+  async signIn(kind: SubscriptionKind, changed: (state: SignInState) => void): Promise<SignInState> {
+    this.cancelSignIn();
+    const program = this.find(kind);
+    const id = ++this.signs;
+    let state: SignInState = { id, kind, phase: "starting", url: "", code: "", error: "" };
+    const say = (patch: Partial<SignInState>) => {
+      const next = { ...state, ...patch };
+      if (next.phase === state.phase && next.url === state.url && next.code === state.code && next.error === state.error) return;
+      state = next;
+      changed(state);
+    };
+    if (!program) {
+      say({ phase: "failed", error: notInstalled(kind) });
+      return state;
+    }
+    const computer = this.deps.computer();
+    const how = startOf(program, signInArgs(kind), computer.platform, computer.env.ComSpec ?? computer.env.COMSPEC ?? "");
+    let child: ChildProcess;
+    try {
+      const cwd = this.deps.tmp();
+      fs.mkdirSync(cwd, { recursive: true });
+      child = spawn(how.file, how.args, { cwd, env: this.environment(program), windowsHide: true, windowsVerbatimArguments: how.verbatim, detached: computer.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+    } catch {
+      say({ phase: "failed", error: signInFailed(kind) });
+      return state;
+    }
+    this.running.add(child);
+    let out = "", over = false;
+    const finish = (patch: Partial<SignInState> | null) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      this.running.delete(child);
+      if (this.signing?.id === id) this.signing = null;
+      stopTree(child, computer.platform);
+      if (patch) say(patch);
+    };
+    const timer = setTimeout(() => finish({ phase: "failed", error: SIGN_IN_EXPIRED }), this.deps.limitMs ?? SIGN_IN_MINUTES * 60_000);
+    // Cancelled: nothing more is said.
+    this.signing = { id, child, end: () => finish(null) };
+    const read = (text: string) => {
+      if (out.length >= 100_000) return;
+      out += text;
+      const found = readSignIn(kind, out);
+      if (found.url && (kind !== "codex" || found.code)) say({ phase: "waiting", url: found.url, code: found.code });
+    };
+    child.stdout!.setEncoding("utf8").on("data", read);
+    child.stderr!.setEncoding("utf8").on("data", read);
+    child.stdin!.on("error", () => {});
+    child.on("error", () => finish({ phase: "failed", error: signInFailed(kind) }));
+    child.on("close", async (exit) => {
+      if (over) return;
+      this.status = { ...this.status, [kind]: await this.checkOne(kind) };
+      this.known = null;
+      finish(exit === 0 && this.status[kind].state === "ready" ? { phase: "done" } : { phase: "failed", error: signInFailed(kind) });
+    });
+    changed(state);
+    return state;
+  }
+
+  /** The code of Claude's page, to the waiting program's standard input. Empty when it went, else why not. */
+  signInCode(value: unknown): string {
+    const code = pastedCode(value);
+    if (!code) return NOT_A_CODE;
+    if (!this.signing) return "The sign-in is no longer waiting. Try again.";
+    this.signing.child.stdin!.write(`${code}\n`);
+    return "";
+  }
+
+  cancelSignIn() { this.signing?.end(); }
+
   /** What each signed-in account has connected (spec section 52). Asked once, then kept until `fresh` asks again. */
   private known: Accounts | null = null;
   private asking: Promise<Accounts> | null = null;
@@ -446,6 +525,7 @@ export class SubscriptionRunner {
 
   /** The app is closing: no program is left running. */
   close() {
+    this.cancelSignIn();
     const { platform } = this.deps.computer();
     for (const child of this.running) stopTree(child, platform);
   }

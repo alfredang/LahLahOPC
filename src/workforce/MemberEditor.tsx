@@ -278,7 +278,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
                 </select>
                 {onSub
                   ? <small data-runs-on-note>{notReady(onSub.kind, state.subscriptions[onSub.kind]) || `${draft.name.trim() || "This agent"} works through ${onSub.app} on ${thisComputer}, on your ${onSub.title.toLowerCase()}: no API key is needed, and its work counts towards that plan's limits.`} On a phone it runs on the model below with an API key.</small>
-                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or OpenAI subscription instead, set it up in Settings ▸ AI models.</small>}
+                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or OpenAI subscription instead, set it up in Providers ▸ AI models.</small>}
               </label>
               <div className="pair">
                 {!onSub && <label>Provider
@@ -443,7 +443,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
                           <input className="field" readOnly aria-label="Incoming webhook address" value={`http://127.0.0.1:${device.incoming.port}/hooks/${w.id}`} onFocus={(e) => e.target.select()} />
                           <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(`http://127.0.0.1:${device.incoming.port}/hooks/${w.id}`)}>Copy</button>
                         </span>
-                        <small>POST to it with the header “Authorization: Bearer” and the secret. {state.listener.running ? "The listener is on." : "The listener is off: turn it on in Settings ▸ Incoming webhooks."}</small>
+                        <small>POST to it with the header “Authorization: Bearer” and the secret. {state.listener.running ? "The listener is on." : "The listener is off: turn it on in Providers ▸ Incoming webhooks."}</small>
                       </label>
                     </>
                   )}

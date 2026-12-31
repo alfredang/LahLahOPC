@@ -31,9 +31,9 @@ add to.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
   agent (A2A).
 - **Your choice of model per agent**: Claude (Haiku 5.5 by default, Opus, Sonnet, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
-  6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi or OpenRouter.
-- **Set up the AI in a minute**: in **Settings ▸ AI models** choose one of eight cards (a Claude or OpenAI subscription, or an API key
-  of Claude, OpenAI, DeepSeek, Kimi, GLM or OpenRouter), connect it, and press the model you want.
+  6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi, MiniMax or OpenRouter.
+- **Set up the AI in a minute**: in **Providers ▸ AI models** choose one of nine cards (a Claude or OpenAI subscription, or an API key
+  of Claude, OpenAI, DeepSeek, Kimi, GLM, MiniMax or OpenRouter), connect it, and press the model you want.
 - **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
   computer ([how](#use-your-claude-or-openai-subscription)).
 - **A persona and a memory for every agent**, each a file you can export and import (`soul.md`, `instruction.md`, `memory.md`), plus an allow list of skills and tools (MCP connectors) with a switch for each.
@@ -51,10 +51,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.28.0
+· Windows 10 or 11, 64-bit · version 4.29.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.28.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.29.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -115,9 +115,10 @@ API keys still work, and you can mix them: one agent on a subscription, another 
 | Claude subscription | `irm https://claude.ai/install.ps1 \| iex` then `claude auth login` | `curl -fsSL https://claude.ai/install.sh \| bash` then `claude auth login` |
 | OpenAI subscription | `npm install -g @openai/codex` then `codex login` (needs [Node.js](https://nodejs.org)) | `npm install -g @openai/codex` then `codex login` |
 
-Sign in with the account that has the subscription, then open a new terminal window so the program is found.
+Sign in with the account that has the subscription, then open a new terminal window so the program is found. Once the program is
+installed you can also sign in from the app: **Sign in with ChatGPT** or **Sign in with Claude** on the card.
 
-**2. Check it in LahLah OPC.** Open **Settings ▸ AI models** and press the card **Claude subscription** or **OpenAI subscription**. It shows
+**2. Check it in LahLah OPC.** Open **Providers ▸ AI models** and press the card **Claude subscription** or **OpenAI subscription**. It shows
 *Not installed*, *Not signed in* or *Signed in* (with the plan's name when the program gives it), with these same steps. Press
 **Check again** after you install or sign in.
 
@@ -182,7 +183,7 @@ What to know:
 - **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
   there after you confirm. The file holds no people, agents, tasks or keys. The whole company moves with the team file.
-- **The sidebar.** Company: Company Profile, Settings, Company Ontology and Company Memory. CEO: CEO Update, CEO Goal
+- **The sidebar.** Company: Company Profile, Providers, Company Ontology and Company Memory. CEO: CEO Update, CEO Goal
   and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, then
   Tasks. Then Schedules (Scheduled jobs, Archive), Workflows (Agentic workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
@@ -273,7 +274,7 @@ What to know:
   deletes these files; you can.
 - **History** (a view of Tasks). Every task shows how it moved through the team: who asked whom, and each answer
   coming back. Open "Every step in detail" for the full record. A failed task shows its error.
-- **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
+- **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi, MiniMax or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
 - **Connectors** (under Plugins). Ready to connect is in groups: Google (Gmail, Google Calendar, Google Drive), Microsoft

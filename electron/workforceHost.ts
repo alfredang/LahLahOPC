@@ -13,7 +13,7 @@ import { pruneMemory } from "../shared/workforce/memoryRules";
 import { Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
 import { ownConnection, type Accounts } from "../shared/workforce/accounts";
 import { NOBODY_SIGNED_IN, TYPE_NAME_FIRST, accountOf, addressIn, connectionKey, ownSecret, readCheck, readMark, readSignIn, signInMark, signInTools, takesAccount, wrongAccount } from "../shared/workforce/agentAccounts";
-import { noSubscriptions, runnerOf, type SubscriptionStates } from "../shared/workforce/subscriptions";
+import { SUBSCRIPTION_KINDS, noSubscriptions, runnerOf, type SubscriptionKind, type SubscriptionStates } from "../shared/workforce/subscriptions";
 import { galleryItem, readGoogleClient, type GalleryItem, type ProgramSignIn } from "../shared/workforce/gallery";
 import { McpClient, McpError, McpSignInError, type McpToken } from "../shared/workforce/mcp";
 import { NEEDS_TOKEN, SignInEnded, discover, readGrant, renew, type Grant } from "../shared/workforce/mcpAuth";
@@ -47,7 +47,7 @@ export const ASK_TIMEOUT = 10 * 60_000;
 const SCHEDULE_CHECK_MS = 20_000;
 /** How often entries of the memory whose time has ended are looked for (spec section 56). */
 const MEMORY_CHECK_MS = 3_600_000;
-const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|openrouter)|(connector|webhook|env):[0-9A-Za-z-]{1,64}|client:google)$/;
+const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|minimax|openrouter)|(connector|webhook|env):[0-9A-Za-z-]{1,64}|client:google)$/;
 /** The key or the settings of an agent's own account for a connector (spec section 54): the connector's id, then the agent's. */
 const OWN_SECRET = /^(connector|env):([0-9A-Za-z-]{1,64}):([0-9A-Za-z-]{1,64})$/;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -198,6 +198,35 @@ export class WorkforceHost {
     // What each account has connected is asked after it, without making this wait: it can take a minute.
     void this.accounts(true).catch(() => {});
     return ok(status);
+  }
+
+  /** "Sign in with Claude / ChatGPT" (spec section 64): the program's own sign-in, shown in the app's window. */
+  async subscriptionSignIn(kind: unknown): Promise<Result> {
+    const runner = this.deps.subscriptions;
+    if (!runner || !SUBSCRIPTION_KINDS.includes(kind as SubscriptionKind)) return fail("That subscription cannot be signed in to here.");
+    let opened = false;
+    await runner.signIn(kind as SubscriptionKind, (state) => {
+      this.deps.send({ signIn: state });
+      // Claude Code opens the browser itself; Codex only prints its link.
+      if (state.kind === "codex" && state.url && !opened) {
+        opened = true;
+        void this.deps.openLink?.(state.url).catch(() => {});
+      }
+      if (state.phase === "done") void this.checkSubscriptions().catch(() => {});
+      else if (state.phase === "failed") this.deps.send({ subscriptions: runner.status });
+    });
+    return ok(undefined);
+  }
+
+  subscriptionCode(code: unknown): Result {
+    const why = this.deps.subscriptions?.signInCode(code) ?? "That subscription cannot be signed in to here.";
+    return why ? fail(why) : ok(undefined);
+  }
+
+  cancelSubscriptionSignIn(): Result {
+    this.deps.subscriptions?.cancelSignIn();
+    this.deps.send({ signIn: null });
+    return ok(undefined);
   }
 
   /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). A run waits for the first answer; later ones use it. */

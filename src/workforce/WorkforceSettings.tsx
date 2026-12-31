@@ -1,4 +1,4 @@
-// Workforce settings: what runs on this computer, consent and incoming webhooks (Settings ▸ Agents), and the team file (Settings ▸ Data).
+// Workforce settings: what runs on this computer, consent and incoming webhooks (Providers ▸ Agents), and the team file (Providers ▸ Data).
 import { useState } from "react";
 import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { coordinator, enabledAgent, isNewTeam } from "../../shared/workforce/team";
@@ -7,10 +7,10 @@ import { isMac, thisComputer, tray } from "../platform";
 import { ClearSample, LoadSample } from "./SampleLoader";
 import { Modal, StartTeam, Toggle, attempt, clock } from "./ui";
 
-export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
+export const CONSENT_TEXT = "Agents send the task, their instructions and tool results to the model provider you choose (Claude, OpenAI, DeepSeek, GLM, Kimi, MiniMax or OpenRouter) using your own API key. Nothing is sent to Tertiary Infotech.";
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** Settings ▸ Agents: what runs on this computer, consent and incoming webhooks. */
+/** Providers ▸ Agents: what runs on this computer, consent and incoming webhooks. */
 export function AgentSettings({ state }: { state: WorkforceState }) {
   const { team, device, listener } = state;
   const [message, setMessage] = useState("");
@@ -66,7 +66,7 @@ export function AgentSettings({ state }: { state: WorkforceState }) {
   );
 }
 
-/** Settings ▸ Data: the team file and the sample company. */
+/** Providers ▸ Data: the team file and the sample company. */
 export function TeamFile({ state }: { state: WorkforceState }) {
   const { team } = state;
   const [message, setMessage] = useState("");
