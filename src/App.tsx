@@ -7,6 +7,7 @@ import { Calendar } from "./Calendar";
 import { Editor } from "./Editor";
 import { ItemRow } from "./ItemRow";
 import { SettingsView, useUpdate } from "./SettingsView";
+import { ThemeButton } from "./ThemeButton";
 import { when } from "./format";
 import { AREA_VIEWS, CEO_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFLOW_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { groupsOf } from "../shared/workforce/team";
@@ -244,7 +245,7 @@ export function App() {
 
   return (
     <WorkforceShell state={workforce} go={openArea}>
-    <div className={`titlebar${mac ? " mac" : ""}`} data-titlebar>LahLah OPC<AssistantButton open={assistant} onToggle={() => setAssistant(!assistant)} /></div>
+    <div className={`titlebar${mac ? " mac" : ""}`} data-titlebar>LahLah OPC<ThemeButton theme={data.settings.theme} onPick={(theme) => commit({ ...data, settings: { ...data.settings, theme } })} /><AssistantButton open={assistant} onToggle={() => setAssistant(!assistant)} /></div>
     <div className={`app${assistant ? " with-assistant" : " with-strip"}`}>
       <nav className="side" aria-label="Views">
         <div className="wordmark">
@@ -356,7 +357,7 @@ export function App() {
       {toast && (
         <div className="toast" role="status">
           {toast.text}
-          {toast.undo && <button onClick={() => { commit(toast.undo!); setToast(null); }}>Undo</button>}
+          {toast.undo && <button onClick={() => { commit({ ...toast.undo!, settings: { ...toast.undo!.settings, theme: data.settings.theme } }); setToast(null); }}>Undo</button>}
         </div>
       )}
       {editing && (

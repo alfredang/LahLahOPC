@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+- **A theme switch in the top bar**, left of AI assistant: a sun or a moon that changes the app between light and dark.
+
+### Fixed
+- **Every company opens in the same theme.** The sample companies had a theme setting of their own, System, so they followed the
+  computer's light or dark while your own company did not. The theme in Settings ▸ General now holds for the whole app.
+
 ## [4.24.0] — 2026-12-31
 
 A new chat box for the AI assistant, with a model menu.

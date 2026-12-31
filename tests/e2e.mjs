@@ -299,6 +299,16 @@ check(await until(async () => (await app.evaluate(({ nativeTheme }) => nativeThe
 await shot("29-top-bar-dark.png");
 await page.locator(".settings").getByRole("radio", { name: "Light" }).click();
 check(await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "light", 4000) && (await barLook()).window === "rgb(241, 241, 243)" && (await barLook()).bar === "rgb(28, 28, 30)", "and with Light the window is light under the black bar");
+// The switch in the top bar sets the same setting (spec section 55).
+const themeButton = () => page.locator("[data-theme-button]");
+const themeNow = () => page.locator('.settings [role="radiogroup"][aria-label="Theme"] [aria-checked="true"]').innerText();
+check((await themeButton().getAttribute("aria-label")) === "Switch to the dark theme" && (await themeButton().boundingBox()).x < (await page.locator("[data-assistant-button]").boundingBox()).x, "the top bar has the theme switch left of the AI assistant");
+await themeButton().click();
+check(await until(async () => (await barLook()).window === "rgb(20, 20, 23)" && readJson("companies.json").theme === "dark", 4000) && (await themeNow()) === "Dark" && (await themeButton().getAttribute("aria-label")) === "Switch to the light theme",
+  "a press makes the app dark, and Settings shows Dark");
+await shot("55-theme-switch.png");
+await themeButton().click();
+check(await until(async () => (await barLook()).window === "rgb(241, 241, 243)" && readJson("companies.json").theme === "light", 4000) && (await themeNow()) === "Light", "and another press light again");
 await page.locator(".settings").getByRole("radio", { name: "System" }).click();
 await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "system", 4000);
 
@@ -2878,6 +2888,11 @@ await shot("17-small.png");
   await page.keyboard.press("Escape");
   check((await menu().count()) === 0, "Escape closes the menu");
   const other = heldSample === "kopi-kakis" ? { id: "drama-mama", name: "Drama Mama", members: 17 } : { id: "kopi-kakis", name: "Kopi Kaki Co.", members: 19 };
+  // Spec section 55: the theme chosen here holds in the sample too, and one chosen there holds here.
+  await page.locator("[data-theme-button]").evaluate((b) => { if (b.dataset.themeButton === "light") b.click(); });
+  await page.locator('[data-theme-button="dark"]').click();
+  await until(() => readJson("companies.json").theme === "dark", 4000);
+  const darkNow = async () => (await barLook()).window === "rgb(20, 20, 23)" && (await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)) === "dark";
   const mainFile = fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8"), mainPlanner = fs.readFileSync(path.join(dataDir, "planner.json"), "utf8");
   check(await pick(other.name), `choosing ${other.name} opens it with nothing to confirm`);
   const entry = list().companies.find((c) => c.sample === other.id && c.id !== "main");
@@ -2890,7 +2905,11 @@ await shot("17-small.png");
   check((await menu().locator('[aria-checked="true"]').innerText()).trim() === other.name, "the tick is at the sample");
   await shot("42-sample-from-menu.png");
   await page.keyboard.press("Escape");
+  check(await until(darkNow, 4000), "the sample opens in the theme of the app, not in one of its own");
+  await page.locator('[data-theme-button="light"]').click();
+  await until(() => list().theme === "light", 4000);
   check(await pick(companyName) && list().active === "main" && team().members.length === membersBefore, "the own company opens from the same menu");
+  check(await until(async () => (await barLook()).window === "rgb(241, 241, 243)", 4000), "in the theme that was chosen while the sample was open");
   const count = list().companies.length;
   check(await pick(other.name) && list().companies.length === count && list().active === entry.id, "choosing the sample again opens the same one, not another copy");
   // Spec section 50: the same from the cards on Company Profile.

@@ -227,6 +227,9 @@ if (!app.requestSingleInstanceLock()) {
     const userData = companies.activeDir();
     const store = new PlannerStore(userData);
     let first: { data: PlannerData; warning: string | null } | null = store.load();
+    // The theme is the app's, not the company's (spec section 55).
+    const withTheme = (d: PlannerData): PlannerData => ({ ...d, settings: { ...d.settings, theme: companies.theme() } });
+    first = { ...first, data: withTheme(first.data) };
     data = first.data;
     applyTheme();
     nativeTheme.on("updated", applyTheme);
@@ -352,7 +355,7 @@ if (!app.requestSingleInstanceLock()) {
       first = null;
       return { data, warning: w };
     });
-    handle("save", (next: PlannerData) => { savePlanner(withoutLists(readData(JSON.stringify(next)))); applyTheme(); });
+    handle("save", (next: PlannerData) => { companies.setTheme(next?.settings?.theme); savePlanner(withoutLists(readData(JSON.stringify(next)))); applyTheme(); });
     handle("export", async () => {
       const day = new Date().toLocaleDateString("en-CA");
       const r = await dialog.showSaveDialog(win!, { defaultPath: `LahLah OPC planner ${day}.json`, filters: [{ name: "Planner backup", extensions: ["json"] }] });
@@ -363,7 +366,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("import", async () => {
       const r = await dialog.showOpenDialog(win!, { properties: ["openFile"], filters: [{ name: "Planner backup", extensions: ["json"] }] });
       // A backup of an older app may still have lists: they become projects before the window gets it.
-      return r.canceled || !r.filePaths[0] ? null : withoutLists(readData(fs.readFileSync(r.filePaths[0], "utf8")));
+      return r.canceled || !r.filePaths[0] ? null : withTheme(withoutLists(readData(fs.readFileSync(r.filePaths[0], "utf8"))));
     });
     handle("open-link", (url: unknown) => (isHttps(url) ? shell.openExternal(url) : undefined));
 

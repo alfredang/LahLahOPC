@@ -44,6 +44,10 @@ p { margin: 0; color: var(--muted); }
 .tb-btn:hover { background: rgb(255 255 255 / 0.12); color: #fff; }
 .tb-btn[aria-pressed="true"] { background: rgb(255 255 255 / 0.2); color: #fff; }
 .tb-btn svg { color: var(--ember); }
+/* The theme switch (spec section 55), left of the AI assistant. */
+.tb-btn + .tb-btn { margin-left: 4px; }
+.tb-btn.theme { padding: 0 7px; }
+.tb-btn.theme svg { color: inherit; }
 .app.with-assistant { grid-template-columns: 212px minmax(0, 1fr) 380px; }
 .assistant { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 /* Closed, the panel leaves a strip at the right edge that opens it again. Under 1 000 the strip is hidden: the top bar has the button. */
