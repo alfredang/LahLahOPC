@@ -177,6 +177,8 @@ export class SubscriptionRunner {
     for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"]) delete env[name];
     const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
     env[pathKey] = pathFor(program, computer);
+    // Claude Code gives up on a tool call after 5 minutes by default; a question to the CEO waits 10 (ASK_TIMEOUT).
+    env.MCP_TOOL_TIMEOUT = String(11 * 60_000);
     return { ...env, ...extra };
   }
 
