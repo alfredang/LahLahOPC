@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [4.24.0] — 2026-12-31
+
+A new chat box for the AI assistant, with a model menu.
+
+### Changed
+- **The chat box is one card**: your words on top, and under them the round microphone and the **Send** button. Its border
+  lights up while you type or speak.
+- **Choose the model right in the box.** The menu at the bottom left has the models of the agent that answers (for a team,
+  its lead). What you choose is saved on that agent, for this chat and its other work.
+
 ## [4.23.0] — 2026-12-31
 
 A memory is in four parts.
