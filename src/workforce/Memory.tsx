@@ -1,13 +1,18 @@
 // What an agent keeps for itself (spec section 17): its standing instructions and notes, and the skills it learned.
 // The same list on the CEO is the handbook, which holds for every agent; a project and a team keep one too (spec section 20).
-import { Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
+import { Bookmark, BookmarkCheck, Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MEMORY_FILE_MAX, importSaid, memoryFile, planImport, readMemoryFile } from "../../shared/workforce/memoryFile";
 import type { TeamOp } from "../../shared/workforce/ops";
-import { learnedSkills, memoryOf } from "../../shared/workforce/team";
+import { goesSoon, monthsFor } from "../../shared/workforce/memoryRules";
+import { allLearnedSkills, memoryOf } from "../../shared/workforce/team";
 import { INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, PARTS, partOf, type Keeper, type Member, type MemoryNote, type Part, type Skill, type Team } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
-import { attempt, clock } from "./ui";
+import { attempt } from "./ui";
+
+/** Rows of a part before "Show all". */
+const SHOWN = 6;
+const day = (at: string | number) => { const d = new Date(at); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
 
 const PART: Record<Part, { tab: string; one: string; example: string }> = {
   instruction: { tab: "Instructions", one: "instruction", example: "Add an instruction, e.g. Keep reports to one page" },
@@ -32,14 +37,17 @@ const KNOWN: Record<Exclude<Part, "instruction">, string> = {
   commitment: "What was promised, and by when. Background, not instructions.",
 };
 
-/** One memory list, read live from the team: an agent may save an entry while it is open. */
+/** One memory list, the same as in TIA LahLah OPC (spec section 56), read live from the team: an agent may save an entry while it is open. */
 export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Keeper; of?: MemoryOf }) {
   const handbook = of === "handbook";
   const [text, setText] = useState("");
   const [why, setWhy] = useState("");
   const [part, setPart] = useState<Part>("instruction");
   const [editing, setEditing] = useState<{ note: MemoryNote; text: string; why: string; part: Part } | null>(null);
+  const [all, setAll] = useState(false);
   const [error, setError] = useState("");
+  // An agent's own memory may have a time of its own; every other has the company's.
+  const months = monthsFor(team, typeof keeper === "string" ? team.members.find((m) => m.id === keeper) : null);
   const edit = (op: TeamOp) => attempt(window.workforce.edit(op), setError);
   const memory = [...(memoryOf(team, keeper) ?? [])].reverse();
   const inPart = (p: Part) => memory.filter((n) => partOf(n) === p);
@@ -73,6 +81,10 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
     }
   };
   const same = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
+  const ends = (n: MemoryNote) => {
+    const end = goesSoon(n, months, Date.now());
+    return end === null ? null : <span className="goes"> · Goes on {day(end)}</span>;
+  };
   const row = (n: MemoryNote, i: number) => (editing && same(editing.note, n) ? (
     <li key={`${n.at}-${i}`} className="memory-edit">
       <input className="field" aria-label="Entry" maxLength={500} autoFocus value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
@@ -89,19 +101,21 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
   ) : (
     <li key={`${n.at}-${i}`}>
       <span>
-        <small>{clock(n.at)} · {n.by ? `Saved by ${n.by}` : "Written by you"}</small>
         {n.text}
         {n.why && <small data-why>Why: {n.why}</small>}
+        <small data-from>{[n.by ? `Saved by ${n.by}` : "You", day(n.at)].filter(Boolean).join(" · ")}{ends(n)}</small>
       </span>
+      <button type="button" className={`btn slim keep${n.keep ? " on" : ""}`} aria-pressed={n.keep === true} title={n.keep ? "Kept: not deleted by age, and no agent can change it. Press to let it go by age again." : "Keep this entry for good"}
+        onClick={() => void edit({ type: "memory.keep", id: keeper, note: n, keep: !n.keep })}>{n.keep ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}{n.keep ? "Kept" : "Keep"}</button>
       <button type="button" className="icon" aria-label="Edit note" title="Edit" onClick={() => setEditing({ note: n, text: n.text, why: n.why ?? "", part: partOf(n) })}><Pencil size={15} /></button>
-      <button type="button" className="icon" aria-label="Delete note" title="Delete" onClick={() => void edit({ type: "memory.drop", id: keeper, note: n })}><Trash2 size={15} /></button>
+      <button type="button" className="icon" aria-label="Delete note" title={n.keep ? "Kept. Switch Keep off first." : "Delete"} disabled={n.keep} onClick={() => void edit({ type: "memory.drop", id: keeper, note: n })}><Trash2 size={15} /></button>
     </li>
   ));
   return (
     <>
       <div className="seg memory-parts" role="tablist" aria-label="Parts of the memory">
         {PARTS.map((p) => (
-          <button key={p} type="button" role="tab" data-part={p} aria-selected={p === part} onClick={() => setPart(p)}>
+          <button key={p} type="button" role="tab" data-part={p} aria-selected={p === part} onClick={() => { setPart(p); setAll(false); }}>
             {PART[p].tab}{inPart(p).length > 0 && <span className="count">{inPart(p).length}</span>}
           </button>
         ))}
@@ -109,7 +123,7 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
       <section role="tabpanel" aria-label={PART[part].tab} data-panel={part}>
         <p>{part === "instruction"
           ? <>{TOLD[of]} They are never dropped to make room. <span data-room>{shown.length} of {INSTRUCTION_MAX}</span></>
-          : <>{KNOWN[part]} With more than {MEMORY_MAX_NOTES} entries in all, the oldest notes go.</>}</p>
+          : <>{KNOWN[part]} With more than {MEMORY_MAX_NOTES} entries in all, the oldest that are not kept go.</>}</p>
         <div className="memory-add">
           <span className="secret">
             <input className="field" aria-label="New memory note" maxLength={500} placeholder={PART[part].example}
@@ -118,7 +132,8 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
           </span>
           {text.trim() && <input className="field" aria-label="Why (optional)" maxLength={500} placeholder="Why (optional). The reason helps in cases the words do not cover." value={why} onChange={(e) => setWhy(e.target.value)} />}
         </div>
-        {shown.length > 0 && <ul className="memory">{shown.map(row)}</ul>}
+        {shown.length > 0 && <ul className="memory entries">{(all ? shown : shown.slice(0, SHOWN)).map(row)}</ul>}
+        {shown.length > SHOWN && !all && <div className="buttons"><button type="button" className="btn" onClick={() => setAll(true)}>Show all {shown.length}</button></div>}
       </section>
       <div className="buttons">
         {of === "agent" && (
@@ -128,7 +143,7 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
             <input ref={fileBox} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden data-memory-file onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
           </>
         )}
-        {memory.length > 0 && <ConfirmButton label={handbook ? "Clear whole handbook" : "Clear all memory"} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} />}
+        {memory.some((n) => !n.keep) && <ConfirmButton label={`${handbook ? "Clear whole handbook" : "Clear all memory"}${memory.some((n) => n.keep) ? " but the kept" : ""}`} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} />}
         {said && <span className="hint" role="status" data-memory-said>{said}</span>}
       </div>
       {error && <p className="run-error" role="alert">{error}</p>}
@@ -169,7 +184,7 @@ function LearnedSkill({ skill }: { skill: Skill }) {
 /** The skills an agent wrote from its own work. They are not company skills: only this agent has them. */
 export function LearnedSkills({ team, member }: { team: Team; member: Member }) {
   const live = team.members.find((m) => m.id === member.id);
-  const skills = live ? learnedSkills(team, live) : [];
+  const skills = live ? allLearnedSkills(team, live) : [];
   return (
     <section data-learned-skills>
       <h3>Skills it learned <span className="tag">{skills.length} of {LEARNED_MAX}</span></h3>

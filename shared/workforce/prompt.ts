@@ -1,9 +1,11 @@
 // The system prompt of a run (spec sections 3, 11 and 17), in the fixed order of its parts.
+import { accountsText } from "./agentAccounts";
 import { ontologyText } from "./ontology";
 import { skillsOf } from "./library";
 import { levelsFor, memoryLine, noteLines } from "./memory";
 import { INSTALL_HINT } from "./skillsShop";
 import { stylePrompt } from "./style";
+import { rulesText } from "./memoryRules";
 import { ceoName, ceoOf, directReports, instructionsOf, learnedSkills, notesOf, projectById } from "./team";
 import { EVERYONE, crewById, reachable, type Crew } from "./teams";
 import { cut, type DiaryEntry, type Member, type MemoryNote, type Mode, type Team } from "./types";
@@ -124,6 +126,9 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   const learned = learnedSkills(team, member), ceo = ceoName(team);
   if (learned.length) parts.push([`## Skills you learned\n${LEARNED_INTRO}`, ...learned.map((s) => `- ${s.name}: ${s.description}`)].join("\n"));
   if (install) parts.push(INSTALL_HINT);
+  // The agent's own accounts (spec section 54), so that it writes from its own address.
+  const accounts = accountsText(member, team.connectors);
+  if (accounts) parts.push(accounts);
   parts.push(ceoText(team));
   for (const part of [projectText(team, projectId), teamText(team, member, crew)]) if (part) parts.push(part);
   if (request.trim()) parts.push(`## What ${ceo} asked for\nYour task is one part of this request. Do your part so that it serves the whole.\n${cut(request, 2000)}`);
@@ -141,7 +146,8 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   if (ceoOf(team)) lines.push(`The CEO is a person${ceo === "the CEO" ? "" : `, ${ceo}`}. Only they decide who is on the team and who reports to whom. You may suggest a change to the org chart; never present one as made.`);
   parts.push(lines.join("\n"));
   parts.push(collaborationText(mode, reachable(member, crew, mode).length > 0, oneTeam));
-  parts.push(REMEMBER_HINT);
+  // How long entries are kept, and the CEO's own rules for the memory (spec section 56).
+  parts.push(`${REMEMBER_HINT}\n${rulesText(team, member)}`);
   parts.push(`Today is ${longDate(now)}.`);
   return parts.join("\n\n");
 }

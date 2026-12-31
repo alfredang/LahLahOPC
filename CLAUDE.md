@@ -50,5 +50,11 @@ npm run dist:mac         # signed, notarised release/LahLah-OPC.dmg (about 30 mi
 
 - `shared/workforce/`: pure logic used by both processes (the engine's rules, samples, skill library). Tests in `tests/`.
 - `electron/`: the main process (the team file, runs, connectors, channels, subscriptions).
+- Connectors of the owner's AI accounts (spec section 52): the rules are in `shared/workforce/accounts.ts` (which door a
+  connector uses, which tools only read), the lists come from `claude mcp list` and `codex app-server` in
+  `electron/subscriptionRunner.ts`. A Claude run with account connectors needs the `user` setting source (that is where
+  Claude Code loads them), so hooks are switched off by a settings file and every other server is disallowed by name.
+  Through ChatGPT an agent can only read: Codex refuses a change when nobody can be asked. The stand-ins in
+  `tests/fakeCli.mjs` answer both list commands; `tests/e2e-subscriptions.mjs` part 4b is the check.
 - `src/`: the React pages. `src/platform.ts` holds the words that differ between Windows and Mac.
 - API keys and tokens are encrypted with the system keychain (Electron safeStorage), never in the team file, an export, a log or this repository.

@@ -1,22 +1,24 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { BookOpen, Bug, Cable, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
+import { BookOpen, Bug, Cable, RefreshCw, UserRound, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, Inbox, LayoutPanelTop, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Send, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
-import { OTHER_GROUP, galleryGroups, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
+import { ACCOUNT_SCHEME, accountOnly, accountUrl, accountWords, accountsWith, isAccount, ownConnection } from "../../shared/workforce/accounts";
+import { signInSteps } from "../../shared/workforce/agentAccounts";
+import { GALLERY, OTHER_GROUP, galleryGroups, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
 import { LIBRARY, SKILL_TEXT_MAX, WHOLE_SKILLS, type SkillText } from "../../shared/workforce/library";
 import { SHOP_NOTE, SOURCE_HELP, readSkillSource, type FoundSkills } from "../../shared/workforce/skillsShop";
 import { PROGRAM_SCHEME, isProgram } from "../../shared/workforce/program";
 import { newConnector, newSkill } from "../../shared/workforce/team";
 import type { Connector, Skill } from "../../shared/workforce/types";
+import { toolList } from "./AgentAccount";
 import { ConfirmButton } from "./ConfirmButton";
 import { secureStorage, thisComputer } from "../platform";
 import { Modal, SecretInput, Seg, Switch, Toggle, attempt } from "./ui";
 
-const toolList = (names: string[]) => `Connected. ${names.length} ${names.length === 1 ? "tool" : "tools"}${names.length ? `: ${names.slice(0, 12).join(", ")}${names.length > 12 ? "…" : ""}` : ""}`;
-/** What the last test or sign-in of a connector said. */
-interface Note { text: string; state?: "sign-in" | "waiting" }
+/** What the last test or sign-in of a connector said. `code`: a program gave a link and a code, and waits for Check. */
+interface Note { text: string; state?: "sign-in" | "waiting" | "code" }
 type Target = Pick<Connector, "id" | "url">;
-interface Actions { test(c: Target, token?: string): Promise<void>; signIn(c: Target): Promise<void>; signOut(c: Target): void }
+interface Actions { test(c: Target, token?: string): Promise<void>; signIn(c: Target): Promise<void>; check(c: Target): Promise<void>; signOut(c: Target): void }
 
 /** What testing and signing in a connector say, and the three things a connector dialog can do. */
 function useConnecting() {
@@ -30,8 +32,20 @@ function useConnecting() {
       if (r) note(id, "signIn" in r ? { text: r.signIn, state: "sign-in" } : { text: toolList(r.tools) });
     },
     async signIn(c) {
+      // A program that signs in by itself gives a link and a code (spec section 54).
+      if (galleryItem(c.url)?.signIn) {
+        note(c.id, { text: "Starting… The first time can take a few minutes." });
+        const r = await attempt(window.workforce.programSignIn(c.id), (e) => e && note(c.id, { text: e, state: "sign-in" }));
+        if (r) note(c.id, "who" in r ? { text: `Signed in as ${r.who || "your account"}.` } : { text: signInSteps(r.link, r.code, r.text), state: "code" });
+        return;
+      }
       note(c.id, { text: "Waiting for your browser…", state: "waiting" });
       if (await attempt(window.workforce.signIn(c.id), (e) => e && note(c.id, { text: e, state: "sign-in" }))) await actions.test(c);
+    },
+    async check(c) {
+      note(c.id, { text: "Checking…", state: "code" });
+      const r = await attempt(window.workforce.programCheck(c.id), (e) => e && note(c.id, { text: e, state: "code" }));
+      if (r) note(c.id, { text: `Signed in as ${r.who || "your account"}.` });
     },
     signOut(c) {
       note(c.id);
@@ -39,14 +53,6 @@ function useConnecting() {
     },
   };
   return { notes, note, actions, error, setError };
-}
-
-/** The connector dialog on its own, for a new connector made somewhere else: Add tool… in an agent's editor (spec section 61). */
-export function AddConnector({ state, connector, onClose }: { state: WorkforceState; connector: Connector; onClose(): void }) {
-  const { notes, note, actions } = useConnecting();
-  const has = (kind: "connector" | "signin", id: string) => state.secrets.includes(`${kind}:${id}`);
-  return <ConnectorEditor connector={connector} isNew state={state} saved={state.team.connectors.find((c) => c.id === connector.id)} hasToken={has("connector", connector.id)}
-    signedIn={has("signin", connector.id)} note={notes[connector.id]} clearNote={() => note(connector.id)} actions={actions} onClose={onClose} />;
 }
 
 export function Connectors({ state }: { state: WorkforceState }) {
@@ -60,25 +66,49 @@ export function Connectors({ state }: { state: WorkforceState }) {
   const add = (patch: Partial<Connector> = {}) => open({ ...newConnector(), ...patch }, true);
   const has = (kind: "connector" | "signin" | "env", id: string) => state.secrets.includes(`${kind}:${id}`);
   const { programs } = state.device;
-  const ready = (item: GalleryItem, c: Connector) => (item.connect === "program" ? !!programs[c.id] : item.connect === "none" || has("connector", c.id) || has("signin", c.id));
+  // A program that signs in by itself is ready once somebody is signed in.
+  const ready = (item: GalleryItem, c: Connector) => (item.connect === "program" ? !!programs[c.id] && (!item.signIn || has("signin", c.id)) : item.connect === "none" || has("connector", c.id) || has("signin", c.id));
+  const ownAccounts = (c: Connector) => team.members.filter((m) => m.accounts?.[c.id]).length;
+  // Spec section 52: without a sign-in or key of its own, a connector is reached through each agent's own AI account.
+  const { accounts } = state;
+  const own = (c: Connector) => ownConnection(c, has("connector", c.id) || has("signin", c.id));
+  const through = (c: Pick<Connector, "name" | "url">) => accountsWith(c, accounts);
+  const [checking, setChecking] = useState(false);
+  const checkAccounts = async () => {
+    setChecking(true);
+    await attempt(window.workforce.checkAccounts(), setError);
+    setChecking(false);
+  };
+  const addNow = (name: string, url: string) => void attempt(window.workforce.edit({ type: "connector.save", connector: { ...newConnector(), name, url } }), setError);
+  const signedInTo = (["claude-code", "codex"] as const).filter((kind) => state.subscriptions[kind].state === "ready");
+  const extras = accountOnly(accounts, team.connectors, GALLERY.map((g) => g.name));
   return (
     <div className="wf">
       <div className="wf-bar">
         <p>Services and programs your agents can use as tools. Switch them on per agent in the member editor. Anything that sends, changes or deletes waits for your yes.</p>
         <button className="btn" onClick={() => add()}>Add connector</button>
       </div>
+      {signedInTo.length > 0 && (
+        <p className="hint" data-accounts>
+          An agent on a Claude or OpenAI subscription uses the connectors of that account by itself: no sign-in here. To use another account for a connector, press Use another account on its card.{" "}
+          <button type="button" className="link" disabled={checking} onClick={() => void checkAccounts()}><RefreshCw size={12} /> {checking ? "Checking… this can take a minute" : "Check again"}</button>
+        </p>
+      )}
       {error && <p className="run-error" role="alert">{error}</p>}
       {team.connectors.length === 0 ? <p data-no-connectors>No connectors yet. Pick one below, or add your own.</p> : (
         <ul className="rows cards" aria-label="Connectors">
           {team.connectors.map((c) => (
             <li key={c.id} className={`row member${c.enabled ? "" : " off"}`} data-connector={c.name}>
               <button type="button" className="body" onClick={() => open(c, false)}>
-                <span className="title">{c.name}{has("connector", c.id) && <span className="tag">Token set</span>}{has("signin", c.id) && <span className="tag good">Signed in</span>}</span>
-                <span className="meta"><span className="clip">{isProgram(c.url) ? programs[c.id] ?? `A program that is not set up on ${thisComputer}.` : c.url}</span></span>
+                <span className="title">{c.name}{has("connector", c.id) && <span className="tag">Token set</span>}{has("signin", c.id) && <span className="tag good">Signed in</span>}
+                  {!own(c) && through(c).length > 0 && <span className="tag good" data-through-account>Through {accountWords(through(c))}</span>}
+                  {ownAccounts(c) > 0 && <span className="tag" data-own-accounts title="Agents that work with an account of their own here. Set it in the member editor, under Tools.">{ownAccounts(c) === 1 ? "1 agent with its own account" : `${ownAccounts(c)} agents with their own account`}</span>}</span>
+                <span className="meta"><span className="clip">{isAccount(c.url) ? (through(c).length ? `From ${accountWords(through(c))}. Agents on that subscription can use it.` : "From an AI account that does not have it now. Connect it there, then press Check again.")
+                  : isProgram(c.url) ? programs[c.id] ?? `A program that is not set up on ${thisComputer}.` : c.url}</span></span>
                 {notes[c.id] && <span className="meta" role="status"><span className="wrap">{notes[c.id]!.text}</span></span>}
               </button>
               <Switch label={`${c.name} enabled`} checked={c.enabled} onChange={(enabled) => void attempt(window.workforce.edit({ type: "connector.save", connector: { ...c, enabled } }), setError)} />
-              <ConnectButtons note={notes[c.id]} signedIn={has("signin", c.id)} onTest={() => void actions.test(c)} onSignIn={() => void actions.signIn(c)} onSignOut={() => actions.signOut(c)} />
+              {!isAccount(c.url) && <ConnectButtons note={notes[c.id]} signedIn={has("signin", c.id)} offer={!!galleryItem(c.url)?.signIn && !!programs[c.id] && !has("signin", c.id)} onTest={() => void actions.test(c)} onSignIn={() => void actions.signIn(c)} onCheck={() => void actions.check(c)} onSignOut={() => actions.signOut(c)} />}
               <button type="button" className="icon" aria-label={`Edit ${c.name}`} title="Edit" onClick={() => open(c, false)}><Pencil size={15} /></button>
               <ConfirmButton label="Delete" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
             </li>
@@ -114,17 +144,36 @@ export function Connectors({ state }: { state: WorkforceState }) {
                         <ConfirmButton label="Disconnect" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
                       </span>
                     </span>
+                  ) : through(item).length > 0 ? (
+                    // The agent's own AI account has it: no sign-in here. A sign-in or key of the app's own takes its place.
+                    <span className="gallery-connected" data-gallery-account>
+                      <span className="tag good">{c ? `Through ${accountWords(through(item))}` : `In ${accountWords(through(item))}`}</span>
+                      {!c && <button type="button" className="btn primary" aria-label={`Add ${item.name}`} title="Adds it without a sign-in. Then switch it on for an agent in the member editor." onClick={() => addNow(item.name, item.url)}>Add</button>}
+                      <button type="button" className="btn" aria-label={`Use another account for ${item.name}`} title="Sign in here with another account, or paste a key. It is then used in place of the AI account's." onClick={() => (c ? open(c, false) : add({ name: item.name, url: item.url }))}>Use another account…</button>
+                      {c && <span data-gallery-disconnect title={`Removes ${item.name} from this company. Agents can no longer use it.`}>
+                        <ConfirmButton label="Remove" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
+                      </span>}
+                    </span>
                   )
                     : <button type="button" className="btn" aria-label={`${c ? "Finish" : "Connect"} ${item.name}`} onClick={() => (c ? open(c, false) : add({ name: item.name, url: item.url }))}>{c ? "Finish" : "Connect"}</button>}
                 </li>
               );
             })}
             {group.title === OTHER_GROUP && (
-      <li data-gallery="own">
-                <Cable size={18} />
-                <div><b>Your own</b><p>Any MCP server by its address, or a program on {thisComputer}.</p></div>
-                <button type="button" className="btn" onClick={() => add()}>Add your own</button>
-              </li>
+              <>
+                {extras.map((x) => (
+                  <li key={`account-${x.name}`} data-gallery-extra={x.name}>
+                    <UserRound size={18} />
+                    <div><b>{x.name}</b><p>From {accountWords(x.kinds)}. Agents on that subscription can use it; reading runs, a change waits for your yes.</p></div>
+                    <button type="button" className="btn" aria-label={`Add ${x.name}`} onClick={() => addNow(x.name, accountUrl(x.name))}>Add</button>
+                  </li>
+                ))}
+                <li data-gallery="own">
+                  <Cable size={18} />
+                  <div><b>Your own</b><p>Any MCP server by its address, or a program on {thisComputer}.</p></div>
+                  <button type="button" className="btn" onClick={() => add()}>Add your own</button>
+                </li>
+              </>
             )}
           </ul>
         </section>
@@ -137,14 +186,16 @@ export function Connectors({ state }: { state: WorkforceState }) {
   );
 }
 
-const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
+const ICONS: Record<string, LucideIcon> = { resend: Send, outlook: Inbox, sharepoint: LayoutPanelTop, gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
 
 /** Test, and what a service with a sign-in needs around it. */
-function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onSignOut(): void }) {
+function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onCheck, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onCheck?(): void; onSignOut(): void }) {
   if (note?.state === "waiting") return <button type="button" className="btn" onClick={() => void window.workforce.cancelSignIn()}>Cancel sign-in</button>;
+  const code = note?.state === "code";
   return (
     <>
-      {(offer || note?.state === "sign-in") && <button type="button" className="btn primary" onClick={onSignIn}>Sign in</button>}
+      {code && onCheck && <button type="button" className="btn primary" onClick={onCheck}>Check</button>}
+      {(offer || code || note?.state === "sign-in") && <button type="button" className={`btn${code ? "" : " primary"}`} onClick={onSignIn}>Sign in</button>}
       <button type="button" className="btn" disabled={disabled} onClick={onTest}>Test</button>
       {signedIn && !note?.state && <button type="button" className="btn" onClick={onSignOut}>Sign out</button>}
     </>
@@ -182,7 +233,8 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
   const [error, setError] = useState("");
   const set = (patch: Partial<Connector>) => setDraft({ ...draft, ...patch });
   const item = galleryItem(draft.url);
-  const program = isProgram(draft.url), google = item?.connect === "google";
+  const program = isProgram(draft.url), google = item?.connect === "google", account = isAccount(draft.url);
+  const kinds = accountsWith(draft, state.accounts);
   const hasClient = state.secrets.includes("client:google"), hasEnv = state.secrets.includes(`env:${draft.id}`);
   const allowed = state.device.allowedTools[draft.id] ?? [];
   const waiting = note?.state === "waiting";
@@ -233,7 +285,11 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
             onPick={(v) => { clearNote(); set({ url: v === "web" ? "" : `${PROGRAM_SCHEME}program-${draft.id.slice(0, 8)}` }); }} />
         )}
         <label>Name<input className="field" autoFocus maxLength={80} placeholder={program ? "e.g. My notes" : "e.g. Team notes"} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        {program ? (
+        {account && <p data-account-connector>{draft.url.slice(ACCOUNT_SCHEME.length)} comes from {kinds.length ? accountWords(kinds) : "an AI account"}. There is nothing to sign in to here: an agent on that subscription uses it through its own account.</p>}
+        {!account && item && item.connect !== "none" && item.connect !== "program" && !hasToken && !here && kinds.length > 0 && (
+          <p className="hint" data-account-hint>Agents on a subscription already reach {item.name} through {accountWords(kinds)}. Sign in or add a key below only to use another account: it then takes the place of the AI account's for every agent.</p>
+        )}
+        {account ? null : program ? (
           <>
             <label>Command<textarea className="field mono" rows={3} spellCheck={false} placeholder="npx -y some-mcp-server" value={command} onChange={(e) => { clearNote(); setCommand(e.target.value.replace(/\n/g, " ")); }} />
               <small>LahLah OPC starts this program on {thisComputer}, with your rights, when an agent uses it. Only add programs you trust. It is kept on {thisComputer}, never in the team file.</small>
@@ -253,14 +309,14 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
           </>
         )}
         {google && hasClient && <p>Your Google client is saved in {secureStorage}. <button type="button" className="link" onClick={() => void call(window.workforce.setSecret("client:google", ""))}>Use another one</button></p>}
-        {!program && !google && <SecretInput label={item?.connect === "token" ? "Token" : "Bearer token (optional)"} isSet={hasToken && !removed} value={token} onChange={setToken} onRemove={() => setRemoved(true)} />}
+        {!program && !google && !account && <SecretInput label={item?.connect === "token" ? "Token" : "Bearer token (optional)"} isSet={hasToken && !removed} value={token} onChange={setToken} onRemove={() => setRemoved(true)} />}
         {item?.note && <p className="hint" data-connector-note>{item.note}</p>}
         {item?.help && <p><Link url={item.help.url}>{item.help.label}</Link></p>}
         <Toggle label="Enabled" checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
         {allowed.length > 0 && <p data-allowed>Runs without asking you: {allowed.join(", ")}. <button type="button" className="link" onClick={() => void call(window.workforce.askAgain(draft.id))}>Ask me again</button></p>}
         <div className="buttons">
-          <ConnectButtons note={note} signedIn={here} offer={!here && (google || (item?.connect === "browser" && !hasToken && !token))} disabled={program ? !command.trim() : !draft.url}
-            onTest={() => void test()} onSignIn={() => void signIn()} onSignOut={() => actions.signOut(draft)} />
+          {!account && <ConnectButtons note={note} signedIn={here} offer={!here && (google || !!item?.signIn || (item?.connect === "browser" && !hasToken && !token))} disabled={program ? !command.trim() : !draft.url}
+            onTest={() => void test()} onSignIn={() => void signIn()} onCheck={() => void actions.check(draft)} onSignOut={() => actions.signOut(draft)} />}
           {here && <span className="tag good">Signed in</span>}
         </div>
         {note && <p role="status" data-test-result ref={(el) => el?.scrollIntoView({ block: "nearest" })}>{note.text}</p>}

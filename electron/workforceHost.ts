@@ -5,13 +5,16 @@ import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/o
 import { fileOfPage } from "../shared/workforce/ontology";
 import { GOAL, goalAction, goalRunEnded, goalTask, loopOf, loopRuns, recoverLoops, type GoalAction } from "../shared/workforce/goalLoop";
 import { listsToProjects } from "../shared/workforce/lists";
-import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, Result, TaskInput, WorkforceState } from "../shared/bridge";
+import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, ProgramSignInAnswer, Result, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
+import { pruneMemory } from "../shared/workforce/memoryRules";
 import { Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
+import { ownConnection, type Accounts } from "../shared/workforce/accounts";
+import { NOBODY_SIGNED_IN, TYPE_NAME_FIRST, accountOf, addressIn, connectionKey, ownSecret, readCheck, readMark, readSignIn, signInMark, signInTools, takesAccount, wrongAccount } from "../shared/workforce/agentAccounts";
 import { noSubscriptions, runnerOf, type SubscriptionStates } from "../shared/workforce/subscriptions";
-import { galleryItem, readGoogleClient } from "../shared/workforce/gallery";
+import { galleryItem, readGoogleClient, type GalleryItem, type ProgramSignIn } from "../shared/workforce/gallery";
 import { McpClient, McpError, McpSignInError, type McpToken } from "../shared/workforce/mcp";
 import { NEEDS_TOKEN, SignInEnded, discover, readGrant, renew, type Grant } from "../shared/workforce/mcpAuth";
 import { listModels } from "../shared/workforce/models";
@@ -24,7 +27,7 @@ import { TeamFileError, allowedUrl, clearedTeam, newCard, projectById } from "..
 import { TEAM_MARK, chatMode } from "../shared/workforce/assistant";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
-import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
+import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type Member, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { reportRules, tellingOf } from "../shared/workforce/telling";
 import { jobsNow, toldBefore } from "../shared/workforce/update";
 import { incoming } from "../shared/workforce/webhooks";
@@ -42,7 +45,11 @@ import { secretName, type WorkforceStore } from "./workforceStore";
 
 export const ASK_TIMEOUT = 10 * 60_000;
 const SCHEDULE_CHECK_MS = 20_000;
+/** How often entries of the memory whose time has ended are looked for (spec section 56). */
+const MEMORY_CHECK_MS = 3_600_000;
 const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|openrouter)|(connector|webhook|env):[0-9A-Za-z-]{1,64}|client:google)$/;
+/** The key or the settings of an agent's own account for a connector (spec section 54): the connector's id, then the agent's. */
+const OWN_SECRET = /^(connector|env):([0-9A-Za-z-]{1,64}):([0-9A-Za-z-]{1,64})$/;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const done: Result = { ok: true, value: undefined };
 const fail = (error: string): Result<never> => ({ ok: false, error });
@@ -112,8 +119,10 @@ export class WorkforceHost {
         this.channels.finished(run);
       },
       provider: (id) => this.access(id),
-      connectorToken: (c) => this.connectorToken(c),
-      program: (c) => this.program(c),
+      connectorToken: (c, memberId) => this.connectorToken(c, memberId),
+      program: (c, memberId) => this.program(c, memberId),
+      hasOwnAccount: (c, memberId) => this.hasOwnAccount(c, memberId),
+      programSignedIn: (c, memberId) => this.programSignedIn(c, memberId),
       mayRun: (id, tool) => store.device.allowedTools[id]?.includes(tool) === true,
       ask: (ask) => this.ask(ask),
       onBoard: (cardId) => store.device.boardCards.includes(cardId),
@@ -124,6 +133,8 @@ export class WorkforceHost {
       addDiary: (id, entry) => store.addDiary(id, entry),
       learning: () => store.device.agentsLearn,
       ...(deps.subscriptions ? { subscription: (job: SubscriptionJob) => this.onSubscription(job) } : {}),
+      ...(deps.subscriptions ? { accounts: () => this.accounts() } : {}),
+      ownConnected: (c) => this.ownConnected(c),
       allRuns: () => store.runs,
       findSkills: (source) => findSkills(source, deps.fetch, deps.skillsApi),
       ...(deps.openLink ? { openLink: deps.openLink } : {}),
@@ -184,7 +195,33 @@ export class WorkforceHost {
     if (!runner) return ok(noSubscriptions());
     const status = await runner.check();
     this.deps.send({ subscriptions: status });
+    // What each account has connected is asked after it, without making this wait: it can take a minute.
+    void this.accounts(true).catch(() => {});
     return ok(status);
+  }
+
+  /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). A run waits for the first answer; later ones use it. */
+  private async accounts(fresh = false): Promise<Accounts> {
+    const runner = this.deps.subscriptions;
+    if (!runner) return {};
+    const before = runner.accountsKnown;
+    const now = await runner.accounts(fresh);
+    if (now !== before) this.deps.send({ accounts: now });
+    return now;
+  }
+
+  /** "Check again" on the Connectors page. */
+  async checkAccounts(): Promise<Result<Accounts>> {
+    const runner = this.deps.subscriptions;
+    if (!runner) return ok({});
+    await runner.check().then((status) => this.deps.send({ subscriptions: status }));
+    return ok(await this.accounts(true));
+  }
+
+  /** True when the owner connected this connector in the app itself: that sign-in or key is used before an AI account's. */
+  private ownConnected(connector: Connector): boolean {
+    const { store } = this.deps;
+    return ownConnection(connector, !!store.getSecret(secretName.connector(connector.id)) || !!readGrant(store.getSecret(secretName.signIn(connector.id))));
   }
 
   private access(id: ProviderId) {
@@ -196,7 +233,8 @@ export class WorkforceHost {
   async start() {
     // A loop whose run was going when the app closed did not get its answer (spec section 36).
     this.recoverGoals();
-    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS));
+    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS), setInterval(() => this.pruneMemory(), MEMORY_CHECK_MS));
+    this.pruneMemory();
     this.channels.sync();
     void this.checkSubscriptions().catch(() => {});
     await this.restartListener();
@@ -226,19 +264,28 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), attached: this.deps.chatFiles?.attached ?? [], channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), attached: this.deps.chatFiles?.attached ?? [], channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), accounts: this.deps.subscriptions?.accountsKnown ?? {}, listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
     const { store } = this.deps;
     const device = store.device;
+    // A program that runs for an agent's own account is stopped before that account goes, so that it cannot write its sign-in back.
+    for (const [key, { client }] of this.programs) {
+      const [id, memberId] = key.split(":");
+      if (!memberId || (team.members.some((m) => m.id === memberId && m.accounts?.[id]) && team.connectors.some((c) => c.id === id))) continue;
+      client.stop();
+      this.programs.delete(key);
+    }
     store.setTeam(team);
     this.deps.send({ team: store.team, secrets: store.secretNames(), ...(store.device === device ? {} : { device: store.device }) });
     if (store.device.channels !== device.channels) this.channels.sync();
-    for (const [id, { client }] of this.programs) {
-      if (store.device.programs[id]) continue;
+    for (const [key, { client }] of this.programs) {
+      // A program goes with its command, and one that runs for an agent's own account with that account.
+      const [id, memberId] = key.split(":");
+      if (store.device.programs[id] && (!memberId || store.team.members.some((m) => m.id === memberId && m.accounts?.[id]))) continue;
       client.stop();
-      this.programs.delete(id);
+      this.programs.delete(key);
     }
     // A new or moved card should not wait up to 15 seconds for the next pass.
     if (!this.kickTimer && !this.stopped) {
@@ -262,6 +309,19 @@ export class WorkforceHost {
       this.dispatcher.tick();
     } catch {
       // A pass that fails (a full disk) is tried again on the next one.
+    }
+  }
+
+  /** Deletes what the memory rules no longer keep (spec section 56). */
+  private pruneMemory() {
+    const { store } = this.deps;
+    // A team file that could not be read is not written over: the owner may want it back.
+    if (this.stopped || this.deps.warning) return;
+    try {
+      const { team, gone } = pruneMemory(store.team, Date.now());
+      if (gone) this.saveTeam(team);
+    } catch {
+      // A disk that is full: tried again in an hour.
     }
   }
 
@@ -418,11 +478,18 @@ export class WorkforceHost {
 
   setSecret(name: string, value: string): Result {
     if (name === "client:google" && value && !readGoogleClient(value)) return fail("That does not look like a Google client. The client ID ends in .apps.googleusercontent.com, and the secret is next to it.");
-    if (typeof name !== "string" || !SECRET_NAME.test(name) || typeof value !== "string" || value.length > 4096) return fail("That secret could not be saved.");
+    const own = typeof name === "string" ? OWN_SECRET.exec(name) : null;
+    if (typeof name !== "string" || (!own && !SECRET_NAME.test(name)) || typeof value !== "string" || value.length > 4096) return fail("That secret could not be saved.");
+    // A key of an agent's own account is kept only while the agent has that account: it would be forgotten at the next save otherwise.
+    if (own && value.trim()) {
+      const found = this.ownAccount(own[2], own[3]);
+      if (!found.ok) return found;
+      if (own[1] === "env" !== isProgram(found.value.connector.url)) return fail("That secret could not be saved.");
+    }
     try {
       this.deps.store.setSecret(name, value.trim());
       // A pasted token takes the place of a sign-in, as a sign-in does of a token.
-      if (value.trim() && name.startsWith("connector:")) this.deps.store.setSecret(secretName.signIn(name.slice("connector:".length)), "");
+      if (value.trim() && name.startsWith("connector:")) this.deps.store.setSecret(own ? ownSecret.signIn(own[2], own[3]) : secretName.signIn(name.slice("connector:".length)), "");
     } catch (e) {
       return fail((e as Error).message);
     }
@@ -443,26 +510,50 @@ export class WorkforceHost {
     }
   }
 
-  /** What a connector sends as its token: the pasted one, or the sign-in made for exactly this address. */
-  private connectorToken({ id, url }: Pick<Connector, "id" | "url">): McpToken {
-    return this.deps.store.getSecret(secretName.connector(id)) ?? ((refused) => this.signInToken(id, url, refused));
+  /** A saved agent's own account for a saved connector (spec section 54), or why there is none to sign in to. */
+  private ownAccount(connectorId: unknown, memberId: unknown): Result<{ connector: Connector; member: Member; account: string }> {
+    const { team } = this.deps.store;
+    const connector = team.connectors.find((c) => c.id === connectorId), member = team.members.find((m) => m.id === memberId && m.kind === "agent");
+    if (!member) return fail("Save the agent first.");
+    if (!connector || !takesAccount(connector)) return fail("Save the connector first.");
+    const account = accountOf(member, connector.id);
+    return account ? ok({ connector, member, account }) : fail(TYPE_NAME_FIRST);
   }
 
-  private async signInToken(id: string, url: string, refused?: string): Promise<string | null> {
-    const grant = readGrant(this.deps.store.getSecret(secretName.signIn(id)));
+  /** True when the key, the sign-in or the settings of this agent's own account are on this device. */
+  private hasOwnAccount(connector: Connector, memberId: string): boolean {
+    const { store } = this.deps;
+    if (isProgram(connector.url)) return galleryItem(connector.url)?.signIn ? this.programSignedIn(connector, memberId) : store.hasSecret(ownSecret.env(connector.id, memberId));
+    return store.hasSecret(ownSecret.key(connector.id, memberId)) || readGrant(store.getSecret(ownSecret.signIn(connector.id, memberId)))?.url === connector.url;
+  }
+
+  /** For a program that signs in by itself: true once a Check found somebody signed in, to the company's account or to this agent's own. */
+  private programSignedIn(connector: Pick<Connector, "id" | "url">, memberId?: string): boolean {
+    return readMark(this.deps.store.getSecret(memberId ? ownSecret.signIn(connector.id, memberId) : secretName.signIn(connector.id)))?.url === connector.url;
+  }
+
+  /** What a connector sends as its token: the pasted one, or the sign-in made for exactly this address. With `memberId`, those of that agent's own account and never the company's. */
+  private connectorToken({ id, url }: Pick<Connector, "id" | "url">, memberId?: string): McpToken {
+    const [key, signedIn] = memberId ? [ownSecret.key(id, memberId), ownSecret.signIn(id, memberId)] : [secretName.connector(id), secretName.signIn(id)];
+    return this.deps.store.getSecret(key) ?? ((refused) => this.signInToken(signedIn, url, refused));
+  }
+
+  /** `name` is the secret the sign-in is kept under. */
+  private async signInToken(name: string, url: string, refused?: string): Promise<string | null> {
+    const grant = readGrant(this.deps.store.getSecret(name));
     if (!grant || grant.url !== url) return null;
     const stale = refused ? grant.accessToken === refused : grant.expiresAt !== null && grant.expiresAt < Date.now() + 30_000 && grant.refreshToken !== null;
     if (!stale) return grant.accessToken;
     // Agents work side by side, and a refresh token is often good for one use: renew once for all of them.
     let job = this.renewing.get(grant.accessToken);
     if (!job) {
-      job = this.renewSignIn(id, grant).finally(() => this.renewing.delete(grant.accessToken));
+      job = this.renewSignIn(name, grant).finally(() => this.renewing.delete(grant.accessToken));
       this.renewing.set(grant.accessToken, job);
     }
     return job;
   }
 
-  private async renewSignIn(id: string, grant: Grant): Promise<string | null> {
+  private async renewSignIn(name: string, grant: Grant): Promise<string | null> {
     let next: Grant | null = null;
     try {
       if (grant.refreshToken) next = await renew(grant, this.deps.fetch);
@@ -470,9 +561,9 @@ export class WorkforceHost {
       if (!(e instanceof SignInEnded)) throw e;
     }
     // Signed out, or signed in again, while this was under way: leave that alone.
-    if (readGrant(this.deps.store.getSecret(secretName.signIn(id)))?.accessToken !== grant.accessToken) return null;
+    if (readGrant(this.deps.store.getSecret(name))?.accessToken !== grant.accessToken) return null;
     try {
-      this.deps.store.setSecret(secretName.signIn(id), next ? JSON.stringify(next) : "");
+      this.deps.store.setSecret(name, next ? JSON.stringify(next) : "");
     } catch {
       // It still counts until the app closes.
     }
@@ -484,19 +575,90 @@ export class WorkforceHost {
     this.deps.send({ secrets: this.deps.store.secretNames() });
   }
 
-  private program(connector: Connector): ProgramClient {
+  /** With `memberId` the program runs for that agent's own account: its settings go over the company's, and it keeps its sign-in in a folder of its own. */
+  private program(connector: Connector, memberId?: string): ProgramClient {
     const { store } = this.deps;
     const line = store.device.programs[connector.id];
     if (!line) throw new McpError(`${connector.name} is a program that is not set up on this computer. Open it on the Connectors page to set it up.`);
-    const env = store.getSecret(secretName.env(connector.id)) ?? "";
-    const key = JSON.stringify([connector.name, line, env]);
-    const known = this.programs.get(connector.id);
+    const env = store.getSecret(secretName.env(connector.id)) ?? "", own = memberId ? store.getSecret(ownSecret.env(connector.id, memberId)) ?? "" : "";
+    const key = JSON.stringify([connector.name, line, env, own]);
+    const slot = connectionKey(connector.id, memberId);
+    const known = this.programs.get(slot);
     if (known?.key === key) return known.client;
     known?.client.stop();
     const command = parseCommand(line);
-    const client = new ProgramClient(connector.name, { argv: command.argv, env: { ...command.env, ...parseEnv(env) } }, this.deps.appVersion);
-    this.programs.set(connector.id, { key, client });
+    // A program that signs in by itself keeps that sign-in where the app says: one folder per connector and account, whatever the settings say.
+    const signsIn = galleryItem(connector.url)?.signIn;
+    const files = Object.entries(signsIn?.files ?? {});
+    const dir = files.length ? store.accountDir(connector.id, memberId) : "";
+    const client = new ProgramClient(connector.name, { argv: command.argv, env: { ...command.env, ...parseEnv(env), ...parseEnv(own), ...signsIn?.env, ...Object.fromEntries(files.map(([name, file]) => [name, path.join(dir, file)])) } }, this.deps.appVersion);
+    this.programs.set(slot, { key, client });
     return client;
+  }
+
+  /** The saved connector that is a program with a sign-in of its own, and whose account is meant. */
+  private signInProgram(id: unknown, memberId: unknown): Result<{ connector: Connector; item: GalleryItem & { signIn: ProgramSignIn }; memberId?: string; account: string | null; secret: string }> {
+    const connector = this.deps.store.team.connectors.find((c) => c.id === id);
+    const item = connector && galleryItem(connector.url);
+    if (!connector || !item?.signIn) return fail("Save the connector first.");
+    const signIn = item.signIn;
+    if (memberId === undefined || memberId === null) return ok({ connector, item: { ...item, signIn }, account: null, secret: secretName.signIn(connector.id) });
+    const found = this.ownAccount(connector.id, memberId);
+    return found.ok ? ok({ connector, item: { ...item, signIn }, memberId: found.value.member.id, account: found.value.account, secret: ownSecret.signIn(connector.id, found.value.member.id) }) : found;
+  }
+
+  /** Starts a program's own sign-in: it answers with a link and a code, which the app shows, and the link is opened. Signed in already: who it is. */
+  async programSignIn(id: string, memberId?: string): Promise<Result<ProgramSignInAnswer>> {
+    const found = this.signInProgram(id, memberId);
+    if (!found.ok) return found;
+    const { connector, item } = found.value;
+    try {
+      const answer = readSignIn((await this.program(connector, found.value.memberId).callTool(item.signIn.tool, {})).text);
+      if (answer.signedIn) return await this.programCheck(id, memberId);
+      if (!answer.link) return fail(answer.text || `${connector.name} gave no link to sign in with.`);
+      void this.deps.openBrowser(answer.link).catch(() => {});
+      return ok({ link: answer.link, code: answer.code, text: answer.text });
+    } catch (e) {
+      return fail(e instanceof McpError ? e.message : "The program could not be started.");
+    }
+  }
+
+  /** Asks the program who is signed in. The sign-in is kept only when that is the account it is for. */
+  async programCheck(id: string, memberId?: string): Promise<Result<{ who: string }>> {
+    const found = this.signInProgram(id, memberId);
+    if (!found.ok) return found;
+    const { connector, item, account, secret } = found.value, { store } = this.deps;
+    try {
+      const client = this.program(connector, found.value.memberId);
+      const checked = readCheck((await client.callTool(item.signIn.check, {})).text);
+      const wrong = checked ? wrongAccount(checked.who, account) : NOBODY_SIGNED_IN;
+      if (wrong) {
+        // Somebody else signed in: the program forgets them, and the app keeps nothing.
+        if (checked) await this.forgetProgram(connector, item.signIn, found.value.memberId);
+        store.setSecret(secret, "");
+        this.sendSecrets();
+        return fail(wrong);
+      }
+      store.setSecret(secret, signInMark(connector.url, checked!.who));
+      this.sendSecrets();
+      return ok({ who: checked!.who });
+    } catch (e) {
+      return fail(e instanceof McpError ? e.message : (e as Error)?.message || "The program could not be started.");
+    }
+  }
+
+  /** Signs a program out, stops it and drops what it kept for this account. */
+  private async forgetProgram(connector: Connector, signIn: ProgramSignIn, memberId?: string) {
+    const slot = connectionKey(connector.id, memberId), running = this.programs.get(slot);
+    try {
+      // Only a program that runs or has something to forget is asked: starting one can take minutes.
+      if (running || this.programSignedIn(connector, memberId)) await this.program(connector, memberId).callTool(signIn.out, {});
+    } catch {
+      // Its files go in any case.
+    }
+    this.programs.get(slot)?.client.stop();
+    this.programs.delete(slot);
+    this.deps.store.dropAccountDir(connector.id, memberId);
   }
 
   setProgram(id: string, command: string): Result {
@@ -592,21 +754,30 @@ export class WorkforceHost {
     for (const { ask, settle } of [...this.asks.values()]) if (ask.connectorId === connectorId && ask.tool === tool) settle("yes");
   }
 
-  async testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>> {
+  /** `memberId` tests the connector with that agent's own account. */
+  async testConnector(input: { id: string; url: string; token?: string; memberId?: string }): Promise<Result<ConnectorTest>> {
     const url = String(input?.url ?? "").trim();
     const { store } = this.deps;
-    const names = (tools: { name: string }[]) => ok({ tools: tools.map((t) => t.name) });
+    const item = galleryItem(url);
+    // What an agent gets: a program's own sign-in tools are the owner's.
+    const hidden = signInTools(item);
+    const names = (tools: { name: string }[]) => ok({ tools: tools.map((t) => t.name).filter((name) => !hidden.includes(name)) });
+    let memberId: string | undefined;
+    if (input?.memberId !== undefined) {
+      const found = this.ownAccount(input.id, input.memberId);
+      if (!found.ok) return found;
+      memberId = found.value.member.id;
+    }
     if (isProgram(url)) {
       const connector = store.team.connectors.find((c) => c.id === input.id && c.url === url);
       try {
-        return connector ? names(await this.program(connector).listTools(true)) : fail("Save the connector first.");
+        return connector ? names(await this.program(connector, memberId).listTools(true)) : fail("Save the connector first.");
       } catch (e) {
         return fail(e instanceof McpError ? e.message : "The program could not be started.");
       }
     }
     if (!allowedUrl(url)) return fail("The connector URL must start with https:// (http://localhost and http://127.0.0.1 are allowed for testing).");
-    const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : this.connectorToken({ id: String(input.id), url });
-    const item = galleryItem(url);
+    const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : this.connectorToken({ id: String(input.id), url }, memberId);
     const google = item?.connect === "google";
     try {
       if (google && !(typeof token === "function" ? await token() : token)) return ok({ signIn: "This service needs you to sign in." });
@@ -629,10 +800,17 @@ export class WorkforceHost {
     }
   }
 
-  async signIn(id: string): Promise<Result> {
+  /** With `memberId` the sign-in is that agent's own account for the connector (spec section 54): kept for it alone, and Google is opened on its address. */
+  async signIn(id: string, memberId?: string): Promise<Result> {
     const { store } = this.deps;
     const url = store.team.connectors.find((c) => c.id === id)?.url;
     if (!url || !allowedUrl(url)) return fail("Save the connector first.");
+    let own: { memberId: string; account: string } | null = null;
+    if (memberId !== undefined && memberId !== null) {
+      const found = this.ownAccount(id, memberId);
+      if (!found.ok) return found;
+      own = { memberId: found.value.member.id, account: found.value.account };
+    }
     // The person's Google client goes to Google's own servers only, never to another service that points to Google's sign-in.
     const item = galleryItem(url);
     const client = item?.connect === "google" ? readGoogleClient(store.getSecret("client:google")) : null;
@@ -641,12 +819,15 @@ export class WorkforceHost {
     this.cancelSignIn();
     const stop = (this.signingIn = new AbortController());
     try {
-      const own = client ? { ...client, scope: item!.scope! } : undefined;
-      const grant = await signIn({ url, fetch: this.deps.fetch, appVersion: this.deps.appVersion, open: this.deps.openBrowser, signal: stop.signal, own });
+      const hint = own ? addressIn(own.account) : "";
+      const google = client ? { ...client, scope: item!.scope!, ...(hint ? { hint } : {}) } : undefined;
+      const grant = await signIn({ url, fetch: this.deps.fetch, appVersion: this.deps.appVersion, open: this.deps.openBrowser, signal: stop.signal, own: google });
       if (stop.signal.aborted) return fail("The sign-in was cancelled.");
       if (store.team.connectors.find((c) => c.id === id)?.url !== url) return fail("The connector was changed during the sign-in. Sign in again.");
-      store.setSecret(secretName.signIn(id), JSON.stringify(grant));
-      store.setSecret(secretName.connector(id), "");
+      // The account may have been taken from the agent while the browser was open.
+      if (own && !this.ownAccount(id, own.memberId).ok) return fail("The account was changed during the sign-in. Sign in again.");
+      store.setSecret(own ? ownSecret.signIn(id, own.memberId) : secretName.signIn(id), JSON.stringify(grant));
+      store.setSecret(own ? ownSecret.key(id, own.memberId) : secretName.connector(id), "");
       this.sendSecrets();
       return done;
     } catch (e) {
@@ -660,9 +841,14 @@ export class WorkforceHost {
     this.signingIn?.abort();
   }
 
-  signOut(id: string): Result {
+  /** Signs out of a connector, or with `memberId` of that agent's own account for it. A program that signs in by itself is told too, and its files go. */
+  async signOut(id: string, memberId?: string): Promise<Result> {
+    const { store } = this.deps;
+    const own = typeof memberId === "string" && /^[0-9A-Za-z-]{1,64}$/.test(memberId) ? memberId : undefined;
+    const connector = store.team.connectors.find((c) => c.id === id), signIn = connector && galleryItem(connector.url)?.signIn;
+    if (connector && signIn) await this.forgetProgram(connector, signIn, own);
     try {
-      this.deps.store.setSecret(secretName.signIn(String(id)), "");
+      store.setSecret(own ? ownSecret.signIn(String(id), own) : secretName.signIn(String(id)), "");
     } catch {
       return fail("The sign-out could not be saved. Check that the disk is not full.");
     }

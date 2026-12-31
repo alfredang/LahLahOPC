@@ -5,6 +5,8 @@
 import { readPage, searchPages } from "./ontology";
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
+import { placeOf } from "./allowList";
+import { KEPT_BY_CEO } from "./memoryRules";
 import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, levelText, levelsFor, meantForAll, recall, reviewText, standingInstructions, type MemoryLevel } from "./memory";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
@@ -17,9 +19,11 @@ import { OUTPUT_TOOLS, about, checkName, outputTools, readDeck, readFilm, readPa
 import { ALREADY, FILES_HINT, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, learnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
+import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, allLearnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
+import { NEEDS_SIGN_IN, accountOf, askLabel, connectionKey, signInTools } from "./agentAccounts";
 import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
 import { UsageCount } from "./usage";
 import { outgoingBody, sendOutgoing } from "./webhooks";
@@ -58,9 +62,14 @@ export interface EngineHost {
   finished?(run: Run): void;
   /** The key is used for the request and nothing else; it is never stored on a run or logged. */
   provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
-  connectorToken(connector: Connector): McpToken;
-  /** A connector that is a program on this computer; throws McpError when it is not set up here. */
-  program(connector: Connector): McpSource;
+  /** With `memberId`: the key or sign-in of that agent's own account for the connector (spec section 54), never the company's. */
+  connectorToken(connector: Connector, memberId?: string): McpToken;
+  /** A connector that is a program on this computer; throws McpError when it is not set up here. With `memberId` it runs with that agent's own account. */
+  program(connector: Connector, memberId?: string): McpSource;
+  /** True when a key, a sign-in or settings of this agent's own account for the connector are kept on this device. Without it, no agent has one here. */
+  hasOwnAccount?(connector: Connector, memberId: string): boolean;
+  /** For a program that signs in by itself: true when somebody is signed in, for the company's account or with `memberId` that agent's own. Left out: not checked. */
+  programSignedIn?(connector: Connector, memberId?: string): boolean;
   /** True when the person lets agents run this tool without asking. */
   mayRun(connectorId: string, tool: string): boolean;
   /** Waits for the person's answer to one call. No answer in 10 minutes is "late". */
@@ -89,6 +98,10 @@ export interface EngineHost {
   findSkills?(source: SkillSource): Promise<FoundSkills>;
   /** Opens an https page in the CEO's browser (spec section 58). Without it there is no page_open. */
   openLink?(url: string): Promise<void>;
+  /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). Without it no agent uses an account's connector. */
+  accounts?(): Promise<Accounts>;
+  /** True when the owner connected this connector in the app itself: a key, a sign-in, a program, or one that needs none. */
+  ownConnected?(connector: Connector): boolean;
   deviceName: string;
   appVersion: string;
 }
@@ -110,6 +123,11 @@ export interface SubscriptionJob {
   fullAccess?: boolean;
   /** Where the host adds the tokens the program reported (spec section 61). */
   usage?: UsageCount;
+  /**
+   * Connectors of the owner's own AI account that this agent was given (spec section 52), and every other server of
+   * Claude Code, to leave out. The program makes these calls itself; `approve` says whether one may run (null), or why not.
+   */
+  account?: { items: AccountConnector[]; others: string[]; approve(item: AccountConnector, tool: string, input: Record<string, unknown>): Promise<string | null>; note(title: string, detail: string): void };
 }
 
 /** A failure with a message written for the admin. */
@@ -118,6 +136,8 @@ export class RunFailure extends Error {}
 interface ToolOutcome { text: string; isError: boolean; title?: string; detail?: string; picture?: Picture }
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpSource; tools: McpTool[] }
+/** The connectors of the agent's own AI account that one run uses. */
+interface AccountUses { items: { item: AccountConnector; connector: Connector }[]; others: string[] }
 /** What the runs under one top-level run share. */
 interface Tree extends Work {
   /** Who the top-level run is of. */ memberId: string; children: number; mcp: Map<string, Promise<McpEntry>>;
@@ -278,7 +298,8 @@ export class Engine {
         if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Settings ▸ AI models must start with https://.`);
       }
 
-      const tools = await this.tools(run, member, team, depth, tree);
+      const uses: AccountUses = { items: [], others: [] };
+      const tools = await this.tools(run, member, team, depth, tree, uses);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
       const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
@@ -288,7 +309,12 @@ export class Engine {
         usage = new UsageCount();
         const answer = await Promise.race([this.host.subscription!({
           usage,
-          kind: subscription.kind, name: member.name, system, input: run.input, model,
+          kind: subscription.kind, name: member.name, system: [system, accountPrompt(subscription.kind, uses.items.map((u) => u.item.name))].filter(Boolean).join("\n\n"), input: run.input, model,
+          ...(uses.items.length ? { account: {
+            items: uses.items.map((u) => u.item), others: uses.others,
+            approve: (item, tool, input) => this.accountCall(run, member, uses.items.find((u) => u.item.key === item.key)?.connector, tool, input),
+            note: (title, detail) => this.step(run, "tool", title, detail),
+          } } : {}),
           effort: model && subscription.kind === "claude-code" ? member.model.effort : "",
           tools: [...tools.values()].map((t) => t.def),
           call: async (name, input) => {
@@ -437,7 +463,7 @@ export class Engine {
     return { id: call.id, content: outcome.text, isError: outcome.isError, ...(outcome.picture ? { picture: outcome.picture } : {}) };
   }
 
-  private async tools(run: Run, member: Member, team: Team, depth: number, tree: Tree): Promise<Map<string, Tool>> {
+  private async tools(run: Run, member: Member, team: Team, depth: number, tree: Tree, uses: AccountUses = { items: [], others: [] }): Promise<Map<string, Tool>> {
     const tools = new Map<string, Tool>();
     const add = (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => tools.set(def.name, { def, kind, run: fn });
 
@@ -502,14 +528,43 @@ export class Engine {
         return ok(hits.length ? hits.map((h) => `## ${h.title}\n${h.text}`).join("\n\n") : "Nothing in your knowledge base matches.");
       });
     }
+    // An agent on a subscription reaches a connector through its own AI account when the owner did not connect it here (spec section 52).
+    const kind = this.host.subscription ? subscriptionOf(member.runner)?.kind ?? null : null;
+    let accounts: Accounts | null = null;
     for (const id of member.connectorIds) {
       const connector = team.connectors.find((c) => c.id === id && c.enabled);
       if (!connector) continue;
+      // An account of its own comes before every other way, and nothing stands in for it (spec section 54).
+      const mine = accountOf(member, connector.id), owner = mine ? member.id : undefined;
+      if (mine && !this.host.hasOwnAccount?.(connector, member.id)) {
+        this.step(run, "note", `Connector "${connector.name}" needs a sign-in`, NEEDS_SIGN_IN(connector.name, mine, member.name));
+        continue;
+      }
+      const own = !!mine || (!isAccount(connector.url) && (this.host.ownConnected?.(connector) ?? true));
+      if (!own) {
+        accounts ??= (await this.host.accounts?.().catch(() => ({}))) ?? {};
+        const door = doorFor(connector, kind, own, accounts);
+        if (door.door === "account") {
+          uses.items.push({ item: door.item, connector });
+          uses.others = accounts[kind!]?.others ?? [];
+          continue;
+        }
+        if (door.door === "none") {
+          this.step(run, "note", `Connector "${connector.name}" is not available`, kind
+            ? `Your ${ACCOUNT_LABEL[kind]} account has no connector called ${connector.name}. Connect it in ${ACCOUNT_LABEL[kind]}, then press Check again on the Connectors page.`
+            : `${connector.name} comes from an AI account, so it works for agents on a Claude or OpenAI subscription only.`);
+          continue;
+        }
+      }
       try {
-        // One connection and one tool list per connector for the whole top-level run.
-        let entry = tree.mcp.get(connector.id);
-        if (!entry) tree.mcp.set(connector.id, (entry = this.connect(connector)));
-        const { client, tools: remote } = await entry;
+        // One connection and one tool list per connector and account for the whole top-level run.
+        const key = connectionKey(connector.id, owner);
+        let entry = tree.mcp.get(key);
+        if (!entry) tree.mcp.set(key, (entry = this.connect(connector, owner)));
+        const { client, tools: all } = await entry;
+        // A program's own sign-in tools are the owner's.
+        const hidden = signInTools(galleryItem(connector.url));
+        const remote = hidden.length ? all.filter((t) => !hidden.includes(t.name)) : all;
         if (remote.length > LIST_LIMIT) {
           add({ name: mcpToolName(connector.name, "find_tools"), description: `${connector.name} has ${remote.length} tools. Search them by what you want to do. Returns the best matches with their inputs.`, schema: schema({ query: s("What you want to do, in a few words.") }, ["query"]) }, "tool", (i) => {
             const found = findTools(text(i.query), remote);
@@ -519,7 +574,7 @@ export class Engine {
             const t = remote.find((x) => x.name === text(i.name));
             if (!t) return err(`${connector.name} has no tool called "${text(i.name)}". Use find_tools to search them.`);
             const input = i.arguments && typeof i.arguments === "object" ? (i.arguments as Record<string, unknown>) : {};
-            return { ...(await this.remoteCall(run, member, connector, client, t, input)), title: mcpToolName(connector.name, t.name) };
+            return { ...(await this.remoteCall(run, member, connector, client, t, input, mine)), title: mcpToolName(connector.name, t.name) };
           });
           continue;
         }
@@ -527,7 +582,7 @@ export class Engine {
           const name = mcpToolName(connector.name, t.name);
           // Providers refuse tool names outside this pattern, and one bad name would fail every call.
           if (!TOOL_NAME.test(name) || tools.has(name)) continue;
-          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", (i) => this.remoteCall(run, member, connector, client, t, i));
+          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", (i) => this.remoteCall(run, member, connector, client, t, i, mine));
         }
       } catch (e) {
         this.step(run, "note", `Connector "${connector.name}" ${e instanceof McpSignInError ? "needs a sign-in" : "is unavailable"}`, e instanceof McpError ? e.message : "It could not be reached.");
@@ -654,6 +709,7 @@ export class Engine {
         const older = entryOf(team, i.replaces);
         if ("problem" in older) return err(older.problem);
         if ((older.note.kind === "instruction" || older.at.level !== "me") && !fromOwner) return err("Only the CEO can change that, in a message to you.");
+        if (older.note.keep) return err(KEPT_BY_CEO);
         section ||= older.note.section ?? "";
         from = dropMemory(team, older.at.keeper, older.note);
       }
@@ -671,6 +727,7 @@ export class Engine {
       const team = this.host.team(), found = entryOf(team, i.text);
       if ("problem" in found) return err(found.problem);
       if (!fromOwner && (found.note.kind === "instruction" || found.at.level !== "me")) return err("Only the CEO can remove that, in a message to you.");
+      if (found.note.keep) return err(KEPT_BY_CEO);
       this.host.setTeam(dropMemory(team, found.at.keeper, found.note));
       return { text: `Removed: ${found.note.text}`, isError: false, title: FORGOT, detail: found.note.text };
     });
@@ -704,10 +761,11 @@ export class Engine {
       const name = cleanName(i.name), steps = text(i.steps);
       if (!name || !steps) return err("A skill needs a name and its steps.");
       if (steps.length > LEARNED_TEXT_MAX) return err(`Keep it under ${LEARNED_TEXT_MAX} characters: ${steps.length} is too long.`);
-      const team = this.host.team(), mine = learnedSkills(team, me(team));
+      const team = this.host.team(), mine = allLearnedSkills(team, me(team));
       const old = team.skills.find((x) => x.name.trim().toLowerCase() === name.toLowerCase());
       if (old) {
         if (!old.learnedBy || old.locked) return err(`The CEO wrote or locked ${old.name}. Suggest the change in your answer instead.`);
+        if (placeOf(me(team), "skillIds", old.id) === "off") return err(`The CEO switched off ${old.name}. Suggest the change in your answer instead.`);
         if (!mine.some((x) => x.id === old.id)) return err(`Another agent has a skill called ${old.name}. Choose another name.`);
       } else if (mine.length >= LEARNED_MAX) return err(`You have ${LEARNED_MAX} learned skills, the most you can keep. Improve one of them instead: ${mine.map((x) => x.name).join(", ")}.`);
       const now = iso(this.host.now());
@@ -721,11 +779,13 @@ export class Engine {
   }
 
   /** One call to a connector's tool. Unless the tool only reads, or the person said "always", it waits for their yes. */
-  private async remoteCall(run: Run, member: Member, connector: Connector, client: McpSource, tool: McpTool, input: Record<string, unknown>): Promise<ToolOutcome> {
+  private async remoteCall(run: Run, member: Member, connector: Connector, client: McpSource, tool: McpTool, input: Record<string, unknown>, account: string | null = null): Promise<ToolOutcome> {
     if (!tool.readOnly && !this.host.mayRun(connector.id, tool.name)) {
       const details = Object.entries(input).map(([name, v]) => ({ name, value: cut(typeof v === "string" ? v : JSON.stringify(v), 8000) }));
-      this.step(run, "note", `Waits for your yes: ${connector.name}, ${tool.name}`, JSON.stringify(input));
-      const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: connector.name, tool: tool.name, details });
+      // The question names the account the change is made with (spec section 54).
+      const label = askLabel(connector.name, account);
+      this.step(run, "note", `Waits for your yes: ${label}, ${tool.name}`, JSON.stringify(input));
+      const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: label, tool: tool.name, details });
       if (answer === "no") return err(SAID_NO);
       if (answer === "late") return err(NO_ANSWER);
     }
@@ -733,13 +793,25 @@ export class Engine {
     return r.isError ? err(r.text || "The tool reported an error.") : ok(r.text);
   }
 
-  private async connect(connector: Connector): Promise<McpEntry> {
+  /** One call an agent makes through its own AI account. A tool whose name only reads runs; any other waits for the owner's yes, as with a connector of the app. */
+  private async accountCall(run: Run, member: Member, connector: Connector | undefined, tool: string, input: Record<string, unknown>): Promise<string | null> {
+    if (!connector) return `${member.name} was not given this connector. Nothing was done.`;
+    if (readsOnly(tool) || this.host.mayRun(connector.id, tool)) return null;
+    const details = Object.entries(input).map(([name, v]) => ({ name, value: cut(typeof v === "string" ? v : JSON.stringify(v), 8000) }));
+    this.step(run, "note", `Waits for your yes: ${connector.name}, ${tool}`, JSON.stringify(input));
+    const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: connector.name, tool, details });
+    return answer === "no" ? SAID_NO : answer === "late" ? NO_ANSWER : null;
+  }
+
+  private async connect(connector: Connector, memberId?: string): Promise<McpEntry> {
     if (isProgram(connector.url)) {
-      const client = this.host.program(connector);
+      // A program that signs in by itself is of no use to an agent until somebody did (spec section 54).
+      if (galleryItem(connector.url)?.signIn && this.host.programSignedIn?.(connector, memberId) === false) throw new McpSignInError(null, false);
+      const client = this.host.program(connector, memberId);
       return { client, tools: await client.listTools() };
     }
     if (!allowedUrl(connector.url)) throw new McpError("Its URL must start with https://.");
-    const token = this.host.connectorToken(connector);
+    const token = this.host.connectorToken(connector, memberId);
     // Google shows its tools to anyone and refuses only when one is used, so ask for the sign-in now.
     if (galleryItem(connector.url)?.connect === "google" && !(typeof token === "function" ? await token() : token)) throw new McpSignInError(null, false);
     const client = new McpClient(connector.url, token, this.host.fetch, this.host.appVersion);

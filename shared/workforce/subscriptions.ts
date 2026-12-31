@@ -180,35 +180,56 @@ function checkedModel(model: string): string {
   return model;
 }
 
-/** `claude` reads the task from standard input and writes one JSON line per event. Its own tools are off; only the team's tools are allowed. */
-export function claudeArgs(o: { systemFile: string; mcpFile: string; model: string; effort: string; fullAccess?: boolean }): string[] {
+/** What a run needs to use connectors of the owner's Claude account (spec section 52): the servers given to this agent, and every other one to leave out. */
+export interface ClaudeAccountArgs { servers: string[]; others: string[]; settingsFile: string; approveTool: string }
+
+/**
+ * `claude` reads the task from standard input and writes one JSON line per event. Its own tools are off; only the team's tools are allowed.
+ * With connectors of the owner's Claude account it reads the owner's settings (the account's connectors come with them), with hooks
+ * switched off by `settingsFile`. It looks a tool up when it needs one, every server the agent was not given is left out, and a tool
+ * it was not told it may use is put to the app's `approveTool` first.
+ */
+export function claudeArgs(o: { systemFile: string; mcpFile: string; model: string; effort: string; fullAccess?: boolean; account?: ClaudeAccountArgs }): string[] {
   const model = checkedModel(o.model);
+  const a = o.account;
+  if (a && [...a.servers, ...a.others].some((s) => !SERVER_KEY.test(s))) throw new ArgumentError("A connector of the Claude account has a name that cannot be used. Rename it in Claude.");
+  const left = a ? a.others.filter((s) => !a.servers.includes(s) && s !== MCP_NAME) : [];
+  const tools = a
+    // Read is for one thing: a connector's long answer, which Claude Code saves to a file. The app's check lets it open nothing else.
+    ? ["--tools", "ToolSearch,Read", "--allowedTools", `mcp__${MCP_NAME}`, "ToolSearch", "--permission-mode", "default", "--permission-prompt-tool", `mcp__${MCP_NAME}__${a.approveTool}`]
+    : ["--tools", "", "--allowedTools", `mcp__${MCP_NAME}`, "--permission-mode", "dontAsk"];
   return [
     "-p", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
     "--system-prompt-file", o.systemFile,
-    "--mcp-config", o.mcpFile, "--strict-mcp-config",
-    "--setting-sources", "",
+    "--mcp-config", o.mcpFile, ...(a ? ["--setting-sources", "user", "--settings", a.settingsFile] : ["--strict-mcp-config", "--setting-sources", ""]),
     // With full access (a device setting, off unless the owner switches it on) it keeps its own tools and is not asked.
-    ...(o.fullAccess ? ["--permission-mode", "bypassPermissions"] : ["--tools", "", "--allowedTools", `mcp__${MCP_NAME}`, "--permission-mode", "dontAsk"]),
+    ...(o.fullAccess ? ["--permission-mode", "bypassPermissions"] : tools),
+    ...(left.length ? ["--disallowedTools", ...left.map((s) => `mcp__${s}`)] : []),
     "--disable-slash-commands",
     ...(model ? ["--model", model] : []),
     ...(model && EFFORTS.includes(o.effort) ? ["--effort", o.effort] : []),
   ];
 }
 
+const SERVER_KEY = /^[A-Za-z0-9_-]{1,120}$/;
+/** The settings a run with account connectors adds: the owner's hooks do not run for an agent. */
+export const CLAUDE_ACCOUNT_SETTINGS = JSON.stringify({ disableAllHooks: true });
+
 /** The file `--mcp-config` names. It holds the run's token, so it is written for the owner only and removed after the run. `alwaysLoad`: the tools are there from the first turn. */
 export const claudeMcpConfig = (url: string, token: string) => JSON.stringify({ mcpServers: { [MCP_NAME]: { type: "http", url, alwaysLoad: true, headers: { Authorization: `Bearer ${token}` } } } });
 
 /** `codex exec` reads the prompt from standard input ("-"). The token is in the environment, under the name given here. */
-export function codexArgs(o: { url: string; folder: string; model: string; fullAccess?: boolean }): string[] {
+export function codexArgs(o: { url: string; folder: string; model: string; fullAccess?: boolean; apps?: string[] }): string[] {
   if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/mcp$/.test(o.url)) throw new ArgumentError("The address of the team's tools is not one on this computer.");
   const model = checkedModel(o.model);
   const server = `mcp_servers.${MCP_NAME}`;
+  const apps = o.apps ?? [];
+  if (apps.some((id) => !SERVER_KEY.test(id))) throw new ArgumentError("A connector of the ChatGPT account has an id that cannot be used.");
   return [
     "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
     "-s", o.fullAccess ? "danger-full-access" : "read-only", "-C", o.folder,
     // Its own tools are off: commands (unless the owner gave full access), and what the owner's plugins and apps would add.
-    ...(o.fullAccess ? [] : ["--disable", "shell_tool"]), "--disable", "plugins", "--disable", "apps",
+    ...(o.fullAccess ? [] : ["--disable", "shell_tool"]), "--disable", "plugins", ...(apps.length ? [] : ["--disable", "apps"]),
     ...(model ? ["-m", model] : []),
     // A value that is not TOML is read as a plain string, so none of these needs quotes.
     "-c", "approval_policy=never",
@@ -217,6 +238,9 @@ export function codexArgs(o: { url: string; folder: string; model: string; fullA
     "-c", `${server}.bearer_token_env_var=${TOKEN_ENV}`,
     "-c", `${server}.default_tools_approval_mode=approve`,
     "-c", `${server}.tool_timeout_sec=${TOOL_SECONDS}`,
+    // Connectors of the owner's ChatGPT account (spec section 52): only the ones this agent was given, and only their reading
+    // tools. Codex cannot stop to ask, so with "writes" a tool that changes something is refused.
+    ...(apps.length ? ["-c", "apps._default.enabled=false", ...apps.flatMap((id) => ["-c", `apps.${id}.enabled=true`, "-c", `apps.${id}.default_tools_approval_mode=writes`])] : []),
     "-",
   ];
 }

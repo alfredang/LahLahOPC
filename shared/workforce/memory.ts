@@ -55,8 +55,8 @@ export function levelsFor(team: Team, member: Member, crew: Crew, projectId?: st
     ...(ceo && ceo.id !== own.id ? [{ level: "everyone" as const, keeper: ceo.id, label: "the handbook", name: "", notes: ceo.memory ?? [] }] : []),
   ];
 }
-/** Every entry of one level, with its date and kind. */
-export const levelText = (l: MemoryLevel) => l.notes.map((n) => `- ${n.at.slice(0, 10)}, ${partOf(n)}: ${n.text}${n.why ? ` (Why: ${n.why})` : ""}`).join("\n");
+/** Every entry of one level, with its date and kind, and whether the CEO keeps it. */
+export const levelText = (l: MemoryLevel) => l.notes.map((n) => `- ${n.at.slice(0, 10)}, ${partOf(n)}${n.keep ? ", kept" : ""}: ${n.text}${n.why ? ` (Why: ${n.why})` : ""}`).join("\n");
 
 const SMALL = new Set(["the", "and", "for", "what", "when", "did", "was", "were", "that", "this", "with", "about", "you", "our", "how", "who", "are", "from"]);
 /**

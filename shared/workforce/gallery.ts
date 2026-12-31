@@ -18,7 +18,31 @@ export interface GalleryItem {
   /** One line on what to do before it works. */
   note?: string;
   help?: { label: string; url: string };
+  /** A program that signs in by itself (spec section 54): the app starts its sign-in, shows the link and the code, and asks it who is signed in. */
+  signIn?: ProgramSignIn;
 }
+
+/** The tools of a program's own sign-in, and where it keeps it. Agents never get `tool`, `check`, `out` or `hide`. */
+export interface ProgramSignIn {
+  tool: string;
+  check: string;
+  out: string;
+  hide: string[];
+  /** Settings that take a file of the app's own: one folder for each connector and each account, so two agents never share a sign-in. */
+  files: Record<string, string>;
+  /** Settings the app always gives it, over anything typed. */
+  env: Record<string, string>;
+}
+
+/** One open-source program for Microsoft 365 (MIT, github.com/Softeria/ms-365-mcp-server). The version is fixed, so an update of it is a choice made here. */
+const MICROSOFT = "npx -y @softeria/ms-365-mcp-server@0.209.1";
+const MICROSOFT_SIGN_IN: ProgramSignIn = {
+  tool: "login", check: "verify-login", out: "logout", hide: ["list-accounts", "select-account", "remove-account"],
+  files: { MS365_MCP_TOKEN_CACHE_PATH: "token-cache.json", MS365_MCP_SELECTED_ACCOUNT_PATH: "selected-account.json" },
+  // With the system keychain every copy of the program would share one sign-in: each keeps its own in its folder.
+  env: { MS365_MCP_USE_KEYTAR: "0" },
+};
+const MICROSOFT_HELP = { label: "Get Node.js", url: "https://nodejs.org" };
 
 // Google's "v1self" address leaves out what needs Google's own approval form (sending email, deleting events, sharing files). This app asks the person itself.
 const google = (id: string, name: string, about: string, host: string, scopes: string[], probe: GalleryItem["probe"]): GalleryItem =>
@@ -26,8 +50,19 @@ const google = (id: string, name: string, about: string, host: string, scopes: s
 
 export const GALLERY: GalleryItem[] = [
   google("gmail", "Gmail", "Searches and reads your email, and writes drafts once you say yes. You send them yourself.", "gmailmcp", ["gmail.readonly", "gmail.compose"], { tool: "list_labels", input: {} }),
+  { id: "resend", name: "Resend", about: "Sends email from your own domain, and reads the email it receives. Sign in, or paste an API key.", url: "https://mcp.resend.com/mcp", connect: "browser",
+    note: "Resend sends from a domain you verified there. Give an agent an account of its own in the member editor to let it send from its own address.",
+    help: { label: "Create a Resend API key", url: "https://resend.com/api-keys" } },
+  { id: "outlook", name: "Microsoft Outlook", about: "Reads and writes the mail, calendar and contacts of a Microsoft account. Sending waits for your yes. Needs Node.js.", url: "mac://outlook", connect: "program",
+    command: `${MICROSOFT} --preset outlook`, env: "MS365_MCP_TENANT_ID=", signIn: MICROSOFT_SIGN_IN,
+    note: "Save, then press Sign in. For a personal Outlook.com account put consumers after MS365_MCP_TENANT_ID=; for a work or school account leave it empty. Your organisation may have to allow the program first.",
+    help: MICROSOFT_HELP },
   google("calendar", "Google Calendar", "Reads your calendars, finds free times, and changes events once you say yes.", "calendarmcp", ["calendar.calendarlist.readonly", "calendar.events.freebusy", "calendar.events"], { tool: "list_calendars", input: { pageSize: 1 } }),
   google("drive", "Google Drive", "Finds and reads your files, and creates new ones once you say yes.", "drivemcp", ["drive.readonly", "drive.file"], { tool: "list_recent_files", input: { pageSize: 1 } }),
+  { id: "sharepoint", name: "Microsoft SharePoint", about: "Finds and reads SharePoint sites, lists and pages, and changes list items once you say yes. Needs a work or school account, and Node.js.", url: "mac://sharepoint", connect: "program",
+    command: `${MICROSOFT} --org-mode --enabled-tools "sharepoint|site|login|logout"`, signIn: MICROSOFT_SIGN_IN,
+    note: "Save, then press Sign in with your work or school account. Your organisation may have to allow the program first.",
+    help: MICROSOFT_HELP },
   { id: "github", name: "GitHub", about: "Works with your repositories, issues and pull requests.", url: "https://api.githubcopilot.com/mcp/", connect: "token", help: { label: "Create a token on GitHub", url: "https://github.com/settings/personal-access-tokens/new" } },
   { id: "tavily", name: "Tavily", about: "Searches the web and reads pages. Sign in, or paste an API key.", url: "https://mcp.tavily.com/mcp/", connect: "browser", help: { label: "Get a Tavily API key", url: "https://app.tavily.com" } },
   { id: "firecrawl", name: "Firecrawl", about: "Searches the web and turns pages into clean text. Works without a key; an API key gives you more.", url: "https://mcp.firecrawl.dev/v2/mcp", connect: "none", help: { label: "Get a Firecrawl API key", url: "https://www.firecrawl.dev/app/api-keys" } },
@@ -51,7 +86,6 @@ export const GALLERY: GalleryItem[] = [
     help: { label: "Make a Notion integration token", url: "https://www.notion.so/profile/integrations" } },
   // The cards of spec section 63. Some services must know the app first; the card says so.
   { id: "microsoft-365", name: "Microsoft 365", about: "Outlook mail and calendar, Teams and SharePoint. Your Microsoft 365 administrator must allow it first.", url: "https://workiq.svc.cloud.microsoft/mcp", connect: "browser" },
-  { id: "resend", name: "Resend", about: "Sends email from your own domain, and reads what came back. Needs a Resend API key.", url: "https://mcp.resend.com/mcp", connect: "token", help: { label: "Create a Resend API key", url: "https://resend.com/api-keys" } },
   { id: "jira", name: "Jira", about: "Finds, creates and updates your Jira issues.", url: "https://mcp.atlassian.com/v2/mcp", connect: "browser" },
   { id: "clickup", name: "ClickUp", about: "Works with your ClickUp tasks, lists and docs.", url: "https://mcp.clickup.com/mcp", connect: "browser" },
   { id: "asana", name: "Asana", about: "Works with your Asana tasks and projects. Asana must know the app first: an app registered in its developer console.", url: "https://mcp.asana.com/v2/mcp", connect: "browser" },
@@ -83,7 +117,7 @@ export const galleryCard = (name: string): GalleryCard | undefined => [...GALLER
 export const OTHER_GROUP = "Other";
 export const CONNECTOR_GROUPS: [title: string, names: string[]][] = [
   ["Google", ["Google Workspace", "Gmail", "Google Calendar", "Google Drive"]],
-  ["Microsoft", ["Microsoft 365"]],
+  ["Microsoft", ["Microsoft 365", "Microsoft Outlook", "Microsoft SharePoint"]],
   ["Communication", ["Resend", "LahLah Post", "LahLah Voice"]],
   ["Productivity", ["Linear", "Jira", "ClickUp", "Asana", "Todoist"]],
   ["Documents and files", ["Notion", "Airtable", "Confluence", "Box", "Dropbox", "PandaDoc"]],
@@ -101,6 +135,8 @@ export function galleryGroups(cards: GalleryCard[] = [...GALLERY, ...LAHLAH_APPS
   return CONNECTOR_GROUPS.map(([title]) => ({ title, cards: cards.filter((c) => connectorGroup(c.name) === title).sort((a, b) => connectorPlace(a.name) - connectorPlace(b.name)) }))
     .filter((g) => g.cards.length > 0 || g.title === OTHER_GROUP);
 }
+/** The ready-made connectors a company does not have yet, in their usual order (spec section 54). */
+export const readyToAdd = (connectors: { url: string }[]): GalleryItem[] => GALLERY.filter((g) => !connectors.some((c) => c.url === g.url));
 
 export interface GoogleClient { id: string; secret: string }
 export function readGoogleClient(text: string | null): GoogleClient | null {
@@ -110,10 +146,4 @@ export function readGoogleClient(text: string | null): GoogleClient | null {
   } catch {
     return null;
   }
-}
-
-/** What Add tool… offers in an agent's editor (spec section 61): the cards a dialog connects with a key or with nothing, that are not connected, by group in the order of section 63. */
-export function addable(connected: string[]): { title: string; cards: GalleryItem[] }[] {
-  const open = GALLERY.filter((g) => (g.connect === "token" || g.connect === "none") && !connected.includes(g.url));
-  return galleryGroups(open).filter((g) => g.cards.length > 0) as { title: string; cards: GalleryItem[] }[];
 }

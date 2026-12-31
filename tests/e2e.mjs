@@ -269,7 +269,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 44), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 47), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -831,7 +831,7 @@ const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 check(await page.evaluate(() => { const top = [...document.querySelectorAll(".gallery.cards > li")].slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)); return top.length === 4 && top[0] === top[1] && top[1] === top[2] && top[3] > top[2]; }), "connectors ready to connect are cards, three in a row");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|Microsoft 365|Resend|LahLah Post|LahLah Voice|Linear|Jira|ClickUp|Asana|Todoist|Notion|Airtable|Confluence|Box|Dropbox|PandaDoc|Canva|Higgsfield|LahLah Drama|LahLah Video|Stripe|Shopify|Plaid|Firecrawl|Exa|Tavily|Apify|Context7|Hugging Face|GitHub|Neon|Supabase|REA|Notion with a token|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|Microsoft 365|Microsoft Outlook|Microsoft SharePoint|Resend|LahLah Post|LahLah Voice|Linear|Jira|ClickUp|Asana|Todoist|Notion|Airtable|Confluence|Box|Dropbox|PandaDoc|Canva|Higgsfield|LahLah Drama|LahLah Video|Stripe|Shopify|Plaid|Firecrawl|Exa|Tavily|Apify|Context7|Hugging Face|GitHub|Neon|Supabase|REA|Notion with a token|own"
   && (await page.locator("[data-gallery-group] h3").allInnerTexts()).join("|") === "Google|Microsoft|Communication|Productivity|Documents and files|Design|Payments|Research and web|Developer and data|Other" && (await page.locator('[data-gallery="LahLah Voice"] button').innerText()) === "Download"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
@@ -974,7 +974,13 @@ check(await testResult("Connected. 2 tools: look, change"), "Test starts a progr
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 check(!fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8").includes("programStub") && Object.values(readJson("device.json").programs)[0].includes("programStub"), "the command is kept on this computer, not in the team file");
-await edit("Nova", async () => { await tab("My capabilities"); await dialog.getByRole("switch", { name: "My room" }).click(); });
+/** Puts something on the open agent's allow list (spec section 56). `what` is "tools" or "skills". */
+const allow = async (what, name) => {
+  const add = dialog.locator(`[data-add-${what}]`);
+  if ((await add.getAttribute("open")) === null) await add.locator("> summary").click();
+  await add.locator(`[data-add="${name}"]`).getByRole("button").click();
+};
+await edit("Nova", async () => { await tab("My capabilities"); await allow("tools", "My room"); });
 await nav("Today");
 const paint = async () => (await page.evaluate((id) => window.workforce.run(id, "Paint the room"), member("Nova").id)).value;
 const runOf = async (id) => (await page.evaluate(() => window.workforce.state())).runs.find((x) => x.id === id);
@@ -1000,6 +1006,87 @@ await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await deleteRow("My room");
 check(await until(() => Object.keys(readJson("device.json").programs).length === 0 && team().connectors.length === 1, 4000), "deleting it forgets the command");
+
+// 10d. Each agent has its own tools, and its own account (spec section 54). The Microsoft program is the stand-in of
+// tests/programStub.mjs: the real one is never started, and nobody signs in anywhere.
+await nav("Agent");
+await page.locator('[data-member="Nova"] .body').click();
+await dialog.waitFor();
+const toolsBox = dialog.locator("[data-tools]"), skillsBox = dialog.locator("[data-skills]");
+await toolsBox.locator("[data-add-tools] > summary").click();
+check((await toolsBox.locator("[data-add]").evaluateAll((all) => { const names = all.map((x) => x.dataset.add); return names.slice(names.indexOf("Gmail")).slice(0, 4).join("|"); })) === "Gmail|Resend|Microsoft Outlook|Google Calendar"
+  && /Ready to add/.test(await toolsBox.innerText()), "the member editor offers every ready-made connector the company does not have yet, email first");
+await allow("tools", "Microsoft Outlook");
+const outlook = await until(() => team().connectors.find((c) => c.name === "Microsoft Outlook"), 6000);
+const outlookTool = toolsBox.locator('[data-allowed="Microsoft Outlook"]');
+check(outlook?.url === "mac://outlook" && /ms-365-mcp-server@0\.209\.1 --preset outlook$/.test(readJson("device.json").programs[outlook.id]) && await outlookTool.getByRole("switch").first().isChecked()
+  && (await toolsBox.locator('[data-add="Microsoft Outlook"]').count()) === 0, "adding one gives it to the company's connectors at once, with its command, and to this agent, switched on");
+await page.evaluate(([id, command]) => window.workforce.setProgram(id, command), [outlook.id, `"${process.execPath}" "${path.join(root, "tests", "programStub.mjs")}" signin`]);
+const ownAccount = outlookTool.locator("[data-account]");
+check(/Not connected yet\. Connect it under Plugins ▸ Connectors, or choose Its own\./.test(await ownAccount.innerText()) && await ownAccount.getByRole("radio", { name: "The company's" }).isChecked(), "under a connector that is on stands its account: the company's, which is not connected yet");
+await ownAccount.getByRole("radio", { name: "Its own" }).click();
+await ownAccount.getByRole("button", { name: "Sign in", exact: true }).click();
+const ownNote = (text) => until(async () => (await ownAccount.locator("[data-account-note]").innerText()).includes(text), 20000);
+check(await ownNote("Type the account's name first"), "an account of its own needs a name before a sign-in");
+await ownAccount.getByLabel("Microsoft Outlook account").fill("sales@kopi.example");
+await ownAccount.getByRole("button", { name: "Sign in", exact: true }).click();
+check(await ownNote("Open https://login.microsoft.com/device and type the code C3DMCHRKJ. Then press Check.") && (await app.evaluate(() => globalThis.__links)).includes("https://login.microsoft.com/device"),
+  "Sign in shows the link and the code the program gave, and opens the link");
+const novaId = member("Nova").id;
+check(member("Nova").accounts?.[outlook.id] === "sales@kopi.example" && member("Nova").connectorIds.includes(outlook.id), "the account's name is saved with the sign-in, in the team file");
+await ownAccount.getByRole("button", { name: "Check", exact: true }).click();
+check(await ownNote("Nobody is signed in yet."), "Check says when nobody is signed in yet");
+// As the Microsoft page does once the code is typed. First somebody else signs in.
+const cacheFile = path.join(dataDir, "connector-accounts", outlook.id, novaId, "token-cache.json");
+fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+fs.writeFileSync(cacheFile, JSON.stringify({ user: "finance@kopi.example" }));
+await ownAccount.getByRole("button", { name: "Check", exact: true }).click();
+check(await ownNote("Signed in as finance@kopi.example, but this account is sales@kopi.example.") && !fs.existsSync(cacheFile), "a sign-in as another address is not kept");
+fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+fs.writeFileSync(cacheFile, JSON.stringify({ user: "sales@kopi.example" }));
+await ownAccount.getByRole("button", { name: "Check", exact: true }).click();
+check(await ownNote("Signed in as sales@kopi.example.") && await until(async () => (await ownAccount.locator("[data-account-state]").innerText()) === "Signed in", 6000), "the right address is kept, and the account says Signed in");
+check((await page.evaluate(() => window.workforce.state())).secrets.includes(`signin:${outlook.id}:${novaId}`) && !/token-cache|C3DMCHRKJ/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "the sign-in is kept on this computer for this agent and this connector, not in the team file");
+await ownAccount.scrollIntoViewIfNeeded();
+await shot("10k-own-account.png");
+// Skills: everything in the library stands here too.
+await skillsBox.locator("[data-add-skills] > summary").click();
+const librarySkill = await skillsBox.locator("h3 ~ [data-add]").first().getAttribute("data-add");
+check(/From the library/.test(await skillsBox.innerText()) && !!librarySkill, "Skills offers the skills of the library the company does not have yet");
+await allow("skills", librarySkill);
+check(await until(() => team().skills.some((x) => x.name === librarySkill && x.source === "library"), 6000) && await until(() => skillsBox.getByRole("switch", { name: librarySkill, exact: true }).isChecked(), 6000),
+  "adding one gives it to the company's skills at once and gives it to this agent");
+await skillsBox.scrollIntoViewIfNeeded();
+await shot("10l-skills-from-library.png");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+const added = team().skills.find((x) => x.name === librarySkill);
+check(member("Nova").skillIds.includes(added.id) && member("Nova").accounts?.[outlook.id] === "sales@kopi.example", "saving the agent keeps its skills, its tools and its account");
+await nav("Connectors");
+const outlookRow = page.locator('[data-connector="Microsoft Outlook"]');
+check(/1 agent with its own account/.test(await outlookRow.locator("[data-own-accounts]").innerText()) && await outlookRow.getByRole("button", { name: "Sign in", exact: true }).isVisible() && !/Signed in/.test(await outlookRow.locator(".title").innerText()),
+  "the Connectors page says how many agents have their own account, and the company itself is still not signed in");
+// The company's account again: the entry, its sign-in and its files go.
+// Switched off, it keeps its place and its account; taken off the list, the account would go.
+await edit("Nova", () => dialog.getByRole("switch", { name: "Microsoft Outlook" }).click());
+check(await until(() => member("Nova").switchedOff?.connectorIds?.[0] === outlook.id, 4000) && !member("Nova").connectorIds.includes(outlook.id) && member("Nova").accounts?.[outlook.id] === "sales@kopi.example" && fs.existsSync(cacheFile),
+  "a tool switched off stays on the agent's allow list with its account, and the agent does not have it");
+await edit("Nova", async () => {
+  check((await dialog.locator('[data-allowed="Microsoft Outlook"] [data-account]').count()) === 0 && !(await dialog.getByRole("switch", { name: "Microsoft Outlook" }).isChecked()), "and its row says it is off");
+  await dialog.locator("[data-tools]").scrollIntoViewIfNeeded();
+  await shot("10m-allow-list.png");
+  await dialog.getByRole("switch", { name: "Microsoft Outlook" }).click();
+});
+check(await until(() => member("Nova").connectorIds.includes(outlook.id), 4000) && !("switchedOff" in member("Nova")), "switched on again, nothing about the list is left in the file");
+await edit("Nova", async () => {
+  await dialog.locator('[data-allowed="Microsoft Outlook"] [data-account]').getByRole("radio", { name: "The company's" }).click();
+});
+check(await until(() => !member("Nova").accounts && !fs.existsSync(path.dirname(cacheFile)), 6000) && !(await page.evaluate(() => window.workforce.state())).secrets.some((x) => x.startsWith(`signin:${outlook.id}`)),
+  "The company's takes the account away again, with its sign-in on this computer");
+await nav("Connectors");
+await deleteRow("Microsoft Outlook");
+await page.evaluate((id) => window.workforce.edit({ type: "skill.delete", id }), added.id);
+check(await until(() => team().connectors.length === 1 && !team().skills.some((x) => x.id === added.id) && !fs.existsSync(path.join(dataDir, "connector-accounts", outlook.id)), 6000), "and everything goes with the connector");
 await nav("Org Chart");
 await drag(chip("Shop notes"), box("You"));
 check(/Drop it on an agent/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || "") && member("You").connectorIds.length === 0, "a connector dropped on a human is refused with the reason");
@@ -1017,41 +1104,10 @@ await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await edit("Echo", async () => {
   await tab("My capabilities");
-  await dialog.getByRole("switch", { name: "House style" }).click();
-  await dialog.getByRole("switch", { name: "Shop notes" }).click();
+  await allow("skills", "House style");
+  await allow("tools", "Shop notes");
 });
-check(member("Echo").skillIds.length === 1 && member("Echo").connectorIds.length === 1, "a skill and a connector can be switched on for an agent");
-// Add tool… in the agent's editor (spec section 61): a service connected there is switched on for this agent only.
-{
-  await nav("Agent");
-  await page.locator('[data-member="Echo"] .body').click();
-  const editor = page.locator("dialog[open]").first(), inner = page.locator("dialog[open]").nth(1);
-  await editor.waitFor();
-  await tab("My capabilities");
-  const addTool = editor.locator("[data-add-tool]");
-  const groups = await addTool.locator("optgroup").evaluateAll((all) => all.map((g) => `${g.label}: ${[...g.children].map((o) => o.textContent).join(", ")}`));
-  check(groups[0] === "Communication: Resend, LahLah Post" && groups.some((g) => g.startsWith("Research and web: ")) && !groups.join("|").includes("Jira") && !groups.join("|").includes("LahLah Voice")
-    && (await addTool.locator("option").last().innerText()) === "Your own…", `Add tool… lists what a dialog can connect, by group, then Your own…: ${groups.join(" | ")}`);
-  check(/Add tool… connects a service and switches it on for this agent\. The other ways to connect are in Plugins ▸ Connectors\./.test(await editor.locator("[data-tools]").innerText()), "and says what it does under the list");
-  await addTool.selectOption({ label: "Context7" });
-  await inner.waitFor();
-  check((await inner.getByLabel("Name", { exact: true }).inputValue()) === "Context7", "a choice opens the connector dialog with the name filled in");
-  await inner.getByRole("button", { name: "Cancel" }).click();
-  await inner.waitFor({ state: "detached" });
-  check(!team().connectors.some((c) => c.name === "Context7") && (await editor.getByRole("switch", { name: "Context7" }).count()) === 0, "closing the dialog without saving adds nothing");
-  await addTool.selectOption({ label: "Context7" });
-  await inner.waitFor();
-  await inner.getByRole("button", { name: "Save", exact: true }).click();
-  await inner.waitFor({ state: "detached" });
-  check(await until(async () => (await editor.getByRole("switch", { name: "Context7" }).count()) === 1 && (await editor.getByRole("switch", { name: "Context7" }).getAttribute("aria-checked")) === "true", 4000), "a saved one is in the list, switched on for this agent");
-  check((await addTool.locator("option", { hasText: "Context7" }).count()) === 0, "and is no longer offered");
-  await editor.getByRole("button", { name: "Save", exact: true }).click();
-  await editor.waitFor({ state: "detached" });
-  const made = team().connectors.find((c) => c.name === "Context7");
-  check(!!made && made.url === "https://mcp.context7.com/mcp" && member("Echo").connectorIds.includes(made.id) && team().members.filter((m) => m.name !== "Echo").every((m) => !m.connectorIds.includes(made.id)), "it is a connector of the company, on for this agent and off for the others");
-  await page.evaluate((id) => window.workforce.edit({ type: "connector.delete", id }), made.id);
-  await until(() => !team().connectors.some((c) => c.name === "Context7") && member("Echo").connectorIds.length === 1, 4000);
-}
+check(member("Echo").skillIds.length === 1 && member("Echo").connectorIds.length === 1, "a skill and a connector can be put on an agent's allow list");
 // The library and a skill folder, on a copy of the skills that is put back after.
 await nav("Skills");
 await page.getByRole("button", { name: "Add from library" }).click();
@@ -1427,7 +1483,7 @@ await editAt("Agent", "Nova", async () => {
   await own.getByRole("button", { name: "Add fact" }).click();
   const fact = own.locator('[data-panel="fact"] li', { hasText: "Otter facts come from the aquarium" });
   await fact.waitFor();
-  check(/Written by you/.test(await fact.innerText()) && (await own.locator('[data-panel="instruction"]').count()) === 0, "a fact written by hand is listed under Facts, as written by you");
+  check(/You · \d+ \w+ \d{4}/.test(await fact.innerText()) && (await own.locator('[data-panel="instruction"]').count()) === 0, "a fact written by hand is listed under Facts, as written by you");
   await fact.getByRole("button", { name: "Edit note" }).click();
   await own.getByLabel("Entry", { exact: true }).fill("Otter facts come from the city aquarium");
   await own.getByLabel("Why", { exact: true }).fill("Their keeper checks them");
@@ -1439,8 +1495,8 @@ await editAt("Agent", "Nova", async () => {
   await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).getByRole("button", { name: "Delete note" }).click();
   await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).waitFor({ state: "detached" });
   const skill = own.locator('[data-learned="Short summary"]');
-  check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && (await dialog.getByRole("switch", { name: "Short summary" }).count()) === 0,
-    "the skills it learned are listed with its own things, apart from the company's skills");
+  check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && await dialog.locator("[data-skills]").getByRole("switch", { name: "Short summary" }).isChecked() && (await dialog.locator("[data-skills]").getByRole("button", { name: "Remove Short summary from the list" }).count()) === 0,
+    "the skills it learned are listed with its own things, and each has its switch on the allow list");
   await skill.locator("> summary").click();
   check((await skill.getByLabel("Steps").inputValue()) === "1. Lead with the answer.\n2. Three lines at most.", "a learned skill opens with its steps");
   await skill.getByLabel("Steps").fill("1. Lead with the answer.\n2. Three lines at most.\n3. No greeting.");
@@ -1492,8 +1548,8 @@ await tasks("Live team");
 check((await page.getByLabel("Project", { exact: true }).count()) === 0 && !("projects" in team()) && !("teamMemory" in team()), "without a project there is no Project menu, and the team file has nothing about projects or team memory");
 await nav("Company Memory");
 const level = (id) => page.locator(`[data-level="${id}"]`);
-check((await page.locator("[data-level] > h2").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "")).join("|") === "Company|Projects|Teams|Agents" && await level("company").locator('[data-panel="instruction"] li', { hasText: "We answer within a day" }).isVisible(),
-  "the Memory page has the four levels, and the company's is the handbook");
+check((await page.locator("[data-level] > h2").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "")).join("|") === "Memory rules|Company|Projects|Teams|Agents" && await level("company").locator('[data-panel="instruction"] li', { hasText: "We answer within a day" }).isVisible(),
+  "the Memory page has the rules and the four levels, and the company's is the handbook");
 await level("project").getByLabel("New project").fill("  Otter   launch ");
 await level("project").getByRole("button", { name: "Add project" }).click();
 const launch = page.locator('[data-project="Otter launch"]');
@@ -1505,7 +1561,7 @@ await launch.getByRole("button", { name: "Add instruction" }).click();
 await launch.locator('[data-panel="instruction"] li', { hasText: "Every poster names the date" }).waitFor();
 const project = () => team().projects?.[0];
 check(await until(() => project()?.about === "The otter exhibit opens in March.", 4000) && project().name === "Otter launch" && JSON.stringify(project().memory.map((n) => [n.text, n.kind])) === '[["Every poster names the date","instruction"]]'
-  && /1 instruction, 0 notes/.test(await launch.locator("> summary").innerText()), "a project is added with what it is about and an instruction of its own, in the team file");
+  && /1 entry/.test(await launch.locator("> summary").innerText()), "a project is added with what it is about and an instruction of its own, in the team file");
 const research = page.locator('[data-team-memory="Research"]');
 check((await page.locator("[data-team-memory]").evaluateAll((all) => all.map((e) => e.dataset.teamMemory).join("|"))) === "Atlas's team|Research|Launch crew", "every team but Everyone has a memory");
 await research.locator("> summary").click();
@@ -1518,10 +1574,41 @@ await shot("22-memory-page.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("22-memory-page-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
-await level("agent").getByRole("button", { name: "Open the memory of Nova" }).click();
-check(await dialog.locator('fieldset[data-own] [data-panel="instruction"] li', { hasText: "Keep summaries to three lines." }).isVisible(), "an agent's own memory opens from the page, in its editor");
-await dialog.getByRole("button", { name: "Cancel" }).click();
-await dialog.waitFor({ state: "detached" });
+const novaMemory = page.locator('[data-agent-memory="Nova"]');
+await novaMemory.locator("> summary").click();
+check(await novaMemory.locator('[data-panel="instruction"] li', { hasText: "Keep summaries to three lines." }).isVisible(), "an agent's own memory opens in place on the page");
+// 15e2. The rules for the memory (spec section 56): a time, what the CEO keeps, and the rules agents read.
+const oldNote = (text, months, more = {}) => ({ at: new Date(Date.now() - months * 31 * 86_400_000).toISOString(), text, ...more });
+check(!("memoryRules" in team()) && (await level("rules").getByLabel("Delete old entries after").inputValue()) === "6", "old entries go after 6 months unless the CEO chooses another time");
+// An old entry as an import brings it: the app has no way to write one with an old date.
+const aged = structuredClone(team());
+aged.teamMemory["dept:research"] = [oldNote("Otters were at the old zoo", 4), oldNote("The aquarium's number is on the wall", 4), ...aged.teamMemory["dept:research"]];
+const agedFile = path.join(work, "aged.json");
+fs.writeFileSync(agedFile, JSON.stringify(aged));
+await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, agedFile);
+const picked = await page.evaluate(() => window.workforce.importPick());
+await page.evaluate((token) => window.workforce.importApply(token), picked.value.token);
+check(await until(() => team().teamMemory["dept:research"].length === 3, 6000), "a team file with older entries opens");
+if (!(await research.getAttribute("open") !== null)) await research.locator("> summary").click();
+await research.getByRole("tab", { name: /^Facts/ }).click();
+const keepRow = research.locator("li", { hasText: "on the wall" });
+await keepRow.getByRole("button", { name: "Keep", exact: true }).click();
+check(await until(() => team().teamMemory["dept:research"].some((n) => n.keep === true && /on the wall/.test(n.text)), 4000) && await keepRow.getByRole("button", { name: "Delete note" }).isDisabled() && await keepRow.getByRole("button", { name: "Kept" }).isVisible(), "Keep marks an entry in the team file, and it cannot be deleted while it is kept");
+check(await keepRow.evaluate((li) => li.offsetWidth > li.parentElement.offsetWidth - 2 && li.parentElement.offsetWidth > 500 && li.firstElementChild.offsetWidth > li.offsetWidth / 2), "an entry has the whole width of the page, its text first");
+await level("rules").getByLabel("Delete old entries after").selectOption({ label: "3 months" });
+const rulesWarning = level("rules").locator("[data-rules-warning]");
+check(/^1 entry is older than 3 months\. It is deleted now, and this cannot be undone\./.test(await rulesWarning.innerText()) && team().teamMemory["dept:research"].length === 3 && !("memoryRules" in team()), "a shorter time that deletes entries asks first");
+await shot("22b-memory-rules-ask.png");
+await rulesWarning.getByRole("button", { name: "Delete 1 entry" }).click();
+check(await until(() => team().memoryRules?.months === 3, 4000) && team().teamMemory["dept:research"].map((n) => n.text).join("|") === "The aquarium's number is on the wall|Otter counts come from the aquarium", "after the yes the old entry is gone and the kept one is there");
+await level("rules").getByLabel("Your own rules for the memory").fill("Save a decision with its reason.");
+await level("rules").getByRole("button", { name: "Save rules" }).click();
+await novaMemory.locator("[data-agent-rules] > summary").click();
+await novaMemory.getByLabel("Delete old entries after").selectOption({ label: "Never" });
+await novaMemory.getByLabel("Rules for this agent's memory").fill("Only otter facts.");
+await novaMemory.getByRole("button", { name: "Save rules" }).click();
+check(await until(() => team().memoryRules?.text === "Save a decision with its reason." && JSON.stringify(member("Nova").memoryRules) === '{"months":0,"text":"Only otter facts."}', 4000), "the CEO's rules, and an agent's own, are in the team file");
+await shot("22c-memory-rules.png");
 // A task of the project: the agent reads the project and its team.
 await tasks("Live team");
 await page.getByLabel("Assign to").selectOption({ label: "Nova, Market Researcher" });
@@ -1532,9 +1619,10 @@ await page.getByRole("button", { name: "Send", exact: true }).click();
 const poster = await until(() => { const r = readJson("runs.json").find((x) => x.input === "Draft the launch poster"); return r?.status === "succeeded" && r; }, 8000);
 const posterPrompt = seen.slice(posterCalls).find((r) => r.body?.messages)?.body.messages[0].content ?? "";
 check(poster?.projectId === project().id && /## The Otter launch project\nThe otter exhibit opens in March\.\n\n### What [^\n]+ wants in this project\n[^\n]+\n- \d{4}-\d\d-\d\d: Every poster names the date/.test(posterPrompt)
-  && /## The Research team\n\n### Team notes\n[^\n]+\n- \d{4}-\d\d-\d\d: Otter counts come from the aquarium/.test(posterPrompt) && posterPrompt.indexOf("## The Otter launch project") < posterPrompt.indexOf("## The Research team") && posterPrompt.indexOf("## The Research team") < posterPrompt.indexOf("## Your memory"),
+  && /## The Research team\n\n### Team notes\n[^\n]+\n(?:- [^\n]+\n)*- \d{4}-\d\d-\d\d: Otter counts come from the aquarium/.test(posterPrompt) && posterPrompt.indexOf("## The Otter launch project") < posterPrompt.indexOf("## The Research team") && posterPrompt.indexOf("## The Research team") < posterPrompt.indexOf("## Your memory"),
   "a task with a project carries it on the run, and the agent reads the project, then its team, then its own memory");
 check(seen.slice(posterCalls).find((r) => r.body?.messages).body.tools.some((t) => t.function.name === "memory_read"), "and it has the memory_read tool");
+check(/- Your own facts, preferences and commitments are not deleted because of their age\. Those of a project, a team and the company are deleted after 3 months\./.test(posterPrompt) && posterPrompt.includes("### The CEO's rules for the memory\nSave a decision with its reason.") && posterPrompt.includes("These win over the rules above.\nOnly otter facts."), "and it reads the rules for the memory");
 // A card of the project, from the composer and in the card editor.
 await page.getByLabel("Assign to").selectOption({ label: "You, CEO" });
 await page.getByLabel("What should You do?").fill("Book the otter venue");
@@ -2708,7 +2796,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check(typeof said === "string" && said.startsWith(`**${name}**\n`) && run?.status === "succeeded" && readJson("workforce.json").members.find((m) => m.id === run.memberId)?.name === name, `a message that starts with an agent's name is that agent's task, and the answer starts with its name: ${name}`);
     const card = page.locator('[data-chat-app="discord"]');
     check((await card.locator("[data-chat-count]").innerText()) === "Connected" && /^(Connected: |\d+ agents connected\.)/.test(await card.locator("[data-chat-agents]").innerText()), "the card of a shared bot says that it is connected, and who");
-    await second.locator(".reach-list input").first().uncheck();
+    await second.locator(".reach-list input").first().click(); // not uncheck(): the box changes when the app answers, which a busy computer does a moment later
     check(await until(() => readJson("device.json").channels["discord:shared"].agents.length === everyone.length - 1, 4000), "switching an agent off under “Who can be reached there” takes it off the bot");
     await second.getByRole("switch", { name: "Send the results of their scheduled jobs here" }).click();
     check(await until(() => readJson("device.json").channels["discord:shared"].sendsScheduled === true, 4000), "scheduled reports go to a shared bot only when the CEO switches them on");

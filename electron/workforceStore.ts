@@ -3,6 +3,8 @@
 //   device.json     settings that never leave this PC: base URLs, consent, listener port, default model…
 //   secrets.json    API keys, connector tokens and sign-ins, and webhook secrets, each encrypted by the OS
 //                   (Electron safeStorage: DPAPI on Windows, the Keychain on a Mac). Never written anywhere else.
+//   connector-accounts/  for a program that signs in by itself, a folder per connector and per account
+//                   (<connector id>/company, <connector id>/<member id>): the program keeps its own sign-in there.
 //   channels/       the last messages of each chat with an agent, in Telegram or through a shared bot.
 //   diary/          what each agent did, a file per agent (<member id>.json): the newest 2 000 finished tasks.
 //                   Never in the team file or an export.
@@ -13,6 +15,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { SHARED, SHARED_KINDS, channelKey, readChannelKey, readChannels } from "../shared/workforce/channels";
 import { readGrant } from "../shared/workforce/mcpAuth";
+import { ownSecret, readMark } from "../shared/workforce/agentAccounts";
+import { galleryItem } from "../shared/workforce/gallery";
 import { runnerOf } from "../shared/workforce/subscriptions";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
@@ -72,6 +76,7 @@ export class WorkforceStore {
   private runsFile: string;
   readonly logDir: string;
   readonly channelDir: string;
+  private accountsDir: string;
   private diaryDir: string;
   private diaries = new Map<string, DiaryEntry[]>();
   private secrets = new Map<string, string>();
@@ -88,6 +93,7 @@ export class WorkforceStore {
     this.runsFile = path.join(dir, "runs.json");
     this.logDir = path.join(dir, "execution-log");
     this.channelDir = path.join(dir, "channels");
+    this.accountsDir = path.join(dir, "connector-accounts");
     this.diaryDir = path.join(dir, "diary");
   }
 
@@ -325,11 +331,58 @@ export class WorkforceStore {
     }
   }
 
-  /** Forgets tokens and secrets whose connector or webhook is gone, and a sign-in whose connector has a new address. */
+  /**
+   * The folder a program keeps its own sign-in in (spec section 54): one for the company's account of a connector,
+   * and one for each agent's own. The ids are the app's own; anything else in them is dropped before it is a path.
+   */
+  accountDir(connectorId: string, memberId?: string): string {
+    const dir = this.accountPath(connectorId, memberId);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return dir;
+  }
+
+  private accountPath(connectorId: string, memberId?: string) {
+    const part = (id: string) => id.replace(/[^0-9A-Za-z-]/g, "") || "_";
+    return path.join(this.accountsDir, part(connectorId), memberId ? part(memberId) : "company");
+  }
+
+  /** Forgets what a program kept for one account. */
+  dropAccountDir(connectorId: string, memberId?: string) {
+    try {
+      fs.rmSync(this.accountPath(connectorId, memberId), { recursive: true, force: true });
+    } catch {
+      // Nothing was kept, or the program still holds a file: the next save tries again.
+    }
+  }
+
+  /** A program's folder goes with its connector, or when that gets another address, and an agent's with its account there. */
+  private pruneAccountDirs() {
+    const kept = new Map(this.team.connectors.filter((c) => galleryItem(c.url)?.signIn).map((c) => [c.id, new Set(["company", ...this.team.members.filter((m) => m.accounts?.[c.id]).map((m) => m.id)])]));
+    try {
+      for (const connector of fs.readdirSync(this.accountsDir)) {
+        const accounts = kept.get(connector);
+        if (!accounts) fs.rmSync(path.join(this.accountsDir, connector), { recursive: true, force: true });
+        else for (const account of fs.readdirSync(path.join(this.accountsDir, connector))) if (!accounts.has(account)) fs.rmSync(path.join(this.accountsDir, connector, account), { recursive: true, force: true });
+      }
+    } catch {
+      // No such folder yet.
+    }
+  }
+
+  /** Forgets tokens and secrets whose connector, webhook or account is gone, and a sign-in whose connector has a new address. */
   private pruneSecrets() {
+    this.pruneAccountDirs();
+    // A sign-in is good for one address: a browser sign-in (a grant) or a program's own (a mark).
+    const signedIn = (name: string, url: string) => (readGrant(this.getSecret(name)) ?? readMark(this.getSecret(name)))?.url === url;
+    // An agent's own account for a connector (spec section 54): its key, sign-in and settings stay while the entry does.
+    const own = this.team.members.flatMap((m) => Object.keys(m.accounts ?? {}).flatMap((id) => {
+      const c = this.team.connectors.find((x) => x.id === id);
+      return c ? [ownSecret.key(id, m.id), ...(signedIn(ownSecret.signIn(id, m.id), c.url) ? [ownSecret.signIn(id, m.id)] : []), ...(isProgram(c.url) ? [ownSecret.env(id, m.id)] : [])] : [];
+    }));
     const alive = new Set<string>([
+      ...own,
       ...this.team.connectors.map((c) => secretName.connector(c.id)),
-      ...this.team.connectors.map((c) => secretName.signIn(c.id)).filter((name, i) => readGrant(this.getSecret(name))?.url === this.team.connectors[i].url),
+      ...this.team.connectors.filter((c) => signedIn(secretName.signIn(c.id), c.url)).map((c) => secretName.signIn(c.id)),
       ...this.team.connectors.filter((c) => isProgram(c.url)).map((c) => secretName.env(c.id)),
       ...Object.keys(this.device.channels).map(secretName.channel),
       ...this.team.members.flatMap((m) => m.webhooks.map((w) => secretName.webhook(w.id))),

@@ -462,6 +462,30 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .editor fieldset section { display: grid; gap: 6px; min-width: 0; }
 .editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .editor fieldset h3 .tag { margin-left: 4px; }
+/* The entries of a memory as plain rows, the text first (spec section 56). */
+.memory.entries { gap: 0; max-height: none; overflow: visible; }
+.memory.entries li { border: 0; border-radius: 0; background: none; padding: 9px 0; align-items: flex-start; }
+.memory.entries li + li { border-top: 1px solid var(--line); }
+.memory.entries small { margin-top: 2px; }
+.memory .icon:disabled { opacity: 0.35; }
+.level .buttons + details.sub { margin-top: 10px; }
+.goes { color: var(--ember-ink); font-weight: 600; }
+.btn.keep { font-weight: 500; color: var(--muted); }
+.btn.keep.on { color: var(--ember-ink); border-color: var(--ember); background: var(--ember-soft); }
+.memory-rules { display: grid; gap: 10px; min-width: 0; }
+.memory-rules label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+.memory-rules label.inline-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rules-list { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+.level summary .role { color: var(--muted); margin-left: 6px; }
+.editor .tool[data-on="false"] .setting > span { color: var(--muted); }
+/* The switches stand under each other, whatever the length of the name. */
+.editor .tool .setting > span:first-child { flex: 1; min-width: 0; }
+/* A tool in the member editor, with the account it works with under it (spec section 54). */
+.editor .tool { display: grid; gap: 6px; }
+.editor .account { margin: 0 0 4px 14px; }
+.editor .account .sub-row > b { font-size: 12.5px; }
+.editor .account .tag { margin-left: auto; }
+.editor .account p, .editor .account small { margin: 0; }
 label.btn { cursor: pointer; }
 .memory-parts { justify-self: start; max-width: 100%; overflow-x: auto; }
 .seg.memory-parts button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
@@ -1048,7 +1072,7 @@ button.flow:hover { background: var(--select); }
 /* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */
 .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 20px) / 3), 1fr)); }
 .gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }
-.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons { grid-column: 1 / -1; justify-self: start; }
+.gallery.cards > li > .btn, .gallery.cards > li > .tag, .gallery.cards > li > .buttons, .gallery.cards > li > .gallery-connected { grid-column: 1 / -1; justify-self: start; }
 .gallery.cards b + .tag { margin-left: 8px; }
 @media (max-width: 900px) { .rows.cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 [data-projects-page] .seg { justify-self: start; width: fit-content; }
@@ -1195,4 +1219,3 @@ fieldset.write-from label { display: flex; flex-direction: row; align-items: cen
 
 /* Connectors in groups (spec section 63) */
 .gallery-group h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
-.editor .add-tool { justify-self: start; }

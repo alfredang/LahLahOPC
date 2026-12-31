@@ -12,7 +12,7 @@ import { WorkforceStore, secretName, type Cipher } from "../electron/workforceSt
 import type { WorkforceState } from "../shared/bridge";
 import { emptyData } from "../shared/planner";
 import { Engine, NO_ANSWER, SAID_NO, findTools } from "../shared/workforce/engine";
-import { CONNECTOR_GROUPS, GALLERY, addable, LAHLAH_APPS, connectorGroup, connectorPlace, galleryCard, galleryGroups, galleryItem, readGoogleClient } from "../shared/workforce/gallery";
+import { CONNECTOR_GROUPS, GALLERY, LAHLAH_APPS, connectorGroup, connectorPlace, galleryCard, galleryGroups, galleryItem, readGoogleClient } from "../shared/workforce/gallery";
 import { readGrant } from "../shared/workforce/mcpAuth";
 import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { allowedUrl, newConnector, parseTeam } from "../shared/workforce/team";
@@ -51,10 +51,11 @@ function setUp(patch: { fetch?: typeof fetch; openBrowser?: (url: string) => Pro
 
 describe("the gallery", () => {
   it("offers the ready-made connectors in order, each with an address the app accepts, and no one's keys", () => {
-    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Google Calendar:google", "Google Drive:google", "GitHub:token", "Tavily:browser",
+    // Email first (spec section 54): Gmail, Resend and Microsoft Outlook, then the others.
+    expect(GALLERY.map((g) => `${g.name}:${g.connect}`)).toEqual(["Gmail:google", "Resend:browser", "Microsoft Outlook:program", "Google Calendar:google", "Google Drive:google", "Microsoft SharePoint:program", "GitHub:token", "Tavily:browser",
       "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none",
       "Exa:none", "LahLah Post:token", "Neon:token", "Supabase:token", "Apify:token", "REA:program", "Notion with a token:program",
-      "Microsoft 365:browser", "Resend:token", "Jira:browser", "ClickUp:browser", "Asana:browser", "Todoist:browser", "Confluence:browser", "Box:browser", "Dropbox:browser", "PandaDoc:browser",
+      "Microsoft 365:browser", "Jira:browser", "ClickUp:browser", "Asana:browser", "Todoist:browser", "Confluence:browser", "Box:browser", "Dropbox:browser", "PandaDoc:browser",
       "Higgsfield:browser", "Shopify:none", "Plaid:browser"]);
     // Notion as a program: the command, the key to fill in without a value, and a line on making the token.
     const notion = galleryItem("mac://notion")!;
@@ -69,12 +70,12 @@ describe("the gallery", () => {
     for (const g of GALLERY.filter((x) => x.scope)) expect(g.scope).not.toMatch(/mail\.google\.com|auth\/(drive|calendar|gmail\.modify)( |$)/);
     expect(parseCommand(galleryItem("mac://rea")!.command!)).toEqual({ env: { REA_GHIDRA_STARTUP_TIMEOUT_MS: "900000" }, argv: ["npx", "-y", "rea-agents@6.7.0", "mcp"] });
     // The services added in 4.7.1, by their addresses. Blender is no longer offered.
-    expect(Object.fromEntries(GALLERY.slice(5, 13).map((g) => [g.id, g.url]))).toEqual({
+    expect(Object.fromEntries(GALLERY.slice(8, 16).map((g) => [g.id, g.url]))).toEqual({
       firecrawl: "https://mcp.firecrawl.dev/v2/mcp", notion: "https://mcp.notion.com/mcp", canva: "https://mcp.canva.com/mcp", stripe: "https://mcp.stripe.com",
       linear: "https://mcp.linear.app/mcp", airtable: "https://mcp.airtable.com/mcp", huggingface: "https://huggingface.co/mcp", context7: "https://mcp.context7.com/mcp",
     });
     // The five TIA LahLah OPC also offers, added in 4.13.0, by the same addresses.
-    expect(Object.fromEntries(GALLERY.slice(13, 18).map((g) => [g.name, g.url]))).toEqual({
+    expect(Object.fromEntries(GALLERY.slice(16, 21).map((g) => [g.name, g.url]))).toEqual({
       Exa: "https://mcp.exa.ai/mcp", "LahLah Post": "https://lahlahpost.tertiaryinfotech.com/api/mcp", Neon: "https://mcp.neon.tech/mcp", Supabase: "https://mcp.supabase.com/mcp", Apify: "https://mcp.apify.com",
     });
     expect(GALLERY.some((g) => /blender/i.test(JSON.stringify(g)))).toBe(false);
@@ -307,6 +308,26 @@ describe("Google, with the person's own client", () => {
     expect(s.store.secretNames()).toEqual(["client:google"]);
     expect(readGoogleClient(s.store.getSecret("client:google"))).toEqual(CLIENT);
   });
+  it("signs an agent in to an account of its own: Google opens on its address, and the sign-in is that agent's alone (spec section 54)", async () => {
+    const g = await google();
+    const s = setUp({ fetch: g.web, openBrowser: g.openBrowser });
+    const gmail = s.add({ name: "Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1self" });
+    const { atlas: ming } = trio();
+    s.host.edit({ type: "member.save", member: ming });
+    expect(s.host.setSecret("client:google", JSON.stringify(CLIENT)).ok).toBe(true);
+    expect(await s.host.signIn(gmail.id, ming.id)).toEqual({ ok: false, error: "Type the account's name first: an email address, or any name." });
+    expect(s.host.edit({ type: "member.account", id: ming.id, connectorId: gmail.id, account: "Sales <sales@kopi.example>" }).ok).toBe(true);
+    expect(await s.host.signIn(gmail.id, ming.id)).toEqual({ ok: true, value: undefined });
+    expect([g.links[0].get("login_hint"), g.links[0].get("client_id")]).toEqual(["sales@kopi.example", CLIENT.id]);
+    // Kept under the connector and the agent: the company itself is still not signed in.
+    expect(s.store.secretNames()).toEqual(["client:google", `signin:${gmail.id}:${ming.id}`]);
+    expect(await s.host.testConnector({ ...gmail, memberId: ming.id })).toEqual({ ok: true, value: { tools: ["list_labels", "send_message"] } });
+    expect(await s.host.testConnector(gmail)).toEqual({ ok: true, value: { signIn: "This service needs you to sign in." } });
+    // The company's own sign-in has no address to open on.
+    expect(await s.host.signIn(gmail.id)).toEqual({ ok: true, value: undefined });
+    expect(g.links[1].has("login_hint")).toBe(false);
+    expect((await s.host.signOut(gmail.id, ming.id)).ok && s.store.secretNames()).toEqual(["client:google", `signin:${gmail.id}`]);
+  });
   it("tells a run at once that the sign-in is missing, although Google lists its tools", async () => {
     const g = await google();
     const { team, atlas } = trio();
@@ -322,13 +343,13 @@ describe("Google, with the person's own client", () => {
 
 describe("spec section 63: connectors in groups", () => {
   const names = (title: string) => galleryGroups().find((g) => g.title === title)?.cards.map((c) => c.name);
-  const added = [...GALLERY.slice(20), ...LAHLAH_APPS];
+  const added = [...GALLERY.slice(23), ...LAHLAH_APPS];
 
   it("has the groups in order, each with its cards in order", () => {
     expect(CONNECTOR_GROUPS.map(([title]) => title)).toEqual(["Google", "Microsoft", "Communication", "Productivity", "Documents and files", "Design", "Payments", "Research and web", "Developer and data", "Other"]);
     expect(galleryGroups().map((g) => g.title)).toEqual(CONNECTOR_GROUPS.map(([title]) => title));
     expect(names("Google")).toEqual(["Gmail", "Google Calendar", "Google Drive"]);
-    expect(names("Microsoft")).toEqual(["Microsoft 365"]);
+    expect(names("Microsoft")).toEqual(["Microsoft 365", "Microsoft Outlook", "Microsoft SharePoint"]);
     expect(names("Communication")).toEqual(["Resend", "LahLah Post", "LahLah Voice"]);
     expect(names("Productivity")).toEqual(["Linear", "Jira", "ClickUp", "Asana", "Todoist"]);
     expect(names("Documents and files")).toEqual(["Notion", "Airtable", "Confluence", "Box", "Dropbox", "PandaDoc"]);
@@ -342,7 +363,7 @@ describe("spec section 63: connectors in groups", () => {
   });
 
   it("places the cards", () => {
-    expect([connectorGroup("Resend"), galleryCard("Resend")!.connect]).toEqual(["Communication", "token"]);
+    expect([connectorGroup("Resend"), galleryCard("Resend")!.connect]).toEqual(["Communication", "browser"]);
     expect([connectorGroup("Confluence"), galleryCard("Confluence")!.url]).toEqual(["Documents and files", galleryCard("Jira")!.url]);
     expect([galleryCard("LahLah Voice")!.connect, galleryCard("LahLah Voice")!.url]).toEqual(["app", ""]);
     expect(connectorGroup("Something else")).toBe("Other");
@@ -356,11 +377,11 @@ describe("spec section 63: connectors in groups", () => {
     const cards = [...GALLERY, ...LAHLAH_APPS];
     expect(new Set(cards.map((c) => c.name)).size).toBe(cards.length);
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
-    expect(added).toHaveLength(16);
+    expect(added).toHaveLength(15);
     for (const c of added) expect(c.connect === "app" ? c.url === "" && c.download.startsWith("https://") : c.url.startsWith("https://"), c.name).toBe(true);
     for (const c of added) expect(c.about, c.name).toMatch(/^[A-Z][^—]+\.$/);
     expect(Object.fromEntries(added.map((c) => [c.name, c.connect === "app" ? c.download : c.url]))).toEqual({
-      "Microsoft 365": "https://workiq.svc.cloud.microsoft/mcp", Resend: "https://mcp.resend.com/mcp", Jira: "https://mcp.atlassian.com/v2/mcp", ClickUp: "https://mcp.clickup.com/mcp",
+      "Microsoft 365": "https://workiq.svc.cloud.microsoft/mcp", Jira: "https://mcp.atlassian.com/v2/mcp", ClickUp: "https://mcp.clickup.com/mcp",
       Asana: "https://mcp.asana.com/v2/mcp", Todoist: "https://ai.todoist.net/mcp", Confluence: "https://mcp.atlassian.com/v2/mcp", Box: "https://mcp.box.com", Dropbox: "https://mcp.dropbox.com/mcp",
       PandaDoc: "https://mcp.pandadoc.com/v1/mcp", Higgsfield: "https://mcp.higgsfield.ai/mcp", Shopify: "https://mcp.shopify.com", Plaid: "https://api.dashboard.plaid.com/mcp/",
       "LahLah Voice": "https://alfredang.github.io/lahlahvoiceapp/", "LahLah Drama": "https://github.com/alfredang/LahLahDrama/releases/latest", "LahLah Video": "https://github.com/alfredang/LahLahVideo/releases/latest",
@@ -369,25 +390,5 @@ describe("spec section 63: connectors in groups", () => {
     expect([galleryItem("https://mcp.atlassian.com/v2/mcp")!.name, galleryItem("https://mcp.notion.com/mcp")!.name, galleryItem("")]).toEqual(["Jira", "Notion", undefined]);
     expect(galleryCard("Microsoft 365")!.about).toBe("Outlook mail and calendar, Teams and SharePoint. Your Microsoft 365 administrator must allow it first.");
     expect(galleryCard("Shopify")!.connect).toBe("none");
-  });
-});
-
-describe("spec section 61: Add tool… in an agent's editor", () => {
-  const list = (connected: string[] = []) => addable(connected).map((g) => `${g.title}: ${g.cards.map((c) => c.name).join(", ")}`);
-
-  it("offers the cards a dialog connects with a key or with nothing, by group", () => {
-    // Linear, Notion, Airtable, Canva, Stripe and Tavily sign in in the browser in this app, so they are not in the menu.
-    expect(list()).toEqual([
-      "Communication: Resend, LahLah Post",
-      "Payments: Shopify",
-      "Research and web: Firecrawl, Exa, Apify, Context7, Hugging Face",
-      "Developer and data: GitHub, Neon, Supabase",
-    ]);
-    expect(addable([]).flatMap((g) => g.cards).every((c) => c.connect === "token" || c.connect === "none")).toBe(true);
-  });
-
-  it("leaves out what is connected, and a group with nothing left", () => {
-    expect(list(["https://mcp.resend.com/mcp"])[0]).toBe("Communication: LahLah Post");
-    expect(list(["https://mcp.shopify.com"]).some((g) => g.startsWith("Payments"))).toBe(false);
   });
 });
