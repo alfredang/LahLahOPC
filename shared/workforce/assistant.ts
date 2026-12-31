@@ -3,8 +3,9 @@
 import { TURN_LIMIT, withEarlier, type Turn } from "./channels";
 import { loopAgents } from "./goalLoop";
 import { coordinator } from "./team";
+import { subscriptionOf } from "./subscriptions";
 import { allCrews, type Crew } from "./teams";
-import type { Member, Mode, Team } from "./types";
+import { modelChoices, type Member, type Mode, type Team } from "./types";
 
 /** The panel's width, and the window width under which it lies over the pages. */
 export const ASSISTANT_WIDTH = 380;
@@ -62,6 +63,23 @@ export function sendCheck(s: { text: string; agent: boolean; busy: boolean; cons
 /** Ctrl+J, or ⌘J on a Mac, opens and closes the panel. */
 export function isAssistantKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }, mac: boolean): boolean {
   return e.key.toLowerCase() === "j" && !e.altKey && !e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+}
+
+// ---- The model menu of the chat box (spec section 44) ----
+
+/** What the menu lists for the agent that answers. An empty id is the subscription app's own default. */
+export function chatModels(m: Member): { id: string; label: string }[] {
+  const sub = subscriptionOf(m.runner), current = m.model.model;
+  const list = modelChoices(m.model.provider).map((c) => ({ id: c.id, label: c.label }));
+  if (sub) list.unshift({ id: "", label: `${sub.app}'s default` });
+  else if (!current) list.unshift({ id: "", label: "Choose a model" });
+  if (current && !list.some((c) => c.id === current)) list.push({ id: current, label: current });
+  return list;
+}
+
+/** The agent with this model, or null when nothing changes. The effort goes back to the model's default. */
+export function pickModel(m: Member, model: string): Member | null {
+  return model === m.model.model ? null : { ...m, model: { ...m.model, model, effort: "" } };
 }
 
 // ---- Who the chat is with: one agent, or a team (spec section 44) ----

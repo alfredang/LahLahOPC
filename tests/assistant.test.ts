@@ -1,9 +1,9 @@
 // Spec section 38: the AI assistant, a panel beside the pages.
 import { describe, expect, it } from "vitest";
-import { ASSISTANT_OVER, ASSISTANT_WIDTH, EMPTY_TITLE, NO_AGENT, STARTERS, assistantInput, emptyHint, isAssistantKey, keepTurns, readTurns, sendCheck, type ChatTurn } from "../shared/workforce/assistant";
+import { ASSISTANT_OVER, ASSISTANT_WIDTH, EMPTY_TITLE, NO_AGENT, STARTERS, assistantInput, chatModels, pickModel, emptyHint, isAssistantKey, keepTurns, readTurns, sendCheck, type ChatTurn } from "../shared/workforce/assistant";
 import { EARLIER } from "../shared/workforce/channels";
 import { updateEntries } from "../shared/workforce/update";
-import type { Run } from "../shared/workforce/types";
+import { modelChoices, type Member, type Run } from "../shared/workforce/types";
 
 const turns = (n: number): ChatTurn[] => Array.from({ length: n }, (_, i) => ({ owner: i % 2 === 0, text: `t${i}` }));
 
@@ -63,5 +63,22 @@ describe("spec section 38: the AI assistant", () => {
     const run: Run = { id: "r1", parentRunId: null, memberId: "a", origin: "chat", input: "Plan a new drink", output: "A pandan latte.", status: "succeeded", error: "", steps: [], startedAt: "2026-12-29T01:00:00Z", endedAt: "2026-12-29T01:01:00Z" };
     expect(updateEntries([run])).toEqual([]);
     expect(updateEntries([{ ...run, origin: "task" }])).toHaveLength(1);
+  });
+});
+
+describe("spec section 44: the model menu of the chat box", () => {
+  const agent = (model: string, runner?: string, provider = "anthropic") => ({ runner, model: { provider, model, effort: "high" } }) as Member;
+
+  it("test vector: the provider's models, the agent's own model last, and the subscription's default first", () => {
+    expect(chatModels(agent("claude-haiku-5-5")).map((c) => c.id)).toEqual(modelChoices("anthropic").map((c) => c.id));
+    expect(chatModels(agent("my-model")).at(-1)).toEqual({ id: "my-model", label: "my-model" });
+    expect(chatModels(agent(""))[0].label).toBe("Choose a model");
+    expect(chatModels(agent("", "claude-code"))[0].label).toBe("Claude Code's default");
+    expect(chatModels(agent("", "codex", "openai"))[0].label).toBe("Codex's default");
+  });
+
+  it("test vector: a pick changes the model and drops the effort; the same model changes nothing", () => {
+    expect(pickModel(agent("claude-haiku-5-5"), "claude-opus-5-6")?.model).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "" });
+    expect(pickModel(agent("claude-haiku-5-5"), "claude-haiku-5-5")).toBeNull();
   });
 });
