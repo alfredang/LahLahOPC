@@ -389,9 +389,11 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:subscriptions", () => wf.checkSubscriptions());
     handle("wf:accounts", () => wf.checkAccounts());
     handle("wf:test-connector", (input) => wf.testConnector(input));
-    handle("wf:sign-in", (id) => wf.signIn(id));
+    handle("wf:sign-in", (id, memberId) => wf.signIn(id, memberId));
     handle("wf:sign-in-cancel", () => wf.cancelSignIn());
-    handle("wf:sign-out", (id) => wf.signOut(id));
+    handle("wf:sign-out", (id, memberId) => wf.signOut(id, memberId));
+    handle("wf:program-sign-in", (id, memberId) => wf.programSignIn(id, memberId));
+    handle("wf:program-check", (id, memberId) => wf.programCheck(id, memberId));
     handle("wf:program", (id, command) => wf.setProgram(id, command));
     handle("wf:answer-ask", (id, answer) => wf.answerAsk(id, answer));
     handle("wf:ask-again", (id) => wf.askAgain(id));

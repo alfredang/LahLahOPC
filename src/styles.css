@@ -439,6 +439,12 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .editor fieldset section { display: grid; gap: 6px; min-width: 0; }
 .editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .editor fieldset h3 .tag { margin-left: 4px; }
+/* A tool in the member editor, with the account it works with under it (spec section 54). */
+.editor .tool { display: grid; gap: 6px; }
+.editor .account { margin: 0 0 4px 14px; }
+.editor .account .sub-row > b { font-size: 12.5px; }
+.editor .account .tag { margin-left: auto; }
+.editor .account p, .editor .account small { margin: 0; }
 label.btn { cursor: pointer; }
 .field.pick { width: auto; flex: none; }
 

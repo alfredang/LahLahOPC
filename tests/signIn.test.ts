@@ -134,7 +134,7 @@ describe("signing in to a connector", () => {
     expect(s.service.seen.filter((r) => r.path === "/mcp").at(-1)!.authorization).toBe("Bearer pasted");
     await s.host.signIn(s.connector.id);
     expect(s.host.state().secrets).toEqual([s.name]); // and a sign-in takes the place of the token
-    expect(s.host.signOut(s.connector.id).ok).toBe(true);
+    expect((await s.host.signOut(s.connector.id)).ok).toBe(true);
     expect(s.host.state().secrets).toEqual([]);
     await s.host.signIn(s.connector.id);
     s.host.edit({ type: "connector.delete", id: s.connector.id });

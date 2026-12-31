@@ -18,6 +18,7 @@ import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, clea
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
+import { NEEDS_SIGN_IN, accountOf, askLabel, connectionKey, signInTools } from "./agentAccounts";
 import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
@@ -55,9 +56,14 @@ export interface EngineHost {
   finished?(run: Run): void;
   /** The key is used for the request and nothing else; it is never stored on a run or logged. */
   provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
-  connectorToken(connector: Connector): McpToken;
-  /** A connector that is a program on this computer; throws McpError when it is not set up here. */
-  program(connector: Connector): McpSource;
+  /** With `memberId`: the key or sign-in of that agent's own account for the connector (spec section 54), never the company's. */
+  connectorToken(connector: Connector, memberId?: string): McpToken;
+  /** A connector that is a program on this computer; throws McpError when it is not set up here. With `memberId` it runs with that agent's own account. */
+  program(connector: Connector, memberId?: string): McpSource;
+  /** True when a key, a sign-in or settings of this agent's own account for the connector are kept on this device. Without it, no agent has one here. */
+  hasOwnAccount?(connector: Connector, memberId: string): boolean;
+  /** For a program that signs in by itself: true when somebody is signed in, for the company's account or with `memberId` that agent's own. Left out: not checked. */
+  programSignedIn?(connector: Connector, memberId?: string): boolean;
   /** True when the person lets agents run this tool without asking. */
   mayRun(connectorId: string, tool: string): boolean;
   /** Waits for the person's answer to one call. No answer in 10 minutes is "late". */
@@ -494,7 +500,13 @@ export class Engine {
     for (const id of member.connectorIds) {
       const connector = team.connectors.find((c) => c.id === id && c.enabled);
       if (!connector) continue;
-      const own = !isAccount(connector.url) && (this.host.ownConnected?.(connector) ?? true);
+      // An account of its own comes before every other way, and nothing stands in for it (spec section 54).
+      const mine = accountOf(member, connector.id), owner = mine ? member.id : undefined;
+      if (mine && !this.host.hasOwnAccount?.(connector, member.id)) {
+        this.step(run, "note", `Connector "${connector.name}" needs a sign-in`, NEEDS_SIGN_IN(connector.name, mine, member.name));
+        continue;
+      }
+      const own = !!mine || (!isAccount(connector.url) && (this.host.ownConnected?.(connector) ?? true));
       if (!own) {
         accounts ??= (await this.host.accounts?.().catch(() => ({}))) ?? {};
         const door = doorFor(connector, kind, own, accounts);
@@ -511,10 +523,14 @@ export class Engine {
         }
       }
       try {
-        // One connection and one tool list per connector for the whole top-level run.
-        let entry = tree.mcp.get(connector.id);
-        if (!entry) tree.mcp.set(connector.id, (entry = this.connect(connector)));
-        const { client, tools: remote } = await entry;
+        // One connection and one tool list per connector and account for the whole top-level run.
+        const key = connectionKey(connector.id, owner);
+        let entry = tree.mcp.get(key);
+        if (!entry) tree.mcp.set(key, (entry = this.connect(connector, owner)));
+        const { client, tools: all } = await entry;
+        // A program's own sign-in tools are the owner's.
+        const hidden = signInTools(galleryItem(connector.url));
+        const remote = hidden.length ? all.filter((t) => !hidden.includes(t.name)) : all;
         if (remote.length > LIST_LIMIT) {
           add({ name: mcpToolName(connector.name, "find_tools"), description: `${connector.name} has ${remote.length} tools. Search them by what you want to do. Returns the best matches with their inputs.`, schema: schema({ query: s("What you want to do, in a few words.") }, ["query"]) }, "tool", (i) => {
             const found = findTools(text(i.query), remote);
@@ -524,7 +540,7 @@ export class Engine {
             const t = remote.find((x) => x.name === text(i.name));
             if (!t) return err(`${connector.name} has no tool called "${text(i.name)}". Use find_tools to search them.`);
             const input = i.arguments && typeof i.arguments === "object" ? (i.arguments as Record<string, unknown>) : {};
-            return { ...(await this.remoteCall(run, member, connector, client, t, input)), title: mcpToolName(connector.name, t.name) };
+            return { ...(await this.remoteCall(run, member, connector, client, t, input, mine)), title: mcpToolName(connector.name, t.name) };
           });
           continue;
         }
@@ -532,7 +548,7 @@ export class Engine {
           const name = mcpToolName(connector.name, t.name);
           // Providers refuse tool names outside this pattern, and one bad name would fail every call.
           if (!TOOL_NAME.test(name) || tools.has(name)) continue;
-          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", (i) => this.remoteCall(run, member, connector, client, t, i));
+          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", (i) => this.remoteCall(run, member, connector, client, t, i, mine));
         }
       } catch (e) {
         this.step(run, "note", `Connector "${connector.name}" ${e instanceof McpSignInError ? "needs a sign-in" : "is unavailable"}`, e instanceof McpError ? e.message : "It could not be reached.");
@@ -635,11 +651,13 @@ export class Engine {
   }
 
   /** One call to a connector's tool. Unless the tool only reads, or the person said "always", it waits for their yes. */
-  private async remoteCall(run: Run, member: Member, connector: Connector, client: McpSource, tool: McpTool, input: Record<string, unknown>): Promise<ToolOutcome> {
+  private async remoteCall(run: Run, member: Member, connector: Connector, client: McpSource, tool: McpTool, input: Record<string, unknown>, account: string | null = null): Promise<ToolOutcome> {
     if (!tool.readOnly && !this.host.mayRun(connector.id, tool.name)) {
       const details = Object.entries(input).map(([name, v]) => ({ name, value: cut(typeof v === "string" ? v : JSON.stringify(v), 8000) }));
-      this.step(run, "note", `Waits for your yes: ${connector.name}, ${tool.name}`, JSON.stringify(input));
-      const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: connector.name, tool: tool.name, details });
+      // The question names the account the change is made with (spec section 54).
+      const label = askLabel(connector.name, account);
+      this.step(run, "note", `Waits for your yes: ${label}, ${tool.name}`, JSON.stringify(input));
+      const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: connector.id, connector: label, tool: tool.name, details });
       if (answer === "no") return err(SAID_NO);
       if (answer === "late") return err(NO_ANSWER);
     }
@@ -657,13 +675,15 @@ export class Engine {
     return answer === "no" ? SAID_NO : answer === "late" ? NO_ANSWER : null;
   }
 
-  private async connect(connector: Connector): Promise<McpEntry> {
+  private async connect(connector: Connector, memberId?: string): Promise<McpEntry> {
     if (isProgram(connector.url)) {
-      const client = this.host.program(connector);
+      // A program that signs in by itself is of no use to an agent until somebody did (spec section 54).
+      if (galleryItem(connector.url)?.signIn && this.host.programSignedIn?.(connector, memberId) === false) throw new McpSignInError(null, false);
+      const client = this.host.program(connector, memberId);
       return { client, tools: await client.listTools() };
     }
     if (!allowedUrl(connector.url)) throw new McpError("Its URL must start with https://.");
-    const token = this.host.connectorToken(connector);
+    const token = this.host.connectorToken(connector, memberId);
     // Google shows its tools to anyone and refuses only when one is used, so ask for the sign-in now.
     if (galleryItem(connector.url)?.connect === "google" && !(typeof token === "function" ? await token() : token)) throw new McpSignInError(null, false);
     const client = new McpClient(connector.url, token, this.host.fetch, this.host.appVersion);

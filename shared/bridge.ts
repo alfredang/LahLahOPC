@@ -63,6 +63,8 @@ export interface WorkforceState {
 
 /** The tools a connector offers, or the reason it needs a sign-in in the browser. */
 export type ConnectorTest = { tools: string[] } | { signIn: string };
+/** What a program that signs in by itself answered (spec section 54): who is signed in, or the link to open and the code to type there. */
+export type ProgramSignInAnswer = { who: string } | { link: string; code: string; text: string };
 
 export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn" | "subscriptionFullAccess" | "autoUpdate">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
@@ -88,11 +90,16 @@ export interface WorkforceBridge {
   /** Asks Claude Code and Codex again what the owner's accounts have connected. It can take a minute. */
   checkAccounts(): Promise<Result<Accounts>>;
   /** Connects to an MCP server and lists its tools. `token` is one just typed and not yet saved. */
-  testConnector(input: { id: string; url: string; token?: string }): Promise<Result<ConnectorTest>>;
-  /** Signs in to a saved connector in the browser. Settles when that is done, cancelled or 5 minutes old. */
-  signIn(connectorId: string): Promise<Result>;
+  /** With `memberId`: with that agent's own account for the connector (spec section 54). */
+  testConnector(input: { id: string; url: string; token?: string; memberId?: string }): Promise<Result<ConnectorTest>>;
+  /** Signs in to a saved connector in the browser. Settles when that is done, cancelled or 5 minutes old. With `memberId` the sign-in is that agent's own account. */
+  signIn(connectorId: string, memberId?: string): Promise<Result>;
   cancelSignIn(): Promise<void>;
-  signOut(connectorId: string): Promise<Result>;
+  signOut(connectorId: string, memberId?: string): Promise<Result>;
+  /** Starts the sign-in of a program that signs in by itself, and opens its link. */
+  programSignIn(connectorId: string, memberId?: string): Promise<Result<ProgramSignInAnswer>>;
+  /** Asks that program who is signed in, and keeps the sign-in when it is the right account. */
+  programCheck(connectorId: string, memberId?: string): Promise<Result<{ who: string }>>;
   /** Keeps the command line of a saved connector that is a program on this computer. */
   setProgram(connectorId: string, command: string): Promise<Result>;
   /** "always" also lets this tool run without asking from now on. */

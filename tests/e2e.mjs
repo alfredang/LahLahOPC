@@ -267,7 +267,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 41), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 43), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -824,7 +824,7 @@ const notesUrl = `http://127.0.0.1:${notes.address().port}/mcp`;
 await nav("Connectors");
 check(await page.evaluate(() => { const top = [...document.querySelectorAll(".gallery.cards > li")].slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)); return top.length === 4 && top[0] === top[1] && top[1] === top[2] && top[3] > top[2]; }), "connectors ready to connect are cards, three in a row");
 const gallery = (name) => page.locator(`[data-gallery="${name}"]`);
-check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Google Calendar|Google Drive|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|Exa|LahLah Post|Neon|Supabase|Apify|REA|Notion with a token|own"
+check((await page.locator("[data-gallery]").evaluateAll((all) => all.map((x) => x.dataset.gallery).join("|"))) === "Gmail|Resend|Microsoft Outlook|Google Calendar|Google Drive|Microsoft SharePoint|GitHub|Tavily|Firecrawl|Notion|Canva|Stripe|Linear|Airtable|Hugging Face|Context7|Exa|LahLah Post|Neon|Supabase|Apify|REA|Notion with a token|own"
   && await page.getByRole("button", { name: "Add connector" }).isVisible() && await page.getByRole("button", { name: "Add your own" }).isVisible(), "an empty Connectors page offers the ready-made connectors, Add connector and Add your own");
 await shot("10-connectors-empty.png");
 await gallery("Apify").scrollIntoViewIfNeeded();
@@ -992,6 +992,74 @@ await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await deleteRow("My room");
 check(await until(() => Object.keys(readJson("device.json").programs).length === 0 && team().connectors.length === 1, 4000), "deleting it forgets the command");
+
+// 10d. Each agent has its own tools, and its own account (spec section 54). The Microsoft program is the stand-in of
+// tests/programStub.mjs: the real one is never started, and nobody signs in anywhere.
+await nav("Agent");
+await page.locator('[data-member="Nova"] .body').click();
+await dialog.waitFor();
+const toolsBox = dialog.locator("[data-tools]"), skillsBox = dialog.locator("[data-skills]");
+check((await toolsBox.locator("[data-ready]").evaluateAll((all) => all.slice(0, 4).map((x) => x.dataset.ready).join("|"))) === "Gmail|Resend|Microsoft Outlook|Google Calendar"
+  && /Ready to add/.test(await toolsBox.innerText()), "the member editor offers every ready-made connector the company does not have yet, email first");
+await toolsBox.locator('[data-ready="Microsoft Outlook"]').getByRole("switch").click();
+const outlook = await until(() => team().connectors.find((c) => c.name === "Microsoft Outlook"), 6000);
+const outlookTool = toolsBox.locator('[data-tool="Microsoft Outlook"]');
+check(outlook?.url === "mac://outlook" && /ms-365-mcp-server@0\.209\.1 --preset outlook$/.test(readJson("device.json").programs[outlook.id]) && await outlookTool.getByRole("switch").first().isChecked()
+  && (await toolsBox.locator('[data-ready="Microsoft Outlook"]').count()) === 0, "switching one on adds it to the company's connectors at once, with its command, and gives it to this agent");
+await page.evaluate(([id, command]) => window.workforce.setProgram(id, command), [outlook.id, `"${process.execPath}" "${path.join(root, "tests", "programStub.mjs")}" signin`]);
+const ownAccount = outlookTool.locator("[data-account]");
+check(/Not connected yet\. Connect it under Plugins ▸ Connectors, or choose Its own\./.test(await ownAccount.innerText()) && await ownAccount.getByRole("radio", { name: "The company's" }).isChecked(), "under a connector that is on stands its account: the company's, which is not connected yet");
+await ownAccount.getByRole("radio", { name: "Its own" }).click();
+await ownAccount.getByRole("button", { name: "Sign in", exact: true }).click();
+const ownNote = (text) => until(async () => (await ownAccount.locator("[data-account-note]").innerText()).includes(text), 20000);
+check(await ownNote("Type the account's name first"), "an account of its own needs a name before a sign-in");
+await ownAccount.getByLabel("Microsoft Outlook account").fill("sales@kopi.example");
+await ownAccount.getByRole("button", { name: "Sign in", exact: true }).click();
+check(await ownNote("Open https://login.microsoft.com/device and type the code C3DMCHRKJ. Then press Check.") && (await app.evaluate(() => globalThis.__links)).includes("https://login.microsoft.com/device"),
+  "Sign in shows the link and the code the program gave, and opens the link");
+const novaId = member("Nova").id;
+check(member("Nova").accounts?.[outlook.id] === "sales@kopi.example" && member("Nova").connectorIds.includes(outlook.id), "the account's name is saved with the sign-in, in the team file");
+await ownAccount.getByRole("button", { name: "Check", exact: true }).click();
+check(await ownNote("Nobody is signed in yet."), "Check says when nobody is signed in yet");
+// As the Microsoft page does once the code is typed. First somebody else signs in.
+const cacheFile = path.join(dataDir, "connector-accounts", outlook.id, novaId, "token-cache.json");
+fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+fs.writeFileSync(cacheFile, JSON.stringify({ user: "finance@kopi.example" }));
+await ownAccount.getByRole("button", { name: "Check", exact: true }).click();
+check(await ownNote("Signed in as finance@kopi.example, but this account is sales@kopi.example.") && !fs.existsSync(cacheFile), "a sign-in as another address is not kept");
+fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+fs.writeFileSync(cacheFile, JSON.stringify({ user: "sales@kopi.example" }));
+await ownAccount.getByRole("button", { name: "Check", exact: true }).click();
+check(await ownNote("Signed in as sales@kopi.example.") && await until(async () => (await ownAccount.locator("[data-account-state]").innerText()) === "Signed in", 6000), "the right address is kept, and the account says Signed in");
+check((await page.evaluate(() => window.workforce.state())).secrets.includes(`signin:${outlook.id}:${novaId}`) && !/token-cache|C3DMCHRKJ/.test(fs.readFileSync(path.join(dataDir, "workforce.json"), "utf8")), "the sign-in is kept on this computer for this agent and this connector, not in the team file");
+await ownAccount.scrollIntoViewIfNeeded();
+await shot("10k-own-account.png");
+// Skills: everything in the library stands here too.
+const librarySkill = await skillsBox.locator("[data-library-skill]").first().getAttribute("data-library-skill");
+check(/From the library/.test(await skillsBox.innerText()) && !!librarySkill, "Skills offers the skills of the library the company does not have yet");
+await skillsBox.locator(`[data-library-skill="${librarySkill}"]`).getByRole("switch").click();
+check(await until(() => team().skills.some((x) => x.name === librarySkill && x.source === "library"), 6000) && await until(() => skillsBox.getByRole("switch", { name: librarySkill, exact: true }).isChecked(), 6000),
+  "switching one on adds it to the company's skills at once and gives it to this agent");
+await skillsBox.scrollIntoViewIfNeeded();
+await shot("10l-skills-from-library.png");
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "detached" });
+const added = team().skills.find((x) => x.name === librarySkill);
+check(member("Nova").skillIds.includes(added.id) && member("Nova").accounts?.[outlook.id] === "sales@kopi.example", "saving the agent keeps its skills, its tools and its account");
+await nav("Connectors");
+const outlookRow = page.locator('[data-connector="Microsoft Outlook"]');
+check(/1 agent with its own account/.test(await outlookRow.locator("[data-own-accounts]").innerText()) && await outlookRow.getByRole("button", { name: "Sign in", exact: true }).isVisible() && !/Signed in/.test(await outlookRow.locator(".title").innerText()),
+  "the Connectors page says how many agents have their own account, and the company itself is still not signed in");
+// The company's account again: the entry, its sign-in and its files go.
+await edit("Nova", async () => {
+  await dialog.locator('[data-tool="Microsoft Outlook"] [data-account]').getByRole("radio", { name: "The company's" }).click();
+});
+check(await until(() => !member("Nova").accounts && !fs.existsSync(path.dirname(cacheFile)), 6000) && !(await page.evaluate(() => window.workforce.state())).secrets.some((x) => x.startsWith(`signin:${outlook.id}`)),
+  "The company's takes the account away again, with its sign-in on this computer");
+await nav("Connectors");
+await deleteRow("Microsoft Outlook");
+await page.evaluate((id) => window.workforce.edit({ type: "skill.delete", id }), added.id);
+check(await until(() => team().connectors.length === 1 && !team().skills.some((x) => x.id === added.id) && !fs.existsSync(path.join(dataDir, "connector-accounts", outlook.id)), 6000), "and everything goes with the connector");
 await nav("Org Chart");
 await drag(chip("Shop notes"), box("You"));
 check(/Drop it on an agent/.test(await until(() => page.getByRole("alert").first().innerText(), 4000) || "") && member("You").connectorIds.length === 0, "a connector dropped on a human is refused with the reason");

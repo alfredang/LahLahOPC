@@ -1,22 +1,23 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { BookOpen, Bug, Cable, RefreshCw, UserRound, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
+import { BookOpen, Bug, Cable, RefreshCw, UserRound, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, Inbox, LayoutPanelTop, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Send, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { ACCOUNT_SCHEME, accountOnly, accountUrl, accountWords, accountsWith, isAccount, ownConnection } from "../../shared/workforce/accounts";
+import { signInSteps } from "../../shared/workforce/agentAccounts";
 import { GALLERY, galleryItem, type GalleryItem } from "../../shared/workforce/gallery";
 import { LIBRARY, SKILL_TEXT_MAX, WHOLE_SKILLS } from "../../shared/workforce/library";
 import { PROGRAM_SCHEME, isProgram } from "../../shared/workforce/program";
 import { newConnector, newSkill } from "../../shared/workforce/team";
 import type { Connector, Skill } from "../../shared/workforce/types";
+import { toolList } from "./AgentAccount";
 import { ConfirmButton } from "./ConfirmButton";
 import { secureStorage, thisComputer } from "../platform";
 import { Modal, SecretInput, Seg, Switch, Toggle, attempt } from "./ui";
 
-const toolList = (names: string[]) => `Connected. ${names.length} ${names.length === 1 ? "tool" : "tools"}${names.length ? `: ${names.slice(0, 12).join(", ")}${names.length > 12 ? "…" : ""}` : ""}`;
-/** What the last test or sign-in of a connector said. */
-interface Note { text: string; state?: "sign-in" | "waiting" }
+/** What the last test or sign-in of a connector said. `code`: a program gave a link and a code, and waits for Check. */
+interface Note { text: string; state?: "sign-in" | "waiting" | "code" }
 type Target = Pick<Connector, "id" | "url">;
-interface Actions { test(c: Target, token?: string): Promise<void>; signIn(c: Target): Promise<void>; signOut(c: Target): void }
+interface Actions { test(c: Target, token?: string): Promise<void>; signIn(c: Target): Promise<void>; check(c: Target): Promise<void>; signOut(c: Target): void }
 
 export function Connectors({ state }: { state: WorkforceState }) {
   const { team } = state;
@@ -31,8 +32,20 @@ export function Connectors({ state }: { state: WorkforceState }) {
       if (r) note(id, "signIn" in r ? { text: r.signIn, state: "sign-in" } : { text: toolList(r.tools) });
     },
     async signIn(c) {
+      // A program that signs in by itself gives a link and a code (spec section 54).
+      if (galleryItem(c.url)?.signIn) {
+        note(c.id, { text: "Starting… The first time can take a few minutes." });
+        const r = await attempt(window.workforce.programSignIn(c.id), (e) => e && note(c.id, { text: e, state: "sign-in" }));
+        if (r) note(c.id, "who" in r ? { text: `Signed in as ${r.who || "your account"}.` } : { text: signInSteps(r.link, r.code, r.text), state: "code" });
+        return;
+      }
       note(c.id, { text: "Waiting for your browser…", state: "waiting" });
       if (await attempt(window.workforce.signIn(c.id), (e) => e && note(c.id, { text: e, state: "sign-in" }))) await actions.test(c);
+    },
+    async check(c) {
+      note(c.id, { text: "Checking…", state: "code" });
+      const r = await attempt(window.workforce.programCheck(c.id), (e) => e && note(c.id, { text: e, state: "code" }));
+      if (r) note(c.id, { text: `Signed in as ${r.who || "your account"}.` });
     },
     signOut(c) {
       note(c.id);
@@ -46,7 +59,9 @@ export function Connectors({ state }: { state: WorkforceState }) {
   const add = (patch: Partial<Connector> = {}) => open({ ...newConnector(), ...patch }, true);
   const has = (kind: "connector" | "signin" | "env", id: string) => state.secrets.includes(`${kind}:${id}`);
   const { programs } = state.device;
-  const ready = (item: GalleryItem, c: Connector) => (item.connect === "program" ? !!programs[c.id] : item.connect === "none" || has("connector", c.id) || has("signin", c.id));
+  // A program that signs in by itself is ready once somebody is signed in.
+  const ready = (item: GalleryItem, c: Connector) => (item.connect === "program" ? !!programs[c.id] && (!item.signIn || has("signin", c.id)) : item.connect === "none" || has("connector", c.id) || has("signin", c.id));
+  const ownAccounts = (c: Connector) => team.members.filter((m) => m.accounts?.[c.id]).length;
   // Spec section 52: without a sign-in or key of its own, a connector is reached through each agent's own AI account.
   const { accounts } = state;
   const own = (c: Connector) => ownConnection(c, has("connector", c.id) || has("signin", c.id));
@@ -79,13 +94,14 @@ export function Connectors({ state }: { state: WorkforceState }) {
             <li key={c.id} className={`row member${c.enabled ? "" : " off"}`} data-connector={c.name}>
               <button type="button" className="body" onClick={() => open(c, false)}>
                 <span className="title">{c.name}{has("connector", c.id) && <span className="tag">Token set</span>}{has("signin", c.id) && <span className="tag good">Signed in</span>}
-                  {!own(c) && through(c).length > 0 && <span className="tag good" data-through-account>Through {accountWords(through(c))}</span>}</span>
+                  {!own(c) && through(c).length > 0 && <span className="tag good" data-through-account>Through {accountWords(through(c))}</span>}
+                  {ownAccounts(c) > 0 && <span className="tag" data-own-accounts title="Agents that work with an account of their own here. Set it in the member editor, under Tools.">{ownAccounts(c) === 1 ? "1 agent with its own account" : `${ownAccounts(c)} agents with their own account`}</span>}</span>
                 <span className="meta"><span className="clip">{isAccount(c.url) ? (through(c).length ? `From ${accountWords(through(c))}. Agents on that subscription can use it.` : "From an AI account that does not have it now. Connect it there, then press Check again.")
                   : isProgram(c.url) ? programs[c.id] ?? `A program that is not set up on ${thisComputer}.` : c.url}</span></span>
                 {notes[c.id] && <span className="meta" role="status"><span className="wrap">{notes[c.id]!.text}</span></span>}
               </button>
               <Switch label={`${c.name} enabled`} checked={c.enabled} onChange={(enabled) => void attempt(window.workforce.edit({ type: "connector.save", connector: { ...c, enabled } }), setError)} />
-              {!isAccount(c.url) && <ConnectButtons note={notes[c.id]} signedIn={has("signin", c.id)} onTest={() => void actions.test(c)} onSignIn={() => void actions.signIn(c)} onSignOut={() => actions.signOut(c)} />}
+              {!isAccount(c.url) && <ConnectButtons note={notes[c.id]} signedIn={has("signin", c.id)} offer={!!galleryItem(c.url)?.signIn && !!programs[c.id] && !has("signin", c.id)} onTest={() => void actions.test(c)} onSignIn={() => void actions.signIn(c)} onCheck={() => void actions.check(c)} onSignOut={() => actions.signOut(c)} />}
               <button type="button" className="icon" aria-label={`Edit ${c.name}`} title="Edit" onClick={() => open(c, false)}><Pencil size={15} /></button>
               <ConfirmButton label="Delete" onConfirm={() => void attempt(window.workforce.edit({ type: "connector.delete", id: c.id }), setError)} />
             </li>
@@ -146,14 +162,16 @@ export function Connectors({ state }: { state: WorkforceState }) {
   );
 }
 
-const ICONS: Record<string, LucideIcon> = { gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
+const ICONS: Record<string, LucideIcon> = { resend: Send, outlook: Inbox, sharepoint: LayoutPanelTop, gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
 
 /** Test, and what a service with a sign-in needs around it. */
-function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onSignOut(): void }) {
+function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onCheck, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onCheck?(): void; onSignOut(): void }) {
   if (note?.state === "waiting") return <button type="button" className="btn" onClick={() => void window.workforce.cancelSignIn()}>Cancel sign-in</button>;
+  const code = note?.state === "code";
   return (
     <>
-      {(offer || note?.state === "sign-in") && <button type="button" className="btn primary" onClick={onSignIn}>Sign in</button>}
+      {code && onCheck && <button type="button" className="btn primary" onClick={onCheck}>Check</button>}
+      {(offer || code || note?.state === "sign-in") && <button type="button" className={`btn${code ? "" : " primary"}`} onClick={onSignIn}>Sign in</button>}
       <button type="button" className="btn" disabled={disabled} onClick={onTest}>Test</button>
       {signedIn && !note?.state && <button type="button" className="btn" onClick={onSignOut}>Sign out</button>}
     </>
@@ -273,8 +291,8 @@ function ConnectorEditor({ connector, isNew, saved, state, hasToken, signedIn, n
         <Toggle label="Enabled" checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
         {allowed.length > 0 && <p data-allowed>Runs without asking you: {allowed.join(", ")}. <button type="button" className="link" onClick={() => void call(window.workforce.askAgain(draft.id))}>Ask me again</button></p>}
         <div className="buttons">
-          {!account && <ConnectButtons note={note} signedIn={here} offer={!here && (google || (item?.connect === "browser" && !hasToken && !token))} disabled={program ? !command.trim() : !draft.url}
-            onTest={() => void test()} onSignIn={() => void signIn()} onSignOut={() => actions.signOut(draft)} />}
+          {!account && <ConnectButtons note={note} signedIn={here} offer={!here && (google || !!item?.signIn || (item?.connect === "browser" && !hasToken && !token))} disabled={program ? !command.trim() : !draft.url}
+            onTest={() => void test()} onSignIn={() => void signIn()} onCheck={() => void actions.check(draft)} onSignOut={() => actions.signOut(draft)} />}
           {here && <span className="tag good">Signed in</span>}
         </div>
         {note && <p role="status" data-test-result ref={(el) => el?.scrollIntoView({ block: "nearest" })}>{note.text}</p>}
