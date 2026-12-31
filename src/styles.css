@@ -426,6 +426,9 @@ dialog label.inline { display: flex; align-items: center; gap: 6px; }
 .editor fieldset h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .editor fieldset h3 .tag { margin-left: 4px; }
 label.btn { cursor: pointer; }
+.memory-parts { justify-self: start; max-width: 100%; overflow-x: auto; }
+.seg.memory-parts button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+[data-panel] { display: grid; gap: 8px; }
 .field.pick { width: auto; flex: none; }
 
 /* ---- Live team (Work) ---- */

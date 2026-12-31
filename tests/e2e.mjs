@@ -380,8 +380,9 @@ check(member("Echo").managerId === member("Nova").id, "“Reports to” in the e
 await edit("Nova", async () => {
   check((await dialog.getByRole("textbox", { name: "Soul", exact: true }).inputValue()).startsWith("# Nova"), "the editor shows the agent's soul.md");
   await dialog.getByRole("textbox", { name: "Soul", exact: true }).fill("# Nova\n\nI check every number twice.");
+  await dialog.locator("[data-memory]").getByRole("tab", { name: /^Facts/ }).click();
   await dialog.getByLabel("New memory note").fill("  The owner   prefers short reports ");
-  await dialog.locator("[data-memory]").getByRole("button", { name: "Add note" }).click();
+  await dialog.locator("[data-memory]").getByRole("button", { name: "Add fact" }).click();
   await dialog.locator(".memory li", { hasText: "The owner prefers short reports" }).waitFor();
 });
 check(member("Nova").soul === "# Nova\n\nI check every number twice." && member("Nova").memory.length === 1 && member("Nova").memory[0].text === "The owner prefers short reports",
@@ -1268,7 +1269,7 @@ await editAt("Human", ceo().name, async () => {
   await book.getByLabel("New memory note").fill("We answer within a day");
   await book.getByLabel("Why (optional)").fill("Customers were kept waiting");
   await book.getByRole("button", { name: "Add instruction" }).click();
-  await book.locator("[data-instructions] li", { hasText: "We answer within a day" }).waitFor();
+  await book.locator('[data-panel="instruction"] li', { hasText: "We answer within a day" }).waitFor();
   await shot("21-handbook.png");
 });
 check(ceo().memory?.length === 1 && ceo().memory[0].text === "We answer within a day" && ceo().memory[0].kind === "instruction" && ceo().memory[0].why === "Customers were kept waiting" && !("by" in ceo().memory[0]),
@@ -1318,23 +1319,25 @@ await page.getByLabel("Task").selectOption({ index: 0 });
 await editAt("Agent", "Nova", async () => {
   const own = dialog.locator("fieldset[data-own]");
   check((await own.locator("legend").innerText()).trim() === "Its own memory and skills" && (await own.getByRole("switch", { name: "Learns from its work" }).getAttribute("aria-checked")) === "true", "an agent's editor has a section for its own memory and skills, and it learns from its work unless switched off");
-  const told = own.locator("[data-instructions] li", { hasText: "Keep summaries to three lines." });
-  check(/Saved by Nova/.test(await told.innerText()) && (await told.locator("[data-why]").innerText()) === "Why: The CEO said a summary was too long" && /1 of 40/.test(await own.locator("[data-instructions] h3").innerText()),
+  const told = own.locator('[data-panel="instruction"] li', { hasText: "Keep summaries to three lines." });
+  check(/Saved by Nova/.test(await told.innerText()) && (await told.locator("[data-why]").innerText()) === "Why: The CEO said a summary was too long" && /1 of 40/.test(await own.locator("[data-panel] [data-room]").innerText()),
     "a standing instruction shows who saved it and why, apart from the notes");
+  await own.getByRole("tab", { name: /^Facts/ }).click();
   await own.getByLabel("New memory note").fill("Otter facts come from the aquarium");
-  await own.getByRole("button", { name: "Add note" }).click();
-  const fact = own.locator("[data-notes] li", { hasText: "Otter facts come from the aquarium" });
+  await own.getByRole("button", { name: "Add fact" }).click();
+  const fact = own.locator('[data-panel="fact"] li', { hasText: "Otter facts come from the aquarium" });
   await fact.waitFor();
-  check(/Written by you/.test(await fact.innerText()) && (await own.locator("[data-instructions] li", { hasText: "Otter facts" }).count()) === 0, "a note written by hand is listed under Notes, as written by you");
+  check(/Written by you/.test(await fact.innerText()) && (await own.locator('[data-panel="instruction"]').count()) === 0, "a fact written by hand is listed under Facts, as written by you");
   await fact.getByRole("button", { name: "Edit note" }).click();
   await own.getByLabel("Entry", { exact: true }).fill("Otter facts come from the city aquarium");
   await own.getByLabel("Why", { exact: true }).fill("Their keeper checks them");
-  await own.locator(".memory-edit").getByLabel("Kind of entry").selectOption("instruction");
+  await own.locator(".memory-edit").getByLabel("Part of the memory").selectOption("instruction");
   await own.getByRole("button", { name: "Save entry" }).click();
-  await own.locator("[data-instructions] li", { hasText: "Otter facts come from the city aquarium" }).waitFor();
-  check(/2 of 40/.test(await own.locator("[data-instructions] h3").innerText()) && (await own.locator("[data-instructions] li", { hasText: "city aquarium" }).locator("[data-why]").innerText()) === "Why: Their keeper checks them", "an entry can be changed, given a reason and made a standing instruction");
-  await own.locator("[data-instructions] li", { hasText: "city aquarium" }).getByRole("button", { name: "Delete note" }).click();
-  await own.locator("[data-instructions] li", { hasText: "city aquarium" }).waitFor({ state: "detached" });
+  await own.getByRole("tab", { name: /^Instructions/ }).click();
+  await own.locator('[data-panel="instruction"] li', { hasText: "Otter facts come from the city aquarium" }).waitFor();
+  check(/2 of 40/.test(await own.locator("[data-panel] [data-room]").innerText()) && (await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).locator("[data-why]").innerText()) === "Why: Their keeper checks them", "an entry can be changed, given a reason and made a standing instruction");
+  await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).getByRole("button", { name: "Delete note" }).click();
+  await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).waitFor({ state: "detached" });
   const skill = own.locator('[data-learned="Short summary"]');
   check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && (await dialog.getByRole("switch", { name: "Short summary" }).count()) === 0,
     "the skills it learned are listed with its own things, apart from the company's skills");
@@ -1389,7 +1392,7 @@ await tasks("Live team");
 check((await page.getByLabel("Project", { exact: true }).count()) === 0 && !("projects" in team()) && !("teamMemory" in team()), "without a project there is no Project menu, and the team file has nothing about projects or team memory");
 await nav("Company Memory");
 const level = (id) => page.locator(`[data-level="${id}"]`);
-check((await page.locator("[data-level] > h2").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "")).join("|") === "Company|Projects|Teams|Agents" && await level("company").locator("[data-instructions] li", { hasText: "We answer within a day" }).isVisible(),
+check((await page.locator("[data-level] > h2").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "")).join("|") === "Company|Projects|Teams|Agents" && await level("company").locator('[data-panel="instruction"] li', { hasText: "We answer within a day" }).isVisible(),
   "the Memory page has the four levels, and the company's is the handbook");
 await level("project").getByLabel("New project").fill("  Otter   launch ");
 await level("project").getByRole("button", { name: "Add project" }).click();
@@ -1397,26 +1400,26 @@ const launch = page.locator('[data-project="Otter launch"]');
 await launch.locator("> summary").click();
 await launch.getByLabel("About the project").fill("The otter exhibit opens in March.");
 await launch.getByLabel("Project name").focus();
-await launch.getByLabel("Kind of entry").selectOption("instruction");
 await launch.getByLabel("New memory note").fill("Every poster names the date");
 await launch.getByRole("button", { name: "Add instruction" }).click();
-await launch.locator("[data-instructions] li", { hasText: "Every poster names the date" }).waitFor();
+await launch.locator('[data-panel="instruction"] li', { hasText: "Every poster names the date" }).waitFor();
 const project = () => team().projects?.[0];
 check(await until(() => project()?.about === "The otter exhibit opens in March.", 4000) && project().name === "Otter launch" && JSON.stringify(project().memory.map((n) => [n.text, n.kind])) === '[["Every poster names the date","instruction"]]'
   && /1 instruction, 0 notes/.test(await launch.locator("> summary").innerText()), "a project is added with what it is about and an instruction of its own, in the team file");
 const research = page.locator('[data-team-memory="Research"]');
 check((await page.locator("[data-team-memory]").evaluateAll((all) => all.map((e) => e.dataset.teamMemory).join("|"))) === "Atlas's team|Research|Launch crew", "every team but Everyone has a memory");
 await research.locator("> summary").click();
+await research.getByRole("tab", { name: /^Facts/ }).click();
 await research.getByLabel("New memory note").fill("Otter counts come from the aquarium");
-await research.getByRole("button", { name: "Add note" }).click();
-await research.locator("[data-notes] li", { hasText: "Otter counts come from the aquarium" }).waitFor();
+await research.getByRole("button", { name: "Add fact" }).click();
+await research.locator('[data-panel="fact"] li', { hasText: "Otter counts come from the aquarium" }).waitFor();
 check(JSON.stringify(Object.keys(team().teamMemory)) === '["dept:research"]' && team().teamMemory["dept:research"][0].text === "Otter counts come from the aquarium" && !("kind" in team().teamMemory["dept:research"][0]), "a team's note is saved under the team's id");
 await shot("22-memory-page.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("22-memory-page-dark.png");
 await page.emulateMedia({ colorScheme: "light" });
 await level("agent").getByRole("button", { name: "Open the memory of Nova" }).click();
-check(await dialog.locator("fieldset[data-own] [data-instructions] li", { hasText: "Keep summaries to three lines." }).isVisible(), "an agent's own memory opens from the page, in its editor");
+check(await dialog.locator('fieldset[data-own] [data-panel="instruction"] li', { hasText: "Keep summaries to three lines." }).isVisible(), "an agent's own memory opens from the page, in its editor");
 await dialog.getByRole("button", { name: "Cancel" }).click();
 await dialog.waitFor({ state: "detached" });
 // A task of the project: the agent reads the project and its team.
@@ -1915,7 +1918,7 @@ check(await until(() => !member("Nova copy"), 4000), "Terminate removes the agen
 await nav("Company Ontology");
 check((await page.locator('[data-ontology] [aria-label="Pages"] button').first().innerText()).includes("About the CEO"), "About the CEO is the first row of the Company Ontology");
 await page.locator("[data-about-ceo]").click();
-check(await page.locator("[data-about-ceo-open]").getByText("What your agents know about you").isVisible() && (await page.locator("[data-about-ceo-open]").getByLabel("Kind of entry").count()) > 0, "it opens what the CEO told all agents, to read and edit");
+check(await page.locator("[data-about-ceo-open]").getByText("What your agents know about you").isVisible() && (await page.locator("[data-about-ceo-open]").getByRole("tab", { name: /^Instructions/ }).count()) > 0, "it opens what the CEO told all agents, to read and edit");
 await shot("34-about-the-ceo.png");
 await tasks("Tasks");
 

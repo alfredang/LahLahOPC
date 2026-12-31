@@ -28,7 +28,7 @@ export function MemoryPage({ state }: { state: WorkforceState }) {
   const agents = team.members.filter((m) => m.kind === "agent");
   return (
     <div className="wf" data-memory-page>
-      <p className="lede">What your agents keep from one task to the next, in four levels. They follow every instruction, see the newest notes, and open the rest when a task needs it.</p>
+      <p className="lede">What your agents keep from one task to the next, in four levels. They follow every instruction, see the newest facts, preferences and commitments, and open the rest when a task needs it.</p>
       <div className="levels">
         <Level id="company" title="Company" count={ceo ? (ceo.memory ?? []).length : 0} about="The handbook. It holds for every agent, in every task.">
           {ceo ? <Memory team={team} keeper={ceo.id} of="handbook" /> : <p className="hint">The handbook belongs to the CEO. Put a person at the top of the org chart to start it.</p>}

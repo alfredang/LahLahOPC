@@ -160,7 +160,8 @@ export const TOOL_DEFS = {
     name: "remember", description: "Save one short note to your own long-term memory. You will see your notes at the start of every later task.",
     schema: schema({
       note: s("What to keep, in one or two sentences that make sense on their own."),
-      kind: { type: "string", enum: ["instruction", "note"], description: "instruction: how the CEO told you to work from now on. note: a fact. Default note." },
+      kind: { type: "string", enum: ["instruction", "note"], description: "instruction: how the CEO told you to work from now on. note: something to know. Default note." },
+      section: { type: "string", enum: ["fact", "preference", "commitment"], description: "For a note. fact: what is true (default). preference: what the CEO likes. commitment: what was promised, and by when." },
       for: { type: "string", enum: ["me", "team", "project", "everyone"], description: "everyone: every agent should follow or know it. team, project: the team or the project of this task. me: only you. Default me." },
       why: s("The reason behind it, if you know it."),
       replaces: s("Part of the text of the older entry this one replaces, if any."),
@@ -532,13 +533,16 @@ export class Engine {
       const missing = fromOwner && (want === "team" || want === "project") && !asked ? want : "";
       const to = asked ?? all[0];
       let from = team;
+      // A note that replaces one stays in its part unless the agent names another.
+      let section = ["fact", "preference", "commitment"].includes(text(i.section)) ? text(i.section) : "";
       if (text(i.replaces)) {
         const older = entryOf(team, i.replaces);
         if ("problem" in older) return err(older.problem);
         if ((older.note.kind === "instruction" || older.at.level !== "me") && !fromOwner) return err("Only the CEO can change that, in a message to you.");
+        section ||= older.note.section ?? "";
         from = dropMemory(team, older.at.keeper, older.note);
       }
-      const saved = addMemory(from, to.keeper, note, iso(this.host.now()), { kind, why: text(i.why), by: member.name });
+      const saved = addMemory(from, to.keeper, note, iso(this.host.now()), { kind, why: text(i.why), by: member.name, section });
       if (saved === "full") return err(`${INSTRUCTIONS_FULL} Merge two that belong together with \`replaces\`, or forget one that no longer applies.`);
       if (!saved) return err("Nothing to save: the note is empty.");
       this.host.setTeam(saved.team);

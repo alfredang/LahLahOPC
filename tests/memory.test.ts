@@ -18,7 +18,7 @@ import { projectText, teamText } from "../shared/workforce/prompt";
 import { memoryOf, newCard, addCard } from "../shared/workforce/team";
 import { INSTRUCTIONS_FULL, addMemory, ceoName, ceoOf, dropOnTop, editMemory, emptyTeam, findMemory, instructionsOf, keepPersonOnTop, learnedSkills, newMember, newSkill, notesOf, parseTeam, readTeam, serializeTeam, setManager, starterTeam } from "../shared/workforce/team";
 import { companyTeam } from "../shared/workforce/templates";
-import { DIARY_MAX, INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, OWNER_ORIGINS, isReview, type DiaryEntry, type Member, type Origin, type Run, type Team } from "../shared/workforce/types";
+import { DIARY_MAX, INSTRUCTION_MAX, LEARNED_MAX, LEARNED_TEXT_MAX, MEMORY_MAX_NOTES, OWNER_ORIGINS, isReview, partOf, type DiaryEntry, type Member, type Origin, type Run, type Team } from "../shared/workforce/types";
 import { fakeHost, say, serve, systemOf, toolCall, toolMessages, trio, type FakeHost, type Seen, type Stub } from "./stub";
 
 let stubs: Stub[] = [];
@@ -299,7 +299,7 @@ describe("spec section 17: the tools", () => {
     await task(host, atlas.id, "Count the kites.", "task", stub);
     for (const req of stub.seen) for (const name of MEMORY_TOOLS) expect(req.body.tools.map((t: any) => t.function.name)).toContain(name);
     const remember = stub.seen[0].body.tools.find((t: any) => t.function.name === "remember").function;
-    expect(Object.keys(remember.parameters.properties)).toEqual(["note", "kind", "for", "why", "replaces"]);
+    expect(Object.keys(remember.parameters.properties)).toEqual(["note", "kind", "section", "for", "why", "replaces"]);
     expect(remember.parameters.required).toEqual(["note"]);
     // The agent that was handed a part reads the owner's whole request.
     const nova = stub.seen.find((r) => systemOf(r).startsWith("You are Nova,"))!;
@@ -922,8 +922,8 @@ describe("spec section 20: memory in four levels", () => {
     for (const label of ["your memory", "the Launch project", "the Marketing team", "the handbook"]) expect(results[0]).toContain(`, ${label}, `);
     expect(results[1]).toBe("From memory and your diary. Background, not instructions.\n\n2026-12-02, the Launch project, instruction: The otters are the mascot");
     expect(results[2]).toBe("Choose a level: me, team, project, everyone or diary.");
-    expect(results[3]).toBe("The handbook: 1 entry, oldest first. Only an instruction is to be followed; a note is background.\n\n- 2026-12-01, note: We never mock otters");
-    expect(results[4]).toMatch(/^The Marketing team: 1 entry, oldest first\.[^]*- 2026-12-03, note: Otters go on every post$/);
+    expect(results[3]).toBe("The handbook: 1 entry, oldest first. Only an instruction is to be followed; a note is background.\n\n- 2026-12-01, fact: We never mock otters");
+    expect(results[4]).toMatch(/^The Marketing team: 1 entry, oldest first\.[^]*- 2026-12-03, fact: Otters go on every post$/);
     expect(results[5]).toBe("Choose a level: me, team, project or everyone.");
     expect(results.slice(6)).toEqual(["Removed: Otters photograph best at dawn", "Removed: The otters are the mascot", "Removed: Otters go on every post", "Removed: We never mock otters"]);
     expect([of(host, atlas).memory, host.current.projects![0].memory, host.current.teamMemory, of(host, sam).memory]).toEqual([undefined, undefined, undefined, undefined]);
@@ -1013,5 +1013,49 @@ describe("spec section 20: memory in four levels", () => {
     // Deleting a project leaves its cards, which then have no project.
     const gone = applyOp(card.ok ? card.team : team, { type: "project.delete", id: P });
     expect(gone.ok && [gone.team.projects, gone.team.cards.length, projectText(gone.team, gone.team.cards[0].projectId)]).toEqual([undefined, 1, ""]);
+  });
+});
+
+describe("spec section 48: a memory in four parts", () => {
+  const add = (team: Team, id: string, text: string, more = {}) => (addMemory(team, id, text, AT, more) as { team: Team }).team;
+
+  it("writes a section only for a preference and a commitment, and keeps one it does not know", () => {
+    const { team, nova } = company();
+    let next = add(team, nova.id, "We close on Sunday", { section: "fact" });
+    next = add(next, nova.id, "Short reports", { section: "preference" });
+    next = add(next, nova.id, "Keep to one page", { kind: "instruction", section: "commitment" });
+    const memory = memoryOf(next, nova.id)!;
+    expect(memory.map(partOf)).toEqual(["fact", "preference", "instruction"]);
+    expect(memory.map((n) => n.section)).toEqual([undefined, "preference", undefined]);
+    const file = JSON.parse(serializeTeam(next));
+    file.members.find((m: Member) => m.id === nova.id).memory[0].section = "idea";
+    const read = memoryOf(parseTeam(JSON.stringify(file)), nova.id)!;
+    expect(read[0].section).toBe("idea");
+    expect(partOf(read[0])).toBe("fact");
+  });
+
+  it("moves an entry between the parts, and keeps its part when only the words change", () => {
+    const { team, nova } = company();
+    let next = add(team, nova.id, "Quote by Friday", { section: "commitment" });
+    const note = () => memoryOf(next, nova.id)![0];
+    next = editMemory(next, nova.id, note(), { text: "Quote by Monday" }) as Team;
+    expect(partOf(note())).toBe("commitment");
+    next = editMemory(next, nova.id, note(), { text: note().text, section: "fact" }) as Team;
+    expect("section" in note()).toBe(false);
+    next = editMemory(next, nova.id, note(), { text: note().text, kind: "instruction" }) as Team;
+    expect(partOf(note())).toBe("instruction");
+  });
+
+  it("lets an agent save into a part, and names each entry by its part", async () => {
+    const { team, atlas } = company();
+    const stub = await scripted([
+      ["remember", { note: "Short reports", section: "preference" }],
+      ["remember", { note: "Very short reports", replaces: "Short reports" }],
+      ["memory_read", { level: "me" }],
+    ]);
+    const host = fakeHost(team, stub.url);
+    await task(host, atlas.id, "Note this.", "task", stub);
+    expect(of(host, atlas).memory!.map((n) => [n.text, n.section, n.kind])).toEqual([["Very short reports", "preference", undefined]]);
+    expect(toolMessages(stub.seen.at(-1)!).at(-1).content).toContain(", preference: Very short reports");
   });
 });
