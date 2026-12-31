@@ -36,7 +36,8 @@ add to.
   of Claude, OpenAI, DeepSeek, Kimi, GLM or OpenRouter), connect it, and press the model you want.
 - **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
   computer ([how](#use-your-claude-or-openai-subscription)).
-- **A soul and a memory for every agent**, each a file you can export and import (`soul.md`, `memory.md`), plus an allow list of skills and tools (MCP connectors) with a switch for each.
+- **A persona and a memory for every agent**, each a file you can export and import (`soul.md`, `instruction.md`, `memory.md`), plus an allow list of skills and tools (MCP connectors) with a switch for each.
+- **An agent's page in five groups**: Who am I, How I think, My capabilities, My channels and My routines, with 14 conversational styles and a chart of the tokens it used.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
@@ -50,10 +51,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.27.0
+· Windows 10 or 11, 64-bit · version 4.28.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.27.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.28.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -152,7 +153,13 @@ What to know:
   **Facts**, **Preferences** and **Commitments**, which it keeps as background. Each entry shows who saved it and why, and you can add, change and delete them in
   the agent's editor. Say "from now on…" or "remember that…" in a task or a chat and it is kept as an instruction.
   Text from a webhook, a card or a scheduled job can only become a plain note.
-- **Allow list.** Tools and Skills in an agent's editor show what this agent may use, with a switch on every line. One that is
+- **An agent's page.** The editor has five tabs. **Who am I**: name, picture, Persona (soul.md), System prompt (instruction.md),
+  conversational style (Default, Helpful, Concise, Technical, Creative, Teacher, Kawaii, Catgirl, Shakespeare, Surfer, Noir, Uwu,
+  Philosopher, Hype) and voice (GPT-Live is saved with the agent; nothing speaks with it yet). **How I think**: the model, Agent
+  memory, Company memory and Project memory, Usage (tokens a day for the last 14 days, for this agent or all agents, and a pie by
+  agent, counted on this computer) and Providers. **My capabilities**: Connected tools and Skills. **My channels**: each chat
+  service, Connected or Not connected. **My routines**: the agent's schedules.
+- **Allow list.** Connected tools and Skills in an agent's editor show what this agent may use, with a switch on every line. One that is
   switched off keeps its place and its account, and the agent cannot use it. **Add to the list** has everything else.
 - **Handbook.** The CEO's editor has the handbook: instructions, facts, preferences and commitments that hold for every agent. Each agent reads
   it before its own instructions, and what you say in a task still wins.
@@ -180,7 +187,7 @@ What to know:
   Tasks. Then Schedules (Scheduled jobs, Archive), Workflows (Agentic workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
-- **Theme** (the sun or moon in the top bar, or Settings ▸ General). Light, dark or the same as the computer, for every company in the app.
+- **Theme** (the sun or moon in the top bar, or Settings ▸ General). Dark, Light or System (the same as the computer), for every company in the app. A new installation starts in Light.
 - **AI assistant** (the button at the right of the top bar, or Ctrl+J, ⌘J on a Mac). A panel opens at the right of the
   window and stays there while you move between pages. Choose which agent answers; it uses its tools and can ask its
   team. Pick a starter or type your own message: Enter sends, Shift+Enter makes a new line, and Stop ends a run. Each
@@ -269,9 +276,13 @@ What to know:
 - **Your own model provider.** Claude, OpenAI, DeepSeek, GLM, Kimi or OpenRouter, each with your own API
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
-- **Connectors** (under Plugins). Gmail, Resend, Microsoft Outlook, Google Calendar, Google Drive, Microsoft SharePoint, GitHub,
-  Tavily, Firecrawl, Notion, Canva, Stripe, Linear, Airtable, Hugging Face, Context7, Exa, LahLah Post, Neon, Supabase, Apify and
-  REA are ready to connect, and you
+- **Connectors** (under Plugins). Ready to connect is in groups: Google (Gmail, Google Calendar, Google Drive), Microsoft
+  (Microsoft 365, Microsoft Outlook, Microsoft SharePoint), Communication (Resend, LahLah Post, LahLah Voice), Productivity (Linear,
+  Jira, ClickUp, Asana, Todoist), Documents and files (Notion, Airtable, Confluence, Box, Dropbox, PandaDoc), Design (Canva,
+  Higgsfield, LahLah Drama, LahLah Video), Payments (Stripe, Shopify, Plaid), Research and web (Firecrawl, Exa, Tavily, Apify,
+  Context7, Hugging Face), Developer and data (GitHub, Neon, Supabase) and Other (REA and your own). LahLah Voice, LahLah Drama
+  and LahLah Video are apps of their own: the card's Download button opens the download page. Some services must allow the app
+  first, and the card says so. You
   can add any remote MCP server (Streamable HTTP) or a program on your computer. Sign in in your browser where a service
   needs it; Firecrawl, Hugging Face, Context7 and Exa work without a key. An agent on a Claude or OpenAI subscription uses the connectors of that account (Gmail, Calendar, Drive, Notion and others) by itself, with no sign-in in the app; "Use another account" on a card signs in with a different one. For an agent with an API key, Google needs a client of your own, with the steps in the app. A tool that may
   send, change or delete something waits for your yes. Connected or ready to connect, every connector is a card, three

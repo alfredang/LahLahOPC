@@ -165,22 +165,22 @@ await shot("sub-4-execution.png");
 
 // 4b. Each agent uses the connectors of its own AI account (spec section 52)
 fake.script({
-  claude: { mcpList: "claude.ai Gmail: https://gmail.example.test/mcp - ✔ Connected\nclaude.ai Microsoft 365: https://m365.example.test/mcp - ✔ Connected\nclaude.ai Slack: https://slack.example.test/mcp - ! Needs authentication\nplugin:notes:notes: npx notes - ✔ Connected\n" },
+  claude: { mcpList: "claude.ai Gmail: https://gmail.example.test/mcp - ✔ Connected\nclaude.ai HubSpot: https://hubspot.example.test/mcp - ✔ Connected\nclaude.ai Slack: https://slack.example.test/mcp - ! Needs authentication\nplugin:notes:notes: npx notes - ✔ Connected\n" },
   codex: { apps: [{ id: "connector_gmail1", name: "Gmail", isAccessible: true, isEnabled: true }, { id: "connector_openai_pages", name: "ChatGPT Space", isAccessible: true, isEnabled: true }] },
 });
 await nav("Connectors");
 await page.locator("[data-accounts]").getByRole("button", { name: /Check again/ }).click();
 const gmailCard = page.locator('[data-gallery="Gmail"]');
 check(await until(async () => (await gmailCard.locator("[data-gallery-account] .tag").innerText().catch(() => "")) === "In your Claude and ChatGPT accounts", 15000), "the Gmail card says both AI accounts have it, with no sign-in here");
-check((await page.locator('[data-gallery-extra="Microsoft 365"] p').innerText()).startsWith("From your Claude account.") && (await page.locator('[data-gallery-extra]').count()) === 1
+check((await page.locator('[data-gallery-extra="HubSpot"] p').innerText()).startsWith("From your Claude account.") && (await page.locator('[data-gallery-extra]').count()) === 1
   && (await page.locator('[data-gallery="Google Calendar"]').getByRole("button", { name: "Connect Google Calendar" }).count()) === 1, "a connector only the Claude account has is a card of its own; one no account has still offers Connect; ChatGPT's own and a server that needs a sign-in are not listed");
 await shot("sub-4b-connectors.png");
 await gmailCard.getByRole("button", { name: "Add Gmail" }).click();
-await page.locator('[data-gallery-extra="Microsoft 365"]').getByRole("button", { name: "Add Microsoft 365" }).click();
-check(await until(() => team().connectors.length === 2, 4000) && team().connectors.some((c) => c.url === "account:Microsoft 365")
+await page.locator('[data-gallery-extra="HubSpot"]').getByRole("button", { name: "Add HubSpot" }).click();
+check(await until(() => team().connectors.length === 2, 4000) && team().connectors.some((c) => c.url === "account:HubSpot")
   && (await page.locator('[data-connector="Gmail"] [data-through-account]').innerText()) === "Through your Claude and ChatGPT accounts" && (await gmailCard.locator("[data-gallery-account] .tag").innerText()) === "Through your Claude and ChatGPT accounts"
   && (await gmailCard.getByRole("button", { name: "Use another account for Gmail" }).count()) === 1 && (await page.locator('[data-connector="Gmail"]').getByRole("button", { name: "Test" }).count()) === 1
-  && (await page.locator('[data-connector="Microsoft 365"]').getByRole("button", { name: "Test" }).count()) === 0, "Add puts both in the company without a sign-in, and the Gmail card still offers another account");
+  && (await page.locator('[data-connector="HubSpot"]').getByRole("button", { name: "Test" }).count()) === 0, "Add puts both in the company without a sign-in, and the Gmail card still offers another account");
 await gmailCard.getByRole("button", { name: "Use another account for Gmail" }).click();
 check(/already reach Gmail through your Claude and ChatGPT accounts/.test(await dialog.locator("[data-account-hint]").innerText()) && (await dialog.getByRole("button", { name: "Sign in" }).count()) === 1, "Use another account opens the app's own sign-in, and says what it replaces");
 await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -206,14 +206,14 @@ check(mailRun.steps.some((s) => s.title === "Gmail: list_labels") && mailRun.ste
 const atlasMail = fake.seen().filter((s) => s.kind === "claude").pop();
 const flag = (a, name) => a.args.slice(a.args.indexOf(name) + 1, a.args.indexOf(name) + 3);
 check(!atlasMail.args.includes("--strict-mcp-config") && flag(atlasMail, "--setting-sources")[0] === "user" && atlasMail.args.includes("--permission-prompt-tool")
-  && flag(atlasMail, "--disallowedTools").join("|") === "mcp__claude_ai_Slack|mcp__plugin_notes_notes" && /Connectors of the owner's Claude account[\s\S]*Gmail, Microsoft 365/.test(atlasMail.system) && atlasMail.tools.includes("approve"),
+  && flag(atlasMail, "--disallowedTools").join("|") === "mcp__claude_ai_Slack|mcp__plugin_notes_notes" && /Connectors of the owner's Claude account[\s\S]*Gmail, HubSpot/.test(atlasMail.system) && atlasMail.tools.includes("approve"),
   "Claude Code was started with the account's connectors of this agent only: the others are left out, and it asks the app before a tool runs");
 fake.script({ claude: { mcpList: "" }, codex: { appCalls: [{ tool: "gmail.list_labels" }, { tool: "gmail.create_draft", refused: true }], answer: "Nova read the mail." } });
 const novaMail = await page.evaluate((id) => window.workforce.giveTask({ text: "Check my mail.", to: id }), member("Nova").id);
 const novaRun = novaMail.ok && await finished(novaMail.value);
 const novaSeen = fake.seen().filter((s) => s.kind === "codex").pop();
 check(novaRun && novaRun.status === "succeeded" && novaRun.steps.some((s) => s.title === "Gmail: gmail.list_labels") && novaRun.steps.some((s) => s.title === "Not done: Gmail, gmail.create_draft" && /can only read from Gmail/.test(s.detail))
-  && novaRun.steps.some((s) => s.title === 'Connector "Microsoft 365" is not available' && /Your ChatGPT account has no connector called Microsoft 365/.test(s.detail)),
+  && novaRun.steps.some((s) => s.title === 'Connector "HubSpot" is not available' && /Your ChatGPT account has no connector called HubSpot/.test(s.detail)),
   `the agent on the OpenAI subscription read through the ChatGPT account, a change was not done and says why, and a Claude-only connector says it is not available`);
 check(novaSeen.args.filter((a) => a.startsWith("apps.")).join("|") === "apps._default.enabled=false|apps.connector_gmail1.enabled=true|apps.connector_gmail1.default_tools_approval_mode=writes" && !novaSeen.args.join(" ").includes("--disable apps"),
   "Codex was started with this agent's app only, reading only");

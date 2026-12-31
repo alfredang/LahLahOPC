@@ -364,6 +364,8 @@ describe("spec section 63: connectors in groups", () => {
 
   it("places the cards", () => {
     expect([connectorGroup("Resend"), galleryCard("Resend")!.connect]).toEqual(["Communication", "browser"]);
+    // The cards of section 54 keep their words and their way to connect, and sit in their groups.
+    expect([connectorGroup("Microsoft Outlook"), connectorGroup("Microsoft SharePoint"), galleryCard("Microsoft Outlook")!.connect]).toEqual(["Microsoft", "Microsoft", "program"]);
     expect([connectorGroup("Confluence"), galleryCard("Confluence")!.url]).toEqual(["Documents and files", galleryCard("Jira")!.url]);
     expect([galleryCard("LahLah Voice")!.connect, galleryCard("LahLah Voice")!.url]).toEqual(["app", ""]);
     expect(connectorGroup("Something else")).toBe("Other");

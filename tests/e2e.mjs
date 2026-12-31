@@ -1022,6 +1022,7 @@ check(await until(() => Object.keys(readJson("device.json").programs).length ===
 await nav("Agent");
 await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
+await tab("My capabilities");
 const toolsBox = dialog.locator("[data-tools]"), skillsBox = dialog.locator("[data-skills]");
 await toolsBox.locator("[data-add-tools] > summary").click();
 check((await toolsBox.locator("[data-add]").evaluateAll((all) => { const names = all.map((x) => x.dataset.add); return names.slice(names.indexOf("Gmail")).slice(0, 4).join("|"); })) === "Gmail|Resend|Microsoft Outlook|Google Calendar"
@@ -1078,10 +1079,11 @@ check(/1 agent with its own account/.test(await outlookRow.locator("[data-own-ac
   "the Connectors page says how many agents have their own account, and the company itself is still not signed in");
 // The company's account again: the entry, its sign-in and its files go.
 // Switched off, it keeps its place and its account; taken off the list, the account would go.
-await edit("Nova", () => dialog.getByRole("switch", { name: "Microsoft Outlook" }).click());
+await edit("Nova", async () => { await tab("My capabilities"); await dialog.getByRole("switch", { name: "Microsoft Outlook" }).click(); });
 check(await until(() => member("Nova").switchedOff?.connectorIds?.[0] === outlook.id, 4000) && !member("Nova").connectorIds.includes(outlook.id) && member("Nova").accounts?.[outlook.id] === "sales@kopi.example" && fs.existsSync(cacheFile),
   "a tool switched off stays on the agent's allow list with its account, and the agent does not have it");
 await edit("Nova", async () => {
+  await tab("My capabilities");
   check((await dialog.locator('[data-allowed="Microsoft Outlook"] [data-account]').count()) === 0 && !(await dialog.getByRole("switch", { name: "Microsoft Outlook" }).isChecked()), "and its row says it is off");
   await dialog.locator("[data-tools]").scrollIntoViewIfNeeded();
   await shot("10m-allow-list.png");
@@ -1089,6 +1091,7 @@ await edit("Nova", async () => {
 });
 check(await until(() => member("Nova").connectorIds.includes(outlook.id), 4000) && !("switchedOff" in member("Nova")), "switched on again, nothing about the list is left in the file");
 await edit("Nova", async () => {
+  await tab("My capabilities");
   await dialog.locator('[data-allowed="Microsoft Outlook"] [data-account]').getByRole("radio", { name: "The company's" }).click();
 });
 check(await until(() => !member("Nova").accounts && !fs.existsSync(path.dirname(cacheFile)), 6000) && !(await page.evaluate(() => window.workforce.state())).secrets.some((x) => x.startsWith(`signin:${outlook.id}`)),
@@ -1505,7 +1508,11 @@ await editAt("Agent", "Nova", async () => {
   await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).getByRole("button", { name: "Delete note" }).click();
   await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).waitFor({ state: "detached" });
   const skill = own.locator('[data-learned="Short summary"]');
-  check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && await dialog.locator("[data-skills]").getByRole("switch", { name: "Short summary" }).isChecked() && (await dialog.locator("[data-skills]").getByRole("button", { name: "Remove Short summary from the list" }).count()) === 0,
+  // Its switch is on the allow list, under My capabilities.
+  await tab("My capabilities");
+  const onList = await dialog.locator("[data-skills]").getByRole("switch", { name: "Short summary" }).isChecked() && (await dialog.locator("[data-skills]").getByRole("button", { name: "Remove Short summary from the list" }).count()) === 0;
+  await tab("How I think");
+  check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && onList,
     "the skills it learned are listed with its own things, and each has its switch on the allow list");
   await skill.locator("> summary").click();
   check((await skill.getByLabel("Steps").inputValue()) === "1. Lead with the answer.\n2. Three lines at most.", "a learned skill opens with its steps");
@@ -3044,7 +3051,7 @@ await shot("17-small.png");
   check(await pick(other.name) && list().companies.length === count && list().active === entry.id, "choosing the sample again opens the same one, not another copy");
   // Spec section 50: the same from the cards on Company Profile.
   await nav("Company Profile");
-  check((await page.locator("[data-company-row]").count()) === count && (await page.locator(`[data-sample-card="${other.id}"]`).innerText()).includes("Loaded here"), "every company is a card on Company Profile, and the sample's card says it is loaded here");
+  check(await until(async () => (await page.locator("[data-company-row]").count()) === count && (await page.locator(`[data-sample-card="${other.id}"]`).innerText().catch(() => "")).includes("Loaded here"), 6000), "every company is a card on Company Profile, and the sample's card says it is loaded here");
   await shot("50-sample-company.png");
   const pressed = async (button) => {
     const gone = new Promise((r) => app.process().once("exit", r));

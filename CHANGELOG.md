@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [4.28.0] — 2027-01-01
+
+An agent's page in five groups, connectors in groups, an allow list of tools and skills, rules for the memory, and one theme for the whole app.
 
 ### Added
 - **An agent's page is in five groups.** Who am I, How I think, My capabilities, My channels and My routines are tabs in the
