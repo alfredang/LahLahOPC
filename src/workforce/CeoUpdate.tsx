@@ -6,6 +6,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { TOPICS } from "../../shared/workforce/telling";
 import { byDay, dayOf, filterUpdates, jobsNow, showsIn, updateEntries, type UpdateEntry, type UpdateShow } from "../../shared/workforce/update";
 import { Avatar } from "./Avatar";
+import { Report } from "./Markdown";
 import { nameOf, useShell } from "./ui";
 
 // Which entries were opened is kept on this computer, never in the team file.
@@ -114,7 +115,7 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
           </header>
           <div className="up-body">
             {reading.problem && <p className="run-error" role="alert">{reading.run.error || "It failed."}</p>}
-            {reading.text && <div className="output">{reading.text}</div>}
+            {reading.text && <Report text={reading.text} />}
             <button type="button" className="link" onClick={() => shell.go("tasks", "log", reading.run.id)}>Open the task in Tasks<ArrowRight size={12} /></button>
           </div>
         </aside>

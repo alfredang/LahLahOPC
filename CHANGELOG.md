@@ -9,6 +9,9 @@
   switch it on for an agent. **Use another account…** signs in with a different account, which is then used for every agent.
   Reading runs; a change waits for your yes. Through a ChatGPT account an agent can only read. Connectors that only your account has
   (Microsoft 365, for example) are cards too.
+- **A report in points, with a link that opens the email.** A scheduled job's report for CEO Update is now one point for each thing: what it
+  is, when it is due, and who does what next. A point that comes from an email ends with **Email**, which opens that email in Gmail, in
+  the mailbox it is in. In the update's panel and in an execution every `https` address is a link you can press; no other kind of link opens.
 
 ## [4.22.0] — 2026-12-31
 

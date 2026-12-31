@@ -9,6 +9,7 @@ import { EXEC_STATUS, STEP_STATE, execStatus, execSteps, stepLine, type ExecStep
 import type { Run } from "../../shared/workforce/types";
 import { jobSteps, runLabel, runSaid, startedBy } from "../../shared/workforce/workflow";
 import { Avatar } from "./Avatar";
+import { Report } from "./Markdown";
 import { nameOf } from "./ui";
 
 const OUTSIDE: Partial<Record<Run["origin"], string>> = { schedule: "Schedule", webhook: "Webhook", card: "Board" };
@@ -83,7 +84,7 @@ export function ExecRow({ state, run: r, open, onToggle, time, title, sub, extra
                 <b>{said.title}</b>
                 {said.asked && <><b>Asked</b><div className="output">{said.asked}</div></>}
                 {said.detail && <div className={said.bad ? "bad" : undefined}>{said.detail}</div>}
-                {said.answered && <div className="output">{said.answered}</div>}
+                {said.answered && <Report text={said.answered} />}
                 {!said.asked && !said.detail && !said.answered && <p>No more details.</p>}
               </div>
             ) : said ? (
@@ -91,7 +92,7 @@ export function ExecRow({ state, run: r, open, onToggle, time, title, sub, extra
                 <b>{name(state.runs.find((x) => x.id === said.runId)?.memberId ?? r.memberId)} was asked</b>
                 <div className="output">{said.asked}</div>
                 <b>and answered</b>
-                {said.answered ? <div className={`output${said.bad ? " bad" : ""}`}>{said.answered}</div> : <p>Nothing yet.</p>}
+                {said.answered ? <Report text={said.answered} bad={said.bad} /> : <p>Nothing yet.</p>}
               </div>
             ) : <p className="hint">Pick a step to see what was asked and what was answered.</p>}
           </td>

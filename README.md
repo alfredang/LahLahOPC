@@ -197,6 +197,8 @@ What to know:
   your tasks are there too. Show all, opportunities, risks, schedules or tasks, search by words, and open a row for the
   whole report and a link to its task. **What it tells me**, in the job's editor, says how much of a job appears here, down
   to nothing. The sidebar counts today's entries you have not opened; that is kept on this computer only.
+  From the next version a report is one point for each thing (what, when it is due, who does what), and a point that comes from an
+  email ends with a link that opens that email in Gmail (spec section 53).
 - **CEO Notes** (under Company). A board of sticky notes in six colours: add, drag, edit in place, search, and delete
   with one Undo. "Make it a task" opens the new-task box with the note as its text. Notes are saved in the team file,
   are never put in a prompt, and no agent has a tool that reads them.

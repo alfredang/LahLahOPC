@@ -1,5 +1,6 @@
 // What a scheduled job tells the CEO (spec section 23), and the lines of a report that are for the CEO (section 39).
 import type { Schedule } from "./types";
+import { linked, SHAPE_RULE, withoutLastLink } from "./links";
 import { rightWeekdays, weekdayRule } from "./weekday";
 
 /** `execution`: nothing, not even a failure; its runs are on Agentic workflows ▸ Execution. */
@@ -28,7 +29,7 @@ const LINES_RULE = "Begin the report with what in it is for the CEO: one line fo
 /** What the app adds to the task of a job: how to report, the weekdays, and what the CEO already has from the jobs. */
 export function reportRules(job: Pick<Schedule, "tells">, told: string[], now: Date = new Date()): string {
   const t = tellingOf(job);
-  const parts = [...(t === "act" || t === "phone" ? [ACT_RULE] : []), ...(showsUpdate(t, false) ? [LINES_RULE] : [])];
+  const parts = [...(t === "act" || t === "phone" ? [ACT_RULE] : []), ...(showsUpdate(t, false) ? [LINES_RULE, SHAPE_RULE] : [])];
   if (parts.length === 0) return "";
   parts.push(weekdayRule(now));
   if (told.length > 0 && showsUpdate(t, false)) parts.push(`What the CEO already has, from this job and the others. Give none of these a \`CEO:\` line again, also not in other words, unless something about it changed since or its deadline is today.\n${told.map((x) => `- ${x}`).join("\n")}`);
@@ -39,7 +40,7 @@ export function reportRules(job: Pick<Schedule, "tells">, told: string[], now: D
 const linkless = (text: string) => text.replace(/\[([^\]\n]+)\]\([^)\s]*\)/g, "$1");
 /** A line without its Markdown marks, list mark and sources in brackets. */
 export const plainLine = (line: string) =>
-  linkless(line.replace(/\s*\(\[[^\]\n]+\]\([^)\s]*\)\)/g, "").replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "")).replace(/[*`]/g, "").replace(/^[_\s]+|[_\s]+$/g, "");
+  linkless(linked(withoutLastLink(line).replace(/\s*\(\[[^\]\n]+\]\([^)\s]*\)\)/g, "").replace(/^\s*(?:[-*•]|\d+[.)])\s+/, ""))).replace(/[*`]/g, "").replace(/^[_\s]+|[_\s]+$/g, "");
 
 /** One line; null when it is part of the report, such as a sentence that happens to start so. */
 function pointOf(line: string): Point | null {
