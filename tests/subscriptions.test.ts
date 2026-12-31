@@ -131,7 +131,7 @@ describe("spec section 15: nothing long or secret is on the command line", () =>
     expect(args.join(" ")).not.toContain(SYSTEM);
     expect(claudeArgs({ systemFile: "s", mcpFile: "m", model: "", effort: "high" })).not.toContain("--effort");
     // The token is in the file, which only the owner can read.
-    expect(JSON.parse(claudeMcpConfig("http://127.0.0.1:5000/mcp", TOKEN))).toEqual({ mcpServers: { team: { type: "http", url: "http://127.0.0.1:5000/mcp", headers: { Authorization: `Bearer ${TOKEN}` } } } });
+    expect(JSON.parse(claudeMcpConfig("http://127.0.0.1:5000/mcp", TOKEN))).toEqual({ mcpServers: { team: { type: "http", url: "http://127.0.0.1:5000/mcp", headers: { Authorization: `Bearer ${TOKEN}` }, alwaysLoad: true } } });
   });
 
   it("Codex gets the address and the name of the variable that holds the token, never the token; the prompt is its standard input", () => {

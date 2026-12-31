@@ -30,6 +30,7 @@ import { jobsNow, toldBefore } from "../shared/workforce/update";
 import { incoming } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
 import path from "node:path";
+import type { ChatFiles } from "./chatFiles";
 import { Problem, type ChatDeps, type WhatsAppLine } from "./chatApps";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
@@ -60,6 +61,8 @@ export interface HostDeps {
   whatsApp?(folder: string): WhatsAppLine;
   /** Runs agents on the owner's Claude or ChatGPT subscription. Without it such an agent runs on its model with an API key. */
   subscriptions?: SubscriptionRunner;
+  /** What is attached to the chat (spec section 57). Without it a chat has no files. */
+  chatFiles?: ChatFiles;
   appVersion: string;
   deviceName: string;
   /** Tells the window what changed. */
@@ -215,7 +218,7 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), attached: this.deps.chatFiles?.attached ?? [], channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
@@ -662,12 +665,13 @@ export class WorkforceHost {
     const text = String(input ?? "").trim();
     if (!text) return fail("Write a message first.");
     const stop = new AbortController();
+    const files = this.deps.chatFiles ? { files: this.deps.chatFiles.space(), shell: this.deps.store.device.subscriptionFullAccess } : {};
     // A team (spec section 44): one run of its lead, with the team and its structure.
     if (typeof memberId === "string" && memberId.startsWith(TEAM_MARK)) {
       const id = memberId.slice(TEAM_MARK.length), crew = crewById(this.deps.store.team, id);
       if (crew.id !== id) return fail("That team no longer exists.");
       if (!crew.lead) return fail("Add an agent to the team and switch it on before chatting with the team.");
-      const started = this.engine.start(crew.lead.id, text, "chat", { ...teamField(crew), mode: chatMode(crew.mode), signal: stop.signal });
+      const started = this.engine.start(crew.lead.id, text, "chat", { ...teamField(crew), mode: chatMode(crew.mode), signal: stop.signal, ...files });
       this.stops.set(started.runId, stop);
       void started.done.finally(() => this.stops.delete(started.runId));
       return ok(started.runId);
@@ -675,10 +679,15 @@ export class WorkforceHost {
     const member = this.deps.store.team.members.find((m) => m.id === memberId && m.kind === "agent");
     if (!member) return fail("That agent no longer exists.");
     if (!member.enabled) return fail(stoppedAgent(member.name));
-    const { runId, done: ended } = this.engine.start(member.id, text, "chat", { direct: true, signal: stop.signal });
+    const { runId, done: ended } = this.engine.start(member.id, text, "chat", { direct: true, signal: stop.signal, ...files });
     this.stops.set(runId, stop);
     void ended.finally(() => this.stops.delete(runId));
     return ok(runId);
+  }
+
+  /** Tells the window what is attached now. */
+  sendAttached() {
+    this.deps.send({ attached: this.deps.chatFiles?.attached ?? [] });
   }
 
   /** One onboarding run for an agent that is active and not already in one (spec section 29). */

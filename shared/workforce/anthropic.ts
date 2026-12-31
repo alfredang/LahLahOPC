@@ -80,7 +80,10 @@ export class AnthropicConversation implements Conversation {
   }
 
   answer(results: ToolAnswer[]): void {
-    this.messages.push({ role: "user", content: results.map((r) => ({ type: "tool_result" as const, tool_use_id: r.id, content: r.content, is_error: r.isError })) });
+    this.messages.push({ role: "user", content: results.map((r) => ({ type: "tool_result" as const, tool_use_id: r.id, is_error: r.isError, content: r.picture ? [
+      { type: "text" as const, text: r.content },
+      { type: "image" as const, source: { type: "base64" as const, media_type: r.picture.mime as "image/png" | "image/jpeg" | "image/gif" | "image/webp", data: r.picture.data } },
+    ] : r.content })) });
   }
 }
 

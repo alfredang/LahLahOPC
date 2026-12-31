@@ -1,4 +1,5 @@
 // Model providers (spec section 2): the table, the shared conversation shape, and error wording.
+import type { Picture } from "./files";
 import type { ProviderId } from "./types";
 
 export interface ProviderInfo {
@@ -26,7 +27,7 @@ export const providerInfo = (id: string): ProviderInfo | undefined => PROVIDERS.
 export interface ToolDef { name: string; description: string; schema: Record<string, unknown> }
 /** `inputError` is set when the model's arguments could not be read; the call is answered with that text. */
 export interface ToolCall { id: string; name: string; input: Record<string, unknown>; inputError?: string }
-export interface ToolAnswer { id: string; content: string; isError: boolean }
+export interface ToolAnswer { id: string; content: string; isError: boolean; /** For the model to look at (spec section 57). */ picture?: Picture }
 export type Turn =
   | { type: "tools"; text: string; calls: ToolCall[] }
   | { type: "answer"; text: string }

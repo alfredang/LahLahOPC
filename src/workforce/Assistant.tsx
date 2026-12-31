@@ -1,9 +1,10 @@
 // The AI assistant (spec section 38): a button in the top bar, and a panel at the right of the window with a chat
 // with one of the company's own agents. The chat is kept on this computer, not in the team file.
-import { Mic, Plus, Sparkles, Square, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, assistantInput, chatModels, chatTargets, emptyHint, isAssistantKey, keepTurns, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
+import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
+import type { Result, WorkforceState } from "../../shared/bridge";
+import { ASSISTANT_NAME, EMPTY_TITLE, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, assistantInput, chatModels, chatTargets, emptyHint, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
+import { ATTACH_LABEL, LOOK } from "../../shared/workforce/files";
 import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { useShell } from "./ui";
@@ -58,6 +59,35 @@ export function AssistantStrip({ onOpen }: { onOpen(): void }) {
   );
 }
 
+/** The + button and its menu (spec section 57). */
+function AttachMenu({ onPick }: { onPick(kind: "files" | "folder"): void }) {
+  const [open, setOpen] = useState(false);
+  const holder = useRef<HTMLSpanElement>(null), button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    holder.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: PointerEvent) => { if (!holder.current?.contains(e.target as Node)) setOpen(false); };
+    window.addEventListener("pointerdown", away);
+    return () => window.removeEventListener("pointerdown", away);
+  }, [open]);
+  const keys = (e: Keys) => {
+    if (!open) return;
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); button.current?.focus(); }
+    if (e.key === "Tab") setOpen(false);
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const rows = [...(holder.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    rows[(rows.indexOf(document.activeElement as HTMLElement) + 1) % rows.length]?.focus();
+  };
+  const row = (kind: "files" | "folder", label: string) => <button type="button" role="menuitem" data-attach={kind} onClick={() => { setOpen(false); onPick(kind); }}>{kind === "folder" ? <Folder size={14} /> : <FileIcon size={14} />}{label}</button>;
+  return (
+    <span className="menu-holder as-attach" ref={holder} onKeyDown={keys}>
+      <button ref={button} type="button" className="icon as-plus" data-assistant-attach aria-label={ATTACH_LABEL} title={ATTACH_LABEL} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Plus size={17} /></button>
+      {open && <span className="menu" role="menu" aria-label="Attach"><small aria-hidden="true">ATTACH</small>{row("files", "Files and photos…")}{row("folder", "Folder…")}</span>}
+    </span>
+  );
+}
+
 /**
  * The panel. It is always there, so that an answer is taken in while the panel is closed; closed, it draws nothing.
  */
@@ -101,7 +131,18 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
     if (id) localStorage.setItem(KEY.run, id); else localStorage.removeItem(KEY.run);
     setPending(id);
   };
-  const newChat = () => {
+  // What is attached stays with the chat (spec section 57).
+  const { attached } = state;
+  const [over, setOver] = useState(false);
+  const attach = async (work: Promise<Result>) => {
+    setError("");
+    const done = await work;
+    if (!done.ok) setError(done.error);
+    box.current?.focus();
+  };
+  const holdsFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
+  const newChat = (keepAttached = false) => {
+    if (!keepAttached) void window.workforce.attach.clear();
     keep([]);
     wait("");
     setError("");
@@ -112,7 +153,8 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const pick = (id: string) => {
     localStorage.setItem(KEY.agent, id);
     setPicked(id);
-    newChat();
+    // What was attached before the first word goes to the agent that is picked now.
+    newChat(turns.length === 0);
   };
   // Chat on a card or a team: the panel turns to it, unless an answer is still being made.
   const now = useRef({ busy: !!pending, id: target?.id ?? "", pick });
@@ -131,7 +173,8 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   const ended = run && run.status !== "running" ? run.id : "";
   useEffect(() => {
     if (!ended || !run) return;
-    keep([...turns, run.status === "succeeded" ? { owner: false, text: run.output.trim() || "(No answer.)" } : { owner: false, text: run.error || "The run failed.", failed: true }]);
+    const made = withFiles(run.saved);
+    keep([...turns, run.status === "succeeded" ? { owner: false, text: run.output.trim() || "(No answer.)", ...made } : { owner: false, text: run.error || "The run failed.", failed: true, ...made }]);
     wait("");
   }, [ended]);
   useEffect(() => { if (open) box.current?.focus(); }, [open]);
@@ -139,17 +182,17 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   useEffect(() => { if (open && (turns.length > 0 || pending)) end.current?.scrollIntoView({ block: "end" }); }, [open, turns.length, pending]);
 
   const send = async () => {
-    const check = sendCheck({ text, agent: !!agent, busy: !!pending || sending, consent: state.device.consent });
+    const check = sendCheck({ text, files: attached.length > 0, agent: !!agent, busy: !!pending || sending, consent: state.device.consent });
     if (check === "nothing" || !target) return;
     setError("");
     setSending(true);
     try {
       // Nothing is sent before the AI data notice is accepted: this opens it first.
       if (check === "notice" && !(await shell.consent())) return;
-      const said = text.trim();
+      const said = text.trim() || LOOK;
       const started = await window.workforce.chat(target.id, assistantInput(said, turns));
       if (!started.ok) return setError(started.error);
-      keep([...turns, { owner: true, text: said }]);
+      keep([...turns, { owner: true, text: said, ...withFiles(newlyAttached(attached, turns)) }]);
       wait(started.value);
       setText("");
     } finally {
@@ -169,7 +212,10 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
   if (!open) return null;
   const step = run?.steps.at(-1)?.title;
   return (
-    <aside id="assistant" className="assistant" aria-label={ASSISTANT_NAME} data-assistant>
+    <aside id="assistant" className={`assistant${over ? " over" : ""}`} aria-label={ASSISTANT_NAME} data-assistant
+      onDragOver={(e) => { if (!agent || !holdsFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+      onDrop={(e) => { if (!agent || !holdsFiles(e)) return; e.preventDefault(); setOver(false); void attach(window.workforce.attach.drop([...e.dataTransfer.files])); }}>
       <div className="as-head">
         {agent && <Avatar team={team} member={agent} size={24} />}
         {agents.length > 0 ? (
@@ -178,7 +224,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             {crews.length > 0 && <optgroup label="Teams">{crews.map((c) => <option key={c.id} value={teamTarget(c.id)}>{teamLabel(c)}</option>)}</optgroup>}
           </select>
         ) : <b className="as-title">{ASSISTANT_NAME}</b>}
-        <button type="button" className="btn slim" disabled={!!pending || turns.length === 0} onClick={newChat}><Plus size={12} />New chat</button>
+        <button type="button" className="btn slim" disabled={!!pending || (turns.length === 0 && attached.length === 0)} onClick={() => newChat()}><Plus size={12} />New chat</button>
         <button type="button" className="icon" aria-label="Close the AI assistant" title={`Close (${ASSISTANT_SHORTCUT})`} onClick={onClose}><X size={15} /></button>
       </div>
 
@@ -201,6 +247,13 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
                 {turns.map((t, i) => (
                   <li key={i} className={`as-turn ${t.owner ? "owner" : "agent"}`} data-turn={t.owner ? "owner" : t.failed ? "error" : "agent"}>
                     {t.owner ? t.text : t.failed ? <p className="run-error" role="alert">{t.text}</p> : <Markdown text={t.text} />}
+                    {t.files && (
+                      <span className="as-files" data-turn-files>
+                        {t.files.map((name) => (t.owner
+                          ? <span key={name} className="as-chip"><Paperclip size={12} /><span className="clip">{name}</span></span>
+                          : <button key={name} type="button" className="as-chip" data-saved={name} title={`Open ${name}`} onClick={() => void attach(window.workforce.attach.open(name))}><FileIcon size={12} /><span className="clip">{name}</span></button>))}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -216,17 +269,35 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
             <div ref={end} />
           </div>
           <form className="as-box" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            {attached.length > 0 && (
+              <ul className="as-files" aria-label="Attached to this chat" data-attached>
+                {attached.map((a) => (
+                  <li key={a.id} className="as-chip" title={a.kind === "folder" ? `${a.name} (folder)` : a.name}>
+                    {a.kind === "folder" ? <Folder size={12} /> : <FileIcon size={12} />}<span className="clip">{a.name}</span>
+                    <button type="button" aria-label={`Take ${a.name} off the chat`} title="Take off the chat" disabled={!!pending} onClick={() => void attach(window.workforce.attach.remove(a.id))}><X size={12} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
             <textarea ref={box} rows={2} aria-label={crew ? `Message to the ${crew.name} team` : `Message to ${agent.name}`} placeholder={`${crew ? teamBoxHint(crew) : `Ask ${agent.name}.`} Enter sends, Shift+Enter makes a new line.`} value={text} onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                const picture = [...e.clipboardData.files].find((f) => f.type === "image/png" || f.type === "image/jpeg");
+                // Copied text can carry a picture of itself: the words are what was meant.
+                if (!picture || e.clipboardData.types.includes("text/plain")) return;
+                e.preventDefault();
+                void attach(picture.arrayBuffer().then((bytes) => window.workforce.attach.paste(bytes)));
+              }}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 void send();
               }} />
+            <AttachMenu onPick={(kind) => void attach(window.workforce.attach.pick(kind))} />
             <select className="as-model" aria-label="Model" title={`The model ${agent.name} uses, here and in its other work`} value={agent.model.model} disabled={!!pending} onChange={(e) => void pickAgentModel(e.target.value)}>
               {chatModels(agent).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
             <button type="button" className="icon as-mic" data-assistant-mic data-voice={voice} aria-label="Speak" aria-pressed={micOn} title={micOn ? "Stop and type what you said" : "Speak into the box"} disabled={voice === "starting"} onMouseDown={(e) => e.preventDefault()} onClick={speak}><Mic size={16} /></button>
-            <button className="as-send" title="Send (Enter)" disabled={!text.trim() || !!pending || sending}>Send</button>
+            <button className="as-send" title="Send (Enter)" disabled={(!text.trim() && !attached.length) || !!pending || sending}>Send</button>
           </form>
           {said && (
             <p className="hint as-speak" role="status" data-assistant-speak>

@@ -82,7 +82,7 @@ describe("spec section 15: a run through the program", () => {
     expect(j.calls).toEqual([{ name: "board_list", input: { status: "todo" } }]);
 
     const [seen] = fake.seen();
-    expect(seen).toMatchObject({ kind: "claude", system: SYSTEM, stdin: TASK, tools: ["board_list"], hasToken: true, tokenInArgs: false, cwdEmpty: true, apiKeyInEnv: false });
+    expect(seen).toMatchObject({ kind: "claude", system: SYSTEM, stdin: TASK, tools: ["board_list"], hasToken: true, tokenInArgs: false, cwdEmpty: true, apiKeyInEnv: false, waitsForTools: true });
     const line = seen.args.join(" ");
     expect(line).not.toContain("SECRET-MEMORY-LINE");
     expect(line).not.toContain("embers");

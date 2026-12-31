@@ -44,10 +44,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.24.0
+· Windows 10 or 11, 64-bit · version 4.25.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.24.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.25.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -177,6 +177,11 @@ What to know:
   team. Pick a starter or type your own message: Enter sends, Shift+Enter makes a new line, and Stop ends a run. Each
   message is a run you can find under Tasks ▸ History; it is not an entry of CEO Update. The chat is kept on this
   computer only, and **New chat** empties it. Nothing is sent before you accept the AI data notice.
+- **Files and folders in the chat.** Press **+** at the left of the chat box and choose **Files and photos…** or
+  **Folder…**, drop them on the panel, or paste a picture. The agent, and every agent it hands work to, can then read
+  text, code, tables, PDF, Word, PowerPoint, Excel and pictures, and with a folder attached it saves its results in that
+  folder. It sees nothing else on your computer, and it asks you before it replaces a file of yours. What the agent
+  reads goes to the AI provider it works with. Up to 20 at a time, 50 MB a file; **New chat** takes them off.
 - **CEO Goal** (under CEO). Add the goals the company wants to reach, rename them, tick one as reached or remove it. A
   project names the goal it serves, and its agents are told which. Open a goal to run it as a loop with an agent you
   choose: **Goal → Evaluate and plan → Approve → Act → Review**. The agent evaluates the goal and recommends a plan, and

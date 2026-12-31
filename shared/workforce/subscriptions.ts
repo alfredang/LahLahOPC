@@ -196,8 +196,8 @@ export function claudeArgs(o: { systemFile: string; mcpFile: string; model: stri
   ];
 }
 
-/** The file `--mcp-config` names. It holds the run's token, so it is written for the owner only and removed after the run. */
-export const claudeMcpConfig = (url: string, token: string) => JSON.stringify({ mcpServers: { [MCP_NAME]: { type: "http", url, headers: { Authorization: `Bearer ${token}` } } } });
+/** The file `--mcp-config` names. It holds the run's token, so it is written for the owner only and removed after the run. `alwaysLoad`: the tools are there from the first turn. */
+export const claudeMcpConfig = (url: string, token: string) => JSON.stringify({ mcpServers: { [MCP_NAME]: { type: "http", url, alwaysLoad: true, headers: { Authorization: `Bearer ${token}` } } } });
 
 /** `codex exec` reads the prompt from standard input ("-"). The token is in the environment, under the name given here. */
 export function codexArgs(o: { url: string; folder: string; model: string; fullAccess?: boolean }): string[] {

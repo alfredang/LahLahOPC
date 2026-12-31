@@ -1,6 +1,6 @@
 // The only bridge between the sandboxed window and the main process. Each entry forwards to one named
 // channel; the window gets no ipcRenderer, no Node and no secret.
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from "electron";
 import type { PlannerBridge, WorkforceBridge } from "../shared/bridge";
 
 const version = process.argv.find((a) => a.startsWith("--lahlah-version="))?.split("=")[1] ?? "";
@@ -50,6 +50,15 @@ const workforce: WorkforceBridge = {
   askAgain: (connectorId) => ipcRenderer.invoke("wf:ask-again", connectorId),
   run: (memberId, input, scheduleId) => ipcRenderer.invoke("wf:run", memberId, input, scheduleId),
   chat: (memberId, input) => ipcRenderer.invoke("wf:chat", memberId, input),
+  attach: {
+    pick: (kind) => ipcRenderer.invoke("wf:attach-pick", kind),
+    // Only a file the person really dropped has a path here: the page cannot name one itself.
+    drop: (files) => ipcRenderer.invoke("wf:attach-drop", files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+    paste: (picture) => ipcRenderer.invoke("wf:attach-paste", picture),
+    remove: (id) => ipcRenderer.invoke("wf:attach-remove", id),
+    clear: () => ipcRenderer.invoke("wf:attach-clear"),
+    open: (name) => ipcRenderer.invoke("wf:attach-open", name),
+  },
   stopRun: (runId) => ipcRenderer.invoke("wf:stop-run", runId),
   onboard: (memberId) => ipcRenderer.invoke("wf:onboard", memberId),
   goal: (action) => ipcRenderer.invoke("wf:goal", action),

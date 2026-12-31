@@ -1,6 +1,7 @@
 // Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
 // The window never receives a secret: it only learns which secrets are set.
 import type { VoiceState } from "./workforce/assistant";
+import type { Attached } from "./workforce/files";
 import type { UpdateState } from "./appUpdate";
 import type { PlannerData } from "./types";
 import type { ChannelKind, ChannelStatus, ChannelTokens } from "./workforce/channels";
@@ -49,6 +50,8 @@ export interface WorkforceState {
   runs: Run[];
   /** Tool calls waiting for a yes, oldest first. */
   asks: Ask[];
+  /** What is attached to the chat (spec section 57). Its paths stay in the main process. */
+  attached: Attached[];
   /** How the agents' bots in chat apps are doing, by the keys of `device.channels`. */
   channels: Record<string, ChannelStatus>;
   /** Whether the Claude Code and Codex programs are on this computer and signed in (spec section 15). Nothing of the sign-in itself. */
@@ -99,6 +102,19 @@ export interface WorkforceBridge {
   run(memberId: string, input: string, scheduleId?: string): Promise<Result<string>>;
   /** A message in the AI assistant (spec section 38): starts a run of that agent with the origin `chat` and returns its id. */
   chat(memberId: string, input: string): Promise<Result<string>>;
+  /** Files and folders for the chat (spec section 57). What is attached arrives through onChange. */
+  attach: {
+    /** The system's own dialog. */
+    pick(kind: "files" | "folder"): Promise<Result>;
+    /** What was dropped on the panel. */
+    drop(files: File[]): Promise<Result>;
+    /** A picture from the clipboard. */
+    paste(picture: ArrayBuffer): Promise<Result>;
+    remove(id: string): Promise<Result>;
+    clear(): Promise<Result>;
+    /** Opens a file an agent saved, or shows it in its folder. */
+    open(name: string): Promise<Result>;
+  };
   /** Stops a running execution of a scheduled job or of the AI assistant, with everything under it. */
   stopRun(runId: string): Promise<Result>;
   /** Takes an agent through its onboarding (spec section 29). Answers with the run's id. */

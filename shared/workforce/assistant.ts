@@ -1,6 +1,7 @@
 // The AI assistant (spec section 38): a chat with one of the company's own agents, in a panel beside the pages.
 // Pure: what the panel says, what a message sends, and what is kept on the device. No React and no Electron.
 import { TURN_LIMIT, withEarlier, type Turn } from "./channels";
+import type { Attached } from "./files";
 import { loopAgents } from "./goalLoop";
 import { coordinator } from "./team";
 import { subscriptionOf } from "./subscriptions";
@@ -26,7 +27,11 @@ export const STARTERS: readonly { group: string; items: readonly string[] }[] = 
 ];
 
 /** One line of the chat: the CEO's, or the agent's. `failed` marks a run that ended with an error: its text is the error. */
-export interface ChatTurn extends Turn { failed?: true }
+export interface ChatTurn extends Turn {
+  failed?: true;
+  /** The names of what was newly attached with a message, and of the files the agents saved for an answer (spec section 57). */
+  files?: string[];
+}
 
 /** The newest 50 turns. */
 export const keepTurns = (turns: ChatTurn[]): ChatTurn[] => (turns.length > TURNS_KEPT ? turns.slice(-TURNS_KEPT) : turns);
@@ -39,24 +44,32 @@ export function assistantInput(text: string, turns: ChatTurn[]): string {
   return withEarlier(text.trim(), turns.filter((t) => !t.failed).slice(-TURN_LIMIT));
 }
 
+/** Left out when there are none. */
+export const withFiles = (files: unknown): { files?: string[] } => {
+  const names = Array.isArray(files) ? files.filter((f): f is string => typeof f === "string") : [];
+  return names.length ? { files: names } : {};
+};
+/** What was attached since the last message: the names no earlier message has. */
+export const newlyAttached = (attached: Attached[], turns: ChatTurn[]): string[] => attached.map((a) => a.name).filter((name) => !turns.some((t) => t.owner && t.files?.includes(name)));
+
 /** What is stored on the device read back: anything that is not a turn is dropped. */
 export function readTurns(raw: string | null | undefined): ChatTurn[] {
   try {
     const list: unknown = JSON.parse(raw ?? "[]");
     if (!Array.isArray(list)) return [];
     return keepTurns(list.flatMap((t): ChatTurn[] => (t && typeof t === "object" && typeof (t as ChatTurn).text === "string" && typeof (t as ChatTurn).owner === "boolean"
-      ? [{ owner: (t as ChatTurn).owner, text: (t as ChatTurn).text, ...((t as ChatTurn).failed === true ? { failed: true as const } : {}) }] : [])));
+      ? [{ owner: (t as ChatTurn).owner, text: (t as ChatTurn).text, ...((t as ChatTurn).failed === true ? { failed: true as const } : {}), ...withFiles((t as ChatTurn).files) }] : [])));
   } catch {
     return [];
   }
 }
 
 /**
- * What Enter or Send does: `nothing` with an empty box, no agent or a run still going; `notice` when the AI data notice
+ * What Enter or Send does: `nothing` with an empty box and nothing attached, no agent or a run still going; `notice` when the AI data notice
  * was not accepted, which opens the notice and starts no run; else `send`.
  */
-export function sendCheck(s: { text: string; agent: boolean; busy: boolean; consent: boolean }): "nothing" | "notice" | "send" {
-  if (!s.text.trim() || !s.agent || s.busy) return "nothing";
+export function sendCheck(s: { text: string; files?: boolean; agent: boolean; busy: boolean; consent: boolean }): "nothing" | "notice" | "send" {
+  if ((!s.text.trim() && !s.files) || !s.agent || s.busy) return "nothing";
   return s.consent ? "send" : "notice";
 }
 

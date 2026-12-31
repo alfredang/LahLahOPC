@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [4.25.0] — 2026-12-31
+
+Give an agent your files and folders in the chat.
+
+### Added
+- **A + button in the chat box.** Choose **Files and photos…** or **Folder…**, drop them on the panel, or paste a picture. The
+  agent reads text, code, tables, PDF, Word, PowerPoint, Excel and pictures. What you attach stays until you press **New chat**.
+- **The agent saves its work in your folder.** With a folder attached it can write files there, for example
+  `outputs/website/index.html`. Press a saved file under the answer to open it. It asks before it replaces a file of yours.
+- It sees only what you attach, and hidden files stay out. An agent that gets work handed over in the chat sees the same files.
+
+### Fixed
+- **Agents on a Claude subscription had no tools with an older Claude Code** (before 2.1.221): they said they could not do
+  the work, or wrote the tool calls as text. The app now has Claude Code wait for the tools before it starts.
+
 ## [4.24.0] — 2026-12-31
 
 A new chat box for the AI assistant, with a model menu.

@@ -17,7 +17,10 @@ import { readSkillFile } from "../shared/workforce/library";
 import { allowedUrl } from "../shared/workforce/team";
 import { companyLabel, profileFileName, profileFileText, readProfileFile, sampleEntry } from "../shared/workforce/companies";
 import { sampleInfo } from "../shared/workforce/templates";
+import { FileProblem, PICTURE_SIDE } from "../shared/workforce/files";
+import { ChatFiles } from "./chatFiles";
 import { Companies } from "./companies";
+import type { Fit } from "./readable";
 import type { Result } from "../shared/bridge";
 import electronUpdater from "electron-updater";
 import { PlannerStore } from "./store";
@@ -65,6 +68,9 @@ const distDir = path.resolve(here, "..", "dist");
 app.setName(NAME);
 // Tests only: keep the data out of the real settings folder.
 if (process.env.LAHLAH_OPC_USER_DATA) app.setPath("userData", process.env.LAHLAH_OPC_USER_DATA);
+/** Tests only: a window nobody sees, so a test never opens over the work of whoever uses this computer. */
+const QUIET = !app.isPackaged && process.env.LAHLAH_OPC_QUIET === "1";
+if (QUIET && process.platform === "darwin") app.setActivationPolicy("accessory");
 if (process.platform === "win32") app.setAppUserModelId("com.tertiaryinfotech.lahlahopc");
 
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -133,7 +139,13 @@ function createWindow() {
       devTools: !app.isPackaged,
     },
   });
-  win.once("ready-to-show", () => win?.show());
+  win.once("ready-to-show", () => {
+    if (!QUIET) return win?.show();
+    // Tests only: the window is there for the test, but nobody sees it and it never takes the keyboard.
+    win?.setOpacity(0);
+    win?.setIgnoreMouseEvents(true);
+    win?.showInactive();
+  });
   applyTheme();
   win.on("close", (e) => {
     // Closing the window keeps the app in the tray, so schedules, the board and webhooks keep working.
@@ -199,6 +211,19 @@ function checkReminders() {
   }
 }
 
+/** A picture for a model: at most 1568 pixels on its longer side, and small enough to send. Null when it cannot be opened. */
+const fitPicture: Fit = (bytes, mime) => {
+  let image = nativeImage.createFromBuffer(bytes);
+  if (image.isEmpty()) return null;
+  let { width, height } = image.getSize();
+  const small = Math.max(width, height) <= PICTURE_SIDE;
+  if (small && bytes.length <= 2_000_000) return { picture: { mime, data: bytes.toString("base64") }, width, height };
+  if (!small) image = image.resize(width >= height ? { width: PICTURE_SIDE, quality: "best" } : { height: PICTURE_SIDE, quality: "best" });
+  ({ width, height } = image.getSize());
+  const png = mime === "image/png" ? image.toPNG() : null;
+  return { picture: png && png.length <= 2_000_000 ? { mime: "image/png", data: png.toString("base64") } : { mime: "image/jpeg", data: image.toJPEG(85).toString("base64") }, width, height };
+};
+
 /** An IPC call is answered only for the app's own page in the app's own window. */
 function handle(channel: string, fn: (...args: any[]) => unknown) {
   ipcMain.handle(channel, (e: IpcMainInvokeEvent, ...args: unknown[]) => {
@@ -258,8 +283,10 @@ if (!app.requestSingleInstanceLock()) {
       decrypt: (bytes) => safeStorage.decryptString(bytes),
     });
     const warning = workforceStore.load();
+    const chatFiles: ChatFiles = new ChatFiles({ dir: userData, data: app.getPath("userData"), fit: fitPicture, changed: () => workforce?.sendAttached() });
     workforce = new WorkforceHost({
       store: workforceStore,
+      chatFiles,
       planner: {
         get: () => data,
         set: (next) => {
@@ -397,6 +424,30 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:run", (memberId, input, scheduleId) => wf.run(memberId, input, scheduleId));
     handle("wf:give-task", (task) => wf.giveTask(task));
     handle("wf:chat", (memberId, input) => wf.chat(memberId, input));
+    // Files and folders for the chat (spec section 57).
+    const attach = async (work: () => void | Promise<void>): Promise<Result> => {
+      try {
+        await work();
+        return { ok: true, value: undefined };
+      } catch (e) {
+        return { ok: false, error: e instanceof FileProblem ? e.message : "This could not be attached." };
+      }
+    };
+    handle("wf:attach-pick", (kind: unknown) => attach(async () => {
+      const r = await dialog.showOpenDialog(win!, kind === "folder"
+        ? { title: "Choose a folder for the chat", buttonLabel: "Attach", properties: ["openDirectory", "createDirectory"] }
+        : { title: "Choose files for the chat", buttonLabel: "Attach", properties: ["openFile", "multiSelections"] });
+      if (!r.canceled) chatFiles.add(r.filePaths);
+    }));
+    handle("wf:attach-drop", (paths: unknown) => attach(() => chatFiles.add(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string" && path.isAbsolute(p)) : [])));
+    handle("wf:attach-paste", (picture: unknown) => attach(() => { if (picture instanceof ArrayBuffer) chatFiles.paste(Buffer.from(picture)); }));
+    handle("wf:attach-remove", (id: unknown) => attach(() => chatFiles.remove(String(id))));
+    handle("wf:attach-clear", () => attach(() => chatFiles.clear()));
+    handle("wf:attach-open", (name: unknown) => attach(async () => {
+      const { file, open } = await chatFiles.saved(String(name));
+      if (!open) return shell.showItemInFolder(file);
+      if (await shell.openPath(file)) shell.showItemInFolder(file);
+    }));
     handle("wf:stop-run", (runId) => wf.stopRun(runId));
     handle("wf:onboard", (memberId) => wf.onboard(memberId));
     handle("wf:goal", (action) => wf.goal(action));

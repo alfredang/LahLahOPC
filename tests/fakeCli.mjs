@@ -69,6 +69,7 @@ fs.appendFileSync(path.join(dir, "seen.jsonl"), `${JSON.stringify({
   kind, args, stdin, system, task, url, tools, cwd: process.cwd(), cwdEmpty: fs.readdirSync(process.cwd()).length === 0,
   hasToken: token.length > 0, tokenInArgs: token.length > 0 && args.some((a) => a.includes(token)),
   apiKeyInEnv: Boolean(process.env.ANTHROPIC_API_KEY),
+  waitsForTools: process.env.MCP_CONNECTION_NONBLOCKING === "0",
 })}\n`);
 
 if (mine.hang) {

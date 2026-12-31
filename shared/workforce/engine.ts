@@ -10,6 +10,7 @@ import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
 import { isProgram } from "./program";
 import { systemPrompt } from "./prompt";
+import { FILES_MODEL_CALLS, FILE_TOOLS, FileProblem, NOTHING_ATTACHED, attachedText, fileTools, type FileSpace, type Picture } from "./files";
 import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
@@ -96,7 +97,7 @@ export interface SubscriptionJob {
   model: string;
   effort: string;
   tools: ToolDef[];
-  call(name: string, input: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
+  call(name: string, input: Record<string, unknown>): Promise<{ text: string; isError: boolean; picture?: Picture }>;
   signal?: AbortSignal;
   /** The device setting "Agents on a subscription may use the shell and edit files". The host sets it. */
   fullAccess?: boolean;
@@ -105,12 +106,14 @@ export interface SubscriptionJob {
 /** A failure with a message written for the admin. */
 export class RunFailure extends Error {}
 
-interface ToolOutcome { text: string; isError: boolean; title?: string; detail?: string }
+interface ToolOutcome { text: string; isError: boolean; title?: string; detail?: string; picture?: Picture }
 interface Tool { def: ToolDef; kind: RunStep["kind"]; run(input: Record<string, unknown>): Promise<ToolOutcome> | ToolOutcome }
 interface McpEntry { client: McpSource; tools: McpTool[] }
 /** What the runs under one top-level run share. */
 interface Tree extends Work {
   /** Who the top-level run is of. */ memberId: string; children: number; mcp: Map<string, Promise<McpEntry>>;
+  /** The top-level run. */
+  top?: Run;
   /** The owner's own words started this. Only then can its first agent save an instruction or a handbook entry. */
   fromOwner: boolean;
   /** Agents may keep a skill from this work: the owner started it, or it looks back at such work. */
@@ -126,7 +129,7 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal; /** What the CEO attached to the chat (spec section 57). Nothing in it: the agent says how to attach. */ files?: FileSpace; /** The device setting that lets an agent on a subscription use the shell itself. */ shell?: boolean }
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -208,7 +211,7 @@ export class Engine {
   start(memberId: string, input: string, origin: Origin, work: Work = {}): { runId: string; done: Promise<Run> } {
     const run = this.open(memberId, input, origin, null, work);
     const fromOwner = OWNER_ORIGINS.includes(origin);
-    const tree: Tree = { ...work, memberId, children: 0, mcp: new Map(), fromOwner, mayLearn: fromOwner, request: fromOwner ? asked(input) : "", reviews: [] };
+    const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner, mayLearn: fromOwner, request: fromOwner ? asked(input) : "", reviews: [] };
     const done = this.execute(run, 0, tree).then(() => this.announce(run)).catch(() => {}).then(() => {
       this.host.finished?.(run);
       // Looking back comes after the owner has the answer, one agent at a time.
@@ -267,7 +270,7 @@ export class Engine {
       const tools = await this.tools(run, member, team, depth, tree);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
-      const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "");
+      const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
       if (subscription) {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
@@ -281,7 +284,7 @@ export class Engine {
             if (!said && ++made > MAX_CLI_TOOL_CALLS) return { text: TOO_MANY_CALLS, isError: true };
             if (!said) toolCalls++;
             const result = await this.call(run, tools, { id: `${made}`, name, input });
-            return { text: result.content, isError: result.isError };
+            return { text: result.content, isError: result.isError, ...(result.picture ? { picture: result.picture } : {}) };
           },
           signal,
         }), stopped]);
@@ -301,6 +304,7 @@ export class Engine {
       // A turn that only says which step the job is at is not one of the calls the agent has for its work.
       let calls = 0, free = reports ? 2 * run.flow!.length : 0;
       let lastText = "";
+      const most = tree.files?.attached.length ? FILES_MODEL_CALLS : MAX_MODEL_CALLS;
       for (;;) {
         const turn = await Promise.race([conversation.next(), stopped]);
         calls++;
@@ -312,9 +316,9 @@ export class Engine {
         if (turn.text.trim()) lastText = turn.text;
         const said = reports ? turn.calls.filter((c) => c.name === STEP_TOOL).length : 0;
         if (free > 0 && said === turn.calls.length) calls--, free--;
-        if (calls >= MAX_MODEL_CALLS) {
+        if (calls >= most) {
           // The limit: no further model call, so the tools asked for in this last turn are not run either.
-          run.output = `${lastText}${lastText ? "\n\n" : ""}(stopped after ${MAX_MODEL_CALLS} steps)`;
+          run.output = `${lastText}${lastText ? "\n\n" : ""}(stopped after ${most} steps)`;
           break;
         }
         const answers: ToolAnswer[] = [];
@@ -411,11 +415,11 @@ export class Engine {
       try {
         outcome = await tool.run(call.input);
       } catch (e) {
-        outcome = err(e instanceof McpError ? e.message : `The tool failed: ${cut(String((e as Error)?.message ?? e), 300)}`);
+        outcome = err(e instanceof McpError || e instanceof FileProblem ? e.message : `The tool failed: ${cut(String((e as Error)?.message ?? e), 300)}`);
       }
     }
     this.step(run, tool?.kind ?? "tool", outcome.title ?? call.name, outcome.detail ?? `${JSON.stringify(call.input)}\n${outcome.isError ? "Error: " : "→ "}${outcome.text}`);
-    return { id: call.id, content: outcome.text, isError: outcome.isError };
+    return { id: call.id, content: outcome.text, isError: outcome.isError, ...(outcome.picture ? { picture: outcome.picture } : {}) };
   }
 
   private async tools(run: Run, member: Member, team: Team, depth: number, tree: Tree): Promise<Map<string, Tool>> {
@@ -445,6 +449,7 @@ export class Engine {
         return ok(r.message);
       });
     }
+    if (tree.files) this.fileTools(add, run, member, tree.files, tree.top ?? run);
     this.memoryTools(add, member, depth, tree);
     // The agent says where it is only when there is more than one step to be at (spec section 40).
     if ((run.flow?.length ?? 0) > 1) add(stepTool(run.flow!.length), "note", (i) => {
@@ -503,6 +508,33 @@ export class Engine {
       }
     }
     return tools;
+  }
+
+  private aboutFiles(tree: Tree, depth: number, shell: boolean): string {
+    if (!tree.files) return "";
+    if (tree.files.attached.length) return `\n\n${attachedText(tree.files.attached, shell)}`;
+    return depth === 0 && !shell ? `\n\n${NOTHING_ATTACHED}` : "";
+  }
+
+  /** files_list, file_read and file_write (spec section 57): only what the CEO attached to the chat. What was saved is kept on `top`, the run the CEO started: the chat shows it under the answer. */
+  private fileTools(add: (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => void, run: Run, member: Member, files: FileSpace, top: Run) {
+    const offered = new Set(fileTools(files.attached).map((t) => t.name));
+    if (!offered.size) return;
+    add(FILE_TOOLS.files_list, "tool", async (i) => ({ ...ok(await files.list(text(i.path))), title: text(i.path) ? `Looked in ${cut(text(i.path), 120)}` : "Looked at what is attached" }));
+    add(FILE_TOOLS.file_read, "tool", async (i) => ({ ...(await files.read(text(i.path), Number(i.from ?? 1))), isError: false, title: `Read ${cut(text(i.path), 120)}` }));
+    if (offered.has(FILE_TOOLS.file_write.name)) add(FILE_TOOLS.file_write, "tool", async (i) => {
+      if (!text(i.path)) return err("Give the file a name, such as outputs/report.md.");
+      if (typeof i.text !== "string") return err("Give the whole text of the file.");
+      const content = i.text;
+      const done = await files.write(text(i.path), content, (name) => {
+        this.step(run, "note", `Waits for your yes: replace ${name}`, "");
+        return this.host.ask({ runId: run.id, agent: member.name, connectorId: "", connector: "your files", tool: FILE_TOOLS.file_write.name, details: [{ name, value: cut(content, 8000) }], replaces: name });
+      });
+      if ("refused" in done) return err(done.refused === "no" ? SAID_NO : NO_ANSWER);
+      top.saved = [...new Set([...(top.saved ?? []), done.name])];
+      this.host.updateRun(top);
+      return { ...ok(done.text), title: `Saved ${cut(done.name, 120)}` };
+    });
   }
 
   /** remember, forget, recall, memory_read, skill_read and skill_save (spec sections 17 and 20). */

@@ -341,6 +341,8 @@ export interface Run {
   job?: string;
   /** The name that job had when the run started, for when the job is gone. */
   jobName?: string;
+  /** The files its agents saved in the folders attached to the chat, by their names there (spec section 57). */
+  saved?: string[];
   /** The steps of that job as they were when it started, and what the agent reported. Kept on the device with the run. */
   flow?: FlowState[];
   /** The id of the company goal whose loop started it (spec section 36), and the goal's name then. Kept on the device with the run. */
@@ -385,7 +387,7 @@ export interface DeviceSettings {
 }
 
 /** A tool call that may change something, waiting for the person's yes. */
-export interface Ask { id: string; /** The run that waits. */ runId: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string }
+export interface Ask { id: string; /** The run that waits. */ runId: string; agent: string; connectorId: string; connector: string; tool: string; details: { name: string; value: string }[]; at: string; /** The file it would replace (spec section 57). There is no "always" for that. */ replaces?: string }
 
 export interface DefaultModel {
   provider: ProviderId;

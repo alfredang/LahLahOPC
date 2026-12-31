@@ -1,5 +1,6 @@
 // OpenAI-compatible chat completions (spec section 2), used for OpenAI, DeepSeek, GLM, Kimi and OpenRouter.
 import { ProviderError, httpError, scrub, type Conversation, type ConversationSpec, type ProviderAccess, type ProviderInfo, type ToolAnswer, type ToolCall, type Turn } from "./providers";
+import { NO_PICTURES } from "./files";
 import { cut } from "./types";
 
 const TIMEOUT = 600_000;
@@ -38,6 +39,9 @@ export class OpenAIConversation implements Conversation {
   /** Assistant messages are kept exactly as the API returned them (unknown fields included). */
   readonly messages: Record<string, unknown>[];
   private dropReasoning = false;
+  /** The messages that carry pictures, and whether the model refused them. A tool's message can hold only text. */
+  private pictures = new Set<Record<string, unknown>>();
+  private noPictures = false;
 
   constructor(private p: ProviderInfo, private access: ProviderAccess, private spec: ConversationSpec) {
     this.messages = [{ role: "system", content: spec.system }, { role: "user", content: spec.input }];
@@ -62,6 +66,13 @@ export class OpenAIConversation implements Conversation {
     if (res.status === 400 && !this.dropReasoning && text.includes("reasoning_content")) {
       // Some providers refuse their own reasoning field when it is sent back: try once without it.
       this.dropReasoning = true;
+      res = await this.post();
+      text = await res.text();
+    }
+    if (res.status >= 400 && res.status < 500 && ![401, 403, 408, 429].includes(res.status) && this.pictures.size && !this.noPictures) {
+      // Not every model can look at a picture: ask once more without them.
+      this.noPictures = true;
+      for (const m of this.pictures) m.content = NO_PICTURES;
       res = await this.post();
       text = await res.text();
     }
@@ -99,6 +110,11 @@ export class OpenAIConversation implements Conversation {
 
   answer(results: ToolAnswer[]): void {
     for (const r of results) this.messages.push({ role: "tool", tool_call_id: r.id, content: r.content });
+    const shown = results.filter((r) => r.picture);
+    if (!shown.length) return;
+    const message = { role: "user", content: this.noPictures ? NO_PICTURES : shown.flatMap((r) => [{ type: "text", text: r.content }, { type: "image_url", image_url: { url: `data:${r.picture!.mime};base64,${r.picture!.data}` } }]) };
+    this.messages.push(message);
+    if (!this.noPictures) this.pictures.add(message);
   }
 }
 

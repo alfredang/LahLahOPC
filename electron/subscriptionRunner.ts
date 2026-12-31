@@ -57,8 +57,8 @@ export async function openTeamEndpoint(tools: ToolDef[], call: SubscriptionJob["
         return result({ tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.schema })) });
       case "tools/call": {
         const name = String(message.params?.name ?? ""), input = message.params?.arguments;
-        const outcome = await call(name, input && typeof input === "object" && !Array.isArray(input) ? input : {}).catch((e) => ({ text: `The tool failed: ${cut(String((e as Error)?.message ?? e), 300)}`, isError: true }));
-        return result({ content: [{ type: "text", text: outcome.text }], isError: outcome.isError });
+        const outcome: Awaited<ReturnType<SubscriptionJob["call"]>> = await call(name, input && typeof input === "object" && !Array.isArray(input) ? input : {}).catch((e) => ({ text: `The tool failed: ${cut(String((e as Error)?.message ?? e), 300)}`, isError: true }));
+        return result({ content: [{ type: "text", text: outcome.text }, ...(outcome.picture ? [{ type: "image", data: outcome.picture.data, mimeType: outcome.picture.mime }] : [])], isError: outcome.isError });
       }
       default:
         return { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: `Unknown method: ${cut(message.method, 80)}` } };
@@ -280,7 +280,11 @@ export class SubscriptionRunner {
         fs.writeFileSync(mcpFile, claudeMcpConfig(endpoint.url, endpoint.token), { mode: 0o600 });
         args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort, fullAccess: job.fullAccess });
         input = job.input;
+        // Claude Code before 2.1.221 starts its first turn without waiting for the team's tools, and the agent then has none.
+        extra.MCP_CONNECTION_NONBLOCKING = "0";
         extra.MCP_TOOL_TIMEOUT = String(TOOL_SECONDS * 1000);
+        // One part of a file (spec section 57) is at most 20,000 characters: Chinese can take more tokens than the usual limit.
+        extra.MAX_MCP_OUTPUT_TOKENS = "50000";
       } else {
         args = codexArgs({ url: endpoint.url, folder: place, model: job.model, fullAccess: job.fullAccess });
         input = codexInput(job.system, job.input);
