@@ -5,7 +5,7 @@ import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } f
 import { CHAT_SKILL_HINT, CHAT_SKILL_SENDS, SOURCE_HELP, chatSkillLine } from "../../shared/workforce/skillsShop";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, assistantInput, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, sameGroupChat, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
+import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, chatMessage, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, sameGroupChat, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
 import { ATTACH_LABEL, LOOK, extensionOf } from "../../shared/workforce/files";
 import { allCrews } from "../../shared/workforce/teams";
 import type { Member, Team } from "../../shared/workforce/types";
@@ -267,7 +267,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
       // Nothing is sent before the AI data notice is accepted: this opens it first.
       if (check === "notice" && !(await shell.consent())) return;
       const said = text.trim() || LOOK;
-      const started = await window.workforce.chat(target.id, assistantInput(said, turns));
+      const started = await window.workforce.chat(target.id, chatMessage(said, turns));
       if (!started.ok) return setError(started.error);
       keep([...turns, { owner: true, text: said, ...withFiles(newlyAttached(attached, turns)) }]);
       wait(started.value);

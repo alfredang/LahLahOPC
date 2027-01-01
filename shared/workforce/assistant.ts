@@ -6,6 +6,7 @@ import { loopAgents } from "./goalLoop";
 import { coordinator } from "./team";
 import { subscriptionOf } from "./subscriptions";
 import { allCrews, type Crew } from "./teams";
+import { chatSkillLine } from "./skillsShop";
 import { isReview, modelChoices, type Member, type Mode, type Run, type Team, type TeamRecord } from "./types";
 
 /** The panel's width, and the window width under which it lies over the pages. */
@@ -49,6 +50,12 @@ export function assistantInput(text: string, turns: ChatTurn[]): string {
   return withEarlier(text.trim(), turns.filter((t) => !t.failed && !t.part).slice(-TURN_LIMIT));
 }
 
+/** True when the typed line is a command the app carries out itself, without a model (spec section 71). Decided on the typed line alone. */
+export const isChatCommand = (text: string): boolean => !!chatSkillLine(text.trim());
+
+/** What Send hands over: a command goes alone, at any point of a chat; any other message goes with what was said before. */
+export const chatMessage = (text: string, turns: ChatTurn[]): string => (isChatCommand(text) ? text.trim() : assistantInput(text, turns));
+
 /** Left out when there are none. */
 export const withFiles = (files: unknown): { files?: string[] } => {
   const names = Array.isArray(files) ? files.filter((f): f is string => typeof f === "string") : [];
@@ -74,11 +81,12 @@ export function readTurns(raw: string | null | undefined): ChatTurn[] {
 
 /**
  * What Enter or Send does: `nothing` with an empty box and nothing attached, no agent or a run still going; `notice` when the AI data notice
- * was not accepted, which opens the notice and starts no run; else `send`.
+ * was not accepted, which opens the notice and starts no run; else `send`. A command of section 71 calls no model, so it
+ * is sent without the notice.
  */
 export function sendCheck(s: { text: string; files?: boolean; agent: boolean; busy: boolean; consent: boolean }): "nothing" | "notice" | "send" {
   if ((!s.text.trim() && !s.files) || !s.agent || s.busy) return "nothing";
-  return s.consent ? "send" : "notice";
+  return s.consent || isChatCommand(s.text) ? "send" : "notice";
 }
 
 /** Ctrl+J, or ⌘J on a Mac, opens and closes the panel. */
