@@ -59,7 +59,7 @@ describe("team operations", () => {
     // A sample makes projects, not lists: its tasks belong to the projects of the team (spec sections 36 and 37).
     const filled = samplePlanner(emptyData(), now, sampleInfo("kopi-kakis"), team);
     expect(filled.lists).toEqual([]);
-    expect(filled.items).toHaveLength(21);
+    expect(filled.items).toHaveLength(36);
     const project = (id?: string) => team.projects!.find((p) => p.id === id)?.name;
     expect(filled.items.slice(0, 3).map((i) => [i.title, i.kind, i.done, project(i.projectId), i.date === null ? null : new Date(i.date).toLocaleString("sv")])).toEqual([
       ["Research what office workers and students say about cold brew", "task", true, "Gula Melaka Cold Brew launch", null],
@@ -156,7 +156,7 @@ describe("team operations", () => {
       const team = apply(emptyTeam(), { type: "team.sample", sample: sample.id });
       // Goals, and projects that each serve one of them and carry memory.
       expect(team.goals).toHaveLength(3);
-      expect(team.projects).toHaveLength(sample.id === "kopi-kakis" ? 4 : 3);
+      expect(team.projects).toHaveLength(sample.id === "kopi-kakis" ? 7 : 3);
       expect(team.projects!.every((p) => team.goals!.some((g) => g.name === p.goal) && p.about && p.memory?.length)).toBe(true);
       // The ontology has the four pages a new agent is told to read, and more.
       const titles = team.ontology!.map((p) => p.title);
@@ -173,7 +173,7 @@ describe("team operations", () => {
       expect(Object.keys(team.teamMemory!).every((id) => crews.some((c) => c.id === id && c.kind === "department"))).toBe(true);
       expect(Object.keys(team.teamMemory!).length).toBeGreaterThanOrEqual(3);
       // Drama Mama has a team of its own with a lead and Kanban; Kopi Kaki Co. gives each of its three departments a structure and a lead.
-      if (sample.id === "kopi-kakis") expect(crews.map((c) => [c.name, c.kind, c.mode, c.lead?.name, c.members.length])).toEqual([["Everyone", "everyone", "hub", "Mia", 19], ["Social media marketing", "department", "hub", "Sasha", 6], ["Video production", "department", "kanban", "Paco", 6], ["Business development", "department", "a2a", "Bella", 5]]);
+      if (sample.id === "kopi-kakis") expect(crews.map((c) => [c.name, c.kind, c.mode, c.lead?.name, c.members.length])).toEqual([["Everyone", "everyone", "hub", "Mia", 19], ["Social media marketing", "department", "hub", "Sasha", 6], ["Video production", "department", "kanban", "Paco", 6], ["Business development", "department", "a2a", "Bella", 5], ["Kopi Social Team", "own", "hub", "Sasha", 6]]);
       else expect(team.teams!.map((t) => [t.mode, t.memberIds.length > 4, team.members.some((m) => m.id === t.leadId)])).toEqual([["kanban", true, true]]);
       // Six sticky notes, one of each colour (yellow is left out of the file).
       expect(team.ceoNotes!.map((n) => n.color ?? "yellow").sort()).toEqual(["blue", "green", "orange", "pink", "purple", "yellow"]);

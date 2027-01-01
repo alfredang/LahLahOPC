@@ -95,9 +95,11 @@ export function companyTeam(base: Team, model?: ModelChoice): Team {
 /** One made-up company of shared/workforce/samples.json, which the iPhone, iPad and native Mac apps also read. */
 export interface Sample {
   id: string; title: string; summary: string;
+  /** The name of the folder of files this sample brings (spec section 71): shared/workforce/sampleFiles.json has them. */
+  folder?: string;
   company: { name: string; mission: string; vision: string; revenueModel: string; about: string };
   coordinator: string;
-  members: { name: string; role: string; kind: string; department?: string; responsibilities?: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[] }[];
+  members: { name: string; role: string; kind: string; department?: string; responsibilities?: string; reportsTo: string | null; soul?: string; systemPrompt?: string; schedules?: { name: string; time: string; prompt: string }[]; memory?: string[]; skills?: string[]; connectors?: string[]; /** On the agent's allow list and switched off (spec section 56), by name. */ skillsOff?: string[]; connectorsOff?: string[] }[];
   groups?: { name: string; kind: string; members: string[] }[];
   skills: { name: string; description: string; instructions: string }[];
   connectors: { name: string; url: string }[];
@@ -161,6 +163,7 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
       soul: m.soul, systemPrompt: m.systemPrompt, model: { ...model },
       schedules: (m.schedules ?? []).map((s) => ({ ...newSchedule(), ...s, enabled: false, kind: "daily" as const })),
       skillIds: (m.skills ?? []).map((n) => idOf(skills, n)), connectorIds: (m.connectors ?? []).map((n) => idOf(connectors, n)),
+      ...(m.skillsOff?.length || m.connectorsOff?.length ? { switchedOff: { ...(m.skillsOff?.length ? { skillIds: m.skillsOff.map((n) => idOf(skills, n)) } : {}), ...(m.connectorsOff?.length ? { connectorIds: m.connectorsOff.map((n) => idOf(connectors, n)) } : {}) } } : {}),
       ...(m.memory ? { memory: m.memory.map((text) => ({ at, text })) } : {}),
     }),
   }));

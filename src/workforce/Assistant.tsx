@@ -1,10 +1,11 @@
 // The AI assistant (spec section 38): a button in the top bar, and a panel at the right of the window with a chat
 // with one of the company's own agents. The chat is kept on this computer, not in the team file.
+import { sampleInfo } from "../../shared/workforce/templates";
 import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
 import { CHAT_SKILL_HINT, CHAT_SKILL_SENDS, SOURCE_HELP, chatSkillLine } from "../../shared/workforce/skillsShop";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, assistantInput, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
+import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, assistantInput, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, sameGroupChat, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
 import { ATTACH_LABEL, LOOK, extensionOf } from "../../shared/workforce/files";
 import { allCrews } from "../../shared/workforce/teams";
 import type { Member, Team } from "../../shared/workforce/types";
@@ -63,7 +64,7 @@ export function AssistantStrip({ onOpen }: { onOpen(): void }) {
 }
 
 /** The + button and its menu (spec section 57). */
-function AttachMenu({ onPick }: { onPick(kind: "files" | "folder"): void }) {
+function AttachMenu({ onPick, sample }: { onPick(kind: "files" | "folder" | "sample"): void; /** The folder of the loaded sample company, when it has one. */ sample?: string }) {
   const [open, setOpen] = useState(false);
   const holder = useRef<HTMLSpanElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -86,7 +87,7 @@ function AttachMenu({ onPick }: { onPick(kind: "files" | "folder"): void }) {
   return (
     <span className="menu-holder as-attach" ref={holder} onKeyDown={keys}>
       <button ref={button} type="button" className="icon as-plus" data-assistant-attach aria-label={ATTACH_LABEL} title={ATTACH_LABEL} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Plus size={17} /></button>
-      {open && <span className="menu" role="menu" aria-label="Attach"><small aria-hidden="true">ATTACH</small>{row("files", "Files and photos…")}{row("folder", "Folder…")}</span>}
+      {open && <span className="menu" role="menu" aria-label="Attach"><small aria-hidden="true">ATTACH</small>{row("files", "Files and photos…")}{row("folder", "Folder…")}{sample && <button type="button" role="menuitem" data-attach="sample" title="The files of the sample company. They are made in Documents ▸ LahLah OPC when they are not there." onClick={() => { setOpen(false); onPick("sample"); }}><Folder size={14} />{`Sample folder: ${sample}`}</button>}</span>}
     </span>
   );
 }
@@ -126,6 +127,9 @@ function GroupChatDialog({ team, agents, onClose, onMade }: { team: Team; agents
   const start = async () => {
     const problem = groupChatCheck(name, ticked);
     if (problem) return setError(problem);
+    // The same group chat is there already (a sample company brings one): it is opened, not made twice.
+    const there = sameGroupChat(team.teams ?? [], name, ticked, chosen);
+    if (there) return onMade(there);
     const record = groupChat(crypto.randomUUID(), name, ticked, chosen);
     if (await attempt(window.workforce.edit({ type: "teams.save", team: record }), setError)) onMade(record.id);
   };
@@ -368,7 +372,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
                 void send();
               }} />
             {chatSkillLine(text) && <p className="hint as-skill" role="status" data-chat-skill>{chatSkillLine(text)!.source ? CHAT_SKILL_SENDS((crew?.lead ?? agent).name) : SOURCE_HELP}</p>}
-            <AttachMenu onPick={(kind) => void attach(window.workforce.attach.pick(kind))} />
+            <AttachMenu sample={sampleInfo(team.sample)?.folder} onPick={(kind) => void attach(kind === "sample" ? window.workforce.attach.sample() : window.workforce.attach.pick(kind))} />
             <select className="as-model" aria-label="Model" title={`The model ${agent.name} uses, here and in its other work`} value={agent.model.model} disabled={!!pending} onChange={(e) => void pickAgentModel(e.target.value)}>
               {chatModels(agent).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>

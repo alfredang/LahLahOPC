@@ -73,6 +73,8 @@ export interface HostDeps {
   subscriptions?: SubscriptionRunner;
   /** What is attached to the chat (spec section 57). Without it a chat has no files. */
   chatFiles?: ChatFiles;
+  /** Writes the folder a sample company brings and gives where it is; null when the sample has none (spec section 71). */
+  sampleFolder?(sample: string | undefined): string | null;
   /** Another address for the zip of a repository (spec section 59), for tests. */
   skillsApi?: string;
   /** Opens an https page in the browser of the person at this computer. */
@@ -530,6 +532,8 @@ export class WorkforceHost {
         const had = this.deps.planner.get(), items = withoutSampleItems(had, before.sample);
         const next = samplePlanner(items, Date.now(), sampleInfo(op.sample), result.team);
         if (next !== had) this.deps.planner.set(next);
+        // Its folder of files, so that it is there to attach (spec section 71). A disk that refuses is no reason to refuse the sample.
+        try { this.deps.sampleFolder?.(result.team.sample); } catch { /* The + menu makes it again and says why it cannot. */ }
         // And its finished work, but only into an empty history.
         if (!this.deps.store.runs.length) {
           for (const run of sampleRuns(result.team, sampleInfo(op.sample)).reverse()) this.deps.store.addRun(run);

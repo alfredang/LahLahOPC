@@ -1355,7 +1355,7 @@ Section 14 loads a sample company (Kopi Kaki Co., Drama Mama) in place of the te
 page, so that a learner sees what each one is for. All names in a sample are made up.
 
 - **What a sample holds**, besides its members, departments, skills and cards: three company goals; three projects
-  (Kopi Kaki Co.: four), each with a goal, a description and project memory; six pages of the Company Ontology, of which the first four are
+  (Kopi Kaki Co.: seven, section 71), each with a goal, a description and project memory; six pages of the Company Ontology, of which the first four are
   `Customers`, `Suppliers`, `Processes` and `Policies`; the CEO's memory (three standing instructions and two notes); team
   memory for its departments, under the ids `dept:<department in small letters>`; one team made by hand, of the type
   Kanban (Drama Mama), or a lead and a type for each department (Kopi Kaki Co., below); six CEO notes, one of each colour; one connector, given to two agents; switched-off scheduled jobs; and a
@@ -1391,7 +1391,8 @@ page, so that a learner sees what each one is for. All names in a sample are mad
 - `sampleRuns` returns five top-level runs, newest first, exactly one of them failed; given a history that is not
   empty, the host adds none. Drama Mama has no run under another; Kopi Kaki Co. has eight.
 - Kopi Kaki Co.'s teams, after Everyone: Social media marketing (hub, lead Sasha, 6 members), Video production (kanban,
-  lead Paco, 6), Business development (a2a, lead Bella, 5). Its three team tasks are drawn as `hub` (Sasha, with a
+  lead Paco, 6), Business development (a2a, lead Bella, 5), and the group chat Kopi Social Team (hub, lead Sasha, 6;
+  section 71). Its three team tasks are drawn as `hub` (Sasha, with a
   `delegate` run each for Rafi, Ivy, Farah, Lin and Pixel), `kanban` (Vera, origin `card`, five cards on the board:
   done, done, review, to do with Hui Min, blocked) and `a2a` (Bella, with `message` runs for Cory, Cara under Cory, and
   Poppy).
@@ -3713,3 +3714,59 @@ into the AI assistant's message box as the line skills.sh shows, and the app add
   skill Web design was not added." and no skill. Two skills found → "acme/repo has 2 skills: Web design, Copy. Send it
   again with the one you want, for example: /skill acme/repo@Web design", and nothing is asked.
 - Atlas has the imported skill "web design" switched off → after the yes it has the new text and is switched on.
+
+### What the Kopi Kaki sample holds for the labs
+The labs are: the set-up lab (Mia, part by part), Lab 2 (a website), Lab 3 (a pitch deck), Lab 4 (a social media team in
+a group chat), Lab 5 (a video) and Lab 6 (scheduled jobs). The sample of sections 30 and 37 stays as it is, and gains
+what these need. All of it is data (`samples.json`, `sampleFiles.json`), the same in both apps.
+
+- **Three more projects**, seven in all, after the four it had, each with a goal, a description and project memory:
+  - `Kopi Kaki website` (Lab 2; serves the pre-orders goal): the one-page site, `outputs/website/index.html`.
+  - `Bank pitch deck` (Lab 3; serves the flagship goal): 8 to 10 slides, `outputs/deck/kopi-kaki-pitch.pptx`.
+  - `Launch posts for three networks` (Lab 4; serves the pre-orders goal): LinkedIn, Facebook and Instagram, in
+    `outputs/social/`.
+- **Fifteen more tasks**, 33 tasks and 3 appointments in all, worded from the labs' steps: five for the website, four for
+  the deck, six for the posts. They stand after the tasks the sample had and before its appointments, none is done, and
+  each carries the sample's mark as every item does.
+- **The group chat of Lab 4 is there**: a team of the CEO's own, `Kopi Social Team`, Hub & Spoke, lead Sasha, with Rafi,
+  Lin, Farah, Ivy and Pixel. It is in the AI assistant's menu and on the Teams page from the start.
+- **New group chat… opens a group chat that is there already.** Start chat with the name of a team of the CEO's own
+  (capitals do not matter), the same agents in any order and the same lead opens that team's chat and makes no second
+  team. The same name with other agents or another lead is refused as before: "There is already a team called <name>."
+- **What a lab switches on is on the list, switched off** (section 56), so that "switch on" in a lab is one press: Mia
+  has the skill `kopi-brand-voice` and the connectors `Pre-order app` and `Social scheduler` on her list, switched off;
+  Pixel has `kopi-brand-voice`, switched off. In `samples.json` a member names them in `skillsOff` and `connectorsOff`.
+- **What a lab adds by hand is not there**, so that the step works as written: the skill `kopi-pitch-deck` (Lab 3
+  imports its folder), the skill `frontend-design` (Lab 2 adds it from skills.sh), the souls of Ivy and Pixel from the
+  lab's files (Lab 4 imports them over the ones they have), and the library skills Presentations and Research (the
+  set-up lab adds them). The sample keeps its four skills.
+- **The kopi-kaki folder, without a download.** The sample brings the labs' files: 20 files, `sampleFiles.json`, as text
+  or, for the three pictures, as base64:
+  `AGENTS.md`, `brand-guide.md`, `campaign-brief.md`, `compliance-rules.md`, `website-brief.md`,
+  `video-qa-checklist.md`, `scene-template.html`, `product-catalogue.csv`, `competitors.csv`, `customer-reviews.csv`,
+  `social-comments.csv`, `assets/kopi-kaki-logo.png`, `assets/brand-palette.png`, `assets/cold-brew-product-card.png`,
+  `mia/soul.md`, `mia/system-prompt.md`, `mia/memory.md`, `skills/kopi-pitch-deck/SKILL.md`, `souls/ivy.soul.md` and
+  `souls/pixel.soul.md`.
+  - A desktop app writes them to `Documents/LahLah OPC/kopi-kaki` when the sample is loaded. **A file that is there is
+    never replaced**, changed or not, so loading the sample again loses no work. A disk that refuses does not stop the
+    sample from loading.
+  - While a sample with a folder is loaded, the chat's + menu has a third row, **Sample folder: kopi-kaki**. It writes
+    the files that are missing and attaches the folder, with no dialog. Without such a sample the row is not there.
+  - The folder is the learner's: Clear sample data leaves it, and so does deleting the company. The labs' own outputs
+    (`outputs/website/…`) are saved in it as section 57 says.
+  - Where a lab says "pick your Desktop/kopi-kaki folder", this row does the same with the folder in Documents. A
+    learner who copied the lab's data to the Desktop can still attach that one with Folder….
+
+### Test vectors: the sample
+- Kopi Kaki Co. loads with 19 members, 7 projects, 4 skills, 2 connectors and 36 planner items (33 tasks, 3
+  appointments); the last three projects are `Kopi Kaki website`, `Bank pitch deck` and `Launch posts for three networks`.
+- Its own teams: one, `Kopi Social Team`, hub, lead Sasha, members Sasha, Rafi, Lin, Farah, Ivy, Pixel.
+- Mia: `kopi-brand-voice` and both connectors are on her list, switched off. Pixel: `kopi-brand-voice`, switched off.
+- New group chat with the name `kopi social team`, ticked Pixel, Ivy, Farah, Lin, Rafi, Sasha and the lead Sasha → the
+  team that is there. The same with the lead Rafi, or without Pixel → not that team ("There is already a team called
+  Kopi Social Team."). A name no team has → a new team.
+- The folder of `kopi-kakis` is `kopi-kaki` with 20 files, 3 of them pictures; `drama-mama` has none.
+- Written into an empty place: 20 files. Written again after `brand-guide.md` was changed and `AGENTS.md` deleted:
+  `AGENTS.md` is back, `brand-guide.md` keeps the change, nothing else is written.
+- A path in the data with `..`, a leading `/`, a `\` or a name that starts with a dot is never written.
+- No text of the sample's files names a real person or company: the file `AGENTS.md` says the data is fictional.

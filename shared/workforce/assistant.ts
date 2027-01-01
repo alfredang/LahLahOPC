@@ -170,6 +170,17 @@ export const groupChatCheck = (name: string, ticked: string[]): string | null =>
 /** The team a group chat is: those members, that lead, hub and spoke. */
 export const groupChat = (id: string, name: string, ticked: string[], chosen: string): TeamRecord => ({ id, name: name.trim(), memberIds: ticked, leadId: groupLead(ticked, chosen), mode: "hub" });
 
+/**
+ * The group chat that is there already (spec section 71): a team of the CEO's own with that name, without case, the
+ * same agents in any order and the same lead. Start chat opens it and makes no second team. Null when there is none:
+ * a team of that name with other agents is refused as before.
+ */
+export function sameGroupChat(teams: TeamRecord[], name: string, ticked: string[], chosen: string): string | null {
+  const want = name.trim().toLowerCase(), lead = groupLead(ticked, chosen), set = new Set(ticked);
+  const found = teams.find((t) => t.name.trim().toLowerCase() === want && t.memberIds.length === set.size && t.memberIds.every((id) => set.has(id)) && (t.leadId ?? t.memberIds[0]) === lead);
+  return found?.id ?? null;
+}
+
 /** The most of a hand-off answer that is shown before Show more. */
 export const BUBBLE_MAX = 600;
 export const bubbleText = (text: string, whole: boolean): { text: string; more: boolean } => (text.length > BUBBLE_MAX ? { text: whole ? text : `${text.slice(0, BUBBLE_MAX)}…`, more: true } : { text, more: false });

@@ -63,6 +63,7 @@ const workforce: WorkforceBridge = {
     // Only a file the person really dropped has a path here: the page cannot name one itself.
     drop: (files) => ipcRenderer.invoke("wf:attach-drop", files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
     paste: (picture) => ipcRenderer.invoke("wf:attach-paste", picture),
+    sample: () => ipcRenderer.invoke("wf:attach-sample"),
     remove: (id) => ipcRenderer.invoke("wf:attach-remove", id),
     clear: () => ipcRenderer.invoke("wf:attach-clear"),
     open: (name) => ipcRenderer.invoke("wf:attach-open", name),

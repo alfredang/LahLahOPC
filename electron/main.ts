@@ -6,6 +6,8 @@
 // preload.ts. Everything that touches a secret or the network happens here: model calls, MCP
 // connectors, webhooks, schedules and the Kanban dispatcher (electron/workforceHost.ts).
 // The app stays in the tray when its window is closed so that work keeps running.
+import { NO_SAMPLE_FOLDER, SAMPLE_FOLDER_HOME, sampleFolderOf } from "../shared/workforce/sampleFolder";
+import { writeSampleFolder } from "./sampleFolder";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -297,10 +299,13 @@ if (!app.requestSingleInstanceLock()) {
       if (QUIET) return noted(file);
       if (await shell.openPath(file)) shell.showItemInFolder(file);
     };
+    // Tests only: the sample folder beside the test's data, never among the documents of whoever uses this computer.
+    const sampleHome = !app.isPackaged && process.env.LAHLAH_OPC_SAMPLE_FOLDERS ? process.env.LAHLAH_OPC_SAMPLE_FOLDERS : path.join(app.getPath("documents"), SAMPLE_FOLDER_HOME);
     const chatFiles: ChatFiles = new ChatFiles({ dir: userData, data: app.getPath("userData"), fit: fitPicture, changed: () => workforce?.sendAttached(), render, speak, open: openFile });
     workforce = new WorkforceHost({
       store: workforceStore,
       chatFiles,
+      sampleFolder: (sample) => { const plan = sampleFolderOf(sample); return plan ? writeSampleFolder(sampleHome, plan) : null; },
       planner: {
         get: () => data,
         set: (next) => {
@@ -471,6 +476,12 @@ if (!app.requestSingleInstanceLock()) {
         ? { title: "Choose a folder for the chat", buttonLabel: "Attach", properties: ["openDirectory", "createDirectory"] }
         : { title: "Choose files for the chat", buttonLabel: "Attach", properties: ["openFile", "multiSelections"] });
       if (!r.canceled) chatFiles.add(r.filePaths);
+    }));
+    // The folder of the loaded sample company, made when it is not there and attached (spec section 71).
+    handle("wf:attach-sample", () => attach(() => {
+      const plan = sampleFolderOf(workforceStore!.team.sample);
+      if (!plan) throw new FileProblem(NO_SAMPLE_FOLDER);
+      chatFiles.add([writeSampleFolder(sampleHome, plan)]);
     }));
     handle("wf:attach-drop", (paths: unknown) => attach(() => chatFiles.add(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string" && path.isAbsolute(p)) : [])));
     handle("wf:attach-paste", (picture: unknown) => attach(() => { if (picture instanceof ArrayBuffer) chatFiles.paste(Buffer.from(picture)); }));

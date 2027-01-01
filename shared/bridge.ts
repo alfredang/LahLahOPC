@@ -138,6 +138,8 @@ export interface WorkforceBridge {
     drop(files: File[]): Promise<Result>;
     /** A picture from the clipboard. */
     paste(picture: ArrayBuffer): Promise<Result>;
+    /** Makes the loaded sample company's folder when it is not there, and attaches it (spec section 71). */
+    sample(): Promise<Result>;
     remove(id: string): Promise<Result>;
     clear(): Promise<Result>;
     /** Opens a file an agent saved, or shows it in its folder. */

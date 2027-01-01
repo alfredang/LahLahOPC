@@ -102,7 +102,7 @@ describe("what is stored", () => {
   });
   it("gives both sample companies their departments, and Drama Mama the one team of its own", () => {
     const names = SAMPLES.map((s) => allCrews(sampleCompany({ ...emptyTeam(), teams: [{ id: "old", name: "Old", memberIds: [], mode: "hub" }] }, s)).map((c) => `${c.name}: ${c.members.map((m) => m.name).join(", ")}`).slice(1));
-    expect(names[0]).toEqual(["Social media marketing: Sasha, Rafi, Lin, Farah, Ivy, Pixel", "Video production: Paco, Vik, Sam, Vera, Remy, Hui Min", "Business development: Bella, Cory, Poppy, Cara, Faizal"]);
+    expect(names[0]).toEqual(["Social media marketing: Sasha, Rafi, Lin, Farah, Ivy, Pixel", "Video production: Paco, Vik, Sam, Vera, Remy, Hui Min", "Business development: Bella, Cory, Poppy, Cara, Faizal", "Kopi Social Team: Sasha, Rafi, Lin, Farah, Ivy, Pixel"]);
     expect(names[1]).toEqual(["Production: Ah Huat, Ah Ming, Ah Ling, Ah Wei", "Commercial: Ah Fatt, Ah Chai, Ah Kiat, Ah Bao", "Creative: Ah Lian, Ah Beng, Ah Mei, Ah Seng", "Quality: Ah Hua, Ah Zhen, Ah An", "Episode crew: Ah Ming, Ah Ling, Ah Wei, Ah Beng, Ah Seng, Ah Zhen"]);
   });
 });

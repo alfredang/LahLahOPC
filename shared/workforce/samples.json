@@ -3,6 +3,7 @@
     "id": "kopi-kakis",
     "title": "Kopi Kaki Co.",
     "summary": "a made-up kopi startup with two baristas and three teams of AI agents",
+    "folder": "kopi-kaki",
     "company": {
       "name": "Kopi Kaki Co.",
       "mission": "To make heritage kopi an everyday joy for a new generation: Nanyang-roast coffee made with modern craft, served with the warmth of a kopitiam, and easy to order ahead in the app.",
@@ -33,6 +34,13 @@
             "time": "08:00",
             "prompt": "Give the CEO the morning brief for today.\n\n1. Read the planner: list today's appointments and every task that is due or overdue.\n2. Read the board: note each card that waits for the CEO's review or is blocked, and who has it.\n3. Pick the three priorities for today: put first what keeps the opening and the launch on 1 February 2027.\n4. Write the brief: the three priorities, what is overdue, and one decision the CEO must make today."
           }
+        ],
+        "skillsOff": [
+          "kopi-brand-voice"
+        ],
+        "connectorsOff": [
+          "Pre-order app",
+          "Social scheduler"
         ]
       },
       {
@@ -122,7 +130,10 @@
         "department": "Social media marketing",
         "reportsTo": "Sasha",
         "soul": "# Pixel\n\nI think in pictures. One idea per frame.\n\n- The cup is the hero, not the effect.\n- If a picture is made by AI, I say so on it.",
-        "systemPrompt": "You plan the pictures for Kopi Kaki Co. For each one give the idea, the layout, the text on the picture, the colours and a prompt someone can paste into an image tool. Say what must be photographed for real, and add the line \"Made with AI\" to every picture that is not a photograph."
+        "systemPrompt": "You plan the pictures for Kopi Kaki Co. For each one give the idea, the layout, the text on the picture, the colours and a prompt someone can paste into an image tool. Say what must be photographed for real, and add the line \"Made with AI\" to every picture that is not a photograph.",
+        "skillsOff": [
+          "kopi-brand-voice"
+        ]
       },
       {
         "name": "Paco",
@@ -530,6 +541,96 @@
           "days": 7
         },
         {
+          "title": "Read website-brief.md and say what will be built, for whom, and how we know it is done",
+          "kind": "task",
+          "project": "Kopi Kaki website",
+          "days": 1
+        },
+        {
+          "title": "Add the skill frontend-design from anthropics/skills on skills.sh",
+          "kind": "task",
+          "project": "Kopi Kaki website",
+          "days": 1
+        },
+        {
+          "title": "Build the one-page website and save it as outputs/website/index.html",
+          "kind": "task",
+          "project": "Kopi Kaki website",
+          "days": 2
+        },
+        {
+          "title": "Check the website on a 375 px phone: SGD 6.80, 1 February 2027, Tiong Bahru, no health or halal claim",
+          "kind": "task",
+          "project": "Kopi Kaki website",
+          "days": 2
+        },
+        {
+          "title": "Revise the website and write what changed in outputs/website/review.md",
+          "kind": "task",
+          "project": "Kopi Kaki website",
+          "days": 3
+        },
+        {
+          "title": "Import the skill kopi-pitch-deck and switch it on for Mia",
+          "kind": "task",
+          "project": "Bank pitch deck",
+          "days": 3
+        },
+        {
+          "title": "Make the pitch deck, 8 to 10 slides, and save it as outputs/deck/kopi-kaki-pitch.pptx",
+          "kind": "task",
+          "project": "Bank pitch deck",
+          "days": 4
+        },
+        {
+          "title": "Check three numbers in the deck against their files: the price, the average rating and the budget",
+          "kind": "task",
+          "project": "Bank pitch deck",
+          "days": 4
+        },
+        {
+          "title": "Revise the deck: the last slide asks for SGD 50,000 of working capital for the Tiong Bahru flagship",
+          "kind": "task",
+          "project": "Bank pitch deck",
+          "days": 5
+        },
+        {
+          "title": "Research three launch angles and what tasters liked most: outputs/social/research.md",
+          "kind": "task",
+          "project": "Launch posts for three networks",
+          "days": 5
+        },
+        {
+          "title": "Write the LinkedIn post, 120 to 180 words: outputs/social/linkedin.md",
+          "kind": "task",
+          "project": "Launch posts for three networks",
+          "days": 6
+        },
+        {
+          "title": "Write the Facebook post, 60 to 100 words: outputs/social/facebook.md",
+          "kind": "task",
+          "project": "Launch posts for three networks",
+          "days": 6
+        },
+        {
+          "title": "Write the Instagram post, 40 to 80 words with 5 to 8 hashtags: outputs/social/instagram.md",
+          "kind": "task",
+          "project": "Launch posts for three networks",
+          "days": 6
+        },
+        {
+          "title": "Draw a picture for each post and the page outputs/social/preview.html",
+          "kind": "task",
+          "project": "Launch posts for three networks",
+          "days": 7
+        },
+        {
+          "title": "Decide on each post, APPROVE, EDIT or REJECT, and write outputs/social/approval-log.md",
+          "kind": "task",
+          "project": "Launch posts for three networks",
+          "days": 8
+        },
+        {
           "title": "Tasting of the cold brew with Hui Min and Faizal",
           "kind": "appointment",
           "days": 2,
@@ -620,6 +721,37 @@
           "An office order of 20 cups or more is delivered free within one kilometre of the flagship.",
           "LinkedIn is used for corporate orders only."
         ]
+      },
+      {
+        "name": "Kopi Kaki website",
+        "goal": "Reach 2,500 app pre-orders for Gula Melaka Cold Brew by 31 January 2027",
+        "about": "A one-page website for Kopi Kaki Co. that Mia builds in a chat from website-brief.md in the kopi-kaki folder, with the skill frontend-design from skills.sh. It is one file, outputs/website/index.html, readable on a 375 px phone.",
+        "memory": [
+          "The hero shows Gula Melaka Cold Brew, SGD 6.80, from 1 February 2027.",
+          "One self-contained file: inline CSS, no outside libraries or fonts.",
+          "No health or halal claims. The footer says that Kopi Kaki Co. is a made-up company for a course.",
+          "Pre-orders open in the app on 15 January 2027."
+        ]
+      },
+      {
+        "name": "Bank pitch deck",
+        "goal": "Open the Tiong Bahru flagship on 1 February 2027",
+        "about": "The pitch deck for Friday's meeting with a bank relationship manager: 8 to 10 slides that Mia makes with the skill kopi-pitch-deck and the slides tool, saved as outputs/deck/kopi-kaki-pitch.pptx.",
+        "memory": [
+          "Every slide that shows a number names its source file in the speaker notes.",
+          "Never invent a figure, an award, a partner or a loan amount. The founder gives the ask.",
+          "Targets: 2,500 app pre-orders, 8% engagement, 40,000 video views. The campaign budget is SGD 15,000."
+        ]
+      },
+      {
+        "name": "Launch posts for three networks",
+        "goal": "Reach 2,500 app pre-orders for Gula Melaka Cold Brew by 31 January 2027",
+        "about": "One post each for LinkedIn, Facebook and Instagram for the launch on 1 February 2027, with a picture for each, made by the Kopi Social Team in a group chat and saved in outputs/social/. Nobody posts anything.",
+        "memory": [
+          "Rafi researches first; Lin, Farah and Ivy write from his research; Pixel draws the pictures.",
+          "LinkedIn: 120 to 180 words. Facebook: 60 to 100 words. Instagram: 40 to 80 words and 5 to 8 hashtags with #ShiokColdBrew.",
+          "The CEO decides on each post: APPROVE, EDIT or REJECT."
+        ]
       }
     ],
     "ontology": [
@@ -692,7 +824,21 @@
         ]
       }
     ],
-    "teams": [],
+    "teams": [
+      {
+        "name": "Kopi Social Team",
+        "mode": "hub",
+        "members": [
+          "Sasha",
+          "Rafi",
+          "Lin",
+          "Farah",
+          "Ivy",
+          "Pixel"
+        ],
+        "lead": "Sasha"
+      }
+    ],
     "departments": [
       {
         "name": "Social media marketing",
