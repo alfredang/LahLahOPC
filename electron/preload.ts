@@ -41,6 +41,7 @@ const workforce: WorkforceBridge = {
   setSecret: (name, value) => ipcRenderer.invoke("wf:secret", name, value),
   loadModels: (provider) => ipcRenderer.invoke("wf:models", provider),
   checkSubscriptions: () => ipcRenderer.invoke("wf:subscriptions"),
+  tidyNow: () => ipcRenderer.invoke("wf:tidy"),
   signInToSubscription: (kind) => ipcRenderer.invoke("wf:sub-sign-in", kind),
   signInCodeForSubscription: (code) => ipcRenderer.invoke("wf:sub-sign-in-code", code),
   cancelSignInToSubscription: () => ipcRenderer.invoke("wf:sub-sign-in-cancel"),

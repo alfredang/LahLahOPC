@@ -46,9 +46,9 @@ describe("spec section 15: the value of `runner`", () => {
   });
 
   it("the sentences for a program that is missing or signed out", () => {
-    expect(notInstalled("claude-code")).toBe("Claude Code is not installed on this computer. Install it, then press Check again in Providers ▸ AI models.");
+    expect(notInstalled("claude-code")).toBe("Claude Code is not installed on this computer. Install it, then press Check again in AI Providers.");
     expect(notSignedIn("claude-code")).toBe("Claude Code is not signed in. In a terminal, run: claude auth login");
-    expect(notInstalled("codex")).toBe("Codex is not installed on this computer. Install it, then press Check again in Providers ▸ AI models.");
+    expect(notInstalled("codex")).toBe("Codex is not installed on this computer. Install it, then press Check again in AI Providers.");
     expect(notSignedIn("codex")).toBe("Codex is not signed in. In a terminal, run: codex login");
     expect(tookTooLong("Atlas")).toBe("Atlas did not finish within 30 minutes.");
     expect(notReady("codex", { state: "ready" })).toBe("");
@@ -288,13 +288,13 @@ describe("spec section 15: the engine", () => {
   it("a phone has no such program: the agent runs on its model with an API key", async () => {
     const { team, atlas } = onSubscription("claude-code");
     const run = await new Engine(fakeHost(team, "http://127.0.0.1:9", { keys: {} })).start(atlas.id, "Hello", "task").done;
-    expect(run).toMatchObject({ status: "failed", error: "Add a Claude API key in Providers ▸ AI models." });
+    expect(run).toMatchObject({ status: "failed", error: "Add a Claude API key in AI Providers." });
   });
 
   it("a program that is missing fails the run with the one sentence, and consent is still needed", async () => {
     const { team, atlas } = onSubscription("codex");
-    const host = fakeHost(team, "http://127.0.0.1:9", { keys: {}, subscription: async () => { throw new RunFailure("Codex is not installed on this computer. Install it, then press Check again in Providers ▸ AI models."); } });
-    expect(await new Engine(host).start(atlas.id, "Hello", "task").done).toMatchObject({ status: "failed", error: "Codex is not installed on this computer. Install it, then press Check again in Providers ▸ AI models." });
+    const host = fakeHost(team, "http://127.0.0.1:9", { keys: {}, subscription: async () => { throw new RunFailure("Codex is not installed on this computer. Install it, then press Check again in AI Providers."); } });
+    expect(await new Engine(host).start(atlas.id, "Hello", "task").done).toMatchObject({ status: "failed", error: "Codex is not installed on this computer. Install it, then press Check again in AI Providers." });
     host.consented = false;
     expect((await new Engine(host).start(atlas.id, "Hello", "task").done).error).toMatch(/consent/);
   });

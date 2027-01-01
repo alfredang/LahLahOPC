@@ -1,4 +1,4 @@
-// Spec section 50: Providers ▸ AI models, the ways to power the agents and what each one still needs.
+// Spec section 50: AI Providers, the ways to power the agents and what each one still needs.
 import { describe, expect, it } from "vitest";
 import { AI_OPTIONS, aiOption, connectDefault, modelsFor, optionInUse, optionState, optionToOpen, type AiSetup } from "../shared/workforce/aiChoice";
 

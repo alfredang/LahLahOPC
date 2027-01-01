@@ -58,7 +58,7 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "onboarding", "goal"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "goal"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
@@ -66,6 +66,9 @@ export const OWNER_ORIGINS: readonly string[] = ["task", "jobnow", "chat", "tele
 /** An agent looking back at a task it finished. It is kept under that task and is not a task itself. */
 export const REVIEW = "review";
 export const isReview = (run: { origin: string }) => run.origin === REVIEW;
+/** The daily tidy of a memory (spec section 67). Like a look back it is not a task. */
+export const TIDY = "tidy";
+export const isTidy = (run: { origin: string }) => run.origin === TIDY;
 
 export type Mode = (typeof MODES)[number];
 export type CardStatus = (typeof STATUSES)[number];
@@ -124,7 +127,8 @@ export interface MemoryNote {
   keep?: true;
 }
 /** How long facts, preferences and commitments are kept, in months (0 is never), and the CEO's own rules for the memory (spec section 56). Each is left out when not set. */
-export interface MemoryRules { months?: number; text?: string }
+/** `tidy: false` switches the daily tidy off (spec section 67); it is left out when on. */
+export interface MemoryRules { months?: number; text?: string; tidy?: false }
 /** What is on an agent's allow list and switched off (spec section 56). Each list is left out when empty. */
 export interface SwitchedOff { connectorIds?: string[]; builtinTools?: BuiltinTool[]; skillIds?: string[] }
 /** The four parts of a memory. The last three are all notes. */
@@ -321,6 +325,8 @@ export interface Team {
   teamMemory?: Record<string, MemoryNote[]>;
   /** The rules for the whole company's memory. Left out of the file when none is set: 6 months. */
   memoryRules?: MemoryRules;
+  /** When the last daily tidy of the memories started (spec section 67). Left out before the first one. */
+  memoryTidiedAt?: string;
   /** Left out of the file when there are none. */
   goals?: Goal[];
   /** Newest first. Left out of the file when there are none. */

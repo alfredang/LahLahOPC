@@ -1,4 +1,4 @@
-// The theme switch in the top bar (spec section 55): it sets the same setting as Providers ▸ General ▸ Theme.
+// The theme switch in the top bar (spec section 55): it sets the same setting as Company Setting ▸ General ▸ Theme.
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Settings } from "../shared/types";

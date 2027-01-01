@@ -3,7 +3,7 @@ import { EARLIER } from "./channels";
 import { duration, seconds } from "./live";
 import { memberName } from "./team";
 import { EVERYONE, crewById } from "./teams";
-import { isReview, type Card, type Run, type RunStep, type Team } from "./types";
+import { isReview, isTidy, type Card, type Run, type RunStep, type Team } from "./types";
 
 export type LogEvent = "Started" | "Tool" | "Hand-off" | "Note" | "Finished" | "Failed";
 export type LogShow = "all" | "running" | "failed";
@@ -64,6 +64,8 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
   const tasks: Run[] = [];
   const children = new Map<string, Run[]>(), reviews = new Map<string, Run[]>();
   for (const r of [...runs].reverse()) {
+    // The daily tidy of a memory is not a task (spec section 67).
+    if (isTidy(r)) continue;
     if (!r.parentRunId || !ids.has(r.parentRunId)) tasks.push(r);
     else if (isReview(r)) reviews.set(r.parentRunId, [...(reviews.get(r.parentRunId) ?? []), r]);
     else children.set(r.parentRunId, [...(children.get(r.parentRunId) ?? []), r]);
@@ -107,7 +109,7 @@ export function executionLog(runs: Run[], { task = "", member = "", show = "all"
 }
 
 /** How many events the runs have, before any filter. */
-export const logSize = (runs: Run[]) => runs.reduce((n, r) => n + 1 + r.steps.length + (r.status === "running" ? 0 : 1), 0);
+export const logSize = (runs: Run[]) => runs.reduce((n, r) => n + (isTidy(r) ? 0 : 1 + r.steps.length + (r.status === "running" ? 0 : 1)), 0);
 
 const two = (n: number) => String(n).padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

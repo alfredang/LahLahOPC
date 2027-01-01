@@ -25,8 +25,8 @@ const run = (memberId: string, startedAt: string, tokensIn?: number, tokensOut?:
 const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).toISOString();
 
 describe("spec section 61: the groups, style and voice", () => {
-  it("has the five groups in order", () => {
-    expect(AGENT_GROUPS.map(([, title]) => title)).toEqual(["Who am I", "How I think", "My capabilities", "My channels", "My routines"]);
+  it("has the six groups in order (spec section 66)", () => {
+    expect(AGENT_GROUPS.map(([, title]) => title)).toEqual(["Profile", "AI Model", "Memory", "Tools & Skills", "Channels", "Routines"]);
   });
 
   it("has the fourteen styles", () => {

@@ -59,7 +59,7 @@ export function CeoUpdate({ state }: { state: WorkforceState }) {
   return (
     <div className={`wf up-page${reading ? " reading" : ""}`} data-ceo-update>
       <div className="up-main">
-      <p className="lede">Opportunities, risks and important schedules from your agents, and the answers to your tasks. The other runs of your jobs are under Agentic workflows ▸ Execution.</p>
+      <p className="lede">Opportunities, risks and important schedules from your agents, and the answers to your tasks. The other runs of your jobs are under Agentic Workflows ▸ Execution.</p>
       <div className="wf-bar ex-bar">
         <div className="seg" role="radiogroup" aria-label="Show">
           {SHOWS.map(([id, label]) => (

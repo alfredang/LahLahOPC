@@ -11,6 +11,7 @@ import { ThemeButton } from "./ThemeButton";
 import { when } from "./format";
 import { AREA_VIEWS, CEO_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFLOW_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
 import { groupsOf } from "../shared/workforce/team";
+import { optionInUse, optionState } from "../shared/workforce/aiChoice";
 import { versionLabel } from "./platform";
 import { CompanySwitch } from "./workforce/Companies";
 import { GiveToTeam } from "./workforce/GiveToTeam";
@@ -166,7 +167,7 @@ export function App() {
     listId: null, createdAt: Date.now(), doneAt: null, ...patch,
   });
 
-  // Tasks holds tasks only and Schedules appointments only (spec section 31): the page decides what a typed line becomes.
+  // Tasks holds tasks only and the CEO's diary appointments only (spec section 31): the page decides what a typed line becomes.
   const todo = area === "tasks" && pickedView === "todo";
   const kindHere: Kind | null = todo ? "task" : !area && ["appointments", "today", "calendar", "archive"].includes(view.type) ? "appointment" : null;
   const read = parseEntry(draft, new Date(now));
@@ -186,7 +187,7 @@ export function App() {
     setQuery("");
   };
   const openGroup = area === "human" || area === "agent" ? groupsOf(workforce.team, area).find((g) => g.id === group) : undefined;
-  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Providers" : views.find((v) => v.type === view.type)?.title ?? "";
+  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Company Setting" : views.find((v) => v.type === view.type)?.title ?? "";
   const todos = tasksFor("all", data.items, now);
   const projects = (workforce.team.projects ?? []).filter((p) => !p.archived);
   const projectName = (i: Item) => (i.kind === "task" ? taskFacts(i, workforce).project ?? "No project" : undefined);
@@ -232,11 +233,15 @@ export function App() {
     <button key={id} className="nav" aria-current={area === id && !openGroup ? "page" : undefined} onClick={() => openArea(id)}>
       <Icon size={16} />{title}{id === "tasks" && todos.length > 0 && <span className="count">{todos.length}</span>}
       {id === "goal" && waiting > 0 && <span className="count" data-goals-waiting title="Goals that wait for you: a plan to approve, a report to review, or a problem">{waiting}</span>}
+      {id === "providers" && aiTodo && <span className="tab-dot" role="img" aria-label="not connected yet" title="not connected yet" data-ai-dot />}
       {id === "update" && unread > 0 && <span className="count" data-unopened title="Today's entries you have not opened yet">{unread}</span>}
     </button>
   );
   const unread = unopenedToday(updateEntries(workforce.runs, jobsNow(workforce.team)), openedUpdates, now);
   const waiting = goalsWaiting(workforce.team.goalLoops, workforce.team.goals ?? []);
+  const aiSetup = { defaultRunner: workforce.device.defaultRunner, defaultModel: workforce.device.defaultModel, secrets: workforce.secrets, subscriptions: workforce.subscriptions };
+  const aiTodo = !optionState(optionInUse(aiSetup), aiSetup).ready;
+  const newVersion = update.status === "ready" || update.status === "available";
   const onSettings = !area && !query && view.type === "settings";
   const mac = window.planner.platform === "darwin";
   const unfolded = (name: string) => !folded.includes(`head:${name}`);
@@ -258,13 +263,9 @@ export function App() {
         <CompanySwitch name={workforce.team.company.name} onProfile={() => openArea("company")} />
         <div className="side-scroll">
         {heading("Company")}
-        {unfolded("Company") && COMPANY_VIEWS.map((v) => (
-          <Fragment key={v.id}>
-            {areaRow(v)}
-            {/* Providers is the second row of Company (spec section 36). */}
-            {v.id === "company" && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Providers</button>}
-          </Fragment>
-        ))}
+        {unfolded("Company") && COMPANY_VIEWS.map(areaRow)}
+        {/* Company Setting is the last row of Company (spec section 65). */}
+        {unfolded("Company") && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Company Setting{newVersion && <span className="tab-dot" role="img" aria-label="a new version" title="a new version" />}</button>}
         {heading("CEO")}
         {unfolded("CEO") && CEO_VIEWS.map(areaRow)}
         {/* The CEO's own diary: appointments, today and the calendar (spec section 36). */}
@@ -289,9 +290,9 @@ export function App() {
         })}
         {heading("Work")}
         {unfolded("Work") && WORK_VIEWS.map(areaRow)}
-        {heading("Schedules")}
-        {unfolded("Schedules") && SCHEDULE_VIEWS.map(areaRow)}
-        {unfolded("Schedules") && views.filter((v) => v.type === "archive").map(plannerRow)}
+        {unfolded("Work") && views.filter((v) => v.type === "archive").map(plannerRow)}
+        {heading("Routines")}
+        {unfolded("Routines") && SCHEDULE_VIEWS.map(areaRow)}
         {heading("Workflows")}
         {unfolded("Workflows") && WORKFLOW_VIEWS.map(areaRow)}
         {heading("Plugins")}

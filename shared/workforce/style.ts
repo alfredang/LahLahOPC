@@ -1,7 +1,7 @@
 // How an agent words what it says, and the voice it speaks with (spec section 61). Pure.
 
 /** The five groups of an agent's editor, in order. */
-export const AGENT_GROUPS = [["who", "Who am I"], ["think", "How I think"], ["capabilities", "My capabilities"], ["channels", "My channels"], ["routines", "My routines"]] as const;
+export const AGENT_GROUPS = [["who", "Profile"], ["think", "AI Model"], ["memory", "Memory"], ["capabilities", "Tools & Skills"], ["channels", "Channels"], ["routines", "Routines"]] as const;
 export type AgentGroup = (typeof AGENT_GROUPS)[number][0];
 
 /** Id, title and the line in the prompt. `default` has none. */

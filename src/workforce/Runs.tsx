@@ -4,12 +4,12 @@ import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { runTree } from "../../shared/workforce/live";
 import { LOOKING_BACK, allTasks, assignedTo, endOf, isPersonal, runTimes } from "../../shared/workforce/log";
-import { isReview, type Run, type RunStep } from "../../shared/workforce/types";
+import { isReview, isTidy, type Run, type RunStep } from "../../shared/workforce/types";
 import { thisComputer } from "../platform";
 import { Flow } from "./Flow";
 import { attempt, nameOf, reportProblem, useNow } from "./ui";
 
-const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", jobnow: "Run now", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", slack: "Slack", matrix: "Matrix", mattermost: "Mattermost", signal: "Signal", review: "Looking back", onboarding: "Onboarding" };
+const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", jobnow: "Run now", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", slack: "Slack", matrix: "Matrix", mattermost: "Mattermost", signal: "Signal", review: "Looking back", tidy: "Memory tidy", onboarding: "Onboarding" };
 const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
 const stepIcon = (s: RunStep) => (s.kind === "handoff" ? <ArrowRightLeft size={13} /> : s.kind === "tool" ? <Wrench size={13} /> : <StickyNote size={13} />);
 
@@ -125,7 +125,8 @@ function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState
   );
 }
 
-export const topRuns = (runs: Run[]) => runs.filter((r) => !r.parentRunId || !runs.some((p) => p.id === r.parentRunId));
+/** The daily tidy of a memory is not a task (spec section 67): it is left out, as a look back is. */
+export const topRuns = (runs: Run[]) => runs.filter((r) => !isTidy(r) && (!r.parentRunId || !runs.some((p) => p.id === r.parentRunId)));
 
 export function History({ state, onShow }: { state: WorkforceState; onShow(id: string, on: "live" | "log" | "board"): void }) {
   const [error, setError] = useState("");

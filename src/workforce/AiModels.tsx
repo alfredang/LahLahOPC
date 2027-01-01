@@ -1,4 +1,4 @@
-// Providers ▸ AI models (spec section 50): choose what powers the agents (a subscription or an API key), connect it,
+// AI Providers (spec section 50): choose what powers the agents (a subscription or an API key), connect it,
 // and pick its model. Picking a choice opens its own steps and its models; picking a model puts it in use.
 import { Check, ExternalLink, KeyRound, BadgeCheck, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

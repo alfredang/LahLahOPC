@@ -1,4 +1,4 @@
-// Agent onboarding (spec section 29), the first row of Agentic workflows: what every agent reads before it works,
+// Agent onboarding (spec section 29), the first row of Agentic Workflows: what every agent reads before it works,
 // where each agent stands, and the onboarding runs.
 import { ArrowLeft, Check, GraduationCap } from "lucide-react";
 import { Fragment, useState } from "react";

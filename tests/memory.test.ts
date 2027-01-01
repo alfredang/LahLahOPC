@@ -590,7 +590,7 @@ describe("spec section 17: the store", () => {
 describe("spec section 17: looking back", () => {
   const run = (patch: Partial<Run> = {}): Run => ({ id: "r1", memberId: "m", origin: "task", input: "Find three suppliers of oat milk", output: "Done.", status: "succeeded", error: "", startedAt: "2026-12-24T02:00:00Z", endedAt: "2026-12-24T02:00:20Z", parentRunId: null, steps: [], ...patch } as Run);
 
-  it("is worth it after guidance, 6 tools, 3 minutes or 10 tasks, and only after a task that succeeded", () => {
+  it("is worth it after guidance, 6 tools, 3 minutes or 10 tasks, and after a task that failed only for its tools", () => {
     expect(deservesReview(run(), true, 0, 1)).toBe(false);
     expect(deservesReview(run({ input: "This is too long. Make it shorter." }), true, 0, 1)).toBe(true);
     expect(deservesReview(run({ input: "This is too long. Make it shorter." }), false, 0, 1)).toBe(false); // not the owner's words
@@ -600,7 +600,9 @@ describe("spec section 17: looking back", () => {
     expect(deservesReview(run({ endedAt: "2026-12-24T02:03:00Z" }), true, 0, 1)).toBe(true);
     expect(deservesReview(run(), true, 0, 9)).toBe(false);
     expect(deservesReview(run(), true, 0, 10)).toBe(true);
-    expect(deservesReview(run({ status: "failed", input: "From now on, be brief." }), true, 9, 20)).toBe(false);
+    // A task that failed is looked back on only for its tools: 3 or more (spec section 67).
+    expect(deservesReview(run({ status: "failed", input: "From now on, be brief." }), true, 2, 20)).toBe(false);
+    expect(deservesReview(run({ status: "failed" }), true, 3, 0)).toBe(true);
     expect(REVIEWS_PER_DAY).toBe(10);
   });
 

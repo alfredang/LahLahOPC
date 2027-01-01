@@ -3,8 +3,6 @@ import { DOWNLOAD_PAGE, noUpdate, updateText, type UpdateState } from "../shared
 import type { WorkforceState } from "../shared/bridge";
 import type { PlannerData, Settings } from "../shared/types";
 import { thisComputer, tray, versionLabel } from "./platform";
-import { optionInUse, optionState } from "../shared/workforce/aiChoice";
-import { AiModels } from "./workforce/AiModels";
 import { AgentSettings, TeamFile } from "./workforce/WorkforceSettings";
 import { Toggle } from "./workforce/ui";
 
@@ -45,10 +43,10 @@ function Updates({ auto, setAuto }: { auto: boolean; setAuto(on: boolean): void 
   );
 }
 
-/** The tabs of Settings (spec section 50). The one last opened stays open until the app is closed. */
-export const SETTINGS_TABS = [["ai", "AI models"], ["agents", "Agents"], ["general", "General"], ["data", "Data"], ["about", "About"]] as const;
+/** The tabs of Company Setting (spec section 65). The one last opened stays open until the app is closed. */
+export const SETTINGS_TABS = [["agents", "Agents"], ["general", "General"], ["data", "Data"], ["about", "About"]] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
-let lastTab: SettingsTab = "ai";
+let lastTab: SettingsTab = "agents";
 
 export function SettingsView({ data, commit, workforce }: { data: PlannerData; commit(next: PlannerData, text?: string): void; workforce: WorkforceState }) {
   const [message, setMessage] = useState("");
@@ -56,10 +54,8 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
   const pick = (next: SettingsTab) => { lastTab = next; setTab(next); };
   const update = useUpdate();
   const { device } = workforce;
-  const setup = { defaultRunner: device.defaultRunner, defaultModel: device.defaultModel, secrets: workforce.secrets, subscriptions: workforce.subscriptions };
-  // A tab with something to do has a dot: no AI that works yet, or a new version.
+  // A tab with something to do has a dot: a new version.
   const todo: Partial<Record<SettingsTab, string>> = {
-    ...(optionState(optionInUse(setup), setup).ready ? {} : { ai: "not connected yet" }),
     ...(update.status === "ready" || update.status === "available" ? { about: "a new version" } : {}),
   };
   const onKey = (e: React.KeyboardEvent) => {
@@ -83,15 +79,14 @@ export function SettingsView({ data, commit, workforce }: { data: PlannerData; c
 
   return (
     <div className="settings" data-settings-tab={tab}>
-      <div className="tabs" role="tablist" aria-label="Providers" onKeyDown={onKey}>
+      <div className="tabs" role="tablist" aria-label="Company Setting" onKeyDown={onKey}>
         {SETTINGS_TABS.map(([id, name]) => (
           <button key={id} type="button" role="tab" id={`settings-${id}`} aria-selected={tab === id} aria-controls="settings-page" tabIndex={tab === id ? 0 : -1} onClick={() => pick(id)}>
             {name}{todo[id] && <span className="tab-dot" role="img" aria-label={todo[id]} title={todo[id]} />}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="settings-page" aria-labelledby={`settings-${tab}`} className={tab === "ai" ? undefined : "settings-grid"}>
-        {tab === "ai" && <AiModels state={workforce} />}
+      <div role="tabpanel" id="settings-page" aria-labelledby={`settings-${tab}`} className="settings-grid">
         {tab === "agents" && <AgentSettings state={workforce} />}
         {tab === "general" && <>
           <section>

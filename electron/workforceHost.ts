@@ -10,7 +10,8 @@ import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
 import { pruneMemory } from "../shared/workforce/memoryRules";
-import { Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
+import { TIDY_MIN, applyTidy, readTidy, tidyDue, tidyMessage, tidyNumbered, tidyOn, tidyTargets } from "../shared/workforce/memoryTidy";
+import { CONSENT_NEEDED, Engine, type EngineHost, type SubscriptionJob } from "../shared/workforce/engine";
 import { ownConnection, type Accounts } from "../shared/workforce/accounts";
 import { NOBODY_SIGNED_IN, TYPE_NAME_FIRST, accountOf, addressIn, connectionKey, ownSecret, readCheck, readMark, readSignIn, signInMark, signInTools, takesAccount, wrongAccount } from "../shared/workforce/agentAccounts";
 import { SUBSCRIPTION_KINDS, noSubscriptions, runnerOf, type SubscriptionKind, type SubscriptionStates } from "../shared/workforce/subscriptions";
@@ -23,7 +24,7 @@ import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { outsideProject, projectTakesMember, projectTakesTeam } from "../shared/workforce/project";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, clearedTeam, newCard, projectById } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, clearedTeam, memoryOf, newCard, projectById, withMemory } from "../shared/workforce/team";
 import { TEAM_MARK, chatMode } from "../shared/workforce/assistant";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
@@ -94,6 +95,8 @@ export class WorkforceHost {
   private kickTimer: NodeJS.Timeout | null = null;
   private pendingImport: { token: string; team: Team } | null = null;
   private stopped = false;
+  /** A tidy of the memories is going on (spec section 67). */
+  private tidying = false;
   private asks = new Map<string, { ask: Ask; settle(answer: "yes" | "no" | "late"): void }>();
   private programs = new Map<string, { key: string; client: ProgramClient }>();
   private signingIn: AbortController | null = null;
@@ -262,8 +265,8 @@ export class WorkforceHost {
   async start() {
     // A loop whose run was going when the app closed did not get its answer (spec section 36).
     this.recoverGoals();
-    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS), setInterval(() => this.pruneMemory(), MEMORY_CHECK_MS));
-    this.pruneMemory();
+    this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS), setInterval(() => this.lookAtMemory(), MEMORY_CHECK_MS));
+    this.lookAtMemory();
     this.channels.sync();
     void this.checkSubscriptions().catch(() => {});
     await this.restartListener();
@@ -293,7 +296,7 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), attached: this.deps.chatFiles?.attached ?? [], channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), accounts: this.deps.subscriptions?.accountsKnown ?? {}, listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), tidyLog: store.tidyLog, tidying: this.tidying, attached: this.deps.chatFiles?.attached ?? [], channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), accounts: this.deps.subscriptions?.accountsKnown ?? {}, listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
@@ -338,6 +341,63 @@ export class WorkforceHost {
       this.dispatcher.tick();
     } catch {
       // A pass that fails (a full disk) is tried again on the next one.
+    }
+  }
+
+  /** The hourly look at the memories: what is too old goes (spec section 56), and once a day they are tidied (spec section 67). */
+  private lookAtMemory() {
+    this.pruneMemory();
+    void this.tidyMemories(false).catch(() => {});
+  }
+
+  /** The owner's Tidy now. */
+  tidyNow(): Result {
+    const { store } = this.deps;
+    if (this.deps.warning) return { ok: false, error: this.deps.warning };
+    if (this.tidying) return { ok: true, value: undefined };
+    if (!store.device.runOnThisDevice) return { ok: false, error: "Agents are switched off on this computer. Turn them on in Company Setting ▸ Agents." };
+    if (!store.device.consent) return { ok: false, error: CONSENT_NEEDED };
+    void this.tidyMemories(true).catch(() => {});
+    return { ok: true, value: undefined };
+  }
+
+  /**
+   * The daily tidy (spec section 67): an agent reads each memory that is large enough and changed, and the app applies
+   * its answer. It starts only when agents run here, the owner agreed to the data notice and no agent is working; else
+   * it waits for the next look. `force` is Tidy now: every memory that is large enough, at once.
+   */
+  private async tidyMemories(force: boolean): Promise<void> {
+    const { store } = this.deps;
+    if (this.stopped || this.deps.warning || this.tidying) return;
+    const before = store.team;
+    if (!force && (!tidyOn(before) || !tidyDue(before.memoryTidiedAt, new Date()))) return;
+    if (!store.device.runOnThisDevice || !store.device.consent || (!force && this.busy())) return;
+    const targets = tidyTargets(before, force ? null : before.memoryTidiedAt);
+    const pass = iso();
+    this.tidying = true;
+    this.deps.send({ tidying: true });
+    try {
+      this.saveTeam({ ...store.team, memoryTidiedAt: pass });
+      const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      for (const target of targets) {
+        if (this.stopped) break;
+        const memory = memoryOf(store.team, target.keeper) ?? [], numbered = tidyNumbered(memory);
+        if (numbered.length < TIDY_MIN) continue;
+        const run = await this.engine.tidy(target.readerId, tidyMessage(target.label, memory, today));
+        if (this.stopped || run.status !== "succeeded") continue;
+        const plan = readTidy(run.output, numbered.length);
+        // The memory as it is now: an agent may have saved something while this one was read.
+        const current = memoryOf(store.team, target.keeper);
+        const applied = plan && current ? applyTidy(current, numbered, plan) : { memory: current ?? [], went: [], removed: 0, merged: 0 };
+        if (applied.went.length) this.saveTeam(withMemory(store.team, target.keeper, applied.memory));
+        store.addTidy({ at: iso(), pass, level: target.level, keeper: target.keeper, name: target.name, removed: applied.removed, merged: applied.merged, went: applied.went });
+        this.deps.send({ tidyLog: store.tidyLog });
+      }
+    } catch {
+      // A disk that is full, or a team file that could not be saved: tried again tomorrow.
+    } finally {
+      this.tidying = false;
+      this.deps.send({ tidying: false });
     }
   }
 

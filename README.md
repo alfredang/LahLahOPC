@@ -27,17 +27,17 @@ add to.
 - **CEO Notes**: your own board of sticky notes, which no agent reads. Turn a note into a task when it is ready.
 - **Company Ontology**: the company in pages that every agent can open.
 - **Agent onboarding**: an agent reads the company before it works and confirms what it will do. Each agent is Active or Stopped.
-- **Schedules, webhooks and a calendar**, so agents work on a timetable or when another app calls.
+- **Routines, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
   agent (A2A).
 - **Your choice of model per agent**: Claude (Haiku 5.5 by default, Opus, Sonnet, Fable), OpenAI (GPT-6.3 Astra, 6.2 Sol,
   6.1 Terra, 6 Luna), DeepSeek V4.1 Flash, and GLM, Kimi, MiniMax or OpenRouter.
-- **Set up the AI in a minute**: in **Providers ▸ AI models** choose one of nine cards (a Claude or OpenAI subscription, or an API key
+- **Set up the AI in a minute**: in **AI Providers** choose one of nine cards (a Claude or OpenAI subscription, or an API key
   of Claude, OpenAI, DeepSeek, Kimi, GLM, MiniMax or OpenRouter), connect it, and press the model you want.
 - **Or no API key at all**: an agent can work on your Claude or OpenAI (ChatGPT) subscription, through Claude Code or Codex on your
   computer ([how](#use-your-claude-or-openai-subscription)).
 - **A persona and a memory for every agent**, each a file you can export and import (`soul.md`, `instruction.md`, `memory.md`), plus an allow list of skills and tools (MCP connectors) with a switch for each.
-- **An agent's page in five groups**: Who am I, How I think, My capabilities, My channels and My routines, with 14 conversational styles and a chart of the tokens it used.
+- **An agent's page in six groups**: Profile, AI Model, Memory, Tools & Skills, Channels and Routines, with 14 conversational styles and a chart of the tokens it used.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
@@ -51,14 +51,14 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.29.0
+· Windows 10 or 11, 64-bit · version 4.30.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.29.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.30.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
-(at the foot of the side bar and in Settings ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
-The version you have is at the foot of the side bar and in Settings ▸ About.
+(at the foot of the side bar and in Company Setting ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
+The version you have is at the foot of the side bar and in Company Setting ▸ About.
 
 It is the same app on both. The version you have is at the bottom of the sidebar.
 
@@ -118,14 +118,14 @@ API keys still work, and you can mix them: one agent on a subscription, another 
 Sign in with the account that has the subscription, then open a new terminal window so the program is found. Once the program is
 installed you can also sign in from the app: **Sign in with ChatGPT** or **Sign in with Claude** on the card.
 
-**2. Check it in LahLah OPC.** Open **Providers ▸ AI models** and press the card **Claude subscription** or **OpenAI subscription**. It shows
+**2. Check it in LahLah OPC.** Open **AI Providers** and press the card **Claude subscription** or **OpenAI subscription**. It shows
 *Not installed*, *Not signed in* or *Signed in* (with the plan's name when the program gives it), with these same steps. Press
 **Check again** after you install or sign in.
 
 **3. Press the model you want.** New agents then run on it; **Use for all AI agents…** moves the agents you have. One agent can have its
 own: set **Powered by** in its editor. The cards of the org chart and the agent list say what each agent runs on.
 
-**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Settings ▸ Agents ▸
+**4. Optional: let it use the shell.** By default the program can only use the team's tools. **Company Setting ▸ Agents ▸
 Agents on a subscription may use the shell and edit files** lets it run commands and change files on this computer without asking.
 Leave it off unless you want that.
 
@@ -154,12 +154,18 @@ What to know:
   **Facts**, **Preferences** and **Commitments**, which it keeps as background. Each entry shows who saved it and why, and you can add, change and delete them in
   the agent's editor. Say "from now on…" or "remember that…" in a task or a chat and it is kept as an instruction.
   Text from a webhook, a card or a scheduled job can only become a plain note.
-- **An agent's page.** The editor has five tabs. **Who am I**: name, picture, Persona (soul.md), System prompt (instruction.md),
+- **An agent's page.** The editor has six tabs. **Profile**: name, picture, Persona (soul.md), System prompt (instruction.md),
   conversational style (Default, Helpful, Concise, Technical, Creative, Teacher, Kawaii, Catgirl, Shakespeare, Surfer, Noir, Uwu,
-  Philosopher, Hype) and voice (GPT-Live is saved with the agent; nothing speaks with it yet). **How I think**: the model, Agent
-  memory, Company memory and Project memory, Usage (tokens a day for the last 14 days, for this agent or all agents, and a pie by
-  agent, counted on this computer) and Providers. **My capabilities**: Connected tools and Skills. **My channels**: each chat
-  service, Connected or Not connected. **My routines**: the agent's schedules.
+  Philosopher, Hype) and voice (GPT-Live is saved with the agent; nothing speaks with it yet). **AI Model**: the model, the knowledge
+  base, Usage (tokens a day for the last 14 days, for this agent or all agents, and a pie by agent, counted on this computer) and
+  Providers. **Memory**: the switch Learns from its work with what the agent learnt by itself, Agent memory, Rules for this
+  memory and Project memory. The company's memory is on Company ▸ Company Memory. **Tools & Skills**: Connected tools and
+  Skills. **Channels**: each chat service, Connected or Not connected. **Routines**: the agent's schedules.
+- **A memory that stays small.** Once a day an agent reads each memory (the company's, each project's, each team's and each
+  agent's own) and takes out what is out of date, repeated or too small to matter. Instructions and kept entries are never
+  touched, and never more than half goes at once. **Company Memory ▸ Memory rules** has the switch, **Tidy now**, and
+  **What the tidy took out** for the last 30 days, each entry with **Put back**. An agent also looks back on a task that
+  failed after 3 tools or more, and saves one lesson when there is one.
 - **Allow list.** Connected tools and Skills in an agent's editor show what this agent may use, with a switch on every line. One that is
   switched off keeps its place and its account, and the agent cannot use it. **Add to the list** has everything else.
 - **Handbook.** The CEO's editor has the handbook: instructions, facts, preferences and commitments that hold for every agent. Each agent reads
@@ -183,12 +189,12 @@ What to know:
 - **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
   there after you confirm. The file holds no people, agents, tasks or keys. The whole company moves with the team file.
-- **The sidebar.** Company: Company Profile, Providers, Company Ontology and Company Memory. CEO: CEO Update, CEO Goal
-  and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, then
-  Tasks. Then Schedules (Scheduled jobs, Archive), Workflows (Agentic workflows) and
+- **The sidebar.** Company: Company Profile, Company Ontology, Company Memory, AI Providers and Company Setting. CEO: CEO Update, CEO Goal
+  and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, Tasks
+  and Archive. Then Routines (Scheduled Jobs), Workflows (Agentic Workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
-- **Theme** (the sun or moon in the top bar, or Settings ▸ General). Dark, Light or System (the same as the computer), for every company in the app. A new installation starts in Light.
+- **Theme** (the sun or moon in the top bar, or Company Setting ▸ General). Dark, Light or System (the same as the computer), for every company in the app. A new installation starts in Light.
 - **AI assistant** (the button at the right of the top bar, or Ctrl+J, ⌘J on a Mac). A panel opens at the right of the
   window and stays there while you move between pages. Choose which agent answers; it uses its tools and can ask its
   team. Pick a starter or type your own message: Enter sends, Shift+Enter makes a new line, and Stop ends a run. Each
@@ -260,8 +266,8 @@ What to know:
   baristas who are people, and three teams of AI agents that each work in another way (Social media marketing as Hub &
   Spoke, Video production as Kanban, Business development as A2A). Each team has a finished task, so **Tasks ▸ Live
   team** draws a ring, a board and a circle. Every name in them is made up, the connectors are switched off and the
-  workflows are paused. Load one from the **Sample companies** card on Company Profile (or Settings ▸ Team file).
-  **Settings ▸ Team file ▸ Clear sample data** removes the sample and leaves a new, empty team,
+  workflows are paused. Load one from the **Sample companies** card on Company Profile (or Company Setting ▸ Data).
+  **Company Setting ▸ Data ▸ Clear sample data** removes the sample and leaves a new, empty team,
   so you can try the other one; your own tasks, settings and API keys stay.
 - **Live team** (a view of Tasks). The floor is drawn the way the task ran: the org chart for Everyone, the lead in the
   middle with a spoke to each member for Hub & Spoke, a circle for A2A, and the board's columns with cards that slide
@@ -302,15 +308,15 @@ What to know:
   card; Details shows the agents connected and who can be reached there. Signal needs `signal-cli` installed on the
   computer. Services that deliver messages only to a public web address (LINE, Microsoft Teams, Google Chat, Messenger,
   WeCom, Feishu, Zalo, SMS) are not possible from a desk computer, and the page says so.
-- **Scheduled jobs** (under Schedules). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
+- **Scheduled Jobs** (under Routines). Give an agent a job to do on a timetable: every so many minutes, daily, weekly or
   cron. All jobs are on one page, as cards or as a list, where you make, edit, switch off or run one. They run while the
   app is open or in the tray.
-- **Agentic workflows** (under Workflows). Every scheduled job opens as a flowchart: its trigger, the numbered steps of
+- **Agentic Workflows** (under Workflows). Every scheduled job opens as a flowchart: its trigger, the numbered steps of
   its instructions, the decisions with the other ways it can go, and its report, with the marks of the last run. Its
   Execution tab lists that job's runs with the same steps, where a running one can be stopped.
-- **Execution of all workflows** (Agentic workflows ▸ Execution). The runs of every scheduled job in one table, newest
+- **Execution of all workflows** (Agentic Workflows ▸ Execution). The runs of every scheduled job in one table, newest
   first, with a search and filters.
-- **Agent onboarding** (built in, the first row of Agentic workflows, with its status and last executions). Each agent reads the company profile and goals, every page
+- **Agent onboarding** (built in, the first row of Agentic Workflows, with its status and last executions). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
   The page shows where each agent stands (Not onboarded, Onboarding…, Onboarded, or Pages changed when a page was
   changed after it confirmed) and its onboarding runs. The Agent page shows the same badge.

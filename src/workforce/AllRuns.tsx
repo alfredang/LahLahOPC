@@ -1,4 +1,4 @@
-// Agentic workflows ▸ Execution (spec section 39): the runs of every job and of Agent onboarding in one table, the newest first.
+// Agentic Workflows ▸ Execution (spec section 39): the runs of every job and of Agent onboarding in one table, the newest first.
 import { Search, X } from "lucide-react";
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";

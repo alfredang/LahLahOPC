@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
 import { isProgram } from "../../shared/workforce/program";
+import { learntLine } from "../../shared/workforce/memoryTidy";
 import { NO_VOICE, STYLES, VOICES, styleOf, type AgentGroup } from "../../shared/workforce/style";
 import { ceoOf, groupOf, groupsOf, memberProblem, newConnector, newKnowledge, newSchedule, newSkill, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
@@ -278,7 +279,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
                 </select>
                 {onSub
                   ? <small data-runs-on-note>{notReady(onSub.kind, state.subscriptions[onSub.kind]) || `${draft.name.trim() || "This agent"} works through ${onSub.app} on ${thisComputer}, on your ${onSub.title.toLowerCase()}: no API key is needed, and its work counts towards that plan's limits.`} On a phone it runs on the model below with an API key.</small>
-                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or OpenAI subscription instead, set it up in Providers ▸ AI models.</small>}
+                  : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or OpenAI subscription instead, set it up in AI Providers.</small>}
               </label>
               <div className="pair">
                 {!onSub && <label>Provider
@@ -367,24 +368,29 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
               </details>
             </fieldset>
 
-            <fieldset data-memory data-own hidden={away("think")}>
-              <legend>Agent memory</legend>
-              <p>What belongs to this agent alone, as in its own profile: what it remembers, and the skills it learned. What holds for every agent is in the handbook, on the CEO.</p>
+            <fieldset data-learns hidden={away("memory")}>
+              <legend>Learns from its work</legend>
               <Toggle label="Learns from its work" hint="After a task it looks back once and improves its memory and skills. That is one more model call." checked={draft.learns !== false} onChange={(on) => set({ learns: on ? undefined : false })} />
+              <p data-learnt>{learntLine(team, team.members.find((m) => m.id === member.id) ?? member)}</p>
+              {!isNew && <LearnedSkills team={team} member={member} />}
+            </fieldset>
+
+            <fieldset data-memory data-own hidden={away("memory")}>
+              <legend>Agent memory</legend>
+              <p>What belongs to this agent alone: what it remembers from its work and from what you told it.</p>
               {isNew ? <p>Save this agent first. Then it keeps its memory here between tasks, and you can add to it.</p> : (
                 <>
                   <Memory team={team} keeper={member.id} />
                   <AgentMemoryRules team={team} member={team.members.find((m) => m.id === member.id) ?? member} />
-                  <LearnedSkills team={team} member={member} />
                 </>
               )}
             </fieldset>
 
-            <div className="group" hidden={away("think")}><SharedMemory team={team} member={draft} /></div>
+            <div className="group" hidden={away("memory")}><SharedMemory team={team} member={draft} /></div>
 
             <fieldset data-knowledge hidden={away("think")}>
               <legend>Knowledge base</legend>
-              <p>Texts you give this agent to look things up in, such as a price list or a policy. It sees the titles and opens or searches a text when it needs it. Agent memory, above, is what the agent noted itself.</p>
+              <p>Texts you give this agent to look things up in, such as a price list or a policy. It sees the titles and opens or searches a text when it needs it. Agent memory, under Memory, is what the agent noted itself.</p>
               {knowledge.map((k) => (
                 <details key={k.id} className="sub" open={!k.text} data-text={k.title}>
                   <summary><b className="clip">{k.title || "New note"}</b>{" "}<small>{k.text.length.toLocaleString()} characters</small></summary>
@@ -411,7 +417,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
 
             <fieldset data-schedules hidden={away("routines")}>
               <legend>Schedules</legend>
-              <p>What this agent does on its own, and when. All of them are in one list under Schedules ▸ Scheduled jobs.</p>
+              <p>What this agent does on its own, and when. All of them are in one list under Routines ▸ Scheduled Jobs.</p>
               {draft.schedules.map((s) => (
                 <ScheduleFields key={s.id} schedule={s} team={team} onChange={(patch) => setSchedule(s.id, patch)} onRemove={() => set({ schedules: draft.schedules.filter((x) => x.id !== s.id) })} />
               ))}
@@ -443,7 +449,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
                           <input className="field" readOnly aria-label="Incoming webhook address" value={`http://127.0.0.1:${device.incoming.port}/hooks/${w.id}`} onFocus={(e) => e.target.select()} />
                           <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(`http://127.0.0.1:${device.incoming.port}/hooks/${w.id}`)}>Copy</button>
                         </span>
-                        <small>POST to it with the header “Authorization: Bearer” and the secret. {state.listener.running ? "The listener is on." : "The listener is off: turn it on in Providers ▸ Incoming webhooks."}</small>
+                        <small>POST to it with the header “Authorization: Bearer” and the secret. {state.listener.running ? "The listener is on." : "The listener is off: turn it on in Company Setting ▸ Agents."}</small>
                       </label>
                     </>
                   )}

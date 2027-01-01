@@ -1,4 +1,4 @@
-// One schedule's fields: its name, what the agent should do and when. Used by the member editor and by Scheduled jobs.
+// One schedule's fields: its name, what the agent should do and when. Used by the member editor and by Scheduled Jobs.
 import { Trash2 } from "lucide-react";
 import { nextRun, scheduleProblem } from "../../shared/workforce/schedule";
 import { TELLINGS, tellingOf } from "../../shared/workforce/telling";

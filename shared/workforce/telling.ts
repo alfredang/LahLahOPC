@@ -3,7 +3,7 @@ import type { Schedule } from "./types";
 import { linked, SHAPE_RULE, withoutLastLink } from "./links";
 import { rightWeekdays, weekdayRule } from "./weekday";
 
-/** `execution`: nothing, not even a failure; its runs are on Agentic workflows ▸ Execution. */
+/** `execution`: nothing, not even a failure; its runs are on Agentic Workflows ▸ Execution. */
 export type Telling = "everything" | "act" | "phone" | "problems" | "execution";
 export const TELLINGS: [Telling, string][] = [
   ["everything", "Everything it reports"], ["act", "Only what I must act on"], ["phone", "On my phone only, when I must act"], ["problems", "Only problems"], ["execution", "Nothing: Execution only"],

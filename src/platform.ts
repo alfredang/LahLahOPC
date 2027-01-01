@@ -9,5 +9,5 @@ export const thisComputer = mac ? "this Mac" : "this PC";
 export const secureStorage = mac ? "the Mac Keychain" : "Windows secure storage";
 /** Where the icon sits while the window is closed. */
 export const tray = mac ? "menu bar" : "tray";
-/** As shown under the sidebar and in Providers ▸ About. */
+/** As shown under the sidebar and in Company Setting ▸ About. */
 export const versionLabel = `Version ${window.planner.version} for ${systemName}`;

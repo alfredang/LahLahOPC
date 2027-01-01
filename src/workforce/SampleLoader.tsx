@@ -1,4 +1,4 @@
-// The sample companies (spec sections 14, 37 and 50): the cards on Company Profile, the button on Providers ▸ Data, and what they ask first.
+// The sample companies (spec sections 14, 37 and 50): the cards on Company Profile, the button on Company Setting ▸ Data, and what they ask first.
 import { Clapperboard, Coffee } from "lucide-react";
 import { useState } from "react";
 import type { Team } from "../../shared/workforce/types";

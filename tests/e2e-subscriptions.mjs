@@ -76,9 +76,11 @@ const finished = (id) => until(async () => {
 }, 30000);
 const thisComputer = process.platform === "darwin" ? "this Mac" : "this PC";
 
-// 1. Providers ▸ AI models: the subscription that is signed in is ready, with its models
-const settings = async (tab = "AI models") => {
-  await nav("Providers");
+// 1. AI Providers: the subscription that is signed in is ready, with its models
+/** AI Providers without a tab; else a tab of Company Setting (spec section 65). */
+const settings = async (tab) => {
+  if (!tab) return nav("AI Providers");
+  await nav("Company Setting");
   await page.locator(".settings [role=tab]").filter({ hasText: new RegExp(`^${tab}`) }).click();
 };
 const ai = page.locator("[data-ai-models]");
@@ -137,7 +139,7 @@ await nav("Agent");
 check((await page.locator('[data-member="Nova"] .clip').first().innerText()) === "Claude subscription · Claude Haiku 5.5", "and so does the list of agents");
 await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
-await dialog.getByRole("tab", { name: "How I think", exact: true }).click();
+await dialog.getByRole("tab", { name: "AI Model", exact: true }).click();
 const pick = dialog.getByLabel("Powered by");
 check((await pick.inputValue()) === "claude-code" && (await pick.locator("option").allInnerTexts()).join("|") === "API key|Claude subscription|OpenAI subscription"
   && (await dialog.getByRole("button", { name: "Load models" }).count()) === 0 && /works through Claude Code on this (Mac|PC), on your claude subscription: no API key is needed/.test(await dialog.locator("[data-runs-on-note]").innerText()),
@@ -262,7 +264,7 @@ check(failed && failed.status === "failed" && failed.error === "Codex is not sig
 await nav("Agent");
 await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
-await dialog.getByRole("tab", { name: "How I think", exact: true }).click();
+await dialog.getByRole("tab", { name: "AI Model", exact: true }).click();
 check((await dialog.locator("[data-runs-on-note]").innerText()).startsWith("Codex is not signed in. In a terminal, run: codex login") && (await dialog.getByLabel("Powered by").inputValue()) === "codex", "and the editor says why for an agent that is on it");
 await dialog.getByRole("button", { name: "Cancel" }).click();
 

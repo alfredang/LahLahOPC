@@ -9,6 +9,7 @@ import type { SkillText } from "./workforce/library";
 import type { FoundSkills } from "./workforce/skillsShop";
 import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
+import type { TidyRecord } from "./workforce/memoryTidy";
 import type { Accounts } from "./workforce/accounts";
 import type { SignInState, SubscriptionKind, SubscriptionStates } from "./workforce/subscriptions";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
@@ -62,6 +63,9 @@ export interface WorkforceState {
   signIn?: SignInState | null;
   /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). Empty until asked. */
   accounts: Accounts;
+  /** What the daily tidy of the memories took out in the last 30 days, oldest first, and whether one is going on (spec section 67). */
+  tidyLog: TidyRecord[];
+  tidying: boolean;
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
@@ -93,6 +97,8 @@ export interface WorkforceBridge {
   loadModels(provider: ProviderId): Promise<Result<string[]>>;
   /** Asks the Claude Code and Codex programs again whether they are there and signed in. */
   checkSubscriptions(): Promise<Result<SubscriptionStates>>;
+  /** Tidies every memory with 8 entries or more that may go, now (spec section 67). It settles when the tidy has started. */
+  tidyNow(): Promise<Result>;
   /** Starts the program's own sign-in; the link, code and end come with the state as `signIn`. */
   signInToSubscription(kind: SubscriptionKind): Promise<Result>;
   /** The code pasted from Claude's sign-in page. */

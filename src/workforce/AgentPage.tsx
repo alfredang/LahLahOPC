@@ -1,4 +1,4 @@
-// The read-only parts of an agent's page in five groups (spec section 61): the tabs, the shared memories, usage, providers and channels.
+// The read-only parts of an agent's page in six groups (spec sections 61 and 66): the tabs, the shared memories, usage, providers and channels.
 import { useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { CHANNELS, CHANNEL_KINDS, channelKey, isShared } from "../../shared/workforce/channels";
@@ -39,11 +39,6 @@ export function SharedMemory({ team, member }: { team: Team; member: Member }) {
   const projects = (team.projects ?? []).filter((p) => projectMembers(team, p).some((m) => m.id === member.id));
   return (
     <>
-      <fieldset data-company-memory>
-        <legend>Company memory</legend>
-        <MemorySummary memory={ceoOf(team)?.memory ?? []} newest={5} />
-        <small>Shared by every agent of the company. Change it in Company ▸ Memory.</small>
-      </fieldset>
       <fieldset data-project-memory>
         <legend>Project memory</legend>
         {projects.length === 0 && <p>Not in a project yet.</p>}
@@ -58,6 +53,8 @@ export function SharedMemory({ team, member }: { team: Team; member: Member }) {
         })}
         <small>Shared by the members of each project this agent is in.</small>
       </fieldset>
+      {/* The company's memory is not shown on an agent's page (spec section 66). */}
+      <p data-company-memory-line>The company's memory is shared by every agent. It is in Company ▸ Company Memory.</p>
     </>
   );
 }
@@ -139,7 +136,7 @@ export function Providers({ state }: { state: WorkforceState }) {
           return <li key={p.id} data-provider={p.id}><span>{p.label}<small>API key</small></span><small className={saved ? "on" : undefined}>{saved ? "Key saved" : "No key"}</small></li>;
         })}
       </ul>
-      <small>Change them in Providers ▸ AI models.</small>
+      <small>Change them in AI Providers.</small>
     </fieldset>
   );
 }

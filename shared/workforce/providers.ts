@@ -49,8 +49,8 @@ export interface ConversationSpec { model: string; effort: string; system: strin
 /** An error whose message is safe to show and store: it never contains the API key. */
 export class ProviderError extends Error {}
 
-export const KEY_HINT = "Check the API key in Providers ▸ AI models.";
-export const missingKey = (p: ProviderInfo) => `Add a ${p.label} API key in Providers ▸ AI models.`;
+export const KEY_HINT = "Check the API key in AI Providers.";
+export const missingKey = (p: ProviderInfo) => `Add a ${p.label} API key in AI Providers.`;
 
 /** "<Provider> <status>: <the API's message>", with the key hint on 401/403 and the key scrubbed out. */
 export function httpError(p: ProviderInfo, status: number, apiMessage: string, apiKey: string): ProviderError {

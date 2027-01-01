@@ -65,7 +65,7 @@ export function runsOn(m: { runner?: string; model: { provider: string; model: s
 export interface SubscriptionStatus { state: "missing" | "signedOut" | "ready"; /** "Max", "Pro"… when the program says it. */ plan?: string; /** Signed in, but with an API key and not a subscription. */ note?: string }
 export type SubscriptionStates = Record<SubscriptionKind, SubscriptionStatus>;
 export const noSubscriptions = (): SubscriptionStates => ({ "claude-code": { state: "missing" }, codex: { state: "missing" } });
-/** What a row of Providers ▸ AI models says at its right (spec section 15). */
+/** What a row of AI Providers says at its right (spec section 15). */
 export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | undefined): string {
   if (!status || status.state === "missing") return "Not installed";
   if (status.state === "signedOut") return "Not signed in";
@@ -74,7 +74,7 @@ export function statusText(kind: SubscriptionKind, status: SubscriptionStatus | 
   return kind === "codex" ? "Signed in with ChatGPT" : "Signed in";
 }
 
-export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in Providers ▸ AI models.`;
+export const notInstalled = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not installed on this computer. Install it, then press Check again in AI Providers.`;
 export const notSignedIn = (kind: SubscriptionKind) => `${SUBSCRIPTIONS[kind].app} is not signed in. In a terminal, run: ${SUBSCRIPTIONS[kind].signIn}`;
 export const TIME_LIMIT_MINUTES = 30;
 export const tookTooLong = (name: string) => `${name} did not finish within ${TIME_LIMIT_MINUTES} minutes.`;

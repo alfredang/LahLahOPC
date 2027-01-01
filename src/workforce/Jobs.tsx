@@ -1,5 +1,5 @@
-// Every agent's schedules in one list, on two pages (spec sections 27 and 36). Schedules ▸ Scheduled jobs is where a
-// job is made and timed; Workflows ▸ Agentic workflows opens each job as a flow of boxes with its executions.
+// Every agent's schedules in one list, on two pages (spec sections 27 and 36). Routines ▸ Scheduled Jobs is where a
+// job is made and timed; Workflows ▸ Agentic Workflows opens each job as a flow of boxes with its executions.
 import { ArrowLeft, CalendarClock, Clock, Pause, Pencil, Play, RefreshCw, Search, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -27,9 +27,9 @@ function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date |
 /** The first row of the list: agent onboarding (spec section 29), which is not a job with times. */
 const ONBOARDING_ROW = "onboarding";
 interface Job { agent: Member; schedule: Schedule; next: Date | null }
-/** "jobs": Schedules ▸ Scheduled jobs. "workflows": Workflows ▸ Agentic workflows. */
+/** "jobs": Routines ▸ Scheduled Jobs. "workflows": Workflows ▸ Agentic Workflows. */
 export type JobsMode = "jobs" | "workflows";
-/** The job whose workflow opens when Agentic workflows is next shown: set by "Open the workflow" on Scheduled jobs. */
+/** The job whose workflow opens when Agentic Workflows is next shown: set by "Open the workflow" on Scheduled Jobs. */
 let jobToOpen = "";
 
 export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode }) {
@@ -86,25 +86,25 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
     <div className="wf">
       <div className="wf-bar">
         {flows
-          ? <p>Agentic workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
-          : <p>Scheduled jobs: give an agent work to do at set times. Each job is an agentic workflow: its steps and executions are under Workflows.</p>}
+          ? <p>Agentic Workflows: work your agents do on a timetable. Open one to see its steps and its executions. They run while LahLah OPC is open or in the {tray}.</p>
+          : <p>Scheduled Jobs: give an agent work to do at set times. Each job is an agentic workflow: its steps and executions are under Workflows.</p>}
         {views}
         <Seg label="Show as" value={layout} options={LAYOUTS} onPick={setLayout} />
         {agents.length > 0
-          ? flows ? <button className="btn" onClick={() => shell.go("jobs")}><Clock size={13} />Scheduled jobs</button>
+          ? flows ? <button className="btn" onClick={() => shell.go("jobs")}><Clock size={13} />Scheduled Jobs</button>
             : <button className="btn primary" onClick={() => setEditing({ memberId: (coordinator(team) ?? agents[0]).id, schedule: newSchedule(), isNew: true })}>New scheduled job</button>
           : team.members.length === 0 ? <StartTeam onError={setError} /> : <button className="btn" onClick={() => shell.go("agent")}>Add an agent first</button>}
       </div>
-      {!device.runOnThisDevice && <p className="run-error" role="status">Agents are switched off on {thisComputer}, so no job starts here. Turn on “Run agents on {thisComputer}” in Providers.</p>}
+      {!device.runOnThisDevice && <p className="run-error" role="status">Agents are switched off on {thisComputer}, so no job starts here. Turn on “Run agents on {thisComputer}” in Company Setting ▸ Agents.</p>}
       {device.runOnThisDevice && !device.consent && jobs.length > 0 && (
         <div className="wf-bar"><p className="run-error" role="status">Jobs start after you agree to what agents send to your model provider.</p><button className="btn" onClick={() => void shell.consent()}>Review and agree</button></div>
       )}
       {error && <p className="run-error" role="alert">{error}</p>}
-      {jobs.length === 0 && flows && agents.length > 0 && <p className="empty">No scheduled job yet. Make one under Schedules ▸ Scheduled jobs, and it is drawn here as a workflow.</p>}
+      {jobs.length === 0 && flows && agents.length > 0 && <p className="empty">No scheduled job yet. Make one under Routines ▸ Scheduled Jobs, and it is drawn here as a workflow.</p>}
       {jobs.length === 0 && !flows && <p className="empty">No scheduled jobs yet. Try a morning brief: every day at 7:00, “List today's appointments and the three tasks that matter most.”</p>}
       {flows && jobs.length > 0 && <p className="job-summary" data-job-summary>{jobSummary(jobs.map(({ schedule: s }) => jobStatus(state.runs, s.id, s.lastRunAt).state))}</p>}
       {(jobs.length > 0 || flows) && (
-        <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label={flows ? "Agentic workflows" : "Scheduled jobs"} data-layout={layout}>
+        <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label={flows ? "Agentic Workflows" : "Scheduled Jobs"} data-layout={layout}>
           {flows && <OnboardingRow team={team} runs={state.runs} onOpen={() => { setOnRuns(false); setOpenJob(ONBOARDING_ROW); }} onRuns={() => { setOnRuns(true); setOpenJob(ONBOARDING_ROW); }} />}
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";

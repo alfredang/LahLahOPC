@@ -1,4 +1,4 @@
-// Providers ▸ AI models (spec section 50): the ways to power the agents, as one row of choices, and what each one
+// AI Providers (spec section 50): the ways to power the agents, as one row of choices, and what each one
 // still needs. Pure rules: nothing is stored or started here.
 import { providerInfo } from "./providers";
 import { SUBSCRIPTIONS, notReady, runnerOf, statusText, subscriptionOf, type RunnerKind, type SubscriptionStates } from "./subscriptions";

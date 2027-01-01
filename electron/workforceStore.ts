@@ -20,8 +20,9 @@ import { galleryItem } from "../shared/workforce/gallery";
 import { runnerOf } from "../shared/workforce/subscriptions";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
+import { keepTidyLog, type TidyRecord } from "../shared/workforce/memoryTidy";
 import { emptyTeam, keepPersonOnTop, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
-import { DIARY_MAX, defaultDevice, readDefaultModel, type DeviceSettings, type DiaryEntry, type ProviderId, type Run, type Team } from "../shared/workforce/types";
+import { DIARY_MAX, defaultDevice, isTidy, readDefaultModel, type DeviceSettings, type DiaryEntry, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
 
 export interface Cipher {
@@ -78,6 +79,9 @@ export class WorkforceStore {
   readonly channelDir: string;
   private accountsDir: string;
   private diaryDir: string;
+  private tidyFile: string;
+  /** What the daily tidy took out in the last 30 days, oldest first (spec section 67). On this device only. */
+  tidyLog: TidyRecord[] = [];
   private diaries = new Map<string, DiaryEntry[]>();
   private secrets = new Map<string, string>();
   private runsTimer: NodeJS.Timeout | null = null;
@@ -95,6 +99,7 @@ export class WorkforceStore {
     this.channelDir = path.join(dir, "channels");
     this.accountsDir = path.join(dir, "connector-accounts");
     this.diaryDir = path.join(dir, "diary");
+    this.tidyFile = path.join(dir, "memory-tidy.json");
   }
 
   /** Reads everything. Returns a warning for the admin when the team file had to be recovered. */
@@ -167,6 +172,9 @@ export class WorkforceStore {
 
     this.shareBots();
 
+    const tidied = readJson(this.tidyFile).value;
+    this.tidyLog = keepTidyLog(Array.isArray(tidied) ? (tidied as TidyRecord[]).filter((t) => t && typeof t.at === "string" && typeof t.pass === "string" && Array.isArray(t.went)) : [], Date.now());
+
     const r = readJson(this.runsFile).value;
     if (Array.isArray(r)) {
       this.runs = (r as Run[]).filter((x) => x && typeof x.id === "string" && Array.isArray(x.steps));
@@ -223,6 +231,12 @@ export class WorkforceStore {
     const cards = new Set(clean.cards.map((c) => c.id));
     if (boardCards.some((id) => !cards.has(id))) this.setDevice({ boardCards: boardCards.filter((id) => cards.has(id)) });
     this.pruneDiaries();
+  }
+
+  /** Keeps one tidy of one memory, and drops what is older than 30 days. */
+  addTidy(record: TidyRecord) {
+    this.tidyLog = keepTidyLog([...this.tidyLog, record], Date.now());
+    writeAtomic(this.tidyFile, JSON.stringify(this.tidyLog));
   }
 
   // ---- the diary: what each agent did, on this device ----
@@ -426,7 +440,8 @@ export class WorkforceStore {
 
   /** Adds finished tasks to the file of the day they ended, each once: the lines of Execution, oldest first, without keys. */
   log(tasks: Run[], runs = this.runs) {
-    const waiting = tasks.filter((r) => r.status !== "running" && !r.logged);
+    // The daily tidy of a memory is not a task: it is in no log (spec section 67).
+    const waiting = tasks.filter((r) => r.status !== "running" && !r.logged && !isTidy(r));
     if (!waiting.length) return;
     const secrets = this.secretValues();
     const name = (id: string) => memberName(this.team, id) || "A removed member";

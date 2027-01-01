@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.30.0] — 2027-01-01
+
+Routines, AI Providers and Company Setting in the sidebar, an agent's page in six groups, and a memory that is tidied every day.
+
+### Added
+- **The daily tidy.** Once a day an agent reads each memory (the company's, each project's, each team's, each agent's own)
+  and takes out what is out of date, repeated or too small to matter. A memory is read when it has 8 entries or more that
+  may go and something was saved since the last tidy. Instructions and kept entries are never touched, and a tidy never
+  takes more than half. **Company Memory ▸ Memory rules** has the switch **Tidy the memories every day**, when it last
+  ran, and **Tidy now**.
+- **What the tidy took out.** Every entry that went in the last 30 days, with the reason or the entry it was merged into,
+  and **Put back**. The list is kept on this computer.
+- **Learning from what went wrong.** An agent now looks back on a task that failed too, when it used 3 tools or more, and
+  saves one lesson for itself if there is one. A task you stopped is not looked back on.
+- **Learnt by itself.** Under the switch Learns from its work, an agent's page says how many entries and skills it saved
+  by itself.
+- **AI Providers** is a page of its own in the sidebar, with a dot on its row while the choice in use does not work.
+
+### Changed
+- **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now
+  **Company Setting**, the last row of Company, with the tabs Agents, General, Data and About. The rows are
+  **Scheduled Jobs** and **Agentic Workflows**.
+- **An agent's page has six groups**: Profile, AI Model, Memory, Tools & Skills, Channels and Routines. Memory holds
+  Learns from its work, Agent memory, Rules for this memory and Project memory. The company's memory is shown on
+  Company ▸ Company Memory only.
+- Agents are told to save only what will matter in a later task.
+- Messages that say where to go use the new names, for example "Check the API key in AI Providers."
+
 ## [4.29.0] — 2027-01-01
 
 Sign in to a ChatGPT or Claude subscription from the app, MiniMax, Providers, and Remove company.

@@ -83,6 +83,8 @@ const readMemory = (raw: unknown): MemoryNote[] =>
     return { ...n, at: str(n.at) || iso(), text: cleanNote(n.text), ...(kind === "instruction" ? { kind } : {}), ...(reason ? { why: reason } : {}), ...(who ? { by: who } : {}), ...(keep === true ? { keep } : {}) } as MemoryNote;
   }).filter((n) => n.text));
 
+/** One entry from outside, cleaned as the file's are; null when it has no text. */
+export const readNote = (raw: unknown): MemoryNote | null => readMemory([raw])[0] ?? null;
 /** A name on one line, at most 80 characters. */
 export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").trim(), 80);
 
@@ -321,6 +323,8 @@ export function readTeam(raw: unknown): Team {
     skills: rawSkills.map(readSkill),
     cards: rawCards.map(readCard),
   }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes)), readOntology(raw.ontology)), readGoalLoops(raw.goalLoops)), raw.sample), raw.memoryRules);
+  // When the last daily tidy started (spec section 67): a time, or left out.
+  if (typeof team.memoryTidiedAt !== "string" || !Number.isFinite(Date.parse(team.memoryTidiedAt))) delete team.memoryTidiedAt;
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   return tidyAccounts(team);
@@ -356,7 +360,8 @@ export function memoryOf(team: Team, keeper: Keeper): MemoryNote[] | null {
   if ("project" in keeper) { const p = projectById(team, keeper.project); return p ? p.memory ?? [] : null; }
   return keeper.team ? team.teamMemory?.[teamKey(team, keeper.team)] ?? [] : null;
 }
-function withMemory(team: Team, keeper: Keeper, memory: MemoryNote[]): Team {
+/** Puts a whole memory in the place of a keeper's. */
+export function withMemory(team: Team, keeper: Keeper, memory: MemoryNote[]): Team {
   if (typeof keeper === "string") return { ...team, members: team.members.map((m) => (m.id === keeper ? tidyMember({ ...m, memory }) : m)) };
   if ("project" in keeper) return withLevels(team, (team.projects ?? []).map((p) => (p.id === keeper.project ? { ...p, memory } : p)), team.teamMemory ?? {});
   return withLevels(team, team.projects ?? [], { ...team.teamMemory, [teamKey(team, keeper.team)]: memory });

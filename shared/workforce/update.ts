@@ -53,7 +53,7 @@ export function updateEntries(runs: Run[], jobNow: (jobId: string) => JobNow | u
   const ids = new Set(runs.map((r) => r.id));
   const entries: UpdateEntry[] = [];
   for (const run of runs) {
-    if (run.status === "running" || (run.parentRunId && ids.has(run.parentRunId)) || run.origin === "chat" || run.origin === "review" || run.origin === "onboarding") continue;
+    if (run.status === "running" || (run.parentRunId && ids.has(run.parentRunId)) || run.origin === "chat" || run.origin === "review" || run.origin === "tidy" || run.origin === "onboarding") continue;
     const problem = run.status === "failed", isReport = !!run.job || run.origin === "schedule", job = run.job ? jobNow(run.job) : undefined;
     const { points, text } = isReport ? readReport(run.output, run.startedAt) : { points: null, text: run.output.trim() };
     if (problem ? run.error === STOPPED : saysNothing(text) || points?.length === 0) continue;

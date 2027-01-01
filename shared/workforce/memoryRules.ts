@@ -24,9 +24,10 @@ const validMonths = (v: unknown): v is number => typeof v === "number" && Number
 /** The rules as they are kept in the file, or undefined when they say nothing. A field this app does not know stays. */
 export function cleanRules(raw: unknown): MemoryRules | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const { months, text, ...rest } = raw as MemoryRules;
+  const { months, text, tidy, ...rest } = raw as MemoryRules & { tidy?: unknown };
   const words = typeof text === "string" ? cut(text.trim(), MEMORY_RULES_MAX).trim() : "";
-  const out: MemoryRules = { ...rest, ...(validMonths(months) ? { months } : {}), ...(words ? { text: words } : {}) };
+  // Only `tidy: false` says something (spec section 67): the tidy is on when it is left out.
+  const out: MemoryRules = { ...rest, ...(validMonths(months) ? { months } : {}), ...(words ? { text: words } : {}), ...(tidy === false ? { tidy: false as const } : {}) };
   return Object.keys(out).length ? out : undefined;
 }
 /** A team without rules is written without the key, as an older app wrote it. */
@@ -97,10 +98,12 @@ export function goneWith(team: Team, memberId: string | null, months: number | n
   return pruneMemory(changeRules(team, memberId, { months }), now).gone;
 }
 /** Sets the time or the CEO's text, for the company or for one agent. What is not given stays. */
-export function changeRules(team: Team, memberId: string | null, to: { months?: number | null; text?: string }): Team {
+export function changeRules(team: Team, memberId: string | null, to: { months?: number | null; text?: string; tidy?: boolean }): Team {
   const changed = (old: MemoryRules | undefined) => {
-    const { months, text, ...rest } = old ?? {};
-    return { ...rest, months: to.months === undefined ? months : to.months ?? undefined, text: to.text === undefined ? text : to.text };
+    const { months, text, tidy, ...rest } = old ?? {};
+    // The switch of the daily tidy is the company's only.
+    const on = memberId === null && to.tidy !== undefined ? to.tidy : tidy !== false;
+    return { ...rest, months: to.months === undefined ? months : to.months ?? undefined, text: to.text === undefined ? text : to.text, ...(on ? {} : { tidy: false }) };
   };
   if (memberId === null) return withMemoryRules(team, changed(team.memoryRules));
   return { ...team, members: team.members.map((m) => (m.id === memberId && m.kind === "agent" ? withMemoryRules(m, changed(m.memoryRules)) : m)) };

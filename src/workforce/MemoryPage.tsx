@@ -7,6 +7,7 @@ import { ceoOf, memoryOf } from "../../shared/workforce/team";
 import { EVERYONE, allCrews } from "../../shared/workforce/teams";
 import { Memory } from "./Memory";
 import { AgentMemoryRules, MemoryRules, entries } from "./MemoryRules";
+import { MemoryTidy } from "./MemoryTidy";
 import { AddProject, ProjectRow } from "./Projects";
 import { useShell } from "./ui";
 
@@ -35,6 +36,7 @@ export function MemoryPage({ state }: { state: WorkforceState }) {
       <div className="levels">
         <Level id="rules" title="Memory rules" about="An agent can have a time and rules of its own: open the agent below.">
           <MemoryRules team={team} />
+          <MemoryTidy state={state} />
         </Level>
         <Level id="company" title="Company" count={sum([ceo?.memory])} about="Every agent reads this before every task.">
           {ceo ? <Memory team={team} keeper={ceo.id} of="handbook" /> : <p className="hint">The handbook belongs to the CEO. Put a person at the top of the org chart to start it.</p>}

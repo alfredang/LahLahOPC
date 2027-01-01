@@ -917,7 +917,7 @@ button.flow:hover { background: var(--select); }
 .md code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; background: var(--select); padding: 0 4px; border-radius: 4px; }
 @media (max-width: 900px) { .onto { grid-template-columns: minmax(0, 1fr); } }
 
-/* Agentic workflows (spec section 27): a job as boxes from top to bottom, joined by a dashed line with a dot */
+/* Agentic Workflows (spec section 27): a job as boxes from top to bottom, joined by a dashed line with a dot */
 .wf .flow-name { margin: 0; font-size: 16px; flex: 1; min-width: 0; }
 .flow-about { color: var(--ink); max-width: 720px; }
 .flow-bar small { color: var(--muted); }

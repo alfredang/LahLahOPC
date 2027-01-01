@@ -7,10 +7,12 @@ import { tellingOf } from "./telling";
 import { isProgram } from "./program";
 import {
   INSTRUCTIONS_FULL, formerNames, addCard, addMemory, allowedUrl, ceoOf, cleanName, commentCard, coordinator, deleteGroup, deleteMember, dropMemory, dropOnTop, editMemory, groupsOf, keepPersonOnTop, isStatus, keepMemory, memberProblem, memoryOf, newCard, newProject, projectById, projectField, setAgentsModel, setManager, tidyProject, withCards, withGroups, withLevels, cleanGoal, withLadders, isNewTeam, withSample, type Edit, tidyMember, tidyAccounts,
+  readNote, withMemory,
 } from "./team";
 import { EVERYONE, allCrews, deleteTeam, saveTeam, setTeam } from "./teams";
 import { scheduleProblem } from "./schedule";
 import { put, placeOf } from "./allowList";
+import { MEMORY_FULL, putBack } from "./memoryTidy";
 import { KEPT_FULL, MEMORY_MONTHS_MAX, STILL_KEPT, changeRules, pruneMemory } from "./memoryRules";
 import { dropLoop } from "./goalLoop";
 import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
@@ -41,7 +43,9 @@ export type TeamOp =
   /** Keeps an entry for good, or no longer (spec section 56). */
   | { type: "memory.keep"; id: Keeper; note: MemoryNote; keep: boolean }
   /** How long entries are kept and the CEO's own rules, for the company (`id: null`) or one agent. What is not given stays; an agent's `months: null` is the company's time. Entries whose time has ended go at once. */
-  | { type: "memory.rules"; id: string | null; months?: number | null; text?: string }
+  | { type: "memory.rules"; id: string | null; months?: number | null; text?: string; /** The daily tidy of section 67, for the company (`id` null). */ tidy?: boolean }
+  /** An entry the daily tidy took out is added again as it was (spec section 67). */
+  | { type: "memory.putBack"; id: Keeper; note: MemoryNote }
   /** Adds a project, or changes its name and what it is about. Its memory and whether it is archived stay. */
   | { type: "project.save"; project: Pick<Project, "id" | "name" | "about" | "goal"> }
   /** Company goals (spec section 24). Adds one, or renames the one with this id: its projects follow the new name. */
@@ -157,7 +161,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     case "team.sample": {
       const sample = sampleInfo(op.sample);
       if (!sample) return fail("That sample company is not known.");
-      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Providers ▸ Data to replace them.");
+      if (op.replace !== true && team.members.length && !isNewTeam(team)) return fail("Your team already has members. Load a sample company from Company Setting ▸ Data to replace them.");
       return done(withSample(sampleCompany(team, sample, iso(), model), sample.id));
     }
     case "member.template": {
@@ -208,7 +212,16 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     case "memory.rules": {
       if (op.id !== null && !team.members.some((m) => m.id === op.id && m.kind === "agent")) return fail("That agent no longer exists.");
       if (typeof op.months === "number" && !(Number.isInteger(op.months) && op.months >= 0 && op.months <= MEMORY_MONTHS_MAX)) return fail(`Choose a time from 1 to ${MEMORY_MONTHS_MAX} months, or never.`);
-      return done(pruneMemory(changeRules(team, op.id, { months: op.months, text: op.text }), Date.now()).team);
+      return done(pruneMemory(changeRules(team, op.id, { months: op.months, text: op.text, ...(typeof op.tidy === "boolean" ? { tidy: op.tidy } : {}) }), Date.now()).team);
+    }
+    case "memory.putBack": {
+      const memory = memoryOf(team, op.id);
+      if (!memory || !keepsMemory(team, op.id)) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
+      const note = readNote(op.note);
+      if (!note) return fail("That entry could not be read.");
+      const next = putBack(memory, note);
+      if (next === "full") return fail(MEMORY_FULL);
+      return done(next === memory ? team : withMemory(team, op.id, next));
     }
     case "project.save": {
       const p = op.project;

@@ -53,6 +53,12 @@ function answer(req) {
     const system = messages[0].content;
     const user = messages.find((m) => m.role === "user").content;
     const results = messages.filter((m) => m.role === "tool");
+    // The daily tidy of a memory (spec section 67): one entry is removed and two are merged.
+    if (user.startsWith("This is the daily tidy of a memory")) {
+      const n = (text) => Number(user.match(new RegExp(`^(\\d+)\\. .*: ${text}$`, "m"))?.[1] ?? 0);
+      if (!n("Tidy fact 1")) return say('{"remove": [], "merge": []}');
+      return say(`Here it is. ${JSON.stringify({ remove: [{ n: n("Tidy fact 1"), why: "too small to matter" }], merge: [{ n: [n("Tidy fact 2"), n("Tidy fact 3")], note: "Tidy facts two and three" }] })}`);
+    }
     // Looking back at a finished task (spec section 17): one task teaches something, every other one nothing.
     if (user.startsWith("This is a review")) {
       if (!user.includes("I prefer three lines")) return say("Nothing to save.");
@@ -170,11 +176,13 @@ const shot = (name) => page.screenshot({ path: path.join(shots, name), scale: "c
 /** Opens one of the five groups of an agent's page (spec section 61). */
 const tab = async (name) => { const t = dialog.getByRole("tab", { name, exact: true }); if (await t.count()) await t.click(); };
 /** Opens Settings on one of its tabs (spec section 50). */
-const settings = async (tab = "AI models") => {
-  await nav("Providers");
+/** AI Providers without a tab; else a tab of Company Setting (spec section 65). */
+const settings = async (tab) => {
+  if (!tab) return nav("AI Providers");
+  await nav("Company Setting");
   await page.locator(".settings [role=tab]").filter({ hasText: new RegExp(`^${tab}`) }).click();
 };
-/** Opens one of the choices of Providers ▸ AI models and gives its panel. */
+/** Opens one of the choices of AI Providers and gives its panel. */
 const choice = async (id) => {
   await page.locator(`[data-ai-option="${id}"]`).click();
   const open = page.locator(`[data-ai-open="${id}"]`);
@@ -226,12 +234,17 @@ await sleep(400);
 check((await page.locator(".node").count()) === 6 && (await page.locator(".tree > ul > li").count()) === 1, "the org chart shows six members under one root");
 await shot("screenshot.png");
 
-// 2. Providers ▸ AI models (spec section 50): the ways to power the agents as cards; the one that is picked shows its steps and models
+// 2. AI Providers (spec section 50): the ways to power the agents as cards; the one that is picked shows its steps and models
 await settings();
 const ai = page.locator("[data-ai-models]");
+// Spec section 65: AI Providers is a page of its own, and Company Setting has the four tabs that are left.
+check((await page.locator("[data-ai-providers]").count()) === 1 && (await page.locator(".settings [role=tab]").count()) === 0 && (await page.locator("header h1, .topbar h1, h1").first().innerText()).trim() === "AI Providers"
+  && (await page.locator('.side .nav .tab-dot[data-ai-dot][aria-label="not connected yet"]').count()) === 1, "AI Providers is a page of its own, without tabs, and its row has a dot while nothing is connected");
+await nav("Company Setting");
 const tabNames = await page.locator(".settings [role=tab]").allInnerTexts();
-check(tabNames.map((t) => t.trim()).join("|") === "AI models|Agents|General|Data|About" && (await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "AI models"
-  && (await page.locator('.settings [role=tab] .tab-dot[aria-label="not connected yet"]').count()) === 1, `Settings has five tabs, opens on AI models, and that tab has a dot while nothing is connected: ${tabNames.join("|")}`);
+check(tabNames.map((t) => t.trim()).join("|") === "Agents|General|Data|About" && (await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "Agents"
+  && (await page.locator("[data-ai-models]").count()) === 0, `Company Setting has four tabs and opens on Agents: ${tabNames.join("|")}`);
+await settings();
 check((await ai.locator("[data-ai-option] b").allInnerTexts()).join("|") === "Claude subscription|Claude API key|OpenAI subscription|OpenAI API key|DeepSeek API key|Kimi API key|GLM API key|MiniMax API key|OpenRouter API key"
   && (await ai.locator("[data-ai-state]").allInnerTexts()).join("|") === "Not installed|No key|Not installed|No key|No key|No key|No key|No key|No key", "the nine ways to power the agents are cards, each with where it stands");
 const nowCard = ai.locator("[data-default-model]");
@@ -269,7 +282,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 52), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 53), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -322,7 +335,7 @@ await shot("2-settings-agents.png");
 await settings("Data");
 check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Team file|Planner data", "Data has the team file and the planner's backup");
 await nav("CEO Update");
-await nav("Providers");
+await nav("Company Setting");
 check((await page.locator('.settings [role=tab][aria-selected="true"]').innerText()).trim() === "Data", "Settings comes back on the tab that was open last");
 await settings("About");
 // Spec section 45: the version, the switch and the update that was found, downloaded and waits for a restart.
@@ -339,9 +352,9 @@ await settings("About");
   check(ready && await card.getByRole("button", { name: "Restart to update" }).isVisible() && await page.locator("nav [data-update-ready]").isVisible() && (await page.locator("nav [data-update-note]").innerText()) === "New version 9.9.9 is available." && (await card.getByRole("button", { name: "Check for updates" }).count()) === 0,
     `a newer version is downloaded by itself and waits behind Restart to update, in Settings and under the version: ${await card.locator("[data-update-status]").innerText()}`);
 }
-check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Schedules|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Schedules, Workflows and Plugins, and no Lists (spec section 36)");
-check((await page.locator(".side-scroll .nav").nth(1).innerText()).trim() === "Providers" && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
-  && (await page.getByRole("button", { name: "New list" }).count()) === 0, "Providers is the second row of Company, and the foot of the sidebar has only the version line");
+check((await page.locator(".side .side-head").allInnerTexts()).map((t) => t.trim()).join("|") === "Company|CEO|Workforce|Work|Routines|Workflows|Plugins", "the sidebar has Company, CEO, Workforce, Work, Routines, Workflows and Plugins, and no Lists (spec sections 36 and 65)");
+check((await page.locator(".side-scroll .nav").nth(3).innerText()).trim().split("\n")[0] === "AI Providers" && (await page.locator(".side-scroll .nav").nth(4).innerText()).trim().split("\n")[0] === "Company Setting" && (await page.locator(".side [data-settings-row] .tab-dot[aria-label=\"a new version\"]").count()) === 1 && (await page.locator(".side .version").count()) === 1 && (await page.locator(".side > .nav, .side-foot .nav").count()) === 0
+  && (await page.getByRole("button", { name: "New list" }).count()) === 0, "AI Providers and Company Setting are the last rows of Company, Company Setting has a dot when a new version is there, and the foot of the sidebar has only the version line");
 await nav("Company Profile");
 for (const [label, text] of [["Company name", "Kite Works"], ["Mission", "Kites for every school."], ["Vision", "A kite in every school."], ["Revenue model", "Class sets sold to schools each term."], ["About the business", "We sell kites to schools in Singapore."]]) await page.getByLabel(label, { exact: true }).fill(text);
 await page.getByLabel("Company name").click();
@@ -418,7 +431,7 @@ const edit = async (name, change) => {
 };
 await edit("Atlas", async () => {
   await dialog.getByLabel("Role").fill("Chief of Staff");
-  await tab("How I think");
+  await tab("AI Model");
   await dialog.getByLabel("Provider").selectOption("openai");
   await dialog.getByRole("button", { name: "Load models" }).click();
   await dialog.getByText("2 models loaded").waitFor();
@@ -433,7 +446,7 @@ await edit("Atlas", async () => {
   await shot("3-member-editor.png");
 });
 await edit("Nova", async () => {
-  await tab("How I think");
+  await tab("AI Model");
   await dialog.getByLabel("Provider").selectOption("openai");
   await dialog.locator('input[list="model-ids"]').fill("stub-small");
 });
@@ -446,7 +459,7 @@ check(member("Echo").managerId === member("Nova").id, "“Reports to” in the e
 await edit("Nova", async () => {
   check((await dialog.getByRole("textbox", { name: "Soul", exact: true }).inputValue()).startsWith("# Nova"), "the editor shows the agent's soul.md");
   await dialog.getByRole("textbox", { name: "Soul", exact: true }).fill("# Nova\n\nI check every number twice.");
-  await tab("How I think");
+  await tab("Memory");
   await dialog.locator("[data-memory]").getByRole("tab", { name: /^Facts/ }).click();
   await dialog.getByLabel("New memory note").fill("  The owner   prefers short reports ");
   await dialog.locator("[data-memory]").getByRole("button", { name: "Add fact" }).click();
@@ -460,7 +473,7 @@ check(await until(() => member("Ledger")?.role === "Finance Lead" && member("Led
 check(JSON.stringify(member("Ledger").model) === JSON.stringify({ provider: "openai", model: "gpt-6.3-astra", effort: "" }), "an agent from a template starts on the default model");
 await page.getByRole("button", { name: "Add agent" }).click();
 await dialog.waitFor();
-await tab("How I think");
+await tab("AI Model");
 check((await dialog.getByLabel("Provider").inputValue()) === "openai" && (await dialog.locator('input[list="model-ids"]').inputValue()) === "gpt-6.3-astra"
   && (await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.3 Astra", "a blank new agent starts on the default model");
 await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -470,7 +483,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Providers|Company Ontology|Company Memory|CEO Update|CEO Goal|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Scheduled jobs|Archive|Agentic workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 36: Company with Settings second, the CEO's rows with the diary, Workforce, Work, Schedules, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goal|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 65: Company with AI Providers and Company Setting last, the CEO's rows with the diary, Workforce, Work with Archive, Routines, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -501,17 +514,17 @@ await nav("Human");
 // Each heading folds with the mouse or the keyboard, and stays that way.
 const headButton = (name) => page.locator(".side-head").getByRole("button", { name, exact: true });
 const rows = () => page.locator(".side-scroll .nav").allInnerTexts().then((all) => all.map((t) => t.trim().split("\n")[0]));
-await headButton("Schedules").click();
+await headButton("Routines").click();
 await headButton("Company").focus();
 await page.keyboard.press("Enter");
-check(!(await rows()).some((t) => ["Providers", "Company Memory", "Scheduled jobs", "Archive"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Schedules").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
+check(!(await rows()).some((t) => ["Company Setting", "AI Providers", "Company Memory", "Scheduled Jobs"].includes(t)) && (await rows()).includes("Org Chart") && (await rows()).includes("CEO Notes") && (await headButton("Routines").getAttribute("aria-expanded")) === "false" && (await headButton("Workforce").getAttribute("aria-expanded")) === "true", "a heading in the sidebar folds its rows, with the mouse and with the keyboard");
 await page.waitForTimeout(250); // the arrows turn
 await shot("3d-folded.png");
 await page.reload();
 await headButton("Company").waitFor();
-check((await headButton("Company").getAttribute("aria-expanded")) === "false" && !(await rows()).includes("Archive"), "folded headings stay folded after a restart");
+check((await headButton("Company").getAttribute("aria-expanded")) === "false" && !(await rows()).includes("Scheduled Jobs") && !(await rows()).includes("Company Setting"), "folded headings stay folded after a restart");
 await headButton("Company").click();
-await headButton("Schedules").click();
+await headButton("Routines").click();
 await nav("Human");
 check(await page.evaluate(() => {
   const head = document.querySelector(".side-name"), icon = document.querySelector(".side-scroll .nav svg"), font = getComputedStyle(head);
@@ -530,8 +543,8 @@ check(await until(() => team().groups.length === 1, 4000) && (await until(async 
 await nav("Agent");
 check((await page.locator(".member").count()) === 5 && (await page.getByLabel("Group of Atlas").count()) === 0, "Agent shows only AI agents, and human groups are not offered there");
 
-// 3d. Scheduled jobs: made for an agent without opening it
-await nav("Scheduled jobs");
+// 3d. Scheduled Jobs: made for an agent without opening it
+await nav("Scheduled Jobs");
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -992,7 +1005,7 @@ const allow = async (what, name) => {
   if ((await add.getAttribute("open")) === null) await add.locator("> summary").click();
   await add.locator(`[data-add="${name}"]`).getByRole("button").click();
 };
-await edit("Nova", async () => { await tab("My capabilities"); await allow("tools", "My room"); });
+await edit("Nova", async () => { await tab("Tools & Skills"); await allow("tools", "My room"); });
 await nav("Today");
 const paint = async () => (await page.evaluate((id) => window.workforce.run(id, "Paint the room"), member("Nova").id)).value;
 const runOf = async (id) => (await page.evaluate(() => window.workforce.state())).runs.find((x) => x.id === id);
@@ -1024,7 +1037,7 @@ check(await until(() => Object.keys(readJson("device.json").programs).length ===
 await nav("Agent");
 await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
-await tab("My capabilities");
+await tab("Tools & Skills");
 const toolsBox = dialog.locator("[data-tools]"), skillsBox = dialog.locator("[data-skills]");
 await toolsBox.locator("[data-add-tools] > summary").click();
 check((await toolsBox.locator("[data-add]").evaluateAll((all) => { const names = all.map((x) => x.dataset.add); return names.slice(names.indexOf("Gmail")).slice(0, 4).join("|"); })) === "Gmail|Resend|Microsoft Outlook|Google Calendar"
@@ -1081,11 +1094,11 @@ check(/1 agent with its own account/.test(await outlookRow.locator("[data-own-ac
   "the Connectors page says how many agents have their own account, and the company itself is still not signed in");
 // The company's account again: the entry, its sign-in and its files go.
 // Switched off, it keeps its place and its account; taken off the list, the account would go.
-await edit("Nova", async () => { await tab("My capabilities"); await dialog.getByRole("switch", { name: "Microsoft Outlook" }).click(); });
+await edit("Nova", async () => { await tab("Tools & Skills"); await dialog.getByRole("switch", { name: "Microsoft Outlook" }).click(); });
 check(await until(() => member("Nova").switchedOff?.connectorIds?.[0] === outlook.id, 4000) && !member("Nova").connectorIds.includes(outlook.id) && member("Nova").accounts?.[outlook.id] === "sales@kopi.example" && fs.existsSync(cacheFile),
   "a tool switched off stays on the agent's allow list with its account, and the agent does not have it");
 await edit("Nova", async () => {
-  await tab("My capabilities");
+  await tab("Tools & Skills");
   check((await dialog.locator('[data-allowed="Microsoft Outlook"] [data-account]').count()) === 0 && !(await dialog.getByRole("switch", { name: "Microsoft Outlook" }).isChecked()), "and its row says it is off");
   await dialog.locator("[data-tools]").scrollIntoViewIfNeeded();
   await shot("10m-allow-list.png");
@@ -1093,7 +1106,7 @@ await edit("Nova", async () => {
 });
 check(await until(() => member("Nova").connectorIds.includes(outlook.id), 4000) && !("switchedOff" in member("Nova")), "switched on again, nothing about the list is left in the file");
 await edit("Nova", async () => {
-  await tab("My capabilities");
+  await tab("Tools & Skills");
   await dialog.locator('[data-allowed="Microsoft Outlook"] [data-account]').getByRole("radio", { name: "The company's" }).click();
 });
 check(await until(() => !member("Nova").accounts && !fs.existsSync(path.dirname(cacheFile)), 6000) && !(await page.evaluate(() => window.workforce.state())).secrets.some((x) => x.startsWith(`signin:${outlook.id}`)),
@@ -1118,7 +1131,7 @@ await dialog.getByLabel("Instructions").fill("Write in plain English.");
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await edit("Echo", async () => {
-  await tab("My capabilities");
+  await tab("Tools & Skills");
   await allow("skills", "House style");
   await allow("tools", "Shop notes");
 });
@@ -1160,7 +1173,7 @@ await page.getByRole("switch", { name: "Listen for incoming webhooks" }).click()
 await page.getByText(`Listening on http://127.0.0.1:${freePort}`).waitFor();
 let hookSecret = "";
 await edit("Nova", async () => {
-  await tab("My channels");
+  await tab("Channels");
   await dialog.getByRole("button", { name: "Add incoming webhook" }).click();
   const box = dialog.locator('[data-webhook="in"]');
   await box.getByLabel("Webhook name").fill("From my form");
@@ -1487,9 +1500,14 @@ await page.getByLabel("Task").selectOption({ index: 0 });
 
 // The agent's own memory and skills in its editor: the owner reads, changes, locks and deletes them.
 await editAt("Agent", "Nova", async () => {
-  await tab("How I think");
+  await tab("Memory");
   const own = dialog.locator("fieldset[data-own]");
-  check((await own.locator("legend").innerText()).trim() === "Agent memory" && (await own.getByRole("switch", { name: "Learns from its work" }).getAttribute("aria-checked")) === "true", "an agent's editor has a section for its own memory and skills, and it learns from its work unless switched off");
+  const learns = dialog.locator("fieldset[data-learns]");
+  check((await own.locator("legend").innerText()).trim() === "Agent memory" && (await learns.locator("legend").innerText()).trim() === "Learns from its work" && (await learns.getByRole("switch", { name: "Learns from its work" }).getAttribute("aria-checked")) === "true", "an agent's editor has a section for its own memory and one for what it learns, and it learns from its work unless switched off");
+  // Spec section 66: the six groups, what it learnt by itself, and one line in place of the company's memory.
+  check((await dialog.locator("[role=tab][data-group]").allInnerTexts()).map((t) => t.trim()).join("|") === "Profile|AI Model|Memory|Tools & Skills|Channels|Routines", "an agent's page has the six groups of spec section 66");
+  check(/^Learnt by itself: \d+ entr(y|ies) and 1 skill\.$/.test(await learns.locator("[data-learnt]").innerText()), `under the switch stands what it learnt by itself: ${await learns.locator("[data-learnt]").innerText()}`);
+  check((await dialog.locator("[data-company-memory-line]").innerText()) === "The company's memory is shared by every agent. It is in Company ▸ Company Memory." && (await dialog.locator("fieldset[data-company-memory]").count()) === 0, "the company's memory is not in an agent's editor: one line says where it is");
   const told = own.locator('[data-panel="instruction"] li', { hasText: "Keep summaries to three lines." });
   check(/Saved by Nova/.test(await told.innerText()) && (await told.locator("[data-why]").innerText()) === "Why: The CEO said a summary was too long" && /1 of 40/.test(await own.locator("[data-panel] [data-room]").innerText()),
     "a standing instruction shows who saved it and why, apart from the notes");
@@ -1509,19 +1527,19 @@ await editAt("Agent", "Nova", async () => {
   check(/2 of 40/.test(await own.locator("[data-panel] [data-room]").innerText()) && (await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).locator("[data-why]").innerText()) === "Why: Their keeper checks them", "an entry can be changed, given a reason and made a standing instruction");
   await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).getByRole("button", { name: "Delete note" }).click();
   await own.locator('[data-panel="instruction"] li', { hasText: "city aquarium" }).waitFor({ state: "detached" });
-  const skill = own.locator('[data-learned="Short summary"]');
-  // Its switch is on the allow list, under My capabilities.
-  await tab("My capabilities");
+  const skill = learns.locator('[data-learned="Short summary"]');
+  // Its switch is on the allow list, under Tools & Skills.
+  await tab("Tools & Skills");
   const onList = await dialog.locator("[data-skills]").getByRole("switch", { name: "Short summary" }).isChecked() && (await dialog.locator("[data-skills]").getByRole("button", { name: "Remove Short summary from the list" }).count()) === 0;
-  await tab("How I think");
-  check((await own.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await own.locator("[data-learned-skills] h3").innerText()) && onList,
+  await tab("Memory");
+  check((await learns.locator("[data-learned-skills] [data-learned]").count()) === 1 && /1 of 15/.test(await learns.locator("[data-learned-skills] h3").innerText()) && onList,
     "the skills it learned are listed with its own things, and each has its switch on the allow list");
   await skill.locator("> summary").click();
   check((await skill.getByLabel("Steps").inputValue()) === "1. Lead with the answer.\n2. Three lines at most.", "a learned skill opens with its steps");
   await skill.getByLabel("Steps").fill("1. Lead with the answer.\n2. Three lines at most.\n3. No greeting.");
   await skill.getByRole("button", { name: "Save skill" }).click();
   await until(() => learnt().instructions.endsWith("3. No greeting."), 4000);
-  await own.locator('[data-learned="Short summary"]').getByRole("button", { name: "Lock", exact: true }).click();
+  await learns.locator('[data-learned="Short summary"]').getByRole("button", { name: "Lock", exact: true }).click();
   await until(() => learnt().locked === true, 4000);
   await shot("21-own-memory.png");
   await dialog.locator("fieldset[data-own]").scrollIntoViewIfNeeded();
@@ -1544,12 +1562,12 @@ await page.getByRole("button", { name: "Unlock Short summary" }).click();
 check(await until(() => !("locked" in learnt()), 4000) && await page.getByRole("button", { name: "Lock Short summary" }).isVisible() && (await page.locator("[data-locked]").count()) === 0, "and the lock can be taken off there");
 await headButton("Plugins").click();
 // Learning switched off, for one agent and for all.
-await editAt("Agent", "Nova", async () => { await tab("How I think"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
+await editAt("Agent", "Nova", async () => { await tab("Memory"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
 check(member("Nova").learns === false, "“Learns from its work” off is saved on the agent");
 const quiet = await learnFrom(`Once more. ${TOO_LONG}`);
 await sleep(700);
 check(quiet && reviewsOf(quiet.id).length === 0, "an agent with learning switched off does not look back");
-await editAt("Agent", "Nova", async () => { await tab("How I think"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
+await editAt("Agent", "Nova", async () => { await tab("Memory"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
 check(!("learns" in member("Nova")), "and switched on again, nothing about it is stored");
 await settings("Agents");
 check((await page.getByRole("switch", { name: "Agents learn from their work" }).getAttribute("aria-checked")) === "true", "Settings has the switch for all agents, on by default");
@@ -1569,6 +1587,38 @@ await nav("Company Memory");
 const level = (id) => page.locator(`[data-level="${id}"]`);
 check((await page.locator("[data-level] > h2").allInnerTexts()).map((t) => t.replace(/\s*\d+$/, "")).join("|") === "Memory rules|Company|Projects|Teams|Agents" && await level("company").locator('[data-panel="instruction"] li', { hasText: "We answer within a day" }).isVisible(),
   "the Memory page has the rules and the four levels, and the company's is the handbook");
+// Spec section 67: the daily tidy on the Company Memory page: the switch, Tidy now, what went, and Put back.
+{
+  const tidy = level("rules").locator("[data-memory-tidy]");
+  const daily = tidy.getByRole("switch", { name: "Tidy the memories every day" });
+  check((await daily.getAttribute("aria-checked")) === "true" && /Once a day an agent reads each memory and takes out what is out of date, repeated or too small to matter\. Instructions and kept entries are never touched\./.test(await tidy.innerText())
+    && (await tidy.locator("[data-tidied]").innerText()) === "Not tidied yet." && !("memoryTidiedAt" in team()), `the daily tidy is on, with its sentence, and nothing was tidied yet: ${await tidy.locator("[data-tidied]").innerText()}`);
+  await daily.click();
+  const off = await until(() => team().memoryRules?.tidy === false, 4000);
+  await daily.click();
+  check(off && await until(() => team().memoryRules?.tidy === undefined, 4000), "the switch writes memoryRules.tidy: false, and leaves it out when it is on");
+  const novaId = member("Nova").id, before = member("Nova").memory.length, asked = seen.length;
+  for (let i = 1; i <= 8; i += 1) await page.evaluate(([id, text]) => window.workforce.edit({ type: "memory.add", id, text }), [novaId, `Tidy fact ${i}`]);
+  await tidy.getByRole("button", { name: "Tidy now" }).click();
+  const tidied = await until(async () => /^Last tidied \d+ \w+ \d{4}, \d\d:\d\d: 1 removed, 1 merged\.$/.test(await tidy.locator("[data-tidied]").innerText()), 15000);
+  const texts = () => member("Nova").memory.map((n) => n.text);
+  const tidyCalls = seen.slice(asked).filter((r) => r.body?.messages?.some((m) => m.role === "user" && String(m.content).startsWith("This is the daily tidy of a memory")));
+  check(tidied && member("Nova").memory.length === before + 6 && !texts().includes("Tidy fact 1") && !texts().includes("Tidy fact 3") && texts().includes("Tidy facts two and three") && texts().includes("Tidy fact 4") && typeof team().memoryTidiedAt === "string",
+    `Tidy now removes one entry and merges two, and says so: ${await tidy.locator("[data-tidied]").innerText()}`);
+  check(tidyCalls.length >= 1 && tidyCalls.every((r) => !(r.body.tools?.length)) && tidyCalls.some((r) => /The memory: your own memory\nToday is \d{4}-\d\d-\d\d\./.test(r.body.messages.find((m) => m.role === "user").content)), "the tidy is one call to the agent without any tool");
+  const went = tidy.locator("[data-tidy-went]");
+  await went.locator("> summary").click();
+  const gone = went.locator('[data-went="Tidy fact 1"]');
+  check((await went.locator("[data-went]").count()) === 3 && /Nova/.test(await gone.innerText()) && /Removed: too small to matter/.test(await gone.innerText()) && /Merged into: Tidy facts two and three/.test(await went.locator('[data-went="Tidy fact 3"]').innerText()),
+    "What the tidy took out lists each entry that went, its memory, and why or what it was merged into");
+  await gone.getByRole("button", { name: "Put back" }).click();
+  check(await until(() => texts().includes("Tidy fact 1"), 4000) && await until(async () => (await gone.getByRole("button", { name: "Put back" }).count()) === 0, 4000) && texts().filter((t) => t === "Tidy fact 1").length === 1, "Put back adds the entry again, once");
+  await shot("21b-memory-tidy.png");
+  // The tidy is not a task: it is in no list of executions.
+  check(await until(() => readJson("runs.json").some((r) => r.origin === "tidy" && r.status === "succeeded" && !r.parentRunId), 6000), "the tidy is a run with the origin tidy");
+  for (const n of member("Nova").memory.filter((x) => /^Tidy fact/.test(x.text))) await page.evaluate(([id, note]) => window.workforce.edit({ type: "memory.drop", id, note }), [novaId, n]);
+  await until(() => !texts().some((t) => /^Tidy fact/.test(t)), 4000);
+}
 await level("project").getByLabel("New project").fill("  Otter   launch ");
 await level("project").getByRole("button", { name: "Add project" }).click();
 const launch = page.locator('[data-project="Otter launch"]');
@@ -1657,7 +1707,7 @@ await dialog.waitFor({ state: "detached" });
 check(await until(() => venue() && !("projectId" in venue()), 4000), "and taking the project off a card leaves nothing about it");
 await page.evaluate((id) => window.workforce.edit({ type: "card.delete", id }), venue().id);
 // A scheduled job of the project.
-await nav("Scheduled jobs");
+await nav("Scheduled Jobs");
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Launch report");
@@ -1725,7 +1775,7 @@ check(!("photo" in member("You")) && !("avatar" in member("You")) && (await face
 await tasks("Tasks");
 
 // 15g. CEO Update (spec section 23): what the agents report, with filters, a search and the count of what was not opened
-await nav("Scheduled jobs");
+await nav("Scheduled Jobs");
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Otter brief");
@@ -1997,18 +2047,18 @@ for (const title of ["Glossary", "Refund policy", "Customers"]) {
 check(await until(() => !("ontology" in team()), 4000), "with the last page deleted, nothing about the ontology is left in the team file");
 check((await defaults()) === DEFAULTS, "and the ten default pages are back");
 
-// 15j. Agentic workflows (spec section 27): a scheduled job as a flow, and its executions
-await nav("Agentic workflows");
+// 15j. Agentic Workflows (spec section 27): a scheduled job as a flow, and its executions
+await nav("Agentic Workflows");
 {
-  const list = page.locator('ul[aria-label="Agentic workflows"]');
-  check((await list.getAttribute("data-layout")) === "cards" && await page.evaluate(() => getComputedStyle(document.querySelector('ul[aria-label="Agentic workflows"]')).display === "grid"), "agentic workflows are cards first");
+  const list = page.locator('ul[aria-label="Agentic Workflows"]');
+  check((await list.getAttribute("data-layout")) === "cards" && await page.evaluate(() => getComputedStyle(document.querySelector('ul[aria-label="Agentic Workflows"]')).display === "grid"), "agentic workflows are cards first");
   await page.getByRole("radiogroup", { name: "Show as" }).getByRole("radio", { name: "List" }).click();
   check(await until(async () => (await list.getAttribute("data-layout")) === "list", 4000) && (await page.evaluate(() => localStorage.getItem("workflows.layout"))) === "list", "the switch shows the workflows as a list, and the choice is kept");
   await page.getByRole("radiogroup", { name: "Show as" }).getByRole("radio", { name: "Cards" }).click();
-  check((await page.getByRole("button", { name: "New scheduled job" }).count()) === 0, "a job is made under Schedules, not on Agentic workflows");
+  check((await page.getByRole("button", { name: "New scheduled job" }).count()) === 0, "a job is made under Schedules, not on Agentic Workflows");
 }
-await nav("Scheduled jobs");
-check((await page.locator("h1").innerText()) === "Scheduled jobs" && (await page.locator('[data-job="Agent onboarding"]').count()) === 0 && (await page.getByRole("list", { name: "Agentic workflows" }).count()) === 0, "Scheduled jobs is the page where jobs are made, without Agent onboarding");
+await nav("Scheduled Jobs");
+check((await page.locator("h1").innerText()) === "Scheduled Jobs" && (await page.locator('[data-job="Agent onboarding"]').count()) === 0 && (await page.getByRole("list", { name: "Agentic Workflows" }).count()) === 0, "Scheduled Jobs is the page where jobs are made, without Agent onboarding");
 await page.getByRole("button", { name: "New scheduled job" }).click();
 await dialog.getByRole("combobox", { name: /^Agent/ }).selectOption({ label: "Nova, Market Researcher" });
 await dialog.getByLabel("Schedule name").fill("Otter report");
@@ -2016,14 +2066,14 @@ await dialog.getByLabel("What the agent should do").fill("Write the otter report
 await dialog.getByRole("button", { name: "Save", exact: true }).click();
 await dialog.waitFor({ state: "detached" });
 await page.getByRole("button", { name: "Open the workflow of Otter report" }).click();
-check(await page.locator('[data-workflow="Otter report"]').waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.locator("h1").innerText()) === "Agentic workflows", "a scheduled job opens its workflow under Workflows");
+check(await page.locator('[data-workflow="Otter report"]').waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.locator("h1").innerText()) === "Agentic Workflows", "a scheduled job opens its workflow under Workflows");
 await page.locator('[data-workflow="Otter report"]').getByRole("button", { name: "All workflows" }).click();
 // Every workflow's executions in one list (spec section 39).
 await page.getByRole("radio", { name: "Execution" }).click();
 const every = page.locator("[data-all-runs]");
 check((await every.locator(".ex-task").count()) > 0 && /Otter brief/.test(await every.innerText()) && !(await every.locator("tbody").innerText()).includes("CEO:"), "Execution beside the list has the runs of every workflow");
 await page.getByRole("radio", { name: "Workflows" }).click();
-check((await page.locator('[data-job="Otter report"] [data-job-status]').innerText()) === "Active" && (await page.getByRole("list", { name: "Agentic workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
+check((await page.locator('[data-job="Otter report"] [data-job-status]').innerText()) === "Active" && (await page.getByRole("list", { name: "Agentic Workflows" }).locator('[data-job="Otter report"]').count()) === 1 && /^Agentic Workflows/.test(await page.locator(".page-intro p, .lede, p").filter({ hasText: "Agentic Workflows" }).first().innerText()), "the scheduled jobs are listed as agentic workflows");
 // Spec section 47: how each workflow is doing, without opening it.
 const standing = page.locator('[data-job="Otter report"] [data-standing]');
 check((await standing.getAttribute("data-standing")) === "never" && (await standing.innerText()).trim() === "Not run yet" && (await standing.locator(".job-marks i").count()) === 0 && /^\d+ workflows?: .*not run yet/.test(await page.locator("[data-job-summary]").innerText()), "a workflow that has not run says so, and the line above the list counts them all");
@@ -2104,7 +2154,7 @@ await flow.getByRole("button", { name: "All workflows" }).click();
 await page.evaluate((id) => window.workforce.edit({ type: "schedule.delete", id }), otterJob().id);
 
 // 15k. Agent onboarding, and an agent that is Active or Stopped (spec section 29)
-const flowList = page.getByRole("list", { name: "Agentic workflows" });
+const flowList = page.getByRole("list", { name: "Agentic Workflows" });
 const activeAgents = () => team().members.filter((m) => m.kind === "agent" && m.enabled).length;
 check((await flowList.locator("[data-job]").first().getAttribute("data-job")) === "Agent onboarding" && (await flowList.locator("[data-onboarding-count]").innerText()) === `0 of ${activeAgents()} active agents onboarded`
   && (await flowList.locator("[data-built-in]").innerText()) === "Built in" && (await flowList.locator('[data-job="Agent onboarding"] [data-standing]').innerText()).trim() === "Not run yet",
@@ -2199,7 +2249,7 @@ await page.getByLabel("Assign to").selectOption({ label: "Everyone" });
 // 15c. Responsibilities and the knowledge base
 await edit("Nova", async () => {
   await dialog.getByLabel("Responsibilities").fill("- Every number has a source");
-  await tab("How I think");
+  await tab("AI Model");
   const base = dialog.locator("[data-knowledge]");
   await base.locator('input[type="file"]').setInputFiles([{ name: "Otter facts.md", mimeType: "text/markdown", buffer: Buffer.from("Otters sleep in rafts.") }, { name: "photo.txt", mimeType: "text/plain", buffer: Buffer.from([0, 1, 2]) }]);
   await base.getByText("Added Otter facts. Save to keep it. photo.txt is not a text file").waitFor();
@@ -2218,7 +2268,7 @@ await page.getByRole("button", { name: "Open log folder" }).click();
 const logDir = path.join(dataDir, "execution-log");
 check(await until(async () => (await app.evaluate(() => globalThis.__folders)).join() === logDir, 4000), "“Open log folder” opens the folder with the log files");
 const logFiles = () => fs.readdirSync(logDir).map((f) => fs.readFileSync(path.join(logDir, f), "utf8")).join("\n");
-const everyTop = readJson("runs.json").filter((r) => !r.parentRunId);
+const everyTop = readJson("runs.json").filter((r) => !r.parentRunId && r.origin !== "tidy"); // the daily tidy is in no log (spec section 67)
 check(fs.readdirSync(logDir).every((f) => /^\d{4}-\d\d-\d\d\.txt$/.test(f)) && everyTop.every((r) => r.logged) && logFiles().trim().split("\n\n").length === everyTop.length + 1 && /You {2}Finished/.test(logFiles()) && /Nova {2}Finished {2}Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s · Sea otters hold hands/.test(logFiles()) && /Atlas {2}Started {2}Assigned to Atlas · Name one otter/.test(logFiles()), `the log files have each of the ${everyTop.length} finished tasks once, and that of a person`);
 check(![OPENAI_KEY, CLAUDE_KEY, hookSecret].some((s) => logFiles().includes(s)), "no key or secret is in the log files");
 await shot("9-execution-files.png");
@@ -2275,7 +2325,7 @@ await page.getByRole("radio", { name: "History" }).click();
 check((await page.locator(".runs > .run").count()) === 27 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
-const allLines = readJson("runs.json").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person
+const allLines = readJson("runs.json").filter((r) => r.origin !== "tidy").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person
 check((await page.locator("[data-log-count]").innerText()) === `${allLines} lines` && (await page.getByRole("button", { name: "Show more" }).innerText()) === `Show more (${allLines - 200} not shown)`, `the log counts every line it has, and says how many are not shown: ${allLines}`);
 await page.getByRole("button", { name: "Show more" }).click();
 check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLines && (await page.getByRole("button", { name: "Show more" }).count()) === 0, "the log shows 200 lines, and Show more shows the rest");
@@ -2587,7 +2637,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check(team().skills.length >= 3 && team().connectors.length >= 2 && team().connectors.every((c) => c.enabled === false && /\.example\/mcp$/.test(c.url) && team().members.some((m) => m.connectorIds?.includes(c.id))),
       `${name} has ${team().skills.length} skills and ${team().connectors.length} connectors, switched off, at made-up addresses`);
     const empty = await emptyPages(texts);
-    check(empty.length === 0, `every page of ${name} shows data (Projects, Tasks, Human, Agent, Teams, Org Chart, Scheduled jobs, CEO Update, CEO Goal, CEO Notes, Connectors, Skills)${empty.length ? `, but not: ${empty.join(", ")}` : ""}`);
+    check(empty.length === 0, `every page of ${name} shows data (Projects, Tasks, Human, Agent, Teams, Org Chart, Scheduled Jobs, CEO Update, CEO Goal, CEO Notes, Connectors, Skills)${empty.length ? `, but not: ${empty.join(", ")}` : ""}`);
     await nav("CEO Goal");
     check((await page.locator("[data-goal]").count()) === 3 && (await page.locator("[data-goal-state]").allInnerTexts()).join("|") === "Report waits for your review|Plan waits for your approval|Not started", `${name}'s CEO Goal page shows the three goals and where each loop stands`);
     await page.locator("[data-goal]").first().getByRole("button", { name: /^Open the loop of/ }).click();
@@ -2600,11 +2650,11 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await nav("Channels");
     check(await page.getByText("No chats yet.").isVisible(), "Channels stay empty: a chat link needs the user's own account");
     // Workflows of a sample.
-    await nav("Agentic workflows");
-    const flows = page.getByRole("list", { name: "Agentic workflows" });
+    await nav("Agentic Workflows");
+    const flows = page.getByRole("list", { name: "Agentic Workflows" });
     const names = await flows.locator("[data-job]").evaluateAll((all) => all.map((x) => x.dataset.job));
     check(names[0] === "Agent onboarding" && names.length >= 4 && (await flows.locator("[data-job-status]").allInnerTexts()).every((t) => t === "Paused") && (await flows.locator("[data-job-status]").count()) === names.length - 1,
-      `Agentic workflows lists Agent onboarding and ${name}'s jobs, all Paused: ${names.join("|")}`);
+      `Agentic Workflows lists Agent onboarding and ${name}'s jobs, all Paused: ${names.join("|")}`);
     await flows.locator(`[data-job="${names[1]}"] .body`).click();
     const flow = page.locator(`[data-workflow="${names[1]}"]`);
     const boxes = await flow.locator("[data-box]").evaluateAll((all) => all.map((b) => [b.dataset.box, b.dataset.kind, b.dataset.mark]));
@@ -2614,8 +2664,8 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await flow.getByRole("radio", { name: "Execution" }).click();
     check((await flow.locator(".ex-task").count()) === 1, "and its Execution tab has one row");
     await flow.getByRole("button", { name: "All workflows" }).click();
-    await nav("Scheduled jobs");
-    check((await page.getByRole("list", { name: "Scheduled jobs" }).locator("[data-job]").count()) === names.length - 1 && (await page.getByRole("list", { name: "Scheduled jobs" }).getByRole("switch", { checked: true }).count()) === 0, "Scheduled jobs lists the same jobs, all switched off");
+    await nav("Scheduled Jobs");
+    check((await page.getByRole("list", { name: "Scheduled Jobs" }).locator("[data-job]").count()) === names.length - 1 && (await page.getByRole("list", { name: "Scheduled Jobs" }).getByRole("switch", { checked: true }).count()) === 0, "Scheduled Jobs lists the same jobs, all switched off");
     check(!since(calls), `loading and looking at a sample calls no model${since(calls)}`);
   };
   const calls = seen.length;
@@ -2627,7 +2677,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   check(/This replaces your company profile/.test(await box2.locator("[data-sample-warning]").innerText()), "loading Kopi Kaki Co. over a team says what it replaces");
   await box2.getByRole("button", { name: "Replace team" }).click();
   check(await until(() => team().company.name === "Kopi Kaki Co." && team().members.length === 19 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kaki Co. is loaded with 19 members, and the team file says which sample is loaded");
-  await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled jobs": "Weekly social posts", "CEO Update": '[data-update^="Approve the"]',
+  await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled Jobs": "Weekly social posts", "CEO Update": '[data-update^="Approve the"]',
     "CEO Goal": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 4);
   await pictures("19-kopi.png", 19);
 
@@ -2740,7 +2790,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await page.getByRole("button", { name: "Sample company: Drama Mama" }).click();
   check(await until(() => team().company.name === "Drama Mama" && team().members.length === 17 && team().sample === "drama-mama" && planner().items.length > 0, 4000) && (await page.locator("[data-sample-warning]").count()) === 0 && (await box2.count()) === 0,
     "after clearing, Drama Mama loads with its 17 members without a warning about replacing a team");
-  await filled("Drama Mama", 17, { Projects: "Series 1: The New Teller", Tasks: "Pick the two lead characters", Human: "You", Agent: "Ah Long", Teams: "Episode crew", "Org Chart": "Ah Long", "Scheduled jobs": "Quality round", "CEO Update": '[data-update^="Approve the"]',
+  await filled("Drama Mama", 17, { Projects: "Series 1: The New Teller", Tasks: "Pick the two lead characters", Human: "You", Agent: "Ah Long", Teams: "Episode crew", "Org Chart": "Ah Long", "Scheduled Jobs": "Quality round", "CEO Update": '[data-update^="Approve the"]',
     "CEO Goal": '[data-goal="Reach 1 million views across platforms by 30 September"]', "CEO Notes": "[data-note]", Connectors: "Platform numbers", Skills: "Cliffhanger check" });
   await pictures("18-drama.png", 17);
 }

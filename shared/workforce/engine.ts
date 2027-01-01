@@ -21,7 +21,7 @@ import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, allLearnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
-import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, TIDY, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
 import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
 import { NEEDS_SIGN_IN, accountOf, askLabel, connectionKey, signInTools } from "./agentAccounts";
 import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
@@ -41,7 +41,7 @@ const STEP_MAX = 4000;
 export const LIST_LIMIT = 60;
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/;
 
-export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Providers ▸ Agents before any task is sent to a model provider.";
+export const CONSENT_NEEDED = "Agents are waiting for your consent. Agree in Company Setting ▸ Agents before any task is sent to a model provider.";
 export const TOO_DEEP = "Too many hand-offs in a row. Answer with what you have.";
 export const TOO_MANY_RUNS = "Too many runs for one task. Answer with what you have.";
 export { STOPPED };
@@ -151,6 +151,8 @@ interface Tree extends Work {
   request: string;
   /** An agent looks back at a finished task: only its memory and skill tools. */
   reviewing?: boolean;
+  /** The daily tidy of a memory (spec section 67): no tools, no diary, no look back. */
+  tidying?: boolean;
   /** Finished runs worth looking back at, once the owner has the answer. */
   reviews: { run: Run; fromOwner: boolean }[];
 }
@@ -295,7 +297,7 @@ export class Engine {
         if (!access.apiKey) throw new RunFailure(missingKey(info));
         apiKey = access.apiKey;
         if (!member.model.model.trim()) throw new RunFailure(`Choose a model for ${member.name} in the member editor.`);
-        if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in Providers ▸ AI models must start with https://.`);
+        if (!allowedUrl(access.baseUrl)) throw new RunFailure(`The ${info.label} base URL in AI Providers must start with https://.`);
       }
 
       const uses: AccountUses = { items: [], others: [] };
@@ -402,8 +404,14 @@ export class Engine {
    */
   private keep(run: Run, depth: number, tree: Tree, toolCalls: number) {
     const member = this.host.team().members.find((m) => m.id === run.memberId);
-    if (run.status !== "succeeded" || member?.kind !== "agent") return;
+    if (member?.kind !== "agent") return;
     const fromOwner = depth === 0 && tree.fromOwner;
+    if (run.status !== "succeeded") {
+      // What went wrong is worth a look back too (spec section 67). It is no finished task: nothing for the diary, and it does not count.
+      const learns = this.host.learning?.() !== false && member.learns !== false && tree.mayLearn && !tree.signal?.aborted;
+      if (learns && deservesReview(run, fromOwner, toolCalls, 0)) tree.reviews.push({ run, fromOwner });
+      return;
+    }
     if (fromOwner && !run.steps.some((x) => x.title === SAVED || x.title === FORGOT)) {
       for (const sentence of standingInstructions(asked(run.input))) {
         const team = this.host.team(), ceo = ceoOf(team);
@@ -446,6 +454,16 @@ export class Engine {
     await this.execute(run, 0, { ...where, memberId: member.id, children: 0, mcp: new Map(), fromOwner, mayLearn: true, request: "", reviewing: true, reviews: [] });
   }
 
+  /**
+   * The daily tidy of one memory (spec section 67): one run of the agent without any tool. It is not a task: no diary
+   * line, no look back, no webhook and nothing for a channel. The answer is on the run.
+   */
+  async tidy(memberId: string, input: string): Promise<Run> {
+    const run = this.open(memberId, input, TIDY, null, {});
+    await this.execute(run, 0, { top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", reviewing: true, tidying: true, reviews: [] });
+    return run;
+  }
+
   /** Runs one tool call. A tool that fails gives its error as the result; it never fails the run. */
   private async call(run: Run, tools: Map<string, Tool>, call: ToolCall): Promise<ToolAnswer> {
     const tool = tools.get(call.name);
@@ -468,6 +486,8 @@ export class Engine {
     const add = (def: ToolDef, kind: RunStep["kind"], fn: Tool["run"]) => tools.set(def.name, { def, kind, run: fn });
 
     // Looking back only touches the agent's own memory and skills: no team, board, planner, knowledge or connectors.
+    // The daily tidy has no tools at all: the app applies its answer (spec section 67).
+    if (tree.tidying) return tools;
     if (tree.reviewing) return this.memoryTools(add, member, depth, tree), tools;
     const { crew, mode } = this.work(tree), reach = reachable(member, crew, mode);
     // In a task of one team, the tool says who is on it.

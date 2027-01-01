@@ -430,6 +430,7 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:secret", (name, value) => wf.setSecret(name, value));
     handle("wf:models", (provider) => wf.loadModels(provider));
     handle("wf:subscriptions", () => wf.checkSubscriptions());
+    handle("wf:tidy", () => wf.tidyNow());
     handle("wf:sub-sign-in", (kind) => wf.subscriptionSignIn(kind));
     handle("wf:sub-sign-in-code", (code) => wf.subscriptionCode(code));
     handle("wf:sub-sign-in-cancel", () => wf.cancelSubscriptionSignIn());
