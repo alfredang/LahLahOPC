@@ -335,7 +335,8 @@ What to know:
 - **Agent onboarding** (built in, the first row of Agentic Workflows, with its status and last executions). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
   The page shows where each agent stands (Not onboarded, Onboarding…, Onboarded, or Pages changed when a page was
-  changed after it confirmed) and its onboarding runs. The Agent page shows the same badge.
+  changed after it confirmed) and its onboarding runs. The Agent page shows the same badge, and
+  an agent's own page has the button **Start onboarding** (**Onboard again** once it has confirmed).
 - **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
   removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead". The
   editor of an agent or a person has the same button (Terminate or Remove) at its foot. A ready-made role is listed by

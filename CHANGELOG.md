@@ -4,12 +4,19 @@
 
 CEO Update is about what can grow the business (spec 39).
 
+### Added
+- **Start onboarding on an agent's own page**, in Profile, with where the agent stands beside it. It says **Onboard again**
+  once the agent has confirmed (spec 29).
+
 ### Changed
 - **An opportunity is a chance to grow revenue**: a new client, a bigger or repeat order, a group class, a tender, a partnership or a
   new product that buyers ask for. **Every quotation** to send, re-send or follow up is an opportunity too, also when the sale is agreed.
 - **Small things stay out of CEO Update**: one person's question, a registration, a payment, an invoice, or something your staff can
   settle, such as a change of laptop or room. They stay in the full report.
 - This counts for the reports your agents write from now on. Entries you already have stay as they are.
+
+### Fixed
+- Saving an agent's page no longer removes an onboarding confirmation that came in while the page was open.
 
 ## [4.32.0] — 2027-01-01
 

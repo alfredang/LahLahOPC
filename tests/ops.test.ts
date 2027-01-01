@@ -280,6 +280,16 @@ describe("team operations", () => {
     expect("memory" in named(team, "Nova")).toBe(false);
   });
 
+  it("test vector: an agent that confirms while its page is open keeps the confirmation when the page is saved (spec section 29)", () => {
+    const atlas = newMember("agent", { name: "Atlas" });
+    const done = { ...atlas, onboardedAt: "2026-12-31T01:00:00.000Z", onboardingNote: "I will ask first." };
+    const kept = apply({ ...emptyTeam(), members: [done] }, { type: "member.save", member: { ...atlas, role: "Editor" } });
+    expect(named(kept, "Atlas")).toMatchObject({ role: "Editor", onboardedAt: "2026-12-31T01:00:00.000Z", onboardingNote: "I will ask first." });
+    // Nor can a draft bring a confirmation the team file does not have.
+    const none = apply({ ...emptyTeam(), members: [atlas] }, { type: "member.save", member: done });
+    expect("onboardedAt" in named(none, "Atlas") || "onboardingNote" in named(none, "Atlas")).toBe(false);
+  });
+
   it("saves a member and refuses a manager loop made through the editor", () => {
     const team = starterTeam();
     const atlas = named(team, "Atlas");
