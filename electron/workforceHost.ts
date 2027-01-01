@@ -1036,7 +1036,7 @@ export class WorkforceHost {
     }
   }
 
-  /** What the CEO does on the CEO Goal page. Entering `evaluating` or `acting` starts one run of the loop's agent. */
+  /** What the CEO does on the CEO Goals page. Entering `evaluating` or `acting` starts one run of the loop's agent. */
   goal(action: GoalAction): Result {
     try {
       const result = goalAction(this.deps.store.team, action);

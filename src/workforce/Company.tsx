@@ -1,5 +1,5 @@
 // The Company screen: who the company is. Every agent reads this at the start of every task.
-// The goals are on CEO Goal (spec section 36).
+// The goals are on CEO Goals (spec section 36).
 import { useEffect, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { ABOUT_MAX, REVENUE_MAX, VISION_MAX } from "../../shared/workforce/types";

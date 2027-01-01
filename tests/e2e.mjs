@@ -491,7 +491,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goal|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 65: Company with AI Providers and Company Setting last, the CEO's rows with the diary, Workforce, Work with Archive, Routines, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 65: Company with AI Providers and Company Setting last, the CEO's rows with the diary, Workforce, Work with Archive, Routines, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -1886,11 +1886,11 @@ await panel.getByRole("button", { name: "Open the task in Tasks" }).click();
 check(await until(async () => (await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-checked")) === "true", 4000), "and its link opens the task in Tasks");
 await tasks("Tasks");
 
-// 15h. The two ladders (spec section 24): goals on CEO Goal (spec section 36), Projects under Work, and the CEO's own notes
+// 15h. The two ladders (spec section 24): goals on CEO Goals (spec section 36), Projects under Work, and the CEO's own notes
 check(!("goals" in team()) && !("ceoNotes" in team()), "before a goal or a note is added, the team file has nothing about them");
 await nav("Company Profile");
 check((await page.locator("[data-goals]").count()) === 0 && (await page.getByLabel("New goal").count()) === 0, "the Company Profile page no longer holds the goals");
-await nav("CEO Goal");
+await nav("CEO Goals");
 const goalsBox = page.locator("[data-goals]");
 // The loop picture (spec section 36): with no loop to follow it plays the example, and can be paused and hidden.
 {
@@ -1898,7 +1898,7 @@ const goalsBox = page.locator("[data-goals]");
   const at = () => picture.evaluate((e) => `${e.dataset.goalPicture} ${e.dataset.stop}`);
   const first = await at();
   check((await picture.locator("[data-picture-stop]").evaluateAll((all) => all.map((e) => e.dataset.pictureStop).join("|"))) === "Goal|Evaluate and plan|Approve|Act|Review|Goal reached" && first.startsWith("example")
-    && await until(async () => (await at()) !== first, 6000), "CEO Goal shows the loop picture with its six stops, and the example moves on by itself");
+    && await until(async () => (await at()) !== first, 6000), "CEO Goals shows the loop picture with its six stops, and the example moves on by itself");
   await picture.getByRole("button", { name: "Pause" }).click();
   const held = await at();
   await sleep(4200);
@@ -1915,7 +1915,7 @@ for (const g of ["Open a second shop", "Sell online"]) {
 }
 await goalsBox.getByLabel("New goal").fill("sell ONLINE");
 await goalsBox.getByRole("button", { name: "Add goal" }).click();
-check(await goalsBox.getByRole("alert").filter({ hasText: "That goal is already there." }).waitFor({ timeout: 4000 }).then(() => true, () => false) && team().goals.map((g) => g.name).join("|") === "Open a second shop|Sell online", "goals are added on the CEO Goal page, and the same goal twice is refused");
+check(await goalsBox.getByRole("alert").filter({ hasText: "That goal is already there." }).waitFor({ timeout: 4000 }).then(() => true, () => false) && team().goals.map((g) => g.name).join("|") === "Open a second shop|Sell online", "goals are added on the CEO Goals page, and the same goal twice is refused");
 await goalsBox.getByLabel("New goal").fill("");
 await goalsBox.getByLabel("Reached: Sell online").click();
 check(await until(() => team().goals[1].achieved === true && !("achieved" in team().goals[0]), 4000) && !("goalLoops" in team())
@@ -1935,7 +1935,7 @@ await proj.getByLabel("Goal", { exact: true }).selectOption({ label: "Open a sec
 check(await until(() => project().goal === "Open a second shop", 4000) && (await proj.locator("[data-project-goal]").innerText()) === "Open a second shop", "a project says which goal it serves");
 check((await proj.locator("[data-project-task]").first().getAttribute("data-project-task")) === "Draft the launch poster" && (await proj.locator("[data-project-task]").first().locator("[data-task-state]").innerText()) === "Completed", "and lists its tasks, newest first, each with its state");
 // Renamed, a goal is renamed on its projects too.
-await nav("CEO Goal");
+await nav("CEO Goals");
 await goalsBox.locator('[data-goal="Open a second shop"]').getByLabel("Goal", { exact: true }).fill("Open a second kite shop");
 await goalsBox.getByLabel("New goal").focus();
 check(await until(() => team().goals[0].name === "Open a second kite shop" && project().goal === "Open a second kite shop", 4000), "renaming a goal renames it on its projects");
@@ -2394,7 +2394,7 @@ check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLine
   const goalName = "Open a second kite shop";
   const loop = () => team().goalLoops?.[0];
   const waitingCount = page.locator(".side [data-goals-waiting]");
-  await nav("CEO Goal");
+  await nav("CEO Goals");
   const card = page.locator(`[data-goals] [data-goal="${goalName}"]`);
   const words = () => card.locator("[data-goal-state]").innerText();
   const marks = () => card.locator("[data-loop] [data-box]").evaluateAll((all) => all.map((b) => `${b.dataset.box}:${b.dataset.mark}`).join("|"));
@@ -2427,7 +2427,7 @@ check(firstLines === 200 && (await page.locator(".ex-line").count()) === allLine
   check(goalRuns.length === 2 && goalRuns.every((r) => r.goalName === goalName && r.status === "succeeded" && r.memberId === member("Atlas").id), "each round is one run with the origin goal");
   await nav("CEO Update");
   check(await until(async () => (await page.locator(`[data-update="Goal: ${goalName}"]`).count()) === 2, 4000), "both runs are entries of CEO Update titled Goal: <name>");
-  await nav("CEO Goal");
+  await nav("CEO Goals");
   await card.getByRole("button", { name: `Open the loop of ${goalName}` }).click();
   await shot("27-goal-review.png");
   await card.getByRole("button", { name: "Goal reached" }).click();
@@ -2657,7 +2657,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     return empty;
   };
   const pictures = async (file, members) => {
-    for (const [pageName, tag] of [["Company Ontology", "ontology"], ["Company Memory", "memory"], ["CEO Notes", "notes"], ["Projects", "projects"], ["CEO Goal", "goals"]]) {
+    for (const [pageName, tag] of [["Company Ontology", "ontology"], ["Company Memory", "memory"], ["CEO Notes", "notes"], ["Projects", "projects"], ["CEO Goals", "goals"]]) {
       await nav(pageName);
       if (tag === "ontology") {
         await page.getByRole("button", { name: /^Suppliers/ }).click();
@@ -2696,9 +2696,9 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check(team().skills.length >= 3 && team().connectors.length >= 2 && team().connectors.every((c) => c.enabled === false && /\.example\/mcp$/.test(c.url) && team().members.some((m) => m.connectorIds?.includes(c.id))),
       `${name} has ${team().skills.length} skills and ${team().connectors.length} connectors, switched off, at made-up addresses`);
     const empty = await emptyPages(texts);
-    check(empty.length === 0, `every page of ${name} shows data (Projects, Tasks, Human, Agent, Teams, Org Chart, Scheduled Jobs, CEO Update, CEO Goal, CEO Notes, Connectors, Skills)${empty.length ? `, but not: ${empty.join(", ")}` : ""}`);
-    await nav("CEO Goal");
-    check((await page.locator("[data-goal]").count()) === 3 && (await page.locator("[data-goal-state]").allInnerTexts()).join("|") === "Report waits for your review|Plan waits for your approval|Not started", `${name}'s CEO Goal page shows the three goals and where each loop stands`);
+    check(empty.length === 0, `every page of ${name} shows data (Projects, Tasks, Human, Agent, Teams, Org Chart, Scheduled Jobs, CEO Update, CEO Goals, CEO Notes, Connectors, Skills)${empty.length ? `, but not: ${empty.join(", ")}` : ""}`);
+    await nav("CEO Goals");
+    check((await page.locator("[data-goal]").count()) === 3 && (await page.locator("[data-goal-state]").allInnerTexts()).join("|") === "Report waits for your review|Plan waits for your approval|Not started", `${name}'s CEO Goals page shows the three goals and where each loop stands`);
     await page.locator("[data-goal]").first().getByRole("button", { name: /^Open the loop of/ }).click();
     check((await page.locator("[data-loop] [data-step]").evaluateAll((all) => all.map((x) => x.dataset.step).join("|"))) === "report|approval|plan" && (await page.locator('[data-loop] [data-box="Review"]').getAttribute("data-mark")) === "present"
       && (await page.locator("[data-loop]").getByRole("button", { name: "Open the run in Tasks" }).count()) === 0, "its first loop opens on the review box, with a plan, an approval and a report that no run wrote");
@@ -2737,7 +2737,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await box2.getByRole("button", { name: "Replace team" }).click();
   check(await until(() => team().company.name === "Kopi Kaki Co." && team().members.length === 19 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kaki Co. is loaded with 19 members, and the team file says which sample is loaded");
   await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled Jobs": "Weekly social posts", "CEO Update": '[data-update^="Approve the"]',
-    "CEO Goal": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 4);
+    "CEO Goals": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 4);
   await pictures("19-kopi.png", 19);
 
   // The course's case: two baristas under the CEO, and three teams that each work in their own structure (spec sections 24 and 30).
@@ -2850,7 +2850,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   check(await until(() => team().company.name === "Drama Mama" && team().members.length === 17 && team().sample === "drama-mama" && planner().items.length > 0, 4000) && (await page.locator("[data-sample-warning]").count()) === 0 && (await box2.count()) === 0,
     "after clearing, Drama Mama loads with its 17 members without a warning about replacing a team");
   await filled("Drama Mama", 17, { Projects: "Series 1: The New Teller", Tasks: "Pick the two lead characters", Human: "You", Agent: "Ah Long", Teams: "Episode crew", "Org Chart": "Ah Long", "Scheduled Jobs": "Quality round", "CEO Update": '[data-update^="Approve the"]',
-    "CEO Goal": '[data-goal="Reach 1 million views across platforms by 30 September"]', "CEO Notes": "[data-note]", Connectors: "Platform numbers", Skills: "Cliffhanger check" });
+    "CEO Goals": '[data-goal="Reach 1 million views across platforms by 30 September"]', "CEO Notes": "[data-note]", Connectors: "Platform numbers", Skills: "Cliffhanger check" });
   await pictures("18-drama.png", 17);
 }
 

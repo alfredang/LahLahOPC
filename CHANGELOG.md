@@ -36,6 +36,7 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
   name, role and day.
 
 ### Changed
+- **CEO Goals.** The row CEO Goal in the sidebar, and its page, are now **CEO Goals**.
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now
   **Company Setting**, the last row of Company, with the tabs Agents, General, Data and About. The rows are
   **Scheduled Jobs** and **Agentic Workflows**.

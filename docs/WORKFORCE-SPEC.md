@@ -1517,8 +1517,8 @@ page: an agent works on it in rounds, and the CEO decides after every round.
 
 **Sidebar.** **Company** holds, in this order: Company Profile, **Settings**, Company Ontology, Company Memory. Settings
 is the same page as before; it no longer has a row of its own at the foot of the sidebar, where only the version line
-stays. After Company comes **CEO**, in this order: CEO Update (section 23), **CEO Goal**, CEO Notes (section 25), then the CEO's own diary: Appointments, Today and Calendar (since 4.16.1; they were under Schedules, which keeps Scheduled jobs and Archive). Goals leave the Company Profile page: they are added, renamed, ticked
-as reached and removed on CEO Goal. Where the goals are stored does not change (section 24), and the prompt names them as
+stays. After Company comes **CEO**, in this order: CEO Update (section 23), **CEO Goals**, CEO Notes (section 25), then the CEO's own diary: Appointments, Today and Calendar (since 4.16.1; they were under Schedules, which keeps Scheduled jobs and Archive). Goals leave the Company Profile page: they are added, renamed, ticked
+as reached and removed on CEO Goals. Where the goals are stored does not change (section 24), and the prompt names them as
 before.
 
 The parts of the sidebar come in this order: Company, CEO, Workforce, Work (Projects, Tasks), Schedules, **Workflows**,
@@ -1589,7 +1589,7 @@ How the state moves. Anything not in this table changes nothing.
   at 2 000 characters; when steps were left out the first line under the heading is `(<n> earlier steps left out)`.
 - When the newest step is a `comment`, the task ends with `The CEO's newest comment, which you must follow: <text>`.
 
-**CEO Goal page.** A box to add a goal, then the goals: reached ones last. A goal shows its name, a tick for reached, and
+**CEO Goals page.** A box to add a goal, then the goals: reached ones last. A goal shows its name, a tick for reached, and
 its loop's state in words: "Not started", "Agent is evaluating", "Plan waits for your approval", "Agent is working",
 "Report waits for your review", "Problem", "Reached", "Stopped". A goal opens to its loop:
 - a row of five boxes, **Goal → Evaluate and plan → Approve → Act → Review**, with the box of the present state marked
@@ -1640,7 +1640,7 @@ stops. Each shows a face (the CEO's or the agent's), a title and one line:
 - On a page that leaves it less than 760 wide, the way in is above the ring and the way out below it, so the words stay readable.
 - The picture only explains and shows. It starts no run and saves nothing in the team file.
 
-- The sidebar's CEO Goal row shows how many goals wait for the CEO (`plan`, `review` or `problem`).
+- The sidebar's CEO Goals row shows how many goals wait for the CEO (`plan`, `review` or `problem`).
 
 ### Test vectors
 - A team file without `goalLoops` is written exactly as before.
@@ -1676,7 +1676,7 @@ A learner tries one sample company, clears it, and tries the other.
   and no model is called. A sample makes no lists: what were its lists are projects, and its tasks belong to them.
   A sample has at least three skills and two connectors, each given to at least one agent; the connectors point at
   made-up addresses and are switched off. So these pages all show data: Projects, Tasks, Human, Agent, Teams, Org
-  Chart, Scheduled jobs, CEO Update, CEO Goal, CEO Notes, Connectors and Skills. Channels stay empty: a chat link needs
+  Chart, Scheduled jobs, CEO Update, CEO Goals, CEO Notes, Connectors and Skills. Channels stay empty: a chat link needs
   the user's own account.
 - **Workflows of a sample.** A sample has at least three scheduled jobs, each given to one of its agents, with
   instructions written as numbered steps (at least three), so that Agentic workflows draws a box a step. They are
@@ -1701,7 +1701,7 @@ A learner tries one sample company, clears it, and tries the other.
 
 ### Test vectors
 - Kopi Kaki Co. loaded: `sample` is `kopi-kakis`; two loops, in `review` (three steps: plan, approval, report) and `plan`
-  (one step); the sidebar's CEO Goal count is 2; every planner item carries `sample: "kopi-kakis"` and there is no list.
+  (one step); the sidebar's CEO Goals count is 2; every planner item carries `sample: "kopi-kakis"` and there is no list.
 - Cleared: the team has one member, a person; no `sample`, `goals`, `goalLoops`, `projects`, `ontology`, `ceoNotes`; the
   run history is empty; a task the user added while the sample was loaded is still there, the sample's are not.
 - After clearing, Drama Mama loads with its 17 members without a warning about replacing a team.
@@ -3307,6 +3307,7 @@ the sidebar, and the title of its page, has a capital at the start of each word.
 | Plugins | Connectors, Skills, Channels |
 
 - **Routines** is the part that was Schedules. **Archive** is in Work, after Tasks.
+- **CEO Goals** (since 4.30.0) is the row and the page that were CEO Goal: the second row of CEO, after CEO Update.
 - **Scheduled Jobs** (was "Scheduled jobs") is where a job is made and timed: every job with its agent, its times, the next
   run, a switch, Run now, Open the workflow, Edit and Delete, and **New scheduled job**. TIA LahLah OPC lists its jobs that
   stay on the Mac there too. **Agentic Workflows** (was "Agentic workflows") draws each job as a workflow with its
@@ -3326,6 +3327,7 @@ the sidebar, and the title of its page, has a capital at the start of each word.
 
 ### Test vectors
 - The rows of Company, in order: Company Profile, Company Ontology, Company Memory, AI Providers, Company Setting.
+- The rows of CEO start with CEO Update, CEO Goals, CEO Notes.
 - The rows of Work: Projects, Tasks, Archive. The rows of Routines: Scheduled Jobs. The rows of Workflows: Agentic Workflows.
 - The tabs of Company Setting: Agents, General, Data, About.
 - On a desktop app, a run of an agent on OpenAI without a key fails with `Add a OpenAI API key in AI Providers.`, and a

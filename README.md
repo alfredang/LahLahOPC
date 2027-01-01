@@ -15,7 +15,7 @@ add to.
 - **A group chat**: choose **New group chat…** in the AI assistant, tick the agents, and see what each one answered.
 - **Skills from skills.sh**: on the Skills page, or by asking an agent, add a skill from a public GitHub repository. Only its text is
   read, and nothing in the repository is run.
-- **CEO Goal**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
+- **CEO Goals**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
 - **Memory in four levels**: the company, a project, a team and each agent keep their own instructions, facts, preferences and commitments. You set when old entries are deleted, and what is kept for good.
 - **Live team view**: watch your agents work, hand tasks to each other and bring the answers back, drawn the way the
@@ -199,7 +199,7 @@ What to know:
 - **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
   there after you confirm. The file holds no people, agents, tasks or keys. The whole company moves with the team file.
-- **The sidebar.** Company: Company Profile, Company Ontology, Company Memory, AI Providers and Company Setting. CEO: CEO Update, CEO Goal
+- **The sidebar.** Company: Company Profile, Company Ontology, Company Memory, AI Providers and Company Setting. CEO: CEO Update, CEO Goals
   and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, Tasks
   and Archive. Then Routines (Scheduled Jobs), Workflows (Agentic Workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
@@ -215,7 +215,7 @@ What to know:
   text, code, tables, PDF, Word, PowerPoint, Excel and pictures, and with a folder attached it saves its results in that
   folder. It sees nothing else on your computer, and it asks you before it replaces a file of yours. What the agent
   reads goes to the AI provider it works with. Up to 20 at a time, 50 MB a file; **New chat** takes them off.
-- **CEO Goal** (under CEO). Add the goals the company wants to reach, rename them, tick one as reached or remove it. A
+- **CEO Goals** (under CEO). Add the goals the company wants to reach, rename them, tick one as reached or remove it. A
   project names the goal it serves, and its agents are told which. Open a goal to run it as a loop with an agent you
   choose: **Goal → Evaluate and plan → Approve → Act → Review**. The agent evaluates the goal and recommends a plan, and
   waits. You approve the plan or ask for changes. It then does the next part with its tools and its team, reports, and

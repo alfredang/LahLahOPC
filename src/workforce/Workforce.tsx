@@ -34,10 +34,10 @@ export const COMPANY_VIEWS = [
 /** What the CEO reads, wants and writes (spec section 36). */
 export const CEO_VIEWS = [
   { id: "update", title: "CEO Update", icon: Megaphone },
-  { id: "goal", title: "CEO Goal", icon: Target },
+  { id: "goal", title: "CEO Goals", icon: Target },
   { id: "notes", title: "CEO Notes", icon: StickyNote },
 ] as const;
-/** What is done: company goals (on CEO Goal), then projects, then tasks. */
+/** What is done: company goals (on CEO Goals), then projects, then tasks. */
 export const WORK_VIEWS = [
   { id: "projects", title: "Projects", icon: FolderKanban },
   { id: "tasks", title: "Tasks", icon: ListChecks },

@@ -1,4 +1,4 @@
-// CEO Goal, under CEO (spec section 36): the company's goals, and for each one a loop in which an agent evaluates and
+// CEO Goals, under CEO (spec section 36): the company's goals, and for each one a loop in which an agent evaluates and
 // plans, the CEO approves, the agent acts and reports, and the CEO reviews. After every round the loop waits for the CEO.
 import { ArrowRight, Check, ChevronRight, Trash2, TriangleAlert } from "lucide-react";
 import { Fragment, useState } from "react";
