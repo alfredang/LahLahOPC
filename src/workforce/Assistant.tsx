@@ -1,6 +1,7 @@
 // The AI assistant (spec section 38): a button in the top bar, and a panel at the right of the window with a chat
 // with one of the company's own agents. The chat is kept on this computer, not in the team file.
 import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
+import { CHAT_SKILL_HINT, CHAT_SKILL_SENDS, SOURCE_HELP, chatSkillLine } from "../../shared/workforce/skillsShop";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, assistantInput, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
@@ -353,7 +354,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
                 ))}
               </ul>
             )}
-            <textarea ref={box} rows={2} aria-label={crew ? `Message to the ${crew.name} team` : `Message to ${agent.name}`} placeholder={`${crew ? teamBoxHint(crew) : `Ask ${agent.name}.`} Enter sends, Shift+Enter makes a new line.`} value={text} onChange={(e) => setText(e.target.value)}
+            <textarea ref={box} rows={2} aria-label={crew ? `Message to the ${crew.name} team` : `Message to ${agent.name}`} placeholder={`${crew ? teamBoxHint(crew) : `Ask ${agent.name}.`} Enter sends, Shift+Enter makes a new line. ${CHAT_SKILL_HINT}`} value={text} onChange={(e) => setText(e.target.value)}
               onPaste={(e) => {
                 const picture = [...e.clipboardData.files].find((f) => f.type === "image/png" || f.type === "image/jpeg");
                 // Copied text can carry a picture of itself: the words are what was meant.
@@ -366,6 +367,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
                 e.preventDefault();
                 void send();
               }} />
+            {chatSkillLine(text) && <p className="hint as-skill" role="status" data-chat-skill>{chatSkillLine(text)!.source ? CHAT_SKILL_SENDS((crew?.lead ?? agent).name) : SOURCE_HELP}</p>}
             <AttachMenu onPick={(kind) => void attach(window.workforce.attach.pick(kind))} />
             <select className="as-model" aria-label="Model" title={`The model ${agent.name} uses, here and in its other work`} value={agent.model.model} disabled={!!pending} onChange={(e) => void pickAgentModel(e.target.value)}>
               {chatModels(agent).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}

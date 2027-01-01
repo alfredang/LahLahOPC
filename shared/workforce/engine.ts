@@ -6,7 +6,7 @@ import { ACCOUNT_CONNECTORS_SWITCH, isDefault, leftOutQuietly } from "./defaults
 import { readPage, searchPages } from "./ontology";
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
-import { placeOf } from "./allowList";
+import { placeOf, put } from "./allowList";
 import { KEPT_BY_CEO } from "./memoryRules";
 import { MEMORY_OFF } from "./agentsFile";
 import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, levelText, levelsFor, meantForAll, recall, reviewText, standingInstructions, type MemoryLevel } from "./memory";
@@ -18,7 +18,7 @@ import { FILES_MODEL_CALLS, FILE_TOOLS, FileProblem, NOTHING_ATTACHED, attachedT
 import { findKnowledge, searchKnowledge } from "./knowledge";
 import { skillsOf } from "./library";
 import { OUTPUT_TOOLS, about, checkName, outputTools, readDeck, readFilm, readPage as readPicture, type Output, type OutputKind, LINK_HELP, PAGE_OPEN, readLink } from "./outputs";
-import { ALREADY, FILES_HINT, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
+import { ALREADY, CHAT_ADDED, CHAT_NO_ANSWER, CHAT_SAID_NO, CHAT_WHICH, FILES_HINT, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, allLearnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
@@ -679,30 +679,68 @@ export class Engine {
     const given = readSkillSource(text(i.source));
     if (!given) return err(SOURCE_HELP);
     const source = text(i.skill) ? { ...given, skill: text(i.skill) } : given;
+    const done = await this.addSkill(run, member, source);
+    if (done.kind === "added") return { ...ok(INSTALLED(done.name)), title: `Added the skill ${cut(done.name, 120)}`, detail: sourceLabel(source) };
+    if (done.kind === "which") return ok(whichSkill(done.found));
+    return err(done.kind === "problem" ? done.text : done.kind === "no" ? SAID_NO : NO_ANSWER);
+  }
+
+  /** Fetches a skill, asks the CEO, and on yes adds it to the company and switches it on for this agent (spec section 59). */
+  private async addSkill(run: Run, member: Member, source: SkillSource): Promise<{ kind: "added"; name: string } | { kind: "which"; found: FoundSkills } | { kind: "no" | "late"; name: string } | { kind: "problem"; text: string }> {
     let found: FoundSkills;
     try {
       found = await this.host.findSkills!(source);
     } catch (e) {
-      if (e instanceof ShopProblem) return err(e.message);
+      if (e instanceof ShopProblem) return { kind: "problem", text: e.message };
       throw e;
     }
-    if (found.skills.length > 1) return ok(whichSkill(found));
+    if (found.skills.length > 1) return { kind: "which", found };
     const one = found.skills[0], same = (x: Skill) => x.name.trim().toLowerCase() === one.name.trim().toLowerCase();
     const taken = this.host.team().skills.find(same);
-    if (taken && (taken.source !== "imported" || taken.learnedBy)) return err(ALREADY(taken.name));
+    if (taken && (taken.source !== "imported" || taken.learnedBy)) return { kind: "problem", text: ALREADY(taken.name) };
     this.step(run, "note", `Waits for your yes: add the skill ${one.name}`, "");
     const answer = await this.host.ask({ runId: run.id, agent: member.name, connectorId: "", connector: "skills.sh", tool: SKILL_INSTALL.name, details: [{ name: "What it is for", value: cut(one.description || "It has no description.", 1000) }, { name: "Where it comes from", value: sourceLabel(source) }], installs: one.name });
-    if (answer !== "yes") return err(answer === "no" ? SAID_NO : NO_ANSWER);
+    if (answer !== "yes") return { kind: answer === "no" ? "no" : "late", name: one.name };
     // The team may have changed while the CEO read the question.
     const team = this.host.team(), old = team.skills.find(same), now = iso(this.host.now());
-    if (old && (old.source !== "imported" || old.learnedBy)) return err(ALREADY(old.name));
+    if (old && (old.source !== "imported" || old.learnedBy)) return { kind: "problem", text: ALREADY(old.name) };
     const skill: Skill = { ...(old ?? newSkill()), name: old?.name ?? one.name, description: cut(one.description, 500), instructions: one.instructions, source: "imported", updatedAt: now };
     if (one.files?.length) skill.files = one.files; else delete skill.files;
     this.host.setTeam({
       ...team, skills: old ? team.skills.map((x) => (x.id === old.id ? skill : x)) : [...team.skills, skill],
-      members: team.members.map((m) => (m.id === member.id && !m.skillIds.includes(skill.id) ? { ...m, skillIds: [...m.skillIds, skill.id], updatedAt: now } : m)),
+      members: team.members.map((m) => (m.id === member.id ? { ...m, ...put(m, "skillIds", skill.id, "on"), updatedAt: now } : m)),
     });
-    return { ...ok(INSTALLED(skill.name)), title: `Added the skill ${cut(skill.name, 120)}`, detail: sourceLabel(source) };
+    return { kind: "added", name: skill.name };
+  }
+
+  /**
+   * A skill the CEO adds from the chat box (spec section 71): a run of the agent in which the app itself does the work.
+   * No model is called, so it needs no key and no agreement to send data. `source` null: what followed was no skill.
+   */
+  addSkillFromChat(memberId: string, input: string, source: SkillSource | null, work: Work = {}): { runId: string; done: Promise<Run> } {
+    const run = this.open(memberId, input, "chat", null, work);
+    const done = (async () => {
+      try {
+        const member = this.host.team().members.find((m) => m.id === memberId && m.kind === "agent");
+        if (!member) throw new RunFailure("That agent no longer exists.");
+        if (!source || !this.host.findSkills) run.output = SOURCE_HELP;
+        else {
+          const did = await this.addSkill(run, member, source);
+          if (did.kind === "added") this.step(run, "tool", `Added the skill ${cut(did.name, 120)}`, sourceLabel(source));
+          run.output = did.kind === "added" ? CHAT_ADDED(did.name, member.name) : did.kind === "which" ? CHAT_WHICH(did.found) : did.kind === "problem" ? did.text : did.kind === "no" ? CHAT_SAID_NO(did.name) : CHAT_NO_ANSWER(did.name);
+        }
+        run.status = "succeeded";
+      } catch (e) {
+        run.status = "failed";
+        run.error = e instanceof RunFailure ? e.message : `The app hit a problem while adding the skill: ${cut(String((e as Error)?.message ?? e), 300)}`;
+      } finally {
+        run.endedAt = iso(this.host.now());
+        this.host.updateRun(run);
+      }
+      this.host.finished?.(run);
+      return run;
+    })();
+    return { runId: run.id, done };
   }
 
   /** remember, forget, recall, memory_read, skill_read and skill_save (spec sections 17 and 20). */

@@ -3648,3 +3648,68 @@ agents apart when names change, and an agent that is deleted has **resigned**: i
   a new one given.
 - `lastBadge: 2` and an agent with `A0009` → `lastBadge: 9`, and the next agent is `A0010`. Number 10000 → `A10000`.
 - `lastBadge: 2` and `resigned` with `A0007` → the next agent is `A0008`.
+
+## 71. The course labs: a skill from the chat box, what the Kopi Kaki sample holds, and files that open outside the app
+
+For LahLah OPC and TIA LahLah OPC on a computer. The labs of the course "Build a Human-AI Workforce with Autonomous AI
+Agents" are done in the app with the sample company Kopi Kaki Co. This section says what the app must do so that a
+learner who loads the sample and has an AI key can do them as written.
+
+### A skill from the chat box
+The CEO adds a skill from skills.sh on the Skills page, or asks an agent (section 59). Now a skill can also be pasted
+into the AI assistant's message box as the line skills.sh shows, and the app adds it itself: no model is called.
+
+- **When a message is the command.** The message is one line, and either
+  - its first words are `skills add`, with nothing before them but `npx`, `pnpx`, `bunx`, `-y` and `--yes` (`skills`
+    may carry a version: `skills@latest`), or
+  - it starts with `/skill` or `/skills` and a space.
+  A `$` or `>` with a space in front of the line, and back-ticks around it, are left out first. Capitals do not matter.
+  Every other message goes to the agent as before: a sentence that asks for a skill, a bare `owner/repo`, a link alone,
+  and a message of more than one line.
+- **What follows is read as in section 59**: `owner/repo`, `owner/repo@skill`, `--skill name` or `-s name`, a skills.sh
+  or GitHub link. After `/skill` a whole `npx skills add …` line may follow too. When it is none of them the app answers
+  "Give a skill as owner/repo, a skills.sh or GitHub link, or the npx skills add line." and nothing is fetched.
+- **The app does it, for the agent of the chat.** In a chat with a team or a group chat that is the lead. The app fetches
+  as in section 59, with the same limits and the same errors, then asks the CEO the same question: "<Agent> wants to add
+  the skill <name>", with what it is for and where it comes from, **Add skill** and **No**. On yes the skill joins the
+  company's skills and is switched on for that agent, also when the agent had it switched off. An imported skill of that
+  name is replaced; any other skill of that name is left alone.
+- **It needs no AI key** and no agreement to send tasks to a model provider: nothing is sent to a model. It is a run of
+  that agent with the origin `chat`, so it is in the chat's history and on the Execution pages, with the steps
+  `Waits for your yes: add the skill <name>` and `Added the skill <name>`.
+- **The answer in the chat is the app's**, in the agent's bubble:
+  - added: "Added the skill <name> for <Agent>, switched on. <Agent> reads it when a task needs it."
+  - several skills and none named: "<owner/repo> has <n> skills: a, b, c. Send it again with the one you want, for
+    example: /skill <owner/repo>@a"
+  - no: "You said no, so the skill <name> was not added."
+  - no answer in 10 minutes: "There was no answer in 10 minutes, so the skill <name> was not added. Send the line again
+    when you are ready."
+  - anything else: the words of section 59 ("No public repository … was found on GitHub. Check the name.", "There is
+    already a skill called <name>. The CEO can rename or delete it on the Skills page first.", and so on).
+- **The message box helps.** Its grey text ends with "Paste an npx skills add line to add a skill for this agent." While
+  what is typed is the command, a line above the buttons says "Send adds this skill for <Agent>. You are asked first,
+  and no model is called.", or the help line when what follows is no skill.
+- The agent's own tool `skill_install` stays as it is, and so does a message from a phone channel: it goes to the agent.
+
+### Test vectors: a skill from the chat box
+- Each of these is the command for `vercel-labs/agent-skills`, skill `web-design`:
+  `npx skills add vercel-labs/agent-skills --skill web-design` ·
+  `npx -y skills add https://github.com/vercel-labs/agent-skills -s web-design -g` ·
+  `skills add vercel-labs/agent-skills@web-design` · `pnpx skills@latest add vercel-labs/agent-skills@web-design` ·
+  `$ npx skills add vercel-labs/agent-skills@web-design` · the same in back-ticks ·
+  `/skill vercel-labs/agent-skills@web-design` · `/skill https://skills.sh/vercel-labs/agent-skills/web-design` ·
+  `/skill npx skills add vercel-labs/agent-skills --skill web-design` · `/Skills vercel-labs/agent-skills@web-design`.
+- `npx skills add anthropics/skills` → the command, `anthropics/skills`, no skill named.
+- The command with no skill behind it, answered with the help line: `/skill` · `/skill frontend design` ·
+  `npx skills add` · `npx skills add a/b/c` · `skills add https://gitlab.com/a/b`.
+- Not the command, so for the agent: an empty message ·
+  `Add the skill frontend-design from anthropics/skills on skills.sh.` · `anthropics/skills@frontend-design` ·
+  `https://skills.sh/anthropics/skills/frontend-design` · `add anthropics/skills` ·
+  `please run npx skills add anthropics/skills` · `npx create-next-app add anthropics/skills` ·
+  `npm install skills add a/b` · `/skillful a/b` · `/help` · the command with a second line under it.
+- Atlas, `npx skills add acme/repo`, one skill "Web design" found, the CEO says yes → the skill is imported and on
+  Atlas's list, the run succeeded with "Added the skill Web design for Atlas, switched on. Atlas reads it when a task
+  needs it.", and no request went to a model, with no key and no agreement given. The CEO says no → "You said no, so the
+  skill Web design was not added." and no skill. Two skills found → "acme/repo has 2 skills: Web design, Copy. Send it
+  again with the one you want, for example: /skill acme/repo@Web design", and nothing is asked.
+- Atlas has the imported skill "web design" switched off → after the yes it has the new text and is switched on.

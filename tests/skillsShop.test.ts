@@ -7,7 +7,7 @@ import { unzip } from "../electron/readable";
 import { findSkills } from "../electron/skillsShop";
 import { Engine, NO_ANSWER, SAID_NO } from "../shared/workforce/engine";
 import { systemPrompt } from "../shared/workforce/prompt";
-import { INSTALL_HINT, SHOP_OFFLINE, SOURCE_HELP, ShopProblem, readSkillSource, skillsIn, sourceLabel, whichSkill, zipUrl, type FoundSkills, type SkillSource } from "../shared/workforce/skillsShop";
+import { INSTALL_HINT, SHOP_OFFLINE, SOURCE_HELP, ShopProblem, readSkillSource, skillsIn, sourceLabel, whichSkill, zipUrl, type FoundSkills, type SkillSource, CHAT_ADDED, CHAT_NO_ANSWER, CHAT_SAID_NO, CHAT_WHICH, chatSkillLine } from "../shared/workforce/skillsShop";
 import { newSkill } from "../shared/workforce/team";
 import type { Ask } from "../shared/workforce/types";
 import { fakeHost, say, serve, systemOf, toolCall, toolMessages, trio, type Stub } from "./stub";
@@ -209,5 +209,68 @@ describe("skill_install", () => {
     await new Engine(fakeHost(team, plain.url)).start(atlas.id, "Go", "chat").done;
     expect(toolsOf(plain.seen[0])).not.toContain("skill_install");
     expect(systemPrompt(team, atlas, new Date("2026-12-31T02:00:00Z"))).not.toContain(INSTALL_HINT);
+  });
+});
+
+describe("spec section 71: a skill from the chat box", () => {
+  const acme = { owner: "vercel-labs", repo: "agent-skills", skill: "web-design" };
+  it("reads a message that is only the command, and leaves every other message to the agent", () => {
+    for (const line of [
+      "npx skills add vercel-labs/agent-skills --skill web-design", "npx -y skills add https://github.com/vercel-labs/agent-skills -s web-design -g", "skills add vercel-labs/agent-skills@web-design",
+      "pnpx skills@latest add vercel-labs/agent-skills@web-design", "  $ npx skills add vercel-labs/agent-skills@web-design  ", "`npx skills add vercel-labs/agent-skills@web-design`",
+      "/skill vercel-labs/agent-skills@web-design", "/skill https://skills.sh/vercel-labs/agent-skills/web-design", "/skill npx skills add vercel-labs/agent-skills --skill web-design", "/Skills vercel-labs/agent-skills@web-design",
+    ]) expect(chatSkillLine(line), line).toEqual({ source: acme });
+    expect(chatSkillLine("npx skills add anthropics/skills")).toEqual({ source: { owner: "anthropics", repo: "skills" } });
+    // The command, with no skill behind it: the app answers with the help line.
+    for (const line of ["/skill", "/skill frontend design", "npx skills add", "npx skills add a/b/c", "skills add https://gitlab.com/a/b"]) expect(chatSkillLine(line), line).toEqual({ source: null });
+    // An ordinary message, a sentence about a skill, a bare source, another command, and more than one line.
+    for (const line of [
+      "", "Add the skill frontend-design from anthropics/skills on skills.sh.", "anthropics/skills@frontend-design", "https://skills.sh/anthropics/skills/frontend-design", "add anthropics/skills",
+      "please run npx skills add anthropics/skills", "npx create-next-app add anthropics/skills", "npm install skills add a/b", "/skillful a/b", "/help",
+      "npx skills add anthropics/skills@frontend-design\nThen build the website.", 7, null,
+    ]) expect(chatSkillLine(line), String(line)).toBeNull();
+  });
+  it("answers in plain words", () => {
+    expect(CHAT_ADDED("frontend-design", "Mia")).toBe("Added the skill frontend-design for Mia, switched on. Mia reads it when a task needs it.");
+    expect(CHAT_WHICH({ from: "github.com/acme/repo", skills: [{ name: "a", description: "", instructions: "x" }, { name: "Beta", description: "", instructions: "x" }] })).toBe("acme/repo has 2 skills: a, Beta. Send it again with the one you want, for example: /skill acme/repo@a");
+    expect(CHAT_SAID_NO("a")).toBe("You said no, so the skill a was not added.");
+    expect(CHAT_NO_ANSWER("a")).toBe("There was no answer in 10 minutes, so the skill a was not added. Send the line again when you are ready.");
+  });
+
+  const web: FoundSkills = { from: "github.com/acme/repo", skills: [{ name: "Web design", description: "Lay out a page", instructions: "Start with the grid." }] };
+  const add = async (found: FoundSkills | Error, source: SkillSource | null, answer: "yes" | "no" | "late" = "yes", change: (team: ReturnType<typeof trio>["team"]) => void = () => {}) => {
+    const { team, atlas } = trio(), asks: Omit<Ask, "id" | "at">[] = [];
+    change(team);
+    // No model may be called: the address answers nothing, there is no key and no agreement to send data.
+    const host = fakeHost(team, "http://127.0.0.1:9", { consented: false, keys: {}, ask: async (a) => { asks.push(a); return answer; }, findSkills: async () => { if (found instanceof Error) throw found; return found; } });
+    const done = await new Engine(host).addSkillFromChat(atlas.id, "npx skills add acme/repo", source, { direct: true }).done;
+    return { host, atlas, asks, done };
+  };
+  it("adds the skill itself after the CEO's yes, switched on for that agent, without a model", async () => {
+    const { host, atlas, asks, done } = await add(web, { owner: "acme", repo: "repo" });
+    expect(done).toMatchObject({ status: "succeeded", origin: "chat", memberId: atlas.id, input: "npx skills add acme/repo", output: "Added the skill Web design for Atlas, switched on. Atlas reads it when a task needs it." });
+    expect(asks).toEqual([{ runId: done.id, agent: "Atlas", connectorId: "", connector: "skills.sh", tool: "skill_install", installs: "Web design", details: [{ name: "What it is for", value: "Lay out a page" }, { name: "Where it comes from", value: "github.com/acme/repo" }] }]);
+    const skill = host.current.skills.find((s) => s.name === "Web design")!;
+    expect(skill).toMatchObject({ source: "imported", instructions: "Start with the grid." });
+    expect(host.current.members.find((m) => m.id === atlas.id)!.skillIds).toContain(skill.id);
+    expect(done.steps.map((s) => s.title)).toEqual(["Waits for your yes: add the skill Web design", "Added the skill Web design"]);
+  });
+  it("switches on a skill the agent had switched off", async () => {
+    const old = { id: "s-old", name: "web design", description: "", instructions: "Old.", source: "imported" as const, updatedAt: "" };
+    const { host, atlas } = await add(web, { owner: "acme", repo: "repo" }, "yes", (team) => { team.skills = [old]; team.members[0].switchedOff = { skillIds: ["s-old"] }; });
+    expect(host.current.skills).toMatchObject([{ id: "s-old", name: "web design", instructions: "Start with the grid." }]);
+    const member = host.current.members.find((m) => m.id === atlas.id)!;
+    expect([member.skillIds, member.switchedOff?.skillIds ?? []]).toEqual([["s-old"], []]);
+  });
+  it("says what happened when nothing was added", async () => {
+    const two: FoundSkills = { from: "github.com/acme/repo", skills: [...web.skills, { name: "Copy", description: "", instructions: "Short words." }] };
+    const out = async (...a: Parameters<typeof add>) => { const r = await add(...a); return [r.done.status, r.done.output, r.host.current.skills.length, r.asks.length]; };
+    expect(await out(web, { owner: "acme", repo: "repo" }, "no")).toEqual(["succeeded", "You said no, so the skill Web design was not added.", 0, 1]);
+    expect(await out(web, { owner: "acme", repo: "repo" }, "late")).toEqual(["succeeded", "There was no answer in 10 minutes, so the skill Web design was not added. Send the line again when you are ready.", 0, 1]);
+    expect(await out(two, { owner: "acme", repo: "repo" })).toEqual(["succeeded", "acme/repo has 2 skills: Web design, Copy. Send it again with the one you want, for example: /skill acme/repo@Web design", 0, 0]);
+    expect(await out(new ShopProblem("No public repository acme/repo was found on GitHub. Check the name."), { owner: "acme", repo: "repo" })).toEqual(["succeeded", "No public repository acme/repo was found on GitHub. Check the name.", 0, 0]);
+    expect(await out(web, null)).toEqual(["succeeded", SOURCE_HELP, 0, 0]);
+    const mine = await add(web, { owner: "acme", repo: "repo" }, "yes", (team) => { team.skills = [{ id: "s1", name: "Web Design", description: "", instructions: "Mine.", updatedAt: "" }]; });
+    expect([mine.done.output, mine.asks.length, mine.host.current.skills[0].instructions]).toEqual(["There is already a skill called Web Design. The CEO can rename or delete it on the Skills page first.", 0, "Mine."]);
   });
 });

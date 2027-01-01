@@ -66,6 +66,41 @@ export function readSkillSource(raw: unknown): SkillSource | null {
   return m ? made(m[1], m[2], named || m[3]) : null;
 }
 
+// ---- A skill from the chat box (spec section 71) ----
+
+/** What the message box says under it, and the example in the answer to `/skill` alone. */
+export const CHAT_SKILL_HINT = "Paste an npx skills add line to add a skill for this agent.";
+/** Shown above the message box while what is typed is such a line. */
+export const CHAT_SKILL_SENDS = (agent: string) => `Send adds this skill for ${agent}. You are asked first, and no model is called.`;
+const RUNNER = /^(npx|pnpx|bunx|-y|--yes)$/i, SKILLS = /^skills(@[\w.-]+)?$/i;
+
+/**
+ * Whether a message in the chat is the CEO adding a skill by hand, and which one. `null`: an ordinary message, for the
+ * agent. `{ source: null }`: it is the command, and what follows is no skill, so the app answers with SOURCE_HELP.
+ * It is the command when the message is one line and either starts with `/skill` and a space, or its first words are
+ * `skills add` with `npx`, `pnpx`, `bunx`, `-y` or `--yes` before them. A `$` or `>` in front and back-ticks around it
+ * are left out first.
+ */
+export function chatSkillLine(message: unknown): { source: SkillSource | null } | null {
+  let line = (typeof message === "string" ? message : "").trim();
+  if (!line || /[\r\n]/.test(line)) return null;
+  line = line.replace(/^`+|`+$/g, "").trim().replace(/^[$>]\s+/, "");
+  const slash = /^\/skills?(?:\s+(.*))?$/i.exec(line);
+  if (slash) return { source: readSkillSource(slash[1] ?? "") };
+  const words = line.split(/\s+/), add = words.findIndex((w) => w.toLowerCase() === "add");
+  if (add < 1 || !SKILLS.test(words[add - 1]) || !words.slice(0, add - 1).every((w) => RUNNER.test(w))) return null;
+  return { source: readSkillSource(line) };
+}
+
+/** The app's own answers in the chat. */
+export const CHAT_ADDED = (skill: string, agent: string) => `Added the skill ${skill} for ${agent}, switched on. ${agent} reads it when a task needs it.`;
+export const CHAT_WHICH = (found: FoundSkills) => {
+  const from = found.from.replace(/^github\.com\//, "");
+  return `${from} has ${found.skills.length} skills: ${found.skills.map((x) => x.name).join(", ")}. Send it again with the one you want, for example: /skill ${from}@${found.skills[0].name}`;
+};
+export const CHAT_SAID_NO = (skill: string) => `You said no, so the skill ${skill} was not added.`;
+export const CHAT_NO_ANSWER = (skill: string) => `There was no answer in 10 minutes, so the skill ${skill} was not added. Send the line again when you are ready.`;
+
 /** Where the app fetches it: the repository's newest files as one zip. No sign-in and no API. */
 export const zipUrl = ({ owner, repo }: SkillSource, base = "https://codeload.github.com") => `${base}/${owner}/${repo}/zip/HEAD`;
 export const sourceName = ({ owner, repo }: SkillSource) => `${owner}/${repo}`;

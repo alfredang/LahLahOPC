@@ -36,7 +36,7 @@ import { Channels } from "./channels";
 import path from "node:path";
 import type { ChatFiles } from "./chatFiles";
 import { findSkills } from "./skillsShop";
-import { SHOP_OFFLINE, SOURCE_HELP, ShopProblem, readSkillSource, type FoundSkills } from "../shared/workforce/skillsShop";
+import { SHOP_OFFLINE, SOURCE_HELP, ShopProblem, chatSkillLine, readSkillSource, type FoundSkills } from "../shared/workforce/skillsShop";
 import { Problem, type ChatDeps, type WhatsAppLine } from "./chatApps";
 import { startHookServer, type HookServer } from "./hookServer";
 import { ProgramClient } from "./program";
@@ -989,6 +989,9 @@ export class WorkforceHost {
       const id = memberId.slice(TEAM_MARK.length), crew = crewById(this.deps.store.team, id);
       if (crew.id !== id) return fail("That team no longer exists.");
       if (!crew.lead) return fail("Add an agent to the team and switch it on before chatting with the team.");
+      // A skill pasted into the chat box is added by the app itself, for the lead (spec section 71).
+      const skill = chatSkillLine(text);
+      if (skill) return ok(this.engine.addSkillFromChat(crew.lead.id, text, skill.source, teamField(crew)).runId);
       const started = this.engine.start(crew.lead.id, text, "chat", { ...teamField(crew), mode: chatMode(crew.mode), signal: stop.signal, ...files });
       this.stops.set(started.runId, stop);
       void started.done.finally(() => this.stops.delete(started.runId));
@@ -997,6 +1000,8 @@ export class WorkforceHost {
     const member = this.deps.store.team.members.find((m) => m.id === memberId && m.kind === "agent");
     if (!member) return fail("That agent no longer exists.");
     if (!member.enabled) return fail(stoppedAgent(member.name));
+    const skill = chatSkillLine(text);
+    if (skill) return ok(this.engine.addSkillFromChat(member.id, text, skill.source, { direct: true }).runId);
     const { runId, done: ended } = this.engine.start(member.id, text, "chat", { direct: true, signal: stop.signal, ...files });
     this.stops.set(runId, stop);
     void ended.finally(() => this.stops.delete(runId));
