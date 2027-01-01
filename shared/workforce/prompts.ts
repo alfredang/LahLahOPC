@@ -316,6 +316,8 @@ export function bringIn(prompts: Prompt[], found: { prompt: Prompt; cut: boolean
   const next = [...prompts];
   let added = 0, already = 0, cutShort = 0;
   for (const one of found) {
+    // The job Ontology scan (section 74) is run by the app itself with reading tools only: its text is never a template.
+    if (one.prompt.id === JOB_PREFIX + "ontology-scan") continue;
     if (next.some((p) => p.id === one.prompt.id)) already++;
     else if (next.length < PROMPT_LIMITS.count) { next.push(one.prompt); added++; if (one.cut) cutShort++; }
   }
