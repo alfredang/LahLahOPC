@@ -64,6 +64,18 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
   page; **More** adds the ones you deleted again, and **Bring In From Scheduled Jobs…** makes a template from each job
   an agent does. A chat box has a library button that puts a filled template in the box. Each sample company has six
   templates of its own. The templates are kept in the team file (`prompts`, `promptStarters`).
+- **Company Ontology: an agent reads email and files and proposes pages** (spec section 74). **Scan Email and
+  Files…** on the Company Ontology page opens a sheet: choose email (through Gmail, the last 30, 90 or 365 days,
+  your own search words) and up to 10 folders and files, pick an agent, and press **Authorise This Scan**. Nothing is
+  read before that press, and Cancel reads nothing. The scan is read only and held by the app: the agent gets a
+  fixed list of tools that read and no others, whatever its own tools are; every call is checked; no email or file
+  is sent, changed, labelled or deleted; at most 60 emails and 40 files, the first 6,000 characters of each; dot
+  files, keys and password files are never opened. The result is **Proposals**, which you **Accept**, **Edit Then
+  Accept** or **Reject** one by one, or **Accept All**. Nothing enters the ontology until you accept it. **Scans**
+  keeps a record of every scan. **Repeat on a schedule** gives a standing authorisation for at most 90 days: the job
+  **Ontology scan** then runs the same read-only scan at 9:00 every day, week or month and puts one line in CEO
+  Update when proposals wait; **Withdraw** ends it. An agent on Codex cannot do a scan, since Codex cannot be held
+  to reading only. In the team file: `ontologyScans` and `ontologyScanStanding` (names only, never a path).
 - **CEO Goals.** The row CEO Goal in the sidebar, and its page, are now **CEO Goals**.
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now
   **Company Setting**, the last row of Company, with the tabs Agents, General, Data and About. The rows are

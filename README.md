@@ -27,7 +27,8 @@ add to.
 - **Goals, projects and tasks**: a project serves a company goal, and a task can belong to a project.
 - **Prompt Library**: the prompts you use again and again, as templates with blanks. Fill one in and send it as a task.
 - **CEO Notes**: your own board of sticky notes, which no agent reads. Turn a note into a task when it is ready.
-- **Company Ontology**: the company in pages that every agent can open.
+- **Company Ontology**: the company in pages that every agent can open. An agent can read the email and the files you
+  choose, read only, and propose pages; nothing enters the ontology until you accept it.
 - **Agent onboarding**: an agent reads the company before it works and confirms what it will do. Each agent is Active or Stopped.
 - **Routines, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
@@ -346,6 +347,10 @@ What to know:
   app fills in `{{today}}`, `{{weekday}}`, `{{company}}`, `{{ceo}}` and `{{agent}}`. **Use** a template, fill in the
   blanks, pick an agent or a team and **Send** it as a task, or **Copy** it. Fifteen starter templates, your own
   groups, search, and **Bring In From Scheduled Jobs…**. In a chat, the library button puts a filled template in the box.
+- **Company Ontology ▸ Scan Email and Files…** You choose email (through Gmail) and up to 10 folders and files, pick
+  an agent and press **Authorise This Scan**. The agent only reads, with a fixed list of tools the app checks, and
+  only proposes: you **Accept**, **Edit Then Accept** or **Reject** each proposal. **Scans** records every scan.
+  **Repeat on a schedule** lets the job Ontology scan repeat it for at most 90 days, until you **Withdraw**.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.
 - **Keeps running.** Closing the window keeps the app running so schedules, the board and webhooks

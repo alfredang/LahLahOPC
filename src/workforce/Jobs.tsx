@@ -118,6 +118,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
                     {projectById(team, s.projectId) && <span className="clip" data-job-project>Project {projectById(team, s.projectId)!.name}</span>}
                     <span className="clip">{next ? `Next run ${runTime(next)}` : !s.enabled ? "Off" : !agent.enabled ? `${agent.name} is stopped` : "Never runs"}</span>
                     {!flows && s.lastRunAt && <span className="clip">Last run {clock(s.lastRunAt)}</span>}
+                    {!s.enabled && s.note && <span className="clip" data-job-note>{s.note}</span>}
                   </span>
                 </button>
                 {flows && <Standing status={jobStatus(state.runs, s.id, s.lastRunAt)} lastRunAt={s.lastRunAt} name={name} onOpen={() => { setOnRuns(true); setOpenJob(s.id); }} />}

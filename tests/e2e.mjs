@@ -282,7 +282,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 54), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 62), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -2177,6 +2177,33 @@ const DEFAULTS = "Business|Customers|Suppliers|Products and Services|Processes|R
 const defaults = async () => (await onto.locator("[data-default] b").allInnerTexts()).join("|");
 check((await defaults()) === DEFAULTS && await onto.locator('[data-default-open="Business"]').isVisible() && /0 of 40 pages/.test(await onto.innerText()), "a new company sees the ten default pages, the first one open");
 await shot("30-ontology-default.png");
+// Spec section 74: an agent reads email and files and proposes pages. Here only the sheet: nothing is authorised, so nothing is read.
+{
+  const runsBefore = readJson("runs.json").length, sheet = page.locator("dialog[open]");
+  check((await onto.locator("[data-scan-button]").innerText()).trim() === "Scan Email and Files…", "the Company Ontology page has the button Scan Email and Files… beside Add page");
+  check((await onto.locator("[data-proposals] small").innerText()) === "Nothing waits for you" && (await onto.locator("[data-scans] small").innerText()) === "0 so far", "under About the CEO are the rows Proposals and Scans, with their counts");
+  await onto.locator("[data-scan-button]").click();
+  await sheet.waitFor();
+  check((await sheet.getAttribute("aria-label")) === "Scan email and files for the Company Ontology" && (await sheet.locator("h3").allInnerTexts()).join("|") === "What to read|Who reads it|What will happen", "the sheet opens with What to read, Who reads it and What will happen");
+  check((await sheet.locator("[data-scan-lead]").innerText()) === "An agent reads what you choose here and proposes pages. You decide on each proposal. Nothing is read until you press the button below."
+    && (await sheet.locator("[data-scan-statement] li").count()) === 5 && (await sheet.locator("[data-scan-statement] li").first().innerText()) === "Read only. The agent gets tools that read and no others, and the app checks each call."
+    && (await sheet.locator("[data-scan-repeat-note]").innerText()) === "Off: this one scan only.", "the sheet says what will happen in five lines, and that this is one scan only");
+  check((await sheet.locator("[data-scan-no-email]").count()) === 1 ? (await sheet.getByRole("switch", { name: "Email" }).isDisabled()) : (await sheet.getByRole("switch", { name: "Email" }).getAttribute("aria-checked")) === "false", "Email is off at first, and dimmed while no email connector is connected in the app");
+  check((await sheet.locator("[data-scan-authorise]").innerText()) === "Authorise This Scan" && await sheet.locator("[data-scan-authorise]").isDisabled() && await sheet.locator("[data-scan-pick]").isVisible(), "Authorise This Scan is dimmed until something to read and an agent are chosen");
+  await sheet.getByRole("switch", { name: "Repeat on a schedule" }).click();
+  check((await sheet.locator("[data-scan-authorise]").innerText()) === "Authorise and Schedule" && /^A standing authorisation: the job Ontology scan runs the same read-only scan every week at 9:00 until the day you pick, at most 90 days from today\./.test(await sheet.locator("[data-scan-repeat-note]").innerText())
+    && (await sheet.getByLabel("How often").inputValue()) === "weekly", "with Repeat on a schedule the button is Authorise and Schedule, every week at first");
+  await shot("30b-ontology-scan-sheet.png");
+  await sheet.locator("[data-scan-cancel]").click();
+  await sheet.waitFor({ state: "detached" });
+  await page.waitForTimeout(400);
+  check(readJson("runs.json").length === runsBefore && !("ontologyScans" in team()) && !("ontologyScanStanding" in team()) && !team().members.some((m) => m.schedules.some((s) => s.id === "ontology-scan")), "Cancel reads nothing: no run, no record of a scan, no standing authorisation and no job");
+  await onto.locator("[data-proposals]").click();
+  check((await onto.locator("[data-proposals-open] [data-no-proposals]").innerText()) === "No proposals wait for you." && await onto.locator("[data-accept-all]").isDisabled(), "Proposals says that none wait, and Accept All is dimmed");
+  await onto.locator("[data-scans]").click();
+  check(/None\. No scan runs by itself\./.test(await onto.locator("[data-standing]").innerText()) && (await onto.locator("[data-no-scans]").innerText()) === "No scan yet.", "Scans shows no standing authorisation and no scan yet");
+  await onto.locator('[data-default="Business"]').click();
+}
 await onto.locator('[data-default="Systems"]').click();
 check((await onto.locator('[data-default-open="Systems"] .onto-plain h3').allInnerTexts()).join("|") === "WHAT WE USE|WHAT EACH ONE HOLDS|WHO MAY USE IT|WHICH ONE IS RIGHT WHEN TWO DIFFER" && !("ontology" in team()), "a default page shows its headings, and is not in the team file");
 await onto.getByRole("button", { name: "Fill in this page" }).click();

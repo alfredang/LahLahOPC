@@ -905,6 +905,28 @@ button.flow:hover { background: var(--select); }
 .onto-page { min-width: 0; }
 .onto-head { padding: 0; flex-wrap: wrap; }
 .onto-head h2 { margin: 0; font-size: 18px; flex: 1; min-width: 120px; }
+/* Company Ontology: the sheet of a scan, the proposals and the record of scans (spec section 74). */
+.scan-sheet { display: grid; gap: 14px; }
+.scan-sheet section { display: grid; gap: 8px; }
+.scan-sheet h3 { margin: 0; font-size: 13px; }
+.scan-sheet label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; }
+.scan-sheet .hint, .scan-sheet p { margin: 0; }
+.scan-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.scan-places, .scan-statement, .scan-proposals, .scan-records { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.scan-places li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.scan-statement li { padding-left: 14px; position: relative; font-size: 13px; }
+.scan-statement li::before { content: "•"; position: absolute; left: 2px; color: var(--muted); }
+.scan-proposals, .scan-records { gap: 10px; margin-top: 10px; }
+.scan-proposals li { display: grid; gap: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.scan-proposals p { margin: 0; }
+.scan-kind .tag { margin-left: 0; margin-right: 4px; }
+.scan-find { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: var(--muted); text-decoration: line-through; }
+.scan-text { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--select); font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.scan-standing { display: grid; gap: 6px; margin-top: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; justify-items: start; }
+.scan-standing h3 { margin: 0; font-size: 12px; color: var(--muted); }
+.scan-standing p { margin: 0; }
+.scan-records li { display: grid; gap: 2px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.scan-records li span { color: var(--muted); }
 .onto-head small { color: var(--muted); }
 .onto-plain { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .onto-plain h3 { margin: 0; font-size: 14px; }

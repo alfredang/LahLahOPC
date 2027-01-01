@@ -1,6 +1,6 @@
 // Company Ontology, under Company (spec section 26): the company described in pages. It is what a new agent reads first:
 // each one knows which pages there are and opens the ones its task touches. Only the CEO writes it.
-import { FileDown, FileUp, Pencil, Plus, UserRound } from "lucide-react";
+import { FileDown, FileUp, History, Inbox, Pencil, Plus, ScanSearch, UserRound } from "lucide-react";
 import { useRef, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, ONTOLOGY_TITLE_MAX, isHeading, isMarkdown, pageSummary, startersLeft, titleOfFile } from "../../shared/workforce/ontology";
@@ -10,6 +10,8 @@ import type { OntologyPage } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { Markdown } from "./Markdown";
 import { Memory } from "./Memory";
+import { proposalsRow, scansRow, SCAN, waitingProposals } from "../../shared/workforce/ontologyScan";
+import { Proposals, ScanSheet, Scans } from "./OntologyScan";
 import { attempt, clock } from "./ui";
 
 interface Incoming { title: string; text: string }
@@ -19,6 +21,10 @@ export function Ontology({ state }: { state: WorkforceState }) {
   const [openId, setOpenId] = useState("");
   /** "About the CEO", the first row: the CEO's memory, which is not a page of the ontology. */
   const [aboutCeo, setAboutCeo] = useState(false);
+  /** Proposals and Scans, the rows under it (spec section 74). */
+  const [pane, setPane] = useState<"" | "proposals" | "scans">("");
+  const [scanning, setScanning] = useState(false);
+  const waiting = waitingProposals(state.team).length;
   const ceo = ceoOf(state.team);
   const [draft, setDraft] = useState<{ id: string; title: string; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -35,9 +41,9 @@ export function Ontology({ state }: { state: WorkforceState }) {
   const say = (text: string) => { setNote(text); setTimeout(() => setNote(""), 4000); };
 
   /** Opens the editor on a new page. Nothing is in the team file until it is saved. */
-  const write = (title: string, text: string) => { setAdding(false); setAboutCeo(false); setOpenDefault(title); setDraft({ id: newId(), title, text }); };
+  const write = (title: string, text: string) => { setAdding(false); setAboutCeo(false); setPane(""); setOpenDefault(title); setDraft({ id: newId(), title, text }); };
   const save = async () => {
-    if (draft && (await edit({ type: "ontology.save", page: draft }))) { setOpenId(draft.id); setOpenDefault(""); setAboutCeo(false); setDraft(null); }
+    if (draft && (await edit({ type: "ontology.save", page: draft }))) { setOpenId(draft.id); setOpenDefault(""); setAboutCeo(false); setPane(""); setDraft(null); }
   };
   const bringIn = async (list: FileList | null) => {
     setError("");
@@ -80,10 +86,12 @@ export function Ontology({ state }: { state: WorkforceState }) {
             </span>
           )}
         </span>
+        <button type="button" className="btn" data-scan-button title="An agent reads what you choose and proposes pages. Nothing is read until you authorise it." onClick={() => setScanning(true)}><ScanSearch size={13} />{SCAN.button}</button>
         <button type="button" className="btn" title="Each text file (.txt or .md) becomes a page, named after the file" onClick={() => files.current?.click()}><FileUp size={13} />Bring in files…</button>
         <button type="button" className="btn" disabled={pages.length === 0} title="Every page as a text file, in a folder you choose" onClick={() => void saveAll()}><FileDown size={13} />Save all as files…</button>
         <input ref={files} type="file" hidden multiple accept=".txt,.md,.markdown,text/plain,text/markdown" aria-label="Text files" onChange={(e) => void bringIn(e.target.files)} />
       </div>
+      {scanning && <ScanSheet state={state} onClose={() => setScanning(false)} onStarted={() => { setScanning(false); setDraft(null); setPane("proposals"); }} />}
       {error && <p className="run-error" role="alert">{error}</p>}
       {note && <p className="hint" role="status">{note}</p>}
       {clash.length > 0 && (
@@ -97,13 +105,23 @@ export function Ontology({ state }: { state: WorkforceState }) {
         <div className="onto">
           <ul className="onto-list" aria-label="Pages">
             <li>
-              <button type="button" data-about-ceo aria-current={!draft && aboutCeo ? "page" : undefined} onClick={() => { setAboutCeo(true); setDraft(null); }}>
+              <button type="button" data-about-ceo aria-current={!draft && !pane && aboutCeo ? "page" : undefined} onClick={() => { setAboutCeo(true); setPane(""); setDraft(null); }}>
                 <b className="clip"><UserRound size={13} /> About the CEO</b><small className="clip">What your agents know about you</small>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-proposals aria-current={!draft && pane === "proposals" ? "page" : undefined} onClick={() => { setPane("proposals"); setDraft(null); }}>
+                <b className="clip"><Inbox size={13} /> {SCAN.proposalsTitle}</b><small className="clip">{proposalsRow(waiting)}</small>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-scans aria-current={!draft && pane === "scans" ? "page" : undefined} onClick={() => { setPane("scans"); setDraft(null); }}>
+                <b className="clip"><History size={13} /> {SCAN.recordsTitle}</b><small className="clip">{scansRow((state.team.ontologyScans ?? []).length, !!state.team.ontologyScanStanding)}</small>
               </button>
             </li>
             {pages.map((p) => (
               <li key={p.id}>
-                <button type="button" data-page={p.title} aria-current={!draft && !aboutCeo && open?.id === p.id ? "page" : undefined} onClick={() => { setOpenId(p.id); setOpenDefault(""); setAboutCeo(false); setDraft(null); }}>
+                <button type="button" data-page={p.title} aria-current={!draft && !pane && !aboutCeo && open?.id === p.id ? "page" : undefined} onClick={() => { setOpenId(p.id); setOpenDefault(""); setAboutCeo(false); setPane(""); setDraft(null); }}>
                   <b className="clip">{p.title}</b><small className="clip">{pageSummary(p.text) || "Nothing written yet"}</small>
                 </button>
               </li>
@@ -112,7 +130,7 @@ export function Ontology({ state }: { state: WorkforceState }) {
             {starters.length > 0 && <li className="onto-group">Default pages, to fill in</li>}
             {starters.map((s) => (
               <li key={s.title}>
-                <button type="button" className="onto-default" data-default={s.title} aria-current={!draft && !aboutCeo && blank?.title === s.title ? "page" : undefined} onClick={() => { setOpenDefault(s.title); setAboutCeo(false); setDraft(null); }}>
+                <button type="button" className="onto-default" data-default={s.title} aria-current={!draft && !pane && !aboutCeo && blank?.title === s.title ? "page" : undefined} onClick={() => { setOpenDefault(s.title); setAboutCeo(false); setPane(""); setDraft(null); }}>
                   <b className="clip">{s.title}</b><small className="clip">{s.about}</small>
                 </button>
               </li>
@@ -128,6 +146,10 @@ export function Ontology({ state }: { state: WorkforceState }) {
                 <small className="hint">Plain text: the first line says what the page holds, a line in capitals is a heading. {draft.text.length.toLocaleString()} of {ONTOLOGY_TEXT_MAX.toLocaleString()} characters</small>
               </div>
             </form>
+          ) : pane === "proposals" ? (
+            <Proposals state={state} />
+          ) : pane === "scans" ? (
+            <Scans state={state} onScan={() => setScanning(true)} />
           ) : aboutCeo ? (
             <article className="card onto-page" data-about-ceo-open>
               <header className="onto-head"><h2>About the CEO</h2></header>
