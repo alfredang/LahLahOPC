@@ -138,6 +138,8 @@ describe("spec sections 23 and 39: what a job tells the CEO", () => {
     const good = job("Done."), bad = job("", { status: "failed", error: "No key" });
     const ids = (telling: "problems" | "execution" | "act") => updateEntries([good, bad], () => ({ name: "Alerts", telling })).map((e) => e.id);
     expect([ids("problems"), ids("execution"), ids("act")]).toEqual([[bad.id], [], [good.id, bad.id]]);
+    expect(reportRules({}, [])).toContain("every quotation to send, re-send or follow up, also for a sale already agreed), risk (");
+    expect(reportRules({}, [])).toContain("already agreed, such as an invoice. It gets no line.");
     expect(reportRules({ tells: "execution" }, ["x"])).toBe("");
     expect(reportRules({ tells: "phone" }, ["x"])).not.toContain("CEO: none");
     expect(reportRules({ tells: "act" }, [])).toMatch(/^## Your report\n\nThe CEO wants.*\n\nBegin the report/s);
