@@ -27,6 +27,22 @@ export function linked(text: string): string {
   });
 }
 
+/**
+ * An answer in a chat in which an `https` address written alone is a link that shows the address (spec section 71).
+ * What is in back-ticks, and a link that is one already, stay as they are. Any other kind of address stays plain words.
+ */
+export function bareLinked(text: string): string {
+  const link = (address: string) => (/[\[\]]/.test(address) ? address : `[${address}](${safe(address)})`);
+  return text.replace(FOUND, (all: string, _kept: string | undefined, word: string | undefined, inBrackets: string | undefined, bare: string | undefined) => {
+    if (word && inBrackets) return all.replace(inBrackets, link(inBrackets));
+    if (!bare) return all;
+    let address = bare;
+    while (/[.,;:!?'"]$/.test(address) || (address.endsWith(")") && count(address, ")") > count(address, "("))) address = address.slice(0, -1);
+    try { new URL(address); } catch { return all; }
+    return `${link(address)}${bare.slice(address.length)}`;
+  });
+}
+
 /** A line without the `Word (address)` at its end: in a title that is a source, not part of the sentence. */
 export const withoutLastLink = (line: string) => line.replace(LAST, "");
 
