@@ -28,7 +28,7 @@ describe("spec section 10: HMAC signature", () => {
     // A second opinion from OpenSSL where it is installed (macOS, Linux and the GitHub Windows runner have it).
     let openssl: string | null = null;
     try {
-      openssl = execFileSync("openssl", ["dgst", "-sha256", "-hmac", secret], { input: body, encoding: "utf8" }).trim().split(/\s+/).pop()!.toLowerCase();
+      openssl = execFileSync("openssl", ["dgst", "-sha256", "-hmac", secret], { input: body, encoding: "utf8", timeout: 3000 }).trim().split(/\s+/).pop()!.toLowerCase();
     } catch {
       openssl = null;
     }
