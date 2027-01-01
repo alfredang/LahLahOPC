@@ -58,7 +58,7 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "goal"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "goal", "ontology-scan"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
@@ -100,6 +100,8 @@ export interface Schedule {
   changedAt?: string;
   /** What it tells the CEO, a `Telling` (spec section 23). Left out for everything. */
   tells?: string;
+  /** Why the app switched it off, shown under it (spec section 74). Left out when there is nothing to say. */
+  note?: string;
 }
 
 export interface Webhook {
@@ -349,6 +351,10 @@ export interface Team {
   prompts?: import("./prompts").Prompt[];
   /** True once the library has had the starter templates. Left out until then. */
   promptStarters?: true;
+  /** The scans of email and files for the Company Ontology (spec section 74), the newest first. Left out when empty. */
+  ontologyScans?: import("./ontologyScan").ScanRecord[];
+  /** The CEO's standing authorisation for scans on a timetable. Left out when there is none. */
+  ontologyScanStanding?: import("./ontologyScan").ScanStanding;
   /** The loops of the goals, oldest step first in each. Left out of the file when there are none. */
   goalLoops?: GoalLoop[];
   /** The Company Ontology. Left out of the file when there are no pages. */

@@ -1,6 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import { cleanAccounts } from "./agentAccounts";
 import { STARTER_PREFIX, readPrompts, withPrompts } from "./prompts";
+import { readScans, readStanding, withScans } from "./ontologyScan";
 import { allowed, cleanSwitchedOff } from "./allowList";
 import { noteResigned, onlyFirstConnectors, readDefaults, readLastBadge, readResigned, tidyDefaults } from "./defaults";
 import { KEPT_MAX, cleanRules, withMemoryRules } from "./memoryRules";
@@ -341,7 +342,8 @@ export function readTeam(raw: unknown): Team {
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   // The Prompt Library (spec section 75).
-  return withPrompts(tidyDefaults(tidyAccounts(team)), readPrompts(raw.prompts), raw.promptStarters === true);
+  // The scans for the Company Ontology and the standing authorisation (spec section 74).
+  return withScans(withPrompts(tidyDefaults(tidyAccounts(team)), readPrompts(raw.prompts), raw.promptStarters === true), readScans(raw.ontologyScans), readStanding(raw.ontologyScanStanding));
 }
 
 export const parseTeam = (json: string): Team => {

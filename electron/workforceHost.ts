@@ -2,10 +2,15 @@
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
 import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/onboarding";
-import { fileOfPage } from "../shared/workforce/ontology";
+import { cleanTitle, fileOfPage } from "../shared/workforce/ontology";
+import {
+  EVERY_CRON, SCAN, SCAN_EVERY, SCAN_JOB_ID, SCAN_JOB_INSTRUCTIONS, SCAN_JOB_NAME, SCAN_LIMITS, applyProposal, canScan, decideProposal, emailConnectors, endedNote, plainText, readSources, scanDay, scanLine,
+  sourcesEmpty, standingState, standingUntil, tidyScans, waitingOf, waitingProposals, whyNot, withScans, type ScanEvery, type ScanProposal, type ScanStanding, type StandingState,
+} from "../shared/workforce/ontologyScan";
+import type { AttachedAt } from "../shared/workforce/files";
 import { GOAL, goalAction, goalRunEnded, goalTask, loopOf, loopRuns, recoverLoops, type GoalAction } from "../shared/workforce/goalLoop";
 import { listsToProjects } from "../shared/workforce/lists";
-import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, ProgramSignInAnswer, Result, TaskInput, WorkforceState } from "../shared/bridge";
+import type { ChannelInput, ConnectorTest, DevicePatch, ImportPreview, ProgramSignInAnswer, Result, ScanNow, ScanSheet, TaskInput, WorkforceState } from "../shared/bridge";
 import type { PlannerData } from "../shared/types";
 import { channelKey, type ChannelTokens } from "../shared/workforce/channels";
 import { Dispatcher, TICK_MS } from "../shared/workforce/dispatcher";
@@ -24,7 +29,7 @@ import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { outsideProject, projectTakesMember, projectTakesTeam } from "../shared/workforce/project";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, clearedTeam, memoryOf, newCard, projectById, withMemory } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, ceoOf, clearedTeam, memoryOf, newCard, newId, newSchedule, projectById, withMemory } from "../shared/workforce/team";
 import { TEAM_MARK, chatMode } from "../shared/workforce/assistant";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
@@ -123,6 +128,8 @@ export class WorkforceHost {
         store.log([run]);
         this.channels.finished(run);
       },
+      // A scan tells nobody: its run is written to the log, and that is all (spec section 74).
+      scanFinished: (run) => store.log([run]),
       provider: (id) => this.access(id),
       connectorToken: (c, memberId) => this.connectorToken(c, memberId),
       program: (c, memberId) => this.program(c, memberId),
@@ -272,6 +279,7 @@ export class WorkforceHost {
       this.deps.store.agentsFilesOn = true;
       this.agentsFiles();
     }
+    this.tidyScans();
     this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS), setInterval(() => this.lookAtMemory(), MEMORY_CHECK_MS));
     this.lookAtMemory();
     this.channels.sync();
@@ -303,7 +311,7 @@ export class WorkforceHost {
 
   state(): WorkforceState {
     const { store } = this.deps;
-    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), tidyLog: store.tidyLog, tidying: this.tidying, attached: this.deps.chatFiles?.attached ?? [], channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), accounts: this.deps.subscriptions?.accountsKnown ?? {}, listener: this.listener, warning: this.deps.warning };
+    return { team: store.team, device: store.device, secrets: store.secretNames(), runs: store.runs, deviceName: this.deps.deviceName, asks: this.openAsks(), tidyLog: store.tidyLog, tidying: this.tidying, attached: this.deps.chatFiles?.attached ?? [], scan: this.scanState(), channels: this.channels.status, subscriptions: this.deps.subscriptions?.status ?? noSubscriptions(), accounts: this.deps.subscriptions?.accountsKnown ?? {}, listener: this.listener, warning: this.deps.warning };
   }
 
   private saveTeam(team: Team) {
@@ -466,7 +474,9 @@ export class WorkforceHost {
         } catch {
           continue;
         }
-        this.startJob(member.id, schedule.prompt, "schedule", schedule);
+        // The job Ontology scan is run by the app itself, never by its text (spec section 74).
+        if (schedule.id === SCAN_JOB_ID) this.scanJob(member.id, schedule, "schedule");
+        else this.startJob(member.id, schedule.prompt, "schedule", schedule);
       }
     }
     for (const id of Object.keys(firstSeen)) {
@@ -979,6 +989,7 @@ export class WorkforceHost {
     if (!member) return fail("That team member no longer exists.");
     // A scheduled job run by hand is still that job: its id, its name and its project go with it.
     const job = typeof scheduleId === "string" ? member.schedules.find((s) => s.id === scheduleId) : undefined;
+    if (job?.id === SCAN_JOB_ID) return ok(this.scanJob(memberId, job, "jobnow"));
     return ok(job ? this.startJob(memberId, text, "jobnow", job) : this.engine.start(memberId, text, "task", { direct: true }).runId);
   }
 
@@ -1131,6 +1142,213 @@ export class WorkforceHost {
     stop.abort();
     return ok(undefined);
   }
+  // ---- Scans for the Company Ontology (spec section 74) ----
+  // Every way into a scan is here, and each is reached only from the window, on the CEO's press, or from the app's own
+  // clock while a standing authorisation stands. No agent tool, channel, webhook or command calls any of it.
+
+  /** The folders and files the open sheet holds, with their paths: here only, never in the window or the team file. */
+  private scanPicked: AttachedAt[] = [];
+  /** The scan the CEO started that reads now. */
+  private scanRun: { runId: string; stop: AbortController } | null = null;
+  private scanProblem = "";
+  private scanState = (): ScanNow => ({ busy: !!this.scanRun, runId: this.scanRun?.runId ?? null, problem: this.scanProblem });
+  private sendScan() {
+    this.deps.send({ scan: this.scanState() });
+  }
+  private shown = (list: AttachedAt[]) => list.map(({ id, name, kind }) => ({ id, name, kind }));
+
+  /** A scan whose record still says it runs, though none does, has failed: the app was closed meanwhile. */
+  private tidyScans() {
+    const { store } = this.deps, scans = store.team.ontologyScans ?? [];
+    if (this.deps.warning || !scans.some((r) => r.status === "running" && !this.engine.scans.has(r.id))) return;
+    try {
+      this.saveTeam(withScans(store.team, tidyScans(scans, new Date(), this.engine.scans)));
+    } catch {
+      // Tried again the next time the app starts.
+    }
+  }
+
+  /** The sheet opens: nothing is chosen yet. Nothing is read here. */
+  scanSheet(): ScanSheet {
+    this.scanPicked = [];
+    return { connectors: emailConnectors(this.deps.store.team).filter((c) => this.ownConnected(c)).map((c) => ({ id: c.id, name: c.name })), picked: [] };
+  }
+
+  /** What the CEO chose in the computer's own dialog. Nothing is opened: the places are only noted. */
+  scanPick(paths: unknown): Result<ScanSheet["picked"]> {
+    const files = this.deps.chatFiles;
+    if (!files) return fail("This app cannot open files.");
+    try {
+      this.scanPicked = files.scanAdd(this.scanPicked, Array.isArray(paths) ? paths.filter((p): p is string => typeof p === "string" && path.isAbsolute(p)) : []);
+      return ok(this.shown(this.scanPicked));
+    } catch (e) {
+      return fail(e instanceof Error && e.message ? e.message : "That could not be chosen.");
+    }
+  }
+
+  scanRemove(id: unknown): Result<ScanSheet["picked"]> {
+    this.scanPicked = this.scanPicked.filter((p) => p.id !== id);
+    return ok(this.shown(this.scanPicked));
+  }
+
+  /** The CEO pressed Authorise This Scan, or Authorise and Schedule. One scan starts now. */
+  scanAuthorise(input: unknown): Result<string> {
+    const { store } = this.deps, team = store.team;
+    const o = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    if (this.scanRun) return fail(SCAN.reading);
+    if (!store.device.consent) return fail(CONSENT_NEEDED);
+    const agent = team.members.find((m) => m.id === o.agentId && canScan(m));
+    if (!agent) return fail(SCAN.noAgent);
+    const mail = o.email && typeof o.email === "object" ? (o.email as Record<string, unknown>) : null;
+    const connector = mail ? emailConnectors(team).find((c) => c.id === mail.connectorId && this.ownConnected(c)) : undefined;
+    if (mail && !connector) return fail(SCAN.noEmail);
+    const places = this.scanPicked;
+    const sources = readSources({
+      ...(connector ? { email: { connectorId: connector.id, connector: connector.name, days: mail!.days, phrase: scanLine(typeof mail!.phrase === "string" ? mail!.phrase : "", SCAN_LIMITS.phrase) } } : {}),
+      folders: places.map((p) => p.name),
+    });
+    if (sourcesEmpty(sources)) return fail(SCAN.nothingChosen);
+    const by = ceoOf(team)?.name.trim() || "The CEO", now = new Date();
+    const wanted = o.standing && typeof o.standing === "object" ? (o.standing as Record<string, unknown>) : null;
+    try {
+      if (wanted) {
+        // The end of the chosen day, on this computer's clock; never later than 90 days from now.
+        const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(wanted.until ?? ""));
+        const until = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), 23, 59, 59) : null;
+        if (!until || until.getTime() <= now.getTime()) return fail("Pick a day from tomorrow on.");
+        const every = (SCAN_EVERY as readonly string[]).includes(String(wanted.every)) ? (wanted.every as ScanEvery) : "weekly";
+        const standing: ScanStanding = { id: newId(), by, at: iso(now), until: standingUntil(iso(until), iso(now)), every, agentId: agent.id, sources, device: this.deps.deviceName };
+        // The job, on this agent and on no other: switched on, at 9:00, with the fixed instructions.
+        const old = team.members.flatMap((m) => m.schedules).find((s) => s.id === SCAN_JOB_ID);
+        const { note: _note, ...kept } = old ?? newSchedule();
+        const job: Schedule = { ...kept, id: SCAN_JOB_ID, name: SCAN_JOB_NAME, prompt: SCAN_JOB_INSTRUCTIONS, enabled: true, kind: "cron", cron: EVERY_CRON[every], changedAt: iso(now) };
+        const before = store.team;
+        const next = withScans({ ...team, members: team.members.map((m) => ({ ...m, schedules: [...m.schedules.filter((s) => s.id !== SCAN_JOB_ID), ...(m.id === agent.id ? [job] : [])] })) }, team.ontologyScans ?? [], standing);
+        this.deps.chatFiles?.keepScanPlaces(places);
+        this.saveTeam(next);
+        // It counts from now: the first scan is the one the press starts.
+        store.setDevice({ firstSeen: { ...store.device.firstSeen, [SCAN_JOB_ID]: iso(now) } });
+        this.recount(before, next);
+      }
+      const stop = new AbortController();
+      const { runId, done } = this.engine.scan(agent.id, { sources, by, ...(places.length && this.deps.chatFiles ? { files: this.deps.chatFiles.scanFiles(places) } : {}), signal: stop.signal });
+      this.scanRun = { runId, stop };
+      this.scanProblem = "";
+      this.scanPicked = [];
+      this.stops.set(runId, stop);
+      void done.then((record) => {
+        this.scanProblem = record.status === "failed" ? record.note ?? SCAN.didNotFinish : "";
+      }).finally(() => {
+        this.stops.delete(runId);
+        this.scanRun = null;
+        this.sendScan();
+      });
+      this.sendScan();
+      return ok(runId);
+    } catch (e) {
+      if (e instanceof TeamFileError) return fail(e.message);
+      return fail("The authorisation could not be saved. Check that the disk is not full, then try again.");
+    }
+  }
+
+  /** Stops the scan the CEO started. */
+  scanStop(): Result {
+    if (!this.scanRun) return fail("No scan is reading now.");
+    this.scanRun.stop.abort();
+    return done;
+  }
+
+  /** The CEO withdrew the standing authorisation: the job and the kept places go with it. Proposals that wait stay. */
+  scanWithdraw(): Result {
+    const { store } = this.deps, team = store.team;
+    try {
+      this.saveTeam(withScans({ ...team, members: team.members.map((m) => (m.schedules.some((s) => s.id === SCAN_JOB_ID) ? { ...m, schedules: m.schedules.filter((s) => s.id !== SCAN_JOB_ID) } : m)) }, team.ontologyScans ?? [], null));
+      this.deps.chatFiles?.keepScanPlaces(null);
+      return done;
+    } catch {
+      return fail("The change could not be saved. Check that the disk is not full, then try again.");
+    }
+  }
+
+  /**
+   * The job Ontology scan. It checks the standing authorisation first: while it stands on this computer the app runs
+   * the same scan as the button; else nothing is read and the run says why. The job's own text is never used.
+   */
+  private scanJob(memberId: string, job: Schedule, origin: "schedule" | "jobnow"): string {
+    const { store } = this.deps, team = store.team, standing = team.ontologyScanStanding, named = { id: job.id, name: SCAN_JOB_NAME };
+    const places = this.deps.chatFiles?.scanPlaces ?? [];
+    let state: StandingState = standingState(standing, new Date(), this.deps.deviceName, team.members);
+    // The folders are on the computer the authorisation was given on, and on no other.
+    if (state.kind === "stands" && standing!.sources.folders?.length && (!places.length || !this.deps.chatFiles)) state = { kind: "elsewhere", device: standing!.device };
+    // The job belongs to the agent of the authorisation: on another member it reads nothing.
+    if (state.kind === "stands" && standing!.agentId !== memberId) state = { kind: "noAgent" };
+    if (state.kind !== "stands" || !standing) {
+      const day = state.kind === "ended" ? scanDay(state.at) : "";
+      if (state.kind === "ended") {
+        // It says so once, then stays off until the CEO gives a new one.
+        try {
+          this.saveTeam({ ...team, members: team.members.map((m) => (m.id === memberId ? { ...m, schedules: m.schedules.map((s) => (s.id === job.id ? { ...s, enabled: false, note: endedNote(day) } : s)) } : m)) });
+        } catch {
+          // It is switched off at the next run.
+        }
+      }
+      return this.engine.unread(memberId, origin, named, SCAN_JOB_INSTRUCTIONS, whyNot(state, day)).id;
+    }
+    const stop = new AbortController(), limit = setTimeout(() => stop.abort(), SCAN_LIMITS.minutes * 60_000);
+    const { runId, done } = this.engine.scan(standing.agentId, { sources: standing.sources, by: standing.by, standing: true, ...(places.length && this.deps.chatFiles ? { files: this.deps.chatFiles.scanFiles(places) } : {}), job: named, origin, signal: stop.signal });
+    this.stops.set(runId, stop);
+    void done.finally(() => {
+      clearTimeout(limit);
+      this.stops.delete(runId);
+    });
+    return runId;
+  }
+
+  /** The CEO's yes or no on one proposal. Accept puts it into the ontology as the CEO's own change (section 26). */
+  scanDecide(input: unknown): Result {
+    const o = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    const edited = o.edited && typeof o.edited === "object" ? (o.edited as Record<string, unknown>) : null;
+    const found = waitingProposals(this.deps.store.team).find((w) => w.scan.id === o.scanId && w.proposal.id === o.proposalId);
+    if (!found) return fail(SCAN.notWaiting);
+    const wanted: ScanProposal = edited
+      ? { ...found.proposal, page: cleanTitle(typeof edited.page === "string" ? edited.page : ""), text: typeof edited.text === "string" ? edited.text : "", ...(found.proposal.kind === "replace" ? { find: scanLine(typeof edited.find === "string" ? edited.find : "", 100_000) } : {}) }
+      : found.proposal;
+    return this.decide(found.scan.id, wanted, o.accept === true);
+  }
+
+  private decide(scanId: string, proposal: ScanProposal, accept: boolean): Result {
+    const { store } = this.deps;
+    try {
+      let team = store.team;
+      const at = iso();
+      if (accept) {
+        const applied = applyProposal(proposal, team.ontology ?? []);
+        if (!applied.ok) return fail(applied.error);
+        const saved = applyOp(team, { type: "ontology.save", page: { id: applied.page.id ?? newId(), title: applied.page.title, text: applied.page.text } }, store.device.defaultModel, store.device.defaultRunner);
+        if (!saved.ok) return fail(saved.error);
+        team = saved.team;
+      }
+      const scans = decideProposal(team.ontologyScans ?? [], scanId, { ...proposal, text: accept ? plainText(proposal.text) : proposal.text, status: accept ? "accepted" : "rejected", decidedAt: at });
+      if (!scans) return fail(SCAN.notWaiting);
+      this.saveTeam(withScans(team, scans));
+      return done;
+    } catch (e) {
+      if (e instanceof TeamFileError) return fail(e.message);
+      return fail("The change could not be saved. Check that the disk is not full, then try again.");
+    }
+  }
+
+  /** Accept All: each one as it stands. One that cannot be put in stays in the list, and the value says why. */
+  scanAcceptAll(): Result<Record<string, string>> {
+    const problems: Record<string, string> = {};
+    // The oldest scan first, so that lines are added in the order they were found.
+    for (const { scan, proposal } of waitingProposals(this.deps.store.team).reverse()) {
+      const r = this.decide(scan.id, proposal, true);
+      if (!r.ok) problems[proposal.id] = r.error;
+    }
+    return ok(problems);
+  }
+
   /** The pages of the Company Ontology as files: a name and the text. */
   ontologyFiles(): { name: string; text: string }[] {
     const used = new Set<string>();

@@ -95,6 +95,23 @@ describe("spec section 15: a run through the program", () => {
     expect(runner.status["claude-code"]).toEqual({ state: "ready", plan: "Max" });
   });
 
+  it("a scan for the Company Ontology (spec section 74): Claude Code is held to the team's tools, and Codex is never started", async () => {
+    fake.script({ claude: { calls: [{ name: "board_list" }], answer: "NO PROPOSALS" } });
+    // Full access is on for the device, and the owner's account has connectors: a scan gets neither.
+    const j = job("claude-code", { scan: true, fullAccess: true, account: { items: [], others: ["gmail"], approve: async () => null } as never });
+    expect(await runner.run(j)).toBe("NO PROPOSALS");
+    const [seen] = fake.seen();
+    const at = seen.args.indexOf("--permission-mode");
+    expect(seen.args.slice(at, at + 6)).toEqual(["--permission-mode", "default", "--tools", "", "--allowedTools", "mcp__team"]);
+    expect(seen.args).toContain("--strict-mcp-config");
+    expect(seen.args[seen.args.indexOf("--setting-sources") + 1]).toBe("");
+    for (const never of ["bypassPermissions", "--permission-prompt-tool", "--settings", "ToolSearch,Read"]) expect(seen.args).not.toContain(never);
+    expect(seen).toMatchObject({ kind: "claude", tools: ["board_list"], cwdEmpty: true });
+
+    await expect(runner.run(job("codex", { scan: true }))).rejects.toThrow("Atlas runs on Codex, which cannot be held to reading only. Pick an agent that runs on Claude Code or on an API key.");
+    expect(fake.seen()).toHaveLength(1);
+  });
+
   it("Codex: the prompt is its standard input and the token is in the environment", async () => {
     fake.script({ codex: { calls: [{ name: "board_list" }], answer: "Codex read “{task}”. {results}" } });
     const j = job("codex", { model: "gpt-5.5" });

@@ -30,11 +30,14 @@ import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subs
 import { UsageCount } from "./usage";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
+import { SCAN, SCAN_JOB_ID, SCAN_LIMITS, SCAN_LIST_TOOL, SCAN_ORIGIN, SCAN_READ_TOOL, ScanSession, answerNote, cannotHold, emailConnectors, emailTool, freshProposals, jobReport, keepScan, notATool, parseScanAnswer, scanInput, scanSummary, scanSystemPrompt, waitingProposals, type ScanAnswer, type ScanFiles, type ScanProposal, type ScanRecord, type ScanSources } from "./ontologyScan";
 import type { PlannerData } from "../types";
 
 export const MAX_MODEL_CALLS = 12;
 /** A run on a subscription makes its own model calls, so its tool calls are what is limited. */
 export const MAX_CLI_TOOL_CALLS = 60;
+/** A scan on a subscription (spec section 74): its 20 searches, 60 emails and 40 files, and the pages it opens. */
+export const SCAN_CLI_TOOL_CALLS = 200;
 export const TOO_MANY_CALLS = `That was the last tool call of this task (${MAX_CLI_TOOL_CALLS}). Nothing was done. Answer now with what you have.`;
 export const MAX_DEPTH = 3;
 export const MAX_CHILD_RUNS = 20;
@@ -62,6 +65,8 @@ export interface EngineHost {
   updateRun(run: Run): void;
   /** A top-level run and its webhooks are done. */
   finished?(run: Run): void;
+  /** A scan for the Company Ontology is done (spec section 74). Its run is written to the log; no webhook was sent and no channel is told. */
+  scanFinished?(run: Run): void;
   /** The key is used for the request and nothing else; it is never stored on a run or logged. */
   provider(id: ProviderId): { apiKey: string | null; baseUrl: string };
   /** With `memberId`: the key or sign-in of that agent's own account for the connector (spec section 54), never the company's. */
@@ -121,6 +126,11 @@ export interface SubscriptionJob {
   tools: ToolDef[];
   call(name: string, input: Record<string, unknown>): Promise<{ text: string; isError: boolean; picture?: Picture }>;
   signal?: AbortSignal;
+  /**
+   * A scan for the Company Ontology (spec section 74): the program is started with no tools of its own and the team's
+   * tool server as its only server, whatever the device settings say. Only Claude Code can be held so.
+   */
+  scan?: boolean;
   /** The device setting "Agents on a subscription may use the shell and edit files". The host sets it. */
   fullAccess?: boolean;
   /** Where the host adds the tokens the program reported (spec section 61). */
@@ -162,7 +172,22 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal; /** What the CEO attached to the chat (spec section 57). Nothing in it: the agent says how to attach. */ files?: FileSpace; /** The device setting that lets an agent on a subscription use the shell itself. */ shell?: boolean }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal; /** What the CEO attached to the chat (spec section 57). Nothing in it: the agent says how to attach. */ files?: FileSpace; /** The device setting that lets an agent on a subscription use the shell itself. */ shell?: boolean; /** A scan for the Company Ontology that the CEO authorised (spec section 74). The run then has only tools that read. Only `Engine.scan` sets it. */ scan?: ScanSession }
+
+/** What the app gives to start one authorised scan. */
+export interface ScanStart {
+  sources: ScanSources;
+  /** The CEO who authorised it, by name. */
+  by: string;
+  /** Under the standing authorisation, by the scheduled job. */
+  standing?: boolean;
+  /** The chosen folders and files, held to what the CEO picked. */
+  files?: ScanFiles;
+  /** The scheduled job it runs for, whose run is a report for CEO Update. */
+  job?: { id: string; name: string };
+  origin?: "schedule" | "jobnow";
+  signal?: AbortSignal;
+}
 
 const ok = (text: string, title?: string): ToolOutcome => ({ text, isError: false, title });
 const err = (text: string, title?: string): ToolOutcome => ({ text, isError: true, title });
@@ -242,6 +267,9 @@ export class Engine {
    * run and its outgoing webhooks have finished, and never rejects (a failure is on the record).
    */
   start(memberId: string, input: string, origin: Origin, work: Work = {}): { runId: string; done: Promise<Run> } {
+    // Only `scan` below makes a scan: a session handed to `start` is dropped, so a run that names the origin fails.
+    const { scan: _scan, ...rest } = work;
+    work = rest;
     const run = this.open(memberId, input, origin, null, work);
     const fromOwner = OWNER_ORIGINS.includes(origin);
     const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner, mayLearn: fromOwner, request: fromOwner ? asked(input) : "", reviews: [] };
@@ -254,8 +282,9 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, goal, goalName, direct, mode, alone }: Work): Run {
-    const worker = job && parentRunId === null ? this.host.team().members.find((m) => m.id === memberId) : undefined;
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, goal, goalName, direct, mode, alone, scan }: Work): Run {
+    // The run of a scan is no workflow: the app itself does it, with fixed instructions.
+    const worker = job && parentRunId === null && !scan ? this.host.team().members.find((m) => m.id === memberId) : undefined;
     const run: Run = {
       id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
       ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(worker ? { flow: flowStart(input, worker.name) } : {}), ...(goal && parentRunId === null ? { goal, ...(goalName ? { goalName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
@@ -290,11 +319,21 @@ export class Engine {
       if (member.kind !== "agent") throw new RunFailure(`${member.name} is a human, so the app cannot run tasks for them.`);
       if (!member.enabled) throw new RunFailure(stoppedAgent(member.name));
       if (!this.host.consent()) throw new RunFailure(CONSENT_NEEDED);
+      // Only the app starts a scan, on the CEO's press: a task, a job or a command that names the origin gets nothing.
+      const scan = depth === 0 ? tree.scan : undefined;
+      if (run.origin === SCAN_ORIGIN && !scan) throw new RunFailure(SCAN.notFromHere);
+      // The job Ontology scan is run by the app itself: its text never goes to an agent with its usual tools.
+      if (run.job === SCAN_JOB_ID && !scan) throw new RunFailure(SCAN.notFromHere);
       // On a subscription the program on this computer makes the model calls: no provider, key or model is needed.
-      const subscription = this.host.subscription ? subscriptionOf(member.runner) : null;
+      let subscription = this.host.subscription ? subscriptionOf(member.runner) : null;
+      // Codex brings tools of its own and cannot be held to the list: its scan goes to the model API, or not at all.
+      const unheld = scan && subscription?.kind === "codex" ? subscription : null;
+      if (unheld) subscription = null;
       const info = providerInfo(member.model.provider);
       const access = info && !subscription ? this.host.provider(info.id) : { apiKey: "", baseUrl: "" };
       if (!subscription) {
+        if (unheld && (!info || !access.apiKey)) throw new RunFailure(cannotHold(member.name, unheld.app));
+        if (unheld) this.step(run, "note", `${unheld.app} cannot be held to reading only`, "Running on the model API instead.");
         if (!info) throw new RunFailure(`${member.name} uses a model provider this app does not know ("${member.model.provider}").`);
         if (!access.apiKey) throw new RunFailure(missingKey(info));
         apiKey = access.apiKey;
@@ -303,16 +342,18 @@ export class Engine {
       }
 
       const uses: AccountUses = { items: [], others: [] };
-      const tools = await this.tools(run, member, team, depth, tree, uses);
+      // A scan has a fixed list of tools that read, whatever the agent's own tools are, and a prompt of its own.
+      const tools = scan ? await this.scanTools(run, team, scan) : await this.tools(run, member, team, depth, tree, uses);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
-      const system = systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
+      const system = scan ? scanSystemPrompt(team.company.name, scan.sources, team.ontology ?? [], scan.emailNames) : systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
       if (subscription) {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
         usage = new UsageCount();
         const answer = await Promise.race([this.host.subscription!({
           usage,
+          ...(scan ? { scan: true } : {}),
           kind: subscription.kind, name: member.name, system: [system, accountPrompt(subscription.kind, uses.items.map((u) => u.item.name))].filter(Boolean).join("\n\n"), input: run.input, model,
           ...(uses.items.length ? { account: {
             items: uses.items.map((u) => u.item), others: uses.others,
@@ -324,15 +365,17 @@ export class Engine {
           call: async (name, input) => {
             if (signal?.aborted) return { text: STOPPED, isError: true };
             const said = reports && name === STEP_TOOL;
-            if (!said && ++made > MAX_CLI_TOOL_CALLS) return { text: TOO_MANY_CALLS, isError: true };
+            // A scan is held by its own limits: its searches, emails and files.
+            if (!said && ++made > (scan ? SCAN_CLI_TOOL_CALLS : MAX_CLI_TOOL_CALLS)) return { text: TOO_MANY_CALLS, isError: true };
             if (!said) toolCalls++;
-            const result = await this.call(run, tools, { id: `${made}`, name, input });
+            const result = await this.call(run, tools, { id: `${made}`, name, input }, !!scan);
             return { text: result.content, isError: result.isError, ...(result.picture ? { picture: result.picture } : {}) };
           },
           signal,
         }), stopped]);
         if (signal?.aborted) throw new RunFailure(STOPPED);
         run.output = answer;
+        if (scan) this.readScan(run, scan);
         run.status = "succeeded";
         return;
       }
@@ -348,7 +391,7 @@ export class Engine {
       // A turn that only says which step the job is at is not one of the calls the agent has for its work.
       let calls = 0, free = reports ? 2 * run.flow!.length : 0;
       let lastText = "";
-      const most = tree.files?.attached.length ? FILES_MODEL_CALLS : MAX_MODEL_CALLS;
+      const most = scan ? SCAN_LIMITS.modelCalls : tree.files?.attached.length ? FILES_MODEL_CALLS : MAX_MODEL_CALLS;
       for (;;) {
         const turn = await Promise.race([conversation.next(), stopped]);
         calls++;
@@ -369,11 +412,12 @@ export class Engine {
         toolCalls += turn.calls.length - said;
         for (const call of turn.calls) {
           if (signal?.aborted) break;
-          answers.push(await this.call(run, tools, call));
+          answers.push(await this.call(run, tools, call, !!scan));
         }
         if (signal?.aborted) throw new RunFailure(STOPPED);
         conversation.answer(answers);
       }
+      if (scan) this.readScan(run, scan);
       run.status = "succeeded";
     } catch (e) {
       run.status = "failed";
@@ -382,9 +426,130 @@ export class Engine {
       usage?.keep(run);
       run.endedAt = iso(this.host.now());
       if (run.origin === ONBOARDING) this.confirm(run);
-      else if (!tree.reviewing) this.keep(run, depth, tree, toolCalls);
+      // After a scan nothing is kept in the agent's memory or its diary, and no look back is made.
+      else if (!tree.reviewing && !tree.scan) this.keep(run, depth, tree, toolCalls);
       this.host.updateRun(run);
     }
+  }
+
+  /** The agent's answer is read by the app as proposals; the run then says what the app made of it. */
+  private readScan(run: Run, scan: ScanSession) {
+    scan.answer = run.output;
+    run.output = scan.report?.(run.output) ?? run.output;
+  }
+
+  /** The scans that run now: their records say `running` truly. */
+  private scanning = new Set<string>();
+  /** True while a scan runs. */
+  get scans(): ReadonlySet<string> {
+    return this.scanning;
+  }
+
+  /**
+   * Runs one authorised scan to its end and keeps its record (spec section 74). This is the only way into a scan, and
+   * only the app calls it: when the CEO presses the button, or for the scheduled job while a standing authorisation
+   * stands. No tool, workflow, channel or webhook reaches it.
+   */
+  scan(memberId: string, o: ScanStart): { scanId: string; runId: string; done: Promise<ScanRecord> } {
+    const now = () => this.host.now(), member = this.host.team().members.find((m) => m.id === memberId);
+    let record: ScanRecord = {
+      id: crypto.randomUUID(), at: iso(now()), by: o.by, ...(o.standing ? { standing: true as const } : {}), agentId: memberId, agent: member?.name ?? "",
+      provider: member ? providerInfo(member.model.provider)?.label ?? member.model.provider : "", model: member?.model.model ?? "", sources: o.sources, status: "running",
+    };
+    const keep = () => {
+      try {
+        this.host.setTeam(keepScan(this.host.team(), record, now(), this.scanning));
+      } catch {
+        // The record is written with the next change; the proposals are on it then.
+      }
+    };
+    this.scanning.add(record.id);
+    keep();
+    const session = new ScanSession(o.sources, now(), o.files);
+    const known = (this.host.team().ontologyScans ?? []).filter((r) => r.id !== record.id);
+    let read: ScanAnswer = { proposals: [], dropped: 0, unreadable: false }, made: ScanProposal[] = [];
+    session.report = (answer) => {
+      read = parseScanAnswer(answer);
+      made = freshProposals(read.proposals, known);
+      const waiting = waitingProposals(this.host.team()).length + made.length;
+      return o.job ? jobReport(waiting, made.length, answerNote(read)) : scanSummary(made.length, session.emails.length, session.filesRead.length, answerNote(read));
+    };
+    const work: Work = { scan: session, alone: true, direct: true, signal: o.signal, ...(o.job ? { job: o.job.id, jobName: o.job.name } : {}) };
+    const run = this.open(memberId, scanInput(known.flatMap((r) => r.proposals ?? [])), o.job ? o.origin ?? "schedule" : SCAN_ORIGIN, null, work);
+    const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", reviews: [] };
+    const done = this.execute(run, 0, tree).catch(() => {}).then(() => {
+      record = {
+        ...record, endedAt: iso(now()), runId: run.id, emailsRead: session.emails.length, filesRead: session.filesRead.length, searches: session.searches,
+        ...(run.status === "succeeded" ? { status: "done" as const, ...(answerNote(read) ? { note: answerNote(read) } : {}), ...(made.length ? { proposals: made, proposed: made.length } : {}) } : { status: "failed" as const, note: run.error || SCAN.didNotFinish }),
+      };
+      this.scanning.delete(record.id);
+      keep();
+      // A scan sends nothing anywhere: no webhook, and no word to a channel.
+      this.host.scanFinished?.(run);
+      return record;
+    });
+    return { scanId: record.id, runId: run.id, done };
+  }
+
+  /**
+   * A run of the job Ontology scan that read nothing: the app answers it itself, with no model and no tool (spec
+   * section 74). Its report says why.
+   */
+  unread(memberId: string, origin: "schedule" | "jobnow", job: { id: string; name: string }, input: string, why: string): Run {
+    const run = this.open(memberId, input, origin, null, { job: job.id, jobName: job.name, alone: true, direct: true, scan: new ScanSession({}, this.host.now()) });
+    run.status = "succeeded";
+    run.output = why;
+    run.endedAt = iso(this.host.now());
+    this.host.updateRun(run);
+    this.host.scanFinished?.(run);
+    return run;
+  }
+
+  /**
+   * The tools of a scan, and no others: the two that read the ontology, the two that read the chosen files, and the
+   * email tools of the chosen connector that are on the list and read. Each call is checked by the scan itself. A step
+   * keeps what was asked and how much came back, not the text of an email or a file.
+   */
+  private async scanTools(run: Run, team: Team, scan: ScanSession): Promise<Map<string, Tool>> {
+    const tools = new Map<string, Tool>();
+    const add = (def: ToolDef, fn: (input: Record<string, unknown>) => Promise<ToolOutcome> | ToolOutcome) => tools.set(def.name, { def, kind: "tool", run: async (i) => {
+      const r = await fn(i);
+      return { ...r, detail: `${JSON.stringify(i)}\n→ ${r.isError ? r.text : `${Array.from(r.text).length} characters`}` };
+    } });
+    const pages = team.ontology ?? [];
+    if (pages.length) {
+      add(TOOL_DEFS.ontology_read, (i) => { const r = readPage(pages, text(i.title)); return r.ok ? ok(r.text) : err(r.text); });
+      add(TOOL_DEFS.ontology_search, (i) => ok(searchPages(pages, text(i.query))));
+    }
+    if (scan.sources.folders?.length) for (const def of [SCAN_LIST_TOOL, SCAN_READ_TOOL]) add(def, (i) => scan.fileCall(def.name, i));
+    const mail = scan.sources.email;
+    if (mail) {
+      // The company's own connector, connected in the app itself: never one of an AI account, never an agent's own account.
+      const connector = emailConnectors(team).find((c) => c.id === mail.connectorId && this.host.ownConnected?.(c) !== false);
+      if (!connector) this.step(run, "note", `Connector ${mail.connector || "for email"} is not available`, "It was removed, switched off or disconnected after the authorisation.");
+      else {
+        try {
+          const { client, tools: all } = await this.connect(connector);
+          for (const t of all) {
+            const known = emailTool(t.name), name = mcpToolName(connector.name, t.name);
+            // Only a tool on the list that reads. One that would need the owner's yes is not given.
+            if (!known || !(t.readOnly || readsOnly(t.name)) || !TOOL_NAME.test(name) || tools.has(name)) continue;
+            add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, async (i) => {
+              const checked = scan.arguments(known, i);
+              if (!checked.ok) return err(checked.error);
+              const r = await client.callTool(known.name, checked.args);
+              return { text: scan.took(known, checked.args, r.isError ? r.text || "The tool reported an error." : r.text, r.isError), isError: r.isError };
+            });
+            scan.emailNames.push(name);
+          }
+          scan.emailNames.sort();
+          if (!scan.emailNames.length) this.step(run, "note", `${connector.name} has no tool a scan may use`, "A scan uses only the email tools on its list.");
+        } catch (e) {
+          this.step(run, "note", `Connector ${connector.name} is not available`, e instanceof McpError ? e.message : "It could not be reached.");
+        }
+      }
+    }
+    return tools;
   }
 
   /** An onboarding that succeeded and starts with the word makes the agent Confirmed; any other answer confirms nothing. */
@@ -467,11 +632,12 @@ export class Engine {
   }
 
   /** Runs one tool call. A tool that fails gives its error as the result; it never fails the run. */
-  private async call(run: Run, tools: Map<string, Tool>, call: ToolCall): Promise<ToolAnswer> {
+  private async call(run: Run, tools: Map<string, Tool>, call: ToolCall, scan = false): Promise<ToolAnswer> {
     const tool = tools.get(call.name);
     let outcome: ToolOutcome;
     if (call.inputError) outcome = err(call.inputError);
-    else if (!tool) outcome = err(`There is no tool called "${call.name}".`);
+    // A scan has a fixed list: any other call is refused, whatever it would do.
+    else if (!tool) outcome = err(scan ? notATool(call.name) : `There is no tool called "${call.name}".`);
     else {
       try {
         outcome = await tool.run(call.input);

@@ -505,6 +505,23 @@ if (!app.requestSingleInstanceLock()) {
     });
     handle("wf:skills-find", (source: unknown) => wf.findSkills(source));
     handle("wf:stop-run", (runId) => wf.stopRun(runId));
+    // A scan for the Company Ontology (spec section 74). These are the only ways in: the window's own calls, on the CEO's press.
+    handle("wf:scan-sheet", () => wf.scanSheet());
+    handle("wf:scan-pick", async (kind: unknown) => {
+      // macOS offers folders and files in one dialog; Windows and Linux offer one kind at a time.
+      const both = process.platform === "darwin" && kind !== "folder" && kind !== "file";
+      const r = await dialog.showOpenDialog(win!, {
+        title: "Choose what the scan may read", buttonLabel: "Choose",
+        properties: both ? ["openFile", "openDirectory", "multiSelections"] : kind === "file" ? ["openFile", "multiSelections"] : ["openDirectory", "multiSelections"],
+      });
+      return wf.scanPick(r.canceled ? [] : r.filePaths);
+    });
+    handle("wf:scan-remove", (id: unknown) => wf.scanRemove(id));
+    handle("wf:scan-authorise", (input: unknown) => wf.scanAuthorise(input));
+    handle("wf:scan-stop", () => wf.scanStop());
+    handle("wf:scan-withdraw", () => wf.scanWithdraw());
+    handle("wf:scan-decide", (decision: unknown) => wf.scanDecide(decision));
+    handle("wf:scan-accept-all", () => wf.scanAcceptAll());
     handle("wf:onboard", (memberId) => wf.onboard(memberId));
     handle("wf:goal", (action) => wf.goal(action));
     handle("wf:clear-sample", () => wf.clearSample());

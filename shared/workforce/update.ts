@@ -54,6 +54,8 @@ export function updateEntries(runs: Run[], jobNow: (jobId: string) => JobNow | u
   const entries: UpdateEntry[] = [];
   for (const run of runs) {
     if (run.status === "running" || (run.parentRunId && ids.has(run.parentRunId)) || run.origin === "chat" || run.origin === "review" || run.origin === "tidy" || run.origin === "onboarding") continue;
+    // A scan the CEO started is not in CEO Update (spec section 74): its proposals wait on the Company Ontology page.
+    if (run.origin === "ontology-scan") continue;
     const problem = run.status === "failed", isReport = !!run.job || run.origin === "schedule", job = run.job ? jobNow(run.job) : undefined;
     const { points, text } = isReport ? readReport(run.output, run.startedAt) : { points: null, text: run.output.trim() };
     if (problem ? run.error === STOPPED : saysNothing(text) || points?.length === 0) continue;

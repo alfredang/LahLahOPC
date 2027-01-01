@@ -19,6 +19,7 @@ import {
 } from "../shared/workforce/subscriptions";
 import { APPROVE_TOOL, NOT_GIVEN, accountCalls, accountTool, claudeAccount, codexAccount, savedAnswer, verdict, type AccountList, type Accounts } from "../shared/workforce/accounts";
 import { STOPPED, cut } from "../shared/workforce/types";
+import { cannotHold } from "../shared/workforce/ontologyScan";
 
 const BODY_MAX = 4_000_000;
 const OUTPUT_MAX = 20_000_000;
@@ -435,6 +436,10 @@ export class SubscriptionRunner {
       if (now.state !== "ready") throw new RunFailure(now.state === "missing" ? notInstalled(kind) : notSignedIn(kind));
     }
     if (job.signal?.aborted) throw new RunFailure(STOPPED);
+    // A scan for the Company Ontology (spec section 74) runs only where the program can be held to the team's tools.
+    // Codex brings tools of its own: it is never started for one. And a scan never has full access or an account's connectors.
+    if (job.scan && kind !== "claude-code") throw new RunFailure(cannotHold(job.name, SUBSCRIPTIONS[kind].app));
+    if (job.scan) job = { ...job, fullAccess: false, account: undefined };
 
     fs.mkdirSync(this.deps.tmp(), { recursive: true });
     const folder = fs.mkdtempSync(path.join(this.deps.tmp(), "run-"));
@@ -468,7 +473,7 @@ export class SubscriptionRunner {
         fs.writeFileSync(mcpFile, claudeMcpConfig(endpoint.url, endpoint.token), { mode: 0o600 });
         const settingsFile = path.join(folder, "settings.json");
         if (account) fs.writeFileSync(settingsFile, CLAUDE_ACCOUNT_SETTINGS, { mode: 0o600 });
-        args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort, fullAccess: job.fullAccess,
+        args = claudeArgs({ systemFile, mcpFile, model: job.model, effort: job.effort, fullAccess: job.fullAccess, ...(job.scan ? { scan: true } : {}),
           ...(account ? { account: { servers: account.items.map((i) => i.key), others: account.others, settingsFile, approveTool: APPROVE_TOOL } } : {}) });
         input = job.input;
         // Claude Code before 2.1.221 starts its first turn without waiting for the team's tools, and the agent then has none.

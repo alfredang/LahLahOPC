@@ -232,8 +232,20 @@ export interface ClaudeAccountArgs { servers: string[]; others: string[]; settin
  * switched off by `settingsFile`. It looks a tool up when it needs one, every server the agent was not given is left out, and a tool
  * it was not told it may use is put to the app's `approveTool` first.
  */
-export function claudeArgs(o: { systemFile: string; mcpFile: string; model: string; effort: string; fullAccess?: boolean; account?: ClaudeAccountArgs }): string[] {
+export function claudeArgs(o: { systemFile: string; mcpFile: string; model: string; effort: string; fullAccess?: boolean; account?: ClaudeAccountArgs; /** A scan for the Company Ontology (spec section 74). */ scan?: boolean }): string[] {
   const model = checkedModel(o.model);
+  // A scan is held to the team's tool server: no tools of its own, no connector of the account, never full access.
+  if (o.scan) {
+    return [
+      "-p", "--verbose", "--output-format", "stream-json", "--no-session-persistence",
+      "--system-prompt-file", o.systemFile,
+      "--mcp-config", o.mcpFile, "--strict-mcp-config", "--setting-sources", "",
+      "--permission-mode", "default", "--tools", "", "--allowedTools", `mcp__${MCP_NAME}`,
+      "--disable-slash-commands",
+      ...(model ? ["--model", model] : []),
+      ...(model && EFFORTS.includes(o.effort) ? ["--effort", o.effort] : []),
+    ];
+  }
   const a = o.account;
   if (a && [...a.servers, ...a.others].some((s) => !SERVER_KEY.test(s))) throw new ArgumentError("A connector of the Claude account has a name that cannot be used. Rename it in Claude.");
   const left = a ? a.others.filter((s) => !a.servers.includes(s) && s !== MCP_NAME) : [];

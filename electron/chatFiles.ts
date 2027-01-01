@@ -2,12 +2,14 @@
 // window gets names, and an agent reaches nothing that is not in the list.
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   ATTACH_MAX, FILE_MAX, FileProblem, LIST_MAX, TOO_MANY_ATTACHED, TOO_WIDE, WRITE_MAX, extensionOf, newPlace, opens, partOf, placeName, placesOf, sizeText, uniqueName,
   type Attached, type AttachedAt, type FileSpace, type Place,
 } from "../shared/workforce/files";
 import { INLINE_MAX, NOT_OPENED, PICTURE_TYPES, WEBM_INSTEAD, about, checkName, pageOf, pictureSize, picturesIn, whatOf, withPictures, type Output, type OutputKind, type Page } from "../shared/workforce/outputs";
+import { SCAN, SCAN_LIMITS, pathInside, scanOpens, type ScanFiles } from "../shared/workforce/ontologyScan";
 import { NOT_SAID, NOT_SAID_SILENT, NO_SOUND, mix, pcm16, readWav, toRate, trimmed, type Voice } from "../shared/workforce/sound";
 import { readJson, replaceFile, writeAtomic } from "./files";
 import { readable, type Fit } from "./readable";
@@ -26,6 +28,15 @@ function trouble(e: unknown, name: string): FileProblem {
   if (code(e) === "EBUSY") return new FileProblem(`"${name}" is open in another program. Close it there and try again.`);
   if (code(e) === "ENOSPC") return new FileProblem("The disk is full.");
   return new FileProblem(`"${name}" could not be opened.`);
+}
+
+/**
+ * What the CEO may choose for a scan of the Company Ontology (spec section 74): not the whole disk, the home folder, a
+ * folder above it, or the Library. These hold far more than the company. Both paths are real ones, links followed.
+ */
+export function mayScan(real: string, home: string, p: Pick<typeof path, "sep" | "parse" | "join"> = path): boolean {
+  const within = (root: string, file: string) => file === root || file.startsWith(root.endsWith(p.sep) ? root : root + p.sep);
+  return p.parse(real).root !== real && !within(real, home) && !within(p.join(home, "Library"), real);
 }
 
 export interface ChatFilesDeps {
@@ -130,6 +141,81 @@ export class ChatFiles {
       makes: ["slides", ...(this.deps.render ? ["picture", "video"] as OutputKind[] : [])],
       make: (name, what, replace) => this.make(attached, name, what, replace),
       ...(this.deps.open ? { open: (name: string) => this.open(attached, name) } : {}),
+    };
+  }
+
+  // ---- A scan for the Company Ontology (spec section 74) ----
+
+  private scanFile = () => path.join(this.deps.dir, "ontology-scan-places.json");
+
+  /** The places of the standing authorisation, with their paths: in this file on this computer only, never in the team file. */
+  get scanPlaces(): AttachedAt[] {
+    const { value } = readJson(this.scanFile());
+    return Array.isArray(value) ? value.filter((a): a is AttachedAt => !!a && ["id", "name", "path"].every((k) => typeof a[k] === "string") && (a.kind === "file" || a.kind === "folder")).slice(0, SCAN_LIMITS.folders) : [];
+  }
+  keepScanPlaces(places: AttachedAt[] | null): void {
+    if (places?.length) writeAtomic(this.scanFile(), JSON.stringify(places));
+    else fs.rmSync(this.scanFile(), { force: true });
+  }
+
+  /** What the CEO chose for a scan, added to what was chosen before. Either all of it, or nothing and the reason. */
+  scanAdd(have: AttachedAt[], paths: string[], home = os.homedir()): AttachedAt[] {
+    const next = [...have];
+    for (const given of paths) {
+      const full = path.resolve(given);
+      let real: string, stat: fs.Stats, realHome: string, data: string;
+      try {
+        real = fs.realpathSync.native(full);
+        stat = fs.statSync(real);
+        realHome = fs.realpathSync.native(home);
+        data = fs.realpathSync.native(this.deps.data);
+      } catch (e) {
+        throw trouble(e, path.basename(full));
+      }
+      if (next.some((a) => a.path === full)) continue;
+      const kind = stat.isDirectory() ? "folder" as const : "file" as const;
+      if (kind === "file" && !stat.isFile()) throw new FileProblem(`"${path.basename(full)}" is not a file.`);
+      if (kind === "file" && stat.size > FILE_MAX) throw new FileProblem(`${path.basename(full)} is larger than ${sizeText(FILE_MAX)}.`);
+      // Nor a folder that holds the app's own data, or anything in it.
+      if (!mayScan(real, realHome) || inside(data, real) || (kind === "folder" && inside(real, data))) throw new FileProblem(SCAN.tooWide);
+      if (next.length >= SCAN_LIMITS.folders) throw new FileProblem(SCAN.tooMany);
+      next.push({ id: crypto.randomUUID(), name: uniqueName(path.basename(full), next.map((a) => a.name)), kind, path: full });
+    }
+    return next;
+  }
+
+  /**
+   * The files of a scan: the places the CEO picked, and nothing else. The same listing and reading as in a chat, held
+   * once more to those places: every link is followed first and the real path must be in one of them.
+   */
+  scanFiles(picked: AttachedAt[]): ScanFiles {
+    const words = (text: string) => text.replace(/\bfiles_list\b/g, "scan_files_list").replace(/\bfile_read\b/g, "scan_file_read");
+    const said = (e: unknown) => new FileProblem(words(e instanceof FileProblem ? e.message : "It could not be opened."));
+    return {
+      list: async (name) => {
+        try {
+          return words(await this.listing(picked, name));
+        } catch (e) {
+          throw said(e);
+        }
+      },
+      read: async (name) => {
+        try {
+          const places = placesOf(picked, name);
+          if (!places.length) throw new FileProblem(SCAN.whichFile);
+          const { place, file } = await this.find(places, name);
+          const roots = (await Promise.all(picked.map((p) => fs.promises.realpath(p.path).catch(() => "")))).filter(Boolean);
+          if (!pathInside(file, roots)) throw new FileProblem(`"${placeName(place)}" is a link to something that was not chosen.`);
+          // The real file's own name decides too: a link called notes.txt does not open a key.
+          const root = await fs.promises.realpath(place.at.path);
+          if (!scanOpens(path.relative(root, file).split(path.sep).join("/") || path.basename(file))) throw new FileProblem(SCAN.notGiven);
+          const read = await this.read(picked, name, 1);
+          if ("picture" in read) throw new FileProblem(SCAN.notGiven);
+          return read.text;
+        } catch (e) {
+          throw said(e);
+        }
+      },
     };
   }
 

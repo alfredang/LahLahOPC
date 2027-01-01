@@ -66,10 +66,25 @@ export interface WorkforceState {
   /** What the daily tidy of the memories took out in the last 30 days, oldest first, and whether one is going on (spec section 67). */
   tidyLog: TidyRecord[];
   tidying: boolean;
+  /** A scan for the Company Ontology that the CEO started (spec section 74): whether it reads now, and why the last one did not finish. */
+  scan?: ScanNow;
   deviceName: string;
   listener: { running: boolean; port: number; error: string | null };
   warning: string | null;
 }
+
+export interface ScanNow { busy: boolean; runId: string | null; problem: string }
+/** What the sheet of a scan starts with: the email connectors that are connected in the app itself, and nothing chosen. */
+export interface ScanSheet { connectors: { id: string; name: string }[]; picked: Attached[] }
+/** What the CEO authorises with the press. The folders and files are the ones the main process holds for the sheet. */
+export interface ScanAuthorise {
+  agentId: string;
+  email?: { connectorId: string; days: number; phrase: string };
+  /** With it the authorisation also stands for the scheduled job. `until` is a day, `YYYY-MM-DD`. */
+  standing?: { every: string; until: string };
+}
+/** The CEO's answer on one proposal. `edited` is what Edit Then Accept left. */
+export interface ScanDecision { scanId: string; proposalId: string; accept: boolean; edited?: { page: string; find?: string; text: string } }
 
 /** The tools a connector offers, or the reason it needs a sign-in in the browser. */
 export type ConnectorTest = { tools: string[] } | { signIn: string };
@@ -149,6 +164,18 @@ export interface WorkforceBridge {
   };
   /** Stops a running execution of a scheduled job or of the AI assistant, with everything under it. */
   stopRun(runId: string): Promise<Result>;
+  /** A scan for the Company Ontology (spec section 74). Only these calls, from the CEO's own press, start or authorise one. */
+  scanSheet(): Promise<ScanSheet>;
+  /** Opens the computer's own dialog. `kind` is for a computer whose dialog cannot offer folders and files at once. */
+  scanPick(kind?: "folder" | "file"): Promise<Result<Attached[]>>;
+  scanRemove(id: string): Promise<Result<Attached[]>>;
+  /** Starts one scan now and, with `standing`, keeps the standing authorisation. The value is the run's id. */
+  scanAuthorise(input: ScanAuthorise): Promise<Result<string>>;
+  scanStop(): Promise<Result>;
+  scanWithdraw(): Promise<Result>;
+  scanDecide(decision: ScanDecision): Promise<Result>;
+  /** Accepts every waiting proposal as it stands. The value says, by proposal id, why one could not be put in. */
+  scanAcceptAll(): Promise<Result<Record<string, string>>>;
   /** Takes an agent through its onboarding (spec section 29). Answers with the run's id. */
   onboard(memberId: string): Promise<Result<string>>;
   /** What the CEO does to a goal's loop (spec section 36): start, approve, comment, try again, reached, stop, or another agent. */
