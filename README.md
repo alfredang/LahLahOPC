@@ -55,10 +55,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.31.0
+· Windows 10 or 11, 64-bit · version 4.32.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.31.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.32.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Company Setting ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -267,6 +267,9 @@ What to know:
   - *Kanban*: the task becomes a card. The lead assigns it, agents pick up their cards, and
     finished cards wait in Review for you. Drag cards between columns.
   - *A2A*: you pick the agent, and every agent on the team can message any other.
+    Messages follow the open [A2A protocol](https://github.com/a2aproject/a2a) 1.0: one conversation per task, and an
+    agent can ask back. An agent made with other software can join (**Powered by ▸ Outside agent (A2A)**), and other
+    programs on your computer can reach your A2A teams, with an access token, when you turn it on in Company Setting.
 - **Tasks.** Your tasks and your team's work on them, on one page. A task belongs to a project. Tick it off yourself,
   or choose "Assign to" on its row, which then says who is working on it and who did it. A task goes to a team, to one
   agent alone, or to a person, who gets it as a card on the board. **Executions** on the row lists every time the task
