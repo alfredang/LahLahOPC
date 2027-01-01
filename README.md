@@ -38,6 +38,7 @@ add to.
   computer ([how](#use-your-claude-or-openai-subscription)).
 - **A persona and a memory for every agent**, each a file you can export and import (`soul.md`, `instruction.md`, `memory.md`), plus an allow list of skills and tools (MCP connectors) with a switch for each.
 - **An agent's page in six groups**: Profile, AI Model, Memory, Tools & Skills, Channels and Routines, with 14 conversational styles and a chart of the tokens it used.
+- **Default tools and skills for every agent** (Gmail, Google Calendar and Firecrawl to start with), and a **Badge ID** for each agent, from A0001, that is never given twice.
 - **Agents that learn from their work**: tell an agent once how you like things and it keeps it as a standing
   instruction. After a task it looks back and may write down a skill of its own. You read, change and lock all of it.
 
@@ -171,6 +172,12 @@ What to know:
   memory** turns an agent's own memory off without deleting it, and **Delete all memory** empties it after asking.
 - **Allow list.** Connected tools and Skills in an agent's editor show what this agent may use, with a switch on every line. One that is
   switched off keeps its place and its account, and the agent cannot use it. **Add to the list** has everything else.
+- **Company defaults.** **Company Setting ▸ Agents ▸ Default tools and skills** is what every agent has, switched on:
+  Gmail, Google Calendar and Firecrawl to start with. A default says **Company default** on an agent's list and can be
+  switched off there. The switch **Use the connectors of its AI account**, first in Tools & Skills, keeps an agent to
+  what you connected in the app when it is off.
+- **Badge ID.** Each agent has a badge, `A0001` and up, on its card and in its Profile. A deleted agent has resigned: its
+  number is not used again, and **Resigned agents** in Company Setting ▸ Agents lists it.
 - **Handbook.** The CEO's editor has the handbook: instructions, facts, preferences and commitments that hold for every agent. Each agent reads
   it before its own instructions, and what you say in a task still wins.
 - **Agents that learn.** After a task in which you corrected an agent, or one that took real work, the agent looks back

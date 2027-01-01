@@ -574,8 +574,12 @@ describe("spec section 17: the store", () => {
     expect(store.team.members.find((m) => m.id === atlas.id)).toMatchObject({ managerId: store.team.members[0].id, memory: [{ at: AT, text: "The owner prefers short reports" }] });
     // Everything that was in the file is still there, as it was.
     const saved = JSON.parse(fs.readFileSync(path.join(dir, "workforce.json"), "utf8")), before = JSON.parse(old);
-    expect(saved.members.slice(1).map((m: any) => ({ ...m, managerId: null, updatedAt: "" }))).toEqual(before.members.map((m: any) => ({ ...m, managerId: null, updatedAt: "" })));
-    expect({ ...saved, members: [], updatedAt: "" }).toEqual({ ...before, members: [], updatedAt: "" });
+    // Each agent has its badge now (spec section 70); nothing else is new.
+    expect(saved.members.slice(1).map((m: any) => m.badge)).toEqual(["A0001", "A0002", "A0003"]);
+    expect(saved.members.slice(1).map(({ badge: _badge, ...m }: any) => ({ ...m, managerId: null, updatedAt: "" }))).toEqual(before.members.map((m: any) => ({ ...m, managerId: null, updatedAt: "" })));
+    const { lastBadge, ...rest } = saved;
+    expect(lastBadge).toBe(3);
+    expect({ ...rest, members: [], updatedAt: "" }).toEqual({ ...before, members: [], updatedAt: "" });
     // An import is repaired the same way; a file that already has a CEO comes in byte for byte.
     expect(store.checkImport(old).members[0]).toMatchObject({ name: "You", role: "CEO" });
     const fine = serializeTeam(company().team);

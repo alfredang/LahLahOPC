@@ -63,6 +63,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
       <button type="button" className="body" onClick={() => shell.editMember(m)}>
         <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}{kind === "agent" && <><StatusPill member={m} /><OnboardingPill member={m} team={team} runs={state.runs} /></>}</span>
         <span className="meta">
+          {m.badge && <span data-badge={m.badge}>{m.badge}</span>}
           <span>{m.role || "No role"}</span>
           {departmentOf(team, m) && <span className="clip">{departmentOf(team, m)}</span>}
           {kind === "agent" && <span className="clip">{modelLabel(m)}</span>}

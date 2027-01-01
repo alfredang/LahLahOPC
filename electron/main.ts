@@ -286,7 +286,8 @@ if (!app.requestSingleInstanceLock()) {
       available: () => safeStorage.isEncryptionAvailable(),
       encrypt: (text) => safeStorage.encryptString(text),
       decrypt: (bytes) => safeStorage.decryptString(bytes),
-    });
+      // Tests only: a company without its first defaults, so no test reaches Gmail, Google Calendar or Firecrawl.
+    }, app.isPackaged || process.env.LAHLAH_OPC_NO_FIRST_DEFAULTS !== "1");
     const warning = workforceStore.load();
     // A page an agent wrote is drawn, and a video put together, in windows nobody sees (spec section 58).
     const render = new Renderer({ encoder: () => fs.readFileSync(path.join(here, "encoder.js"), "utf8"), noH264: !app.isPackaged && process.env.LAHLAH_OPC_NO_H264 === "1" });

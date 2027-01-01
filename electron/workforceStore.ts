@@ -22,7 +22,8 @@ import { assignedTo, executionLog, logText, personalTask, personalTasks, without
 import { isProgram, parseEnv } from "../shared/workforce/program";
 import { keepTidyLog, type TidyRecord } from "../shared/workforce/memoryTidy";
 import { AGENTS_FILE, agentsDecide, agentsFileText, takeIn } from "../shared/workforce/agentsFile";
-import { emptyTeam, keepPersonOnTop, memberName, parseTeam, readTeam, serializeTeam, tidyMember, TeamFileError } from "../shared/workforce/team";
+import { emptyTeam, keepPersonOnTop, memberName, newId, parseTeam, readTeam, serializeTeam, tidyMember, TeamFileError } from "../shared/workforce/team";
+import { firstDefaults, settleTeam } from "../shared/workforce/defaults";
 import { DIARY_MAX, defaultDevice, isTidy, iso, readDefaultModel, type DeviceSettings, type DiaryEntry, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
 
@@ -97,7 +98,8 @@ export class WorkforceStore {
   device: DeviceSettings = defaultDevice();
   runs: Run[] = [];
 
-  constructor(private dir: string, private cipher: Cipher) {
+  /** `firstSetUp`: the desktop app gives a company without defaults its first ones (spec section 69). */
+  constructor(private dir: string, private cipher: Cipher, private firstSetUp = false) {
     this.teamFile = path.join(dir, "workforce.json");
     this.teamBackup = path.join(dir, "workforce.bak.json");
     this.deviceFile = path.join(dir, "device.json");
@@ -196,6 +198,18 @@ export class WorkforceStore {
       const rootOf = rootsOf(this.runs);
       this.log(this.runs.filter((x) => rootOf(x) === x.id).reverse());
     }
+    // A team file from before the defaults and the badges gets them when it is opened (spec sections 69 and 70).
+    const now = new Date().toISOString();
+    const settled = settleTeam(this.firstSetUp ? firstDefaults(this.team, newId, now) : this.team, now);
+    if (settled !== this.team) {
+      this.team = settled;
+      try {
+        // Not over a team file that could not be read: the next change saves it.
+        if (!warning) this.setTeam(settled);
+      } catch {
+        // It is in memory, and the next change saves it.
+      }
+    }
     return warning;
   }
 
@@ -215,7 +229,10 @@ export class WorkforceStore {
 
   /** Saves a team. It is checked again here, so nothing invalid reaches the disk. */
   setTeam(team: Team) {
-    const clean = keepPersonOnTop(readTeam(JSON.parse(JSON.stringify(team))));
+    // Each time the team file changes: the first set-up of the defaults once, the defaults for every agent, a badge for every agent (spec sections 69 and 70).
+    const now = new Date().toISOString();
+    const read = readTeam(JSON.parse(JSON.stringify(team)));
+    const clean = keepPersonOnTop(settleTeam(this.firstSetUp ? firstDefaults(read, newId, now) : read, now));
     writeAtomic(this.teamFile, serializeTeam(clean), this.teamBackup);
     const before = this.team.connectors;
     // What a person has just finished goes in the log files too.

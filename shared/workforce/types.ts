@@ -131,6 +131,8 @@ export interface MemoryNote {
 export interface MemoryRules { months?: number; text?: string; tidy?: false }
 /** What is on an agent's allow list and switched off (spec section 56). Each list is left out when empty. */
 export interface SwitchedOff { connectorIds?: string[]; builtinTools?: BuiltinTool[]; skillIds?: string[] }
+/** An agent that was deleted: it resigned, and its badge stays its own (spec section 70). `role` is left out when it had none. */
+export interface Resigned { badge: string; name: string; role?: string; at: string }
 /** The four parts of a memory. The last three are all notes. */
 export const PARTS = ["instruction", "fact", "preference", "commitment"] as const;
 export type Part = (typeof PARTS)[number];
@@ -214,6 +216,10 @@ export interface Member {
   learns?: false;
   /** `true` switches the agent's own memory off (spec section 68): it reads nothing from it and saves nothing to it. Left out when on. */
   memoryOff?: true;
+  /** `true`: the agent does not reach a connector through its AI account (spec section 69). Left out when on. */
+  accountConnectorsOff?: true;
+  /** An agent's badge ID (spec section 70): `A0001`. The company gives it once; it cannot be changed in the app. */
+  badge?: string;
   /** When the agent confirmed its onboarding (spec section 29), and what it said after the word. Left out until then. */
   onboardedAt?: string;
   onboardingNote?: string;
@@ -329,6 +335,12 @@ export interface Team {
   memoryRules?: MemoryRules;
   /** When the last daily tidy of the memories started (spec section 67). Left out before the first one. */
   memoryTidiedAt?: string;
+  /** The company's default tools and skills (spec section 69): every agent has them. Left out until the first set-up, then written, also as `{}`. */
+  defaults?: SwitchedOff;
+  /** The highest badge number given so far (spec section 70). Left out while it is 0. */
+  lastBadge?: number;
+  /** The agents that resigned, the newest last; the newest 500 are kept. Left out when empty. */
+  resigned?: Resigned[];
   /** Left out of the file when there are none. */
   goals?: Goal[];
   /** Newest first. Left out of the file when there are none. */

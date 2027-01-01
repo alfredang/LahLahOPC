@@ -21,6 +21,7 @@ import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../sh
 import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type Connector, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
 import { AgentAccount } from "./AgentAccount";
 import { AddRow, AllowRow } from "./AllowRow";
+import { ACCOUNT_CONNECTORS_HINT, ACCOUNT_CONNECTORS_SWITCH, DEFAULT_TAG, isDefault } from "../../shared/workforce/defaults";
 import { LearnedSkills, Memory } from "./Memory";
 import { AgentMemoryRules } from "./MemoryRules";
 import { ScheduleFields, toggled } from "./ScheduleFields";
@@ -189,6 +190,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
             <label>Name<input className="field" autoFocus maxLength={80} value={draft.name} onChange={(e) => set({ name: e.target.value })} /></label>
             <label>Role<input className="field" maxLength={120} placeholder="e.g. Researcher" value={draft.role} onChange={(e) => set({ role: e.target.value })} /></label>
           </div>
+          {agent && draft.badge && <div className="setting" data-badge={draft.badge}><span>Badge ID<small>The number of this agent in the company. It is never given to another agent.</small></span><b>{draft.badge}</b></div>}
           <AvatarPick team={team} member={draft} onPick={set} />
           <label>Responsibilities<textarea className="field" rows={3} maxLength={RESPONSIBILITIES_MAX} placeholder={agent ? "What this agent answers for, one per line." : "What this person answers for, one per line."} value={draft.responsibilities ?? ""} onChange={(e) => set({ responsibilities: e.target.value })} /></label>
           <div className="pair">
@@ -322,11 +324,16 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
               )}
             </fieldset>
 
+            <fieldset data-account-connectors hidden={away("capabilities")}>
+              <Toggle label={ACCOUNT_CONNECTORS_SWITCH} hint={ACCOUNT_CONNECTORS_HINT} checked={draft.accountConnectorsOff !== true} onChange={(on) => set({ accountConnectorsOff: on ? undefined : true })} />
+            </fieldset>
+
             <fieldset data-tools hidden={away("capabilities")}>
               <legend>Connected tools</legend>
               <p>The allow list of this agent. It has the tools that are on this list and switched on, and no others. A tool that is switched off keeps its place and its account.</p>
               {tools.filter((t) => t.place !== "gone").map((t) => (
-                <AllowRow key={t.id} label={t.label} hint={t.hint} on={t.place === "on"} onSwitch={(on) => move(t.list, t.id, on ? "on" : "off")} onRemove={() => { move(t.list, t.id, "gone"); setAccount(t.id, undefined); }}>
+                <AllowRow key={t.id} label={t.label} hint={t.hint} on={t.place === "on"} onSwitch={(on) => move(t.list, t.id, on ? "on" : "off")}
+                  tag={isDefault(team, t.list, t.id) ? DEFAULT_TAG : undefined} onRemove={isDefault(team, t.list, t.id) ? undefined : () => { move(t.list, t.id, "gone"); setAccount(t.id, undefined); }}>
                   {t.connector && t.place === "on" && takesAccount(t.connector) && (
                     <AgentAccount state={state} connector={t.connector} memberId={draft.id} saved={!isNew} account={draft.accounts?.[t.id]} onAccount={(name) => setAccount(t.id, name)} />
                   )}
@@ -352,7 +359,8 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
               <p>The allow list of this agent's skills. It has the ones that are on this list and switched on.</p>
               {skills.filter((s) => s.place !== "gone").map(({ skill, place }) => (
                 <AllowRow key={skill.id} label={skill.name} hint={skill.learnedBy === draft.id ? `It learned this one itself. ${skill.description}` : skill.description} on={place === "on"}
-                  onSwitch={(on) => move("skillIds", skill.id, on ? "on" : "off")} onRemove={skill.learnedBy === draft.id ? undefined : () => move("skillIds", skill.id, "gone")} />
+                  onSwitch={(on) => move("skillIds", skill.id, on ? "on" : "off")} tag={isDefault(team, "skillIds", skill.id) ? DEFAULT_TAG : undefined}
+                  onRemove={skill.learnedBy === draft.id || isDefault(team, "skillIds", skill.id) ? undefined : () => move("skillIds", skill.id, "gone")} />
               ))}
               {skills.every((s) => s.place === "gone") && <p className="hint">No skills on the list.</p>}
               <details className="sub" data-add-skills>

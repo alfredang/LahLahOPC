@@ -2,6 +2,7 @@
 // its limits, the run record, and the outgoing webhooks when a top-level run ends.
 //
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
+import { ACCOUNT_CONNECTORS_SWITCH } from "./defaults";
 import { readPage, searchPages } from "./ontology";
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
@@ -564,14 +565,18 @@ export class Engine {
       const own = !!mine || (!isAccount(connector.url) && (this.host.ownConnected?.(connector) ?? true));
       if (!own) {
         accounts ??= (await this.host.accounts?.().catch(() => ({}))) ?? {};
-        const door = doorFor(connector, kind, own, accounts);
+        // An agent that leaves its AI account's connectors alone is as one with an API key (spec section 69).
+        const way = member.accountConnectorsOff === true ? null : kind;
+        const door = doorFor(connector, way, own, accounts);
         if (door.door === "account") {
           uses.items.push({ item: door.item, connector });
           uses.others = accounts[kind!]?.others ?? [];
           continue;
         }
         if (door.door === "none") {
-          this.step(run, "note", `Connector "${connector.name}" is not available`, kind
+          this.step(run, "note", `Connector "${connector.name}" is not available`, kind && !way
+            ? `${member.name} does not use the connectors of its AI account, and ${connector.name} comes from one. Switch "${ACCOUNT_CONNECTORS_SWITCH}" on for it, under Tools & Skills.`
+            : kind
             ? `Your ${ACCOUNT_LABEL[kind]} account has no connector called ${connector.name}. Connect it in ${ACCOUNT_LABEL[kind]}, then press Check again on the Connectors page.`
             : `${connector.name} comes from an AI account, so it works for agents on a Claude or OpenAI subscription only.`);
           continue;

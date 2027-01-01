@@ -1,6 +1,7 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import { cleanAccounts } from "./agentAccounts";
 import { allowed, cleanSwitchedOff } from "./allowList";
+import { noteResigned, onlyFirstConnectors, readDefaults, readLastBadge, readResigned, tidyDefaults } from "./defaults";
 import { KEPT_MAX, cleanRules, withMemoryRules } from "./memoryRules";
 import { runnerOf, type RunnerKind } from "./subscriptions";
 import { validPhoto } from "./avatar";
@@ -90,7 +91,7 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, ...rest } = m;
+  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, accountConnectorsOff, badge, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, ...rest } = m;
   const out: Member = rest;
   const off = cleanSwitchedOff(switchedOff, m);
   if (off) out.switchedOff = off;
@@ -107,6 +108,8 @@ export function tidyMember(m: Member): Member {
   if (m.kind === "human" && validPhoto(photo)) out.photo = photo;
   if (learns === false && m.kind === "agent") out.learns = false;
   if (memoryOff === true && m.kind === "agent") out.memoryOff = true;
+  if (accountConnectorsOff === true && m.kind === "agent") out.accountConnectorsOff = true;
+  if (m.kind === "agent" && typeof badge === "string" && badge) out.badge = badge;
   if (m.kind === "agent" && typeof onboardedAt === "string" && onboardedAt.trim()) {
     out.onboardedAt = onboardedAt;
     if (typeof onboardingNote === "string" && onboardingNote.trim()) out.onboardingNote = cut(onboardingNote, 600);
@@ -276,7 +279,7 @@ export function withSample<T extends { sample?: string }>(team: T, sample: unkno
  * loops, projects, pages, notes, teams, groups, skills, connectors or cards. A sample or a starter team goes in without a warning.
  */
 export const isNewTeam = (team: Team): boolean =>
-  team.members.length <= 1 && team.members.every((m) => m.kind === "human") && !team.cards.length && !team.skills.length && !team.connectors.length
+  team.members.length <= 1 && team.members.every((m) => m.kind === "human") && !team.cards.length && !team.skills.length && onlyFirstConnectors(team)
   && !team.projects?.length && !team.goals?.length && !team.goalLoops?.length && !team.ontology?.length && !team.ceoNotes?.length && !team.teams?.length && !team.groups?.length
   && !team.company.name.trim() && !team.company.mission.trim() && !team.sample;
 /** What "Clear sample data" leaves: a new, empty team with one member, the CEO. */
@@ -326,9 +329,17 @@ export function readTeam(raw: unknown): Team {
   }, readGroups(raw.groups)), readTeams(raw.teams)), readProjects(raw.projects), readTeamMemory(raw.teamMemory)), readGoals(raw.goals), readCeoNotes(raw.ceoNotes)), readOntology(raw.ontology)), readGoalLoops(raw.goalLoops)), raw.sample), raw.memoryRules);
   // When the last daily tidy started (spec section 67): a time, or left out.
   if (typeof team.memoryTidiedAt !== "string" || !Number.isFinite(Date.parse(team.memoryTidiedAt))) delete team.memoryTidiedAt;
+  // The company's defaults (spec section 69): an object once it had its first set-up. The badges (spec section 70).
+  const defaults = readDefaults(raw.defaults), lastBadge = readLastBadge(raw.lastBadge), resigned = readResigned(raw.resigned);
+  if (defaults) team.defaults = defaults;
+  else delete team.defaults;
+  if (lastBadge) team.lastBadge = lastBadge;
+  else delete team.lastBadge;
+  if (resigned.length) team.resigned = resigned;
+  else delete team.resigned;
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
-  return tidyAccounts(team);
+  return tidyDefaults(tidyAccounts(team));
 }
 
 export const parseTeam = (json: string): Team => {
@@ -518,6 +529,8 @@ export function dropOnTop(team: Team, memberId: string): Edit {
 export function deleteMember(team: Team, memberId: string): Team {
   const gone = team.members.find((m) => m.id === memberId);
   if (!gone) return team;
+  // An agent that is deleted has resigned: its badge stays its own (spec section 70).
+  team = noteResigned(team, gone, iso());
   const teams = (team.teams ?? []).map(({ leadId, ...t }) => ({ ...t, memberIds: t.memberIds.filter((id) => id !== memberId), ...(leadId && leadId !== memberId ? { leadId } : {}) }));
   return {
     ...withTeams(team, teams),

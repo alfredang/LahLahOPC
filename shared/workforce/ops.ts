@@ -1,6 +1,7 @@
 // Every change the admin can make to the team from the window, as one checked operation.
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
+import { setDefault } from "./defaults";
 import { ACCOUNT_SCHEME, isAccount } from "./accounts";
 import { TYPE_NAME_FIRST, takesAccount } from "./agentAccounts";
 import { tellingOf } from "./telling";
@@ -76,6 +77,8 @@ export type TeamOp =
   /** Gives an agent an account of its own for a connector, or with `null` takes it away (spec section 54). The connector is switched on for the agent. */
   | { type: "member.account"; id: string; connectorId: string; account: string | null }
   | { type: "member.delete"; id: string }
+  /** Puts a tool or a skill on the company's defaults, or takes it off (spec section 69). */
+  | { type: "defaults.set"; list: "connectorIds" | "builtinTools" | "skillIds"; id: string; on: boolean }
   | { type: "member.manager"; id: string; managerId: string | null }
   /** Dropped on the top strip of the chart: a person goes to the top, an agent reports to the CEO. */
   | { type: "member.top"; id: string }
@@ -334,7 +337,7 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       // So may a skill have been learned: it is on the agent's list until it is deleted or switched off (spec section 56).
       const learnt = old ? old.skillIds.filter((id) => placeOf(m, "skillIds", id) === "gone" && team.skills.some((s) => s.id === id && s.learnedBy === m.id)) : [];
       const saved: Member = tidyMember({
-        ...rest, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
+        ...rest, badge: old?.badge, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
         ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), memoryRules: old ? old.memoryRules : memoryRules, ...(m.kind === "agent" && learns === false ? { learns } : {}), ...(m.kind === "agent" && memoryOff === true ? { memoryOff } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
@@ -355,6 +358,11 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       if (!name) return fail(TYPE_NAME_FIRST);
       const connectorIds = m.connectorIds.includes(connector.id) ? m.connectorIds : [...m.connectorIds, connector.id];
       return done(tidyAccounts({ ...team, members: upsert(team.members, tidyMember({ ...rest, connectorIds, accounts: { ...others, [connector.id]: name }, updatedAt: iso() })) }));
+    }
+    case "defaults.set": {
+      const known = op.list === "connectorIds" ? team.connectors.some((c) => c.id === op.id) : op.list === "skillIds" ? team.skills.some((s) => s.id === op.id) : op.list === "builtinTools" && (op.id === "planner" || op.id === "board");
+      if (!known) return fail("That is not one of the company's tools or skills.");
+      return done(setDefault(team, op.list, op.id, op.on === true, iso()));
     }
     case "member.delete":
       return done(deleteMember(team, op.id));

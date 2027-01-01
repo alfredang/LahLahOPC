@@ -48,7 +48,7 @@ fake.script({ codex: { signedOut: true } });
 // The owner agreed before: the consent question has its own test in e2e.mjs.
 fs.writeFileSync(path.join(dataDir, "device.json"), JSON.stringify({ consent: true, consentAt: "2026-12-30T00:00:00Z" }));
 
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_CLI: JSON.stringify(fake.programs), ANTHROPIC_API_KEY: "sk-ant-made-up-must-not-reach-the-program" };
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_CLI: JSON.stringify(fake.programs), ANTHROPIC_API_KEY: "sk-ant-made-up-must-not-reach-the-program" };
 delete env.ELECTRON_RUN_AS_NODE;
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
 const team = () => readJson("workforce.json");

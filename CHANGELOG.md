@@ -24,6 +24,16 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
   nothing from its own memory and saves nothing to it; the entries stay, and the company's, projects' and teams'
   memories work as before.
 - **Delete all memory.** Removes every entry of an agent's own memory, the kept ones too, after asking.
+- **Default tools and skills.** **Company Setting ▸ Agents** has the part **Default tools and skills**: what every agent
+  has, switched on. A new company starts with Gmail, Google Calendar and Firecrawl; a connector it does not have yet is
+  added without a sign-in. Add Planner, Board, a connector or a skill with **Add to the defaults**. On an agent's page a
+  default says **Company default** where Remove was; switch it off there for that agent alone. Taking something off
+  the defaults changes no agent.
+- **Use the connectors of its AI account.** A switch at the top of an agent's Tools & Skills, on for every agent. Off,
+  the agent uses only what you connected in the app, or an account of its own.
+- **Badge ID.** Every agent has a number of its own, from A0001, on its card and in its Profile. A number is never given
+  twice: an agent you delete has resigned, and **Company Setting ▸ Agents ▸ Resigned agents** lists it with its badge,
+  name, role and day.
 
 ### Changed
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now

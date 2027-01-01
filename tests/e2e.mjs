@@ -127,7 +127,7 @@ const freePort = await new Promise((resolve) => {
 
 // ---- The app ----
 const chats = await chatServer();
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs"),
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs"),
   // Neither Claude Code nor Codex is on this "computer": this run never starts the real ones. tests/e2e-subscriptions.mjs runs agents on stand-ins.
   LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }),
   // A stand-in for the app's own updates (spec section 45): it "finds" this version, so the real release is never asked.
@@ -330,7 +330,15 @@ await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.the
 // 2b. Company: the business profile every agent reads
 check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Appearance|Reminders" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "General has the theme and the reminders, and Settings does not hold the company");
 await settings("Agents");
-check((await page.locator(".settings h2").allInnerTexts()).map((t) => t.replace(/this (Mac|PC)/, "this computer")).join("|") === "Agents on this computer|Incoming webhooks", "Agents has what runs here and the webhooks");
+check((await page.locator(".settings h2").allInnerTexts()).map((t) => t.replace(/this (Mac|PC)/, "this computer")).join("|") === "Agents on this computer|Default tools and skills|Incoming webhooks", "Agents has what runs here, the defaults and the webhooks");
+// Spec section 69: the company's default tools and skills.
+const defaultsBox = page.locator("[data-defaults]");
+check(/No defaults\. Each agent has only what is on its own list\./.test(await defaultsBox.innerText()) && (await page.locator("[data-resigned]").count()) === 0, "a company without defaults says so, and no agent has resigned");
+await defaultsBox.locator("[data-add-defaults] > summary").click();
+await defaultsBox.locator('[data-add="Planner"]').getByRole("button", { name: "Add Planner" }).click();
+check(await until(() => team().defaults?.builtinTools?.join() === "planner", 4000) && (await defaultsBox.locator('[data-default="Planner"]').count()) === 1, "Add to the defaults puts Planner on the defaults");
+await defaultsBox.getByRole("button", { name: "Remove Planner from the defaults" }).click();
+check(await until(() => JSON.stringify(team().defaults) === "{}", 4000), "Remove takes it off, and the team file keeps the empty defaults");
 await shot("2-settings-agents.png");
 await settings("Data");
 check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Team file|Planner data", "Data has the team file and the planner's backup");
@@ -1037,7 +1045,11 @@ check(await until(() => Object.keys(readJson("device.json").programs).length ===
 await nav("Agent");
 await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
+// Spec section 70: the badge on the card and in Profile.
+const novaBadge = team().members.find((m) => m.name === "Nova").badge;
+check(/^A\d{4}$/.test(novaBadge) && (await page.locator(`[data-member="Nova"] [data-badge="${novaBadge}"]`).count()) === 1 && (await dialog.locator(`[data-badge="${novaBadge}"]`).innerText()).includes("Badge ID"), `Nova's badge ${novaBadge} is on its card and in its Profile`);
 await tab("Tools & Skills");
+check(await dialog.getByRole("switch", { name: "Use the connectors of its AI account" }).isChecked(), "the switch for the AI account's connectors is on");
 const toolsBox = dialog.locator("[data-tools]"), skillsBox = dialog.locator("[data-skills]");
 await toolsBox.locator("[data-add-tools] > summary").click();
 check((await toolsBox.locator("[data-add]").evaluateAll((all) => { const names = all.map((x) => x.dataset.add); return names.slice(names.indexOf("Gmail")).slice(0, 4).join("|"); })) === "Gmail|Resend|Microsoft Outlook|Google Calendar"

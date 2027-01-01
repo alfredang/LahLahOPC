@@ -3,6 +3,9 @@ import { useState } from "react";
 import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { coordinator, enabledAgent, isNewTeam } from "../../shared/workforce/team";
 import { SAMPLES } from "../../shared/workforce/templates";
+import { BUILTIN_NAMES, DEFAULTS_ADD, DEFAULTS_HINT, DEFAULTS_NONE, DEFAULTS_TITLE, isDefault, resignedLine } from "../../shared/workforce/defaults";
+import type { ListName } from "../../shared/workforce/allowList";
+import { AddRow } from "./AllowRow";
 import { isMac, thisComputer, tray } from "../platform";
 import { ClearSample, LoadSample } from "./SampleLoader";
 import { Modal, StartTeam, Toggle, attempt, clock } from "./ui";
@@ -46,6 +49,9 @@ export function AgentSettings({ state }: { state: WorkforceState }) {
         {message && <p role="status" className="problem" data-agents-message>{message}</p>}
       </div>
       </section>
+
+      <DefaultTools state={state} />
+      <ResignedAgents state={state} />
 
       <section>
       <h2>Incoming webhooks</h2>
@@ -116,6 +122,61 @@ export function TeamFile({ state }: { state: WorkforceState }) {
           </form>
         </Modal>
       )}
+    </section>
+  );
+}
+
+
+const BUILTIN_LABEL: Record<(typeof BUILTIN_NAMES)[number], [string, string]> = {
+  planner: ["Planner", "Read the planner and add tasks and appointments."],
+  board: ["Board", "Read, add and update Kanban cards."],
+};
+
+/** Spec section 69: what every agent has, switched on. */
+function DefaultTools({ state }: { state: WorkforceState }) {
+  const { team } = state;
+  const [message, setMessage] = useState("");
+  const all: { list: ListName; id: string; label: string; hint: string }[] = [
+    ...BUILTIN_NAMES.map((id) => ({ list: "builtinTools" as const, id, label: BUILTIN_LABEL[id][0], hint: BUILTIN_LABEL[id][1] })),
+    ...team.connectors.map((c) => ({ list: "connectorIds" as const, id: c.id, label: c.name, hint: "Connector" })),
+    ...team.skills.filter((k) => !k.learnedBy || isDefault(team, "skillIds", k.id)).map((k) => ({ list: "skillIds" as const, id: k.id, label: k.name, hint: `Skill. ${k.description}`.trim() })),
+  ];
+  const on = all.filter((x) => isDefault(team, x.list, x.id)), rest = all.filter((x) => !isDefault(team, x.list, x.id));
+  const put = (x: { list: ListName; id: string }, to: boolean) => void attempt(window.workforce.edit({ type: "defaults.set", list: x.list, id: x.id, on: to }), setMessage);
+  return (
+    <section data-defaults>
+      <h2>{DEFAULTS_TITLE}</h2>
+      <div className="card">
+        <p>{DEFAULTS_HINT}</p>
+        {on.map((x) => (
+          <div className="setting" key={`${x.list}:${x.id}`} data-default={x.label}>
+            <span>{x.label}<small>{x.hint}</small></span>
+            <button type="button" className="btn slim" aria-label={`Remove ${x.label} from the defaults`} onClick={() => put(x, false)}>Remove</button>
+          </div>
+        ))}
+        {on.length === 0 && <p className="hint" data-defaults-none>{DEFAULTS_NONE}</p>}
+        {rest.length > 0 && (
+          <details className="sub" data-add-defaults>
+            <summary><b>{DEFAULTS_ADD}</b> <small>{rest.length} more</small></summary>
+            {rest.map((x) => <AddRow key={`${x.list}:${x.id}`} label={x.label} hint={x.hint} onAdd={() => put(x, true)} />)}
+          </details>
+        )}
+        {message && <p role="status" className="problem">{message}</p>}
+      </div>
+    </section>
+  );
+}
+
+/** Spec section 70: the agents that were removed, newest first. Left out when there are none. */
+function ResignedAgents({ state }: { state: WorkforceState }) {
+  const resigned = state.team.resigned ?? [];
+  if (!resigned.length) return null;
+  return (
+    <section data-resigned>
+      <h2>Resigned agents</h2>
+      <div className="card">
+        {[...resigned].reverse().map((r) => <div className="setting" key={r.badge} data-resigned-line><span>{resignedLine(r)}</span></div>)}
+      </div>
     </section>
   );
 }
