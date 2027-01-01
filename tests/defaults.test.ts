@@ -7,12 +7,14 @@ import { WorkforceStore } from "../electron/workforceStore";
 import { accountUrl, claudeAccount, doorFor, type Accounts } from "../shared/workforce/accounts";
 import { placeOf } from "../shared/workforce/allowList";
 import {
-  FIRST_DEFAULTS, applyDefaults, badgeNumber, badgeText, firstDefaults, giveBadges, hasDefaults, isDefault, readDefaults, resignedLine, setDefault, settleTeam,
+  FIRST_DEFAULTS, applyDefaults, leftOutQuietly, badgeNumber, badgeText, firstDefaults, giveBadges, hasDefaults, isDefault, readDefaults, resignedLine, setDefault, settleTeam,
 } from "../shared/workforce/defaults";
 import { GALLERY } from "../shared/workforce/gallery";
 import { applyOp } from "../shared/workforce/ops";
 import { emptyTeam, isNewTeam, newConnector, newMember, newSkill, parseTeam, readTeam, serializeTeam } from "../shared/workforce/team";
 import type { Member, Team } from "../shared/workforce/types";
+import { Engine } from "../shared/workforce/engine";
+import { fakeHost, say, serve, trio } from "./stub";
 
 const NOW = "2027-01-01T04:00:00.000Z";
 const bare = (name: string, patch: Partial<Member> = {}) => newMember("agent", { name, builtinTools: [], connectorIds: [], skillIds: [], ...patch });
@@ -246,5 +248,41 @@ describe("spec section 70: an agent's badge ID", () => {
     const team = settleTeam({ ...emptyTeam(), connectors: [c1], defaults: { connectorIds: ["c1"] }, members: [bare("One")] }, NOW);
     expect(team.members[0]).toMatchObject({ connectorIds: ["c1"], badge: "A0001" });
     expect(settleTeam(team, NOW)).toBe(team);
+  });
+});
+
+describe("spec section 69: a default connector nobody connected is left out of a run quietly", () => {
+  it("decides it from the default, the owner's own connection and the way of section 52", () => {
+    expect(leftOutQuietly(true, false, "own")).toBe(true);
+    expect(leftOutQuietly(true, false, "none")).toBe(true);
+    expect(leftOutQuietly(true, false, "account")).toBe(false);
+    expect(leftOutQuietly(true, true, "own")).toBe(false);
+    expect(leftOutQuietly(false, false, "own")).toBe(false);
+  });
+  it("a run has no step about it and asks nothing of its address; one added by hand keeps its note", async () => {
+    const asked: string[] = [];
+    const model = await serve(() => ({ json: say("Done.") }));
+    try {
+      const { team, atlas } = trio();
+      const connectors = ["gmail", "calendar"].map((id) => { const g = GALLERY.find((x) => x.id === id)!; return { ...newConnector(), id, name: g.name, url: g.url }; });
+      const run = (defaults: Team["defaults"]) => {
+        const members = team.members.map((m) => (m.id === atlas.id ? { ...m, connectorIds: ["gmail", "calendar"] } : m));
+        const host = fakeHost({ ...team, connectors, members, defaults }, model.url, { ownConnected: () => false, fetch: (input, init) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (url.startsWith(model.url)) return fetch(input, init);
+          asked.push(url);
+          throw new Error("no network in a test");
+        } });
+        return new Engine(host).start(atlas.id, "Say done", "task").done;
+      };
+      const quiet = await run({ connectorIds: ["gmail", "calendar"] });
+      expect(quiet.status).toBe("succeeded");
+      expect(quiet.steps.filter((s) => /Connector/.test(s.title))).toEqual([]);
+      const byHand = await run({ connectorIds: ["calendar"] });
+      expect(byHand.steps.filter((s) => /Connector/.test(s.title)).map((s) => s.title)).toEqual(['Connector "Gmail" needs a sign-in']);
+      expect(asked).toEqual([]);
+    } finally {
+      await model.close();
+    }
   });
 });

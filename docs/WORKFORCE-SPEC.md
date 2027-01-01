@@ -3565,6 +3565,12 @@ as it is; the defaults fill it.
 - Taking something off the defaults changes no agent: each keeps it on its list, now with Remove.
 - **How an agent reaches a default connector** is section 52: an agent on a Claude or ChatGPT subscription uses its
   account's connector when the owner has not connected it in the app, and no sign-in is asked for.
+- **A default connector nobody connected is left out of a run quietly.** When a default connector is not signed in or
+  not connected in the app, and no AI account of the agent gives it, the run goes on without it: no note in the run,
+  and nothing is asked of the network. It still shows on the agent's page and on the Connectors page with its usual
+  "needs a sign-in" state. This holds only while it is a company default. A connector the CEO put on an agent's list
+  by hand, an account of the agent's own (section 54) that is not signed in, and a sign-in the service turned down
+  all leave their note as before.
 
 ### The first set-up (desktop, once)
 When a desktop app opens a team file without `defaults`, it writes them once. The phone never does.
@@ -3603,6 +3609,11 @@ When a desktop app opens a team file without `defaults`, it writes them once. Th
 - `{"accountConnectorsOff": true}` is read as off and written back; `false` or `"yes"` → on, and left out.
 - Gmail, not connected in the app, an agent on Claude whose account has Gmail: on → the account's Gmail; off → the
   app's own (needs a sign-in). `account:Microsoft 365` with it off → not available.
+- Left out quietly (is a default, connected in the app, the way of section 52) → yes or no: (default, no, own) → yes;
+  (default, no, none) → yes; (default, no, account) → no, the account's connector is used; (default, yes, own) → no;
+  (not a default, no, own) → no, the run notes `Connector "Gmail" needs a sign-in`. A run of an agent on an API key
+  whose only connectors are the defaults Gmail and Google Calendar, not signed in: no step about a connector, and no
+  request to either address.
 
 ## 70. An agent's badge ID
 

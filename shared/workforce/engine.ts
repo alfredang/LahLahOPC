@@ -2,7 +2,7 @@
 // its limits, the run record, and the outgoing webhooks when a top-level run ends.
 //
 // Nothing here knows about Electron. The host supplies the team, the planner, secrets and `fetch`.
-import { ACCOUNT_CONNECTORS_SWITCH } from "./defaults";
+import { ACCOUNT_CONNECTORS_SWITCH, isDefault, leftOutQuietly } from "./defaults";
 import { readPage, searchPages } from "./ontology";
 import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
@@ -573,6 +573,8 @@ export class Engine {
           uses.others = accounts[kind!]?.others ?? [];
           continue;
         }
+        // A company default the owner never connected is left out without a word, and nothing is asked of the network (spec section 69).
+        if (leftOutQuietly(isDefault(team, "connectorIds", connector.id), own, door.door)) continue;
         if (door.door === "none") {
           this.step(run, "note", `Connector "${connector.name}" is not available`, kind && !way
             ? `${member.name} does not use the connectors of its AI account, and ${connector.name} comes from one. Switch "${ACCOUNT_CONNECTORS_SWITCH}" on for it, under Tools & Skills.`
@@ -611,6 +613,8 @@ export class Engine {
           add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, "tool", (i) => this.remoteCall(run, member, connector, client, t, i, mine));
         }
       } catch (e) {
+        // A default that is a program nobody signed in to is left out quietly too; one the agent has an account of its own for is not.
+        if (e instanceof McpSignInError && !e.refused && !e.challenge && !mine && isDefault(team, "connectorIds", connector.id)) continue;
         this.step(run, "note", `Connector "${connector.name}" ${e instanceof McpSignInError ? "needs a sign-in" : "is unavailable"}`, e instanceof McpError ? e.message : "It could not be reached.");
       }
     }

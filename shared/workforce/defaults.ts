@@ -106,6 +106,14 @@ export function firstDefaults(team: Team, newId: () => string, now: string): Tea
   return applyDefaults({ ...team, connectors, defaults: ids.length ? { connectorIds: ids } : {} }, now);
 }
 
+/**
+ * True when a connector is left out of a run without a note and without a call to the network: a company default
+ * that the owner did not connect in the app (`own` false) and that no AI account of the agent gives it (`door` is
+ * not "account"). A connector the CEO put on an agent's list by hand is never left out quietly.
+ */
+export const leftOutQuietly = (isCompanyDefault: boolean, own: boolean, door: "own" | "account" | "none"): boolean =>
+  isCompanyDefault && !own && door !== "account";
+
 /** True when every connector of the team is one the first set-up made and nothing was done with them: such a team is still new. */
 export const onlyFirstConnectors = (team: Pick<Team, "connectors" | "defaults">): boolean =>
   team.connectors.every((c) => isDefault(team, "connectorIds", c.id) && GALLERY.some((g) => g.url === c.url && FIRST_DEFAULTS.includes(g.name)));
