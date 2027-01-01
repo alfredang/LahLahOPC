@@ -282,7 +282,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 63), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 65), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -2219,19 +2219,19 @@ await shot("30-ontology-default.png");
 // Spec section 74: an agent reads email and files and proposes pages. Here only the sheet: nothing is authorised, so nothing is read.
 {
   const runsBefore = readJson("runs.json").length, sheet = page.locator("dialog[open]");
-  check((await onto.locator("[data-scan-button]").innerText()).trim() === "Scan Email and Files…", "the Company Ontology page has the button Scan Email and Files… beside Add page");
+  check((await onto.locator("[data-scan-button]").innerText()).trim() === "Update from Sources…", "the Company Ontology page has the button Update from Sources… beside Add page");
   check((await onto.locator("[data-proposals] small").innerText()) === "Nothing waits for you" && (await onto.locator("[data-scans] small").innerText()) === "0 so far", "under About the CEO are the rows Proposals and Scans, with their counts");
   await onto.locator("[data-scan-button]").click();
   await sheet.waitFor();
-  check((await sheet.getAttribute("aria-label")) === "Scan email and files for the Company Ontology" && (await sheet.locator("h3").allInnerTexts()).join("|") === "What to read|Who reads it|What will happen", "the sheet opens with What to read, Who reads it and What will happen");
+  check((await sheet.getAttribute("aria-label")) === "Update the Company Ontology from sources" && (await sheet.locator("h3").allInnerTexts()).join("|") === "What to read|Who reads it|What will happen", "the sheet opens with What to read, Who reads it and What will happen");
   check((await sheet.locator("[data-scan-lead]").innerText()) === "An agent reads what you choose here and proposes pages. You decide on each proposal. Nothing is read until you press the button below."
     && (await sheet.locator("[data-scan-statement] li").count()) === 5 && (await sheet.locator("[data-scan-statement] li").first().innerText()) === "Read only. The agent gets tools that read and no others, and the app checks each call."
     && (await sheet.locator("[data-scan-repeat-note]").innerText()) === "Off: this one scan only.", "the sheet says what will happen in five lines, and that this is one scan only");
   check((await sheet.locator("[data-scan-no-email]").count()) === 1 ? (await sheet.getByRole("switch", { name: "Email" }).isDisabled()) : (await sheet.getByRole("switch", { name: "Email" }).getAttribute("aria-checked")) === "false", "Email is off at first, and dimmed while no email connector is connected in the app");
   check((await sheet.locator("[data-scan-authorise]").innerText()) === "Authorise This Scan" && await sheet.locator("[data-scan-authorise]").isDisabled() && await sheet.locator("[data-scan-pick]").isVisible(), "Authorise This Scan is dimmed until something to read and an agent are chosen");
   await sheet.getByRole("switch", { name: "Repeat on a schedule" }).click();
-  check((await sheet.locator("[data-scan-authorise]").innerText()) === "Authorise and Schedule" && /^A standing authorisation: the job Ontology scan runs the same read-only scan every week at 9:00 until the day you pick, at most 90 days from today\./.test(await sheet.locator("[data-scan-repeat-note]").innerText())
-    && (await sheet.getByLabel("How often").inputValue()) === "weekly", "with Repeat on a schedule the button is Authorise and Schedule, every week at first");
+  check((await sheet.locator("[data-scan-authorise]").innerText()) === "Authorise and Schedule" && /^A standing authorisation: the job Ontology scan runs the same read-only scan every day at 9:00 until the day you pick, at most 365 days from today\./.test(await sheet.locator("[data-scan-repeat-note]").innerText())
+    && (await sheet.getByLabel("How often").inputValue()) === "daily", "with Repeat on a schedule the button is Authorise and Schedule, every day at first");
   await shot("30b-ontology-scan-sheet.png");
   await sheet.locator("[data-scan-cancel]").click();
   await sheet.waitFor({ state: "detached" });
@@ -2421,8 +2421,8 @@ await page.evaluate((id) => window.workforce.edit({ type: "schedule.delete", id 
 const flowList = page.getByRole("list", { name: "Agentic Workflows" });
 const activeAgents = () => team().members.filter((m) => m.kind === "agent" && m.enabled).length;
 check((await flowList.locator("[data-job]").first().getAttribute("data-job")) === "Agent onboarding" && (await flowList.locator("[data-onboarding-count]").innerText()) === `0 of ${activeAgents()} active agents onboarded`
-  && (await flowList.locator("[data-built-in]").innerText()) === "Built in" && (await flowList.locator('[data-job="Agent onboarding"] [data-standing]').innerText()).trim() === "Not run yet",
-  "Agent onboarding is the first row of the agentic workflows, built in, with how many active agents are onboarded");
+  && (await flowList.locator("[data-built-in]").allInnerTexts()).join("|") === "Built in|Built in" && (await flowList.locator("[data-job]").nth(1).getAttribute("data-job")) === "Ontology re-training" && (await flowList.locator('[data-job="Agent onboarding"] [data-standing]').innerText()).trim() === "Not run yet",
+  "Agent onboarding is the first row of the agentic workflows and Ontology re-training the second, both built in, with how many active agents are onboarded");
 await flowList.locator('[data-job="Agent onboarding"] .body').click();
 const onb = page.locator('[data-workflow="Agent onboarding"]');
 check((await onb.locator("[data-box]").evaluateAll((all) => all.map((b) => b.dataset.box).join("|"))) === "Company Profile|Company Ontology|What the CEO told all agents|Role and team|Confirmation"
@@ -2436,7 +2436,7 @@ const onbTask = seen.slice(onbCalls).find((r) => r.body?.messages)?.body.message
 check(onbTask.startsWith("This is your onboarding at ") && /4\. Read your role/.test(onbTask) && readJson("runs.json").find((r) => r.origin === "onboarding")?.memberId === member("Nova").id, "the onboarding is one run with the origin onboarding, and its task says what to read");
 await onb.getByRole("button", { name: "Onboard Atlas" }).click();
 check(await until(() => readJson("runs.json").filter((r) => r.origin === "onboarding" && r.status === "succeeded").length === 2, 8000) && !("onboardedAt" in member("Atlas"))
-  && (await onb.locator('[data-agent="Atlas"] [data-onboarding]').innerText()) === "Not onboarded", "an answer without the word confirms nothing");
+  && await until(async () => (await onb.locator('[data-agent="Atlas"] [data-onboarding]').innerText()) === "Not onboarded", 4000), "an answer without the word confirms nothing");
 await shot("32-onboarding.png");
 await page.emulateMedia({ colorScheme: "dark" });
 await shot("32-onboarding-dark.png");
@@ -2975,10 +2975,10 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await nav("Agentic Workflows");
     const flows = page.getByRole("list", { name: "Agentic Workflows" });
     const names = await flows.locator("[data-job]").evaluateAll((all) => all.map((x) => x.dataset.job));
-    check(names[0] === "Agent onboarding" && names.length >= 4 && (await flows.locator("[data-job-status]").allInnerTexts()).every((t) => t === "Paused") && (await flows.locator("[data-job-status]").count()) === names.length - 1,
-      `Agentic Workflows lists Agent onboarding and ${name}'s jobs, all Paused: ${names.join("|")}`);
-    await flows.locator(`[data-job="${names[1]}"] .body`).click();
-    const flow = page.locator(`[data-workflow="${names[1]}"]`);
+    check(names[0] === "Agent onboarding" && names[1] === "Ontology re-training" && names.length >= 5 && (await flows.locator("[data-job-status]").allInnerTexts()).every((t) => t === "Paused") && (await flows.locator("[data-job-status]").count()) === names.length - 2,
+      `Agentic Workflows lists Agent onboarding, Ontology re-training and ${name}'s jobs, all Paused: ${names.join("|")}`);
+    await flows.locator(`[data-job="${names[2]}"] .body`).click();
+    const flow = page.locator(`[data-workflow="${names[2]}"]`);
     const boxes = await flow.locator("[data-box]").evaluateAll((all) => all.map((b) => [b.dataset.box, b.dataset.kind, b.dataset.mark]));
     check(boxes[0][0] === "Trigger" && boxes.at(-1)[0] === "Report to the CEO" && boxes.filter((b) => b[1] === "step").length >= 3 && boxes.every((b) => b[2] === "done") && (await flow.locator("[data-flow-status]").innerText()) === "Paused",
       `the first job's Workflow tab shows Trigger, ${boxes.filter((b) => b[1] === "step").length} step boxes and Report to the CEO, all ticked: ${boxes.map((b) => b[0]).join("|")}`);
@@ -2987,7 +2987,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     check((await flow.locator(".ex-task").count()) === 1, "and its Execution tab has one row");
     await flow.getByRole("button", { name: "All workflows" }).click();
     await nav("Scheduled Jobs");
-    check((await page.getByRole("list", { name: "Scheduled Jobs" }).locator("[data-job]").count()) === names.length - 1 && (await page.getByRole("list", { name: "Scheduled Jobs" }).getByRole("switch", { checked: true }).count()) === 0, "Scheduled Jobs lists the same jobs, all switched off");
+    check((await page.getByRole("list", { name: "Scheduled Jobs" }).locator("[data-job]").count()) === names.length - 2 && (await page.getByRole("list", { name: "Scheduled Jobs" }).getByRole("switch", { checked: true }).count()) === 0, "Scheduled Jobs lists the same jobs, all switched off");
     check(!since(calls), `loading and looking at a sample calls no model${since(calls)}`);
   };
   const calls = seen.length;

@@ -12,6 +12,7 @@ import { AllRuns } from "./AllRuns";
 import { ExecRow } from "./ExecRow";
 import { FlowChart } from "./FlowChart";
 import { Onboarding, OnboardingRow } from "./Onboarding";
+import { Retraining, RetrainingRow } from "./Retraining";
 import { thisComputer, tray } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { ScheduleFields, runTime } from "./ScheduleFields";
@@ -26,6 +27,8 @@ function upcoming(s: Schedule, firstSeen: string | undefined, now: Date): Date |
 
 /** The first row of the list: agent onboarding (spec section 29), which is not a job with times. */
 const ONBOARDING_ROW = "onboarding";
+/** The second: the monthly re-training of the agents (spec section 79). */
+const RETRAINING_ROW = "retraining";
 interface Job { agent: Member; schedule: Schedule; next: Date | null }
 /** "jobs": Routines ▸ Scheduled Jobs. "workflows": Workflows ▸ Agentic Workflows. */
 export type JobsMode = "jobs" | "workflows";
@@ -65,6 +68,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
   };
 
   if (flows && openJob === ONBOARDING_ROW) return <Onboarding state={state} start={onRuns ? "execution" : "workflow"} onBack={() => setOpenJob("")} />;
+  if (flows && openJob === RETRAINING_ROW) return <Retraining state={state} now={now} start={onRuns ? "execution" : "workflow"} onBack={() => setOpenJob("")} />;
   const opened = flows ? jobs.find((j) => j.schedule.id === openJob) : undefined;
   const editor = editing && <JobEditor key={editing.schedule.id} {...editing} agents={agents} team={team} onClose={() => setEditing(null)} />;
   if (opened) return (
@@ -78,7 +82,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
   const views = flows && agents.length > 0 && <Seg<"workflows" | "runs"> label="Workflows or the executions of all" value={list} options={[["workflows", "Workflows"], ["runs", "Execution"]]} onPick={setList} />;
   if (flows && list === "runs") return (
     <div className="wf">
-      <div className="wf-bar"><p>The executions of every workflow, onboarding too, the newest first. What matters to you is also in CEO Update.</p>{views}</div>
+      <div className="wf-bar"><p>The executions of every workflow, onboarding and re-training too, the newest first. What matters to you is also in CEO Update.</p>{views}</div>
       <AllRuns state={state} />
     </div>
   );
@@ -106,6 +110,7 @@ export function Jobs({ state, mode }: { state: WorkforceState; mode: JobsMode })
       {(jobs.length > 0 || flows) && (
         <ul className={`rows members${layout === "cards" ? " cards" : ""}`} aria-label={flows ? "Agentic Workflows" : "Scheduled Jobs"} data-layout={layout}>
           {flows && <OnboardingRow team={team} runs={state.runs} onOpen={() => { setOnRuns(false); setOpenJob(ONBOARDING_ROW); }} onRuns={() => { setOnRuns(true); setOpenJob(ONBOARDING_ROW); }} />}
+          {flows && <RetrainingRow team={team} runs={state.runs} now={now} onOpen={() => { setOnRuns(false); setOpenJob(RETRAINING_ROW); }} onRuns={() => { setOnRuns(true); setOpenJob(RETRAINING_ROW); }} />}
           {jobs.map(({ agent, schedule: s, next }) => {
             const name = s.name || "Untitled job";
             return (

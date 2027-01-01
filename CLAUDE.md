@@ -26,7 +26,7 @@ shared across the two apps.**
 ```bash
 npm run typecheck        # tsc
 npm test                 # unit tests (vitest); one file: npx vitest run tests/<name>.test.ts
-npm run e2e              # builds, then drives the real app (tests/e2e.mjs, tests/e2e-subscriptions.mjs, tests/e2e-files.mjs, tests/e2e-outputs.mjs);
+npm run e2e              # builds, then drives the real app (tests/e2e.mjs, tests/e2e-subscriptions.mjs, tests/e2e-files.mjs, tests/e2e-outputs.mjs, tests/e2e-sources.mjs);
                          # LAHLAH_OPC_QUIET=1 keeps the test windows invisible: use it, the owner works on this Mac
 npm start                # build and open the app
 npm run dist:mac         # signed, notarised release/LahLah-OPC.dmg (about 30 minutes, on the signing Mac)

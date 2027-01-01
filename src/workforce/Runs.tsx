@@ -10,7 +10,7 @@ import { Flow } from "./Flow";
 import { taskLine } from "../../shared/workforce/a2a";
 import { attempt, nameOf, reportProblem, useNow } from "./ui";
 
-const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", jobnow: "Run now", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", a2a: "Another A2A agent", telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", slack: "Slack", matrix: "Matrix", mattermost: "Mattermost", signal: "Signal", review: "Looking back", tidy: "Memory tidy", onboarding: "Onboarding" };
+const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", jobnow: "Run now", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", a2a: "Another A2A agent", telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", slack: "Slack", matrix: "Matrix", mattermost: "Mattermost", signal: "Signal", review: "Looking back", tidy: "Memory tidy", onboarding: "Onboarding", retraining: "Re-training" };
 const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
 const stepIcon = (s: RunStep) => (s.kind === "handoff" ? <ArrowRightLeft size={13} /> : s.kind === "tool" ? <Wrench size={13} /> : <StickyNote size={13} />);
 

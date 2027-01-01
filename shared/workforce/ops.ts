@@ -17,6 +17,7 @@ import { put, placeOf } from "./allowList";
 import { MEMORY_FULL, putBack } from "./memoryTidy";
 import { KEPT_FULL, MEMORY_MONTHS_MAX, STILL_KEPT, changeRules, pruneMemory } from "./memoryRules";
 import { dropLoop } from "./goalLoop";
+import { changedTraining, trainingOf } from "./retraining";
 import { NOTE_COLORS, cleanCeoNote, newNotePlace } from "./notes";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, cleanPageText, cleanTitle, withOntology } from "./ontology";
 import { companyTeam, memberFromTemplate, roleTemplate, sampleCompany, sampleInfo } from "./templates";
@@ -77,6 +78,8 @@ export type TeamOp =
   /** The Company Ontology (spec section 26). Adds a page, or changes the one with this id. */
   | { type: "ontology.save"; page: Pick<OntologyPage, "id" | "title" | "text"> }
   | { type: "ontology.delete"; id: string }
+  /** The monthly re-training of the agents (spec section 79): on or off, and its day of the month. */
+  | { type: "training.save"; on?: boolean; day?: number }
   /** An archived project is not offered for new work. */
   | { type: "project.archive"; id: string; archived: boolean }
   /** Who the project is assigned to (spec section 34): one team, or one agent or person, or with neither no one. */
@@ -348,6 +351,8 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     }
     case "ontology.delete":
       return done(withOntology(team, (team.ontology ?? []).filter((p) => p.id !== op.id)));
+    case "training.save":
+      return done({ ...team, ontologyTraining: changedTraining(trainingOf(team), { ...(typeof op.on === "boolean" ? { on: op.on } : {}), ...(typeof op.day === "number" ? { day: op.day } : {}) }, iso()) });
     case "member.save": {
       const m = op.member;
       if (!m || !validId(m.id)) return fail("That member could not be saved.");
@@ -360,14 +365,15 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, onboardedAt, onboardingNote, memoryRules, knowledge, groupId, department, learns, memoryOff, ...rest } = m;
+      const { soul: _soul, memory: _memory, onboardedAt, onboardingNote, trainedAt, trainingNote, memoryRules, knowledge, groupId, department, learns, memoryOff, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       // So may a skill have been learned: it is on the agent's list until it is deleted or switched off (spec section 56).
       const learnt = old ? old.skillIds.filter((id) => placeOf(m, "skillIds", id) === "gone" && team.skills.some((s) => s.id === id && s.learnedBy === m.id)) : [];
       // So is the confirmation: the agent may have finished its onboarding while the editor was open (spec section 29).
-      const standing = old ?? { onboardedAt, onboardingNote };
+      const standing = old ?? { onboardedAt, onboardingNote, trainedAt, trainingNote };
       const saved: Member = tidyMember({
-        ...rest, ...(standing.onboardedAt ? { onboardedAt: standing.onboardedAt, ...(standing.onboardingNote ? { onboardingNote: standing.onboardingNote } : {}) } : {}), badge: old?.badge, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
+        ...rest, ...(standing.onboardedAt ? { onboardedAt: standing.onboardedAt, ...(standing.onboardingNote ? { onboardingNote: standing.onboardingNote } : {}) } : {}),
+        ...(standing.trainedAt ? { trainedAt: standing.trainedAt, ...(standing.trainingNote ? { trainingNote: standing.trainingNote } : {}) } : {}), badge: old?.badge, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
         ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), memoryRules: old ? old.memoryRules : memoryRules, ...(m.kind === "agent" && learns === false ? { learns } : {}), ...(m.kind === "agent" && memoryOff === true ? { memoryOff } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),

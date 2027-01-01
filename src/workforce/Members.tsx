@@ -12,6 +12,7 @@ import { ROLE_TEMPLATES } from "../../shared/workforce/templates";
 import { modelName, newAgentModel, type Group, type Member } from "../../shared/workforce/types";
 import { ConfirmButton } from "./ConfirmButton";
 import { OnboardingPill, StatusPill } from "./Onboarding";
+import { RetrainingPill } from "./Retraining";
 import { chatWith } from "./Assistant";
 import { LAYOUTS, Modal, Seg, StartTeam, Switch, attempt, isCoordinator, nameOf, useLayout, useShell } from "./ui";
 
@@ -61,7 +62,7 @@ export function Members({ state, kind, group }: { state: WorkforceState; kind: M
     <li key={m.id} className={`row member${m.enabled ? "" : " off"}`} data-member={m.name}>
       <Avatar team={team} member={m} size={cards ? 56 : 32} />
       <button type="button" className="body" onClick={() => shell.editMember(m)}>
-        <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}{kind === "agent" && <><StatusPill member={m} /><OnboardingPill member={m} team={team} runs={state.runs} /></>}</span>
+        <span className="title">{m.name}{isCoordinator(team, m) && <span className="tag">Coordinator</span>}{kind === "agent" && <><StatusPill member={m} /><OnboardingPill member={m} team={team} runs={state.runs} /><RetrainingPill member={m} team={team} runs={state.runs} flag /></>}</span>
         <span className="meta">
           {m.badge && <span data-badge={m.badge}>{m.badge}</span>}
           <span>{m.role || "No role"}</span>

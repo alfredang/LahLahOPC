@@ -1,7 +1,7 @@
 // Agent onboarding (spec section 29): an agent reads the company before it works, and says so.
 import { isOutside } from "./team";
 import { instructionsOf, notesOf, ceoName, ceoOf } from "./team";
-import { cut, type Member, type Run, type Team } from "./types";
+import { cut, type Member, type OntologyPage, type Run, type Team } from "./types";
 
 export const ONBOARDING = "onboarding";
 export const ONBOARDING_NOTE_MAX = 600;
@@ -42,10 +42,12 @@ export function onboardingInput(team: Team): string {
     "4. Read your role, what you answer for, who you report to and your teams.",
     `Then answer with the word ${CONFIRM_WORD} alone on the first line, followed by at most five short points: what you will do, and what you will never do, because of what you read. If something you need for your role is missing, end with one line that starts with "Question:". Use no tools.`,
   ].join("\n")];
-  const pages = team.ontology ?? [];
+  return [...parts, ...pagesText(team.ontology ?? [])].join("\n\n");
+}
+/** The pages as they follow a task: the title and the whole text, or an equal share of it when all are too long together. */
+export function pagesText(pages: OntologyPage[]): string[] {
   const long = pages.reduce((n, p) => n + p.text.length, 0) > ONBOARDING_PAGES_MAX, share = Math.floor(ONBOARDING_PAGES_MAX / Math.max(1, pages.length));
-  for (const page of pages) parts.push(`## ${page.title}\n${long ? page.text.slice(0, share) : page.text}`);
-  return parts.join("\n\n");
+  return pages.map((page) => `## ${page.title}\n${long ? page.text.slice(0, share) : page.text}`);
 }
 
 /** What the agent said after the word, or null when its answer does not start with it. */
@@ -65,11 +67,15 @@ export function confirmation(answer: string): string | null {
   return cut(rest.join("\n"), ONBOARDING_NOTE_MAX);
 }
 
-/** Where an agent stands. A page of the ontology changed after its confirmation makes it stale. */
+/** When the agent last went through the ontology: at its onboarding, or at a re-training (spec section 79). */
+export function learnedAt(m: Pick<Member, "onboardedAt" | "trainedAt">): string | undefined {
+  return !m.trainedAt || (m.onboardedAt && Date.parse(m.onboardedAt) > Date.parse(m.trainedAt)) ? m.onboardedAt : m.trainedAt;
+}
+/** Where an agent stands. A page of the ontology changed after it last learned makes it stale. */
 export function onboardingState(member: Member, team: Team, running = false): OnboardingState {
   if (running) return "running";
-  const at = member.onboardedAt;
-  if (!at) return "none";
+  const at = learnedAt(member);
+  if (!member.onboardedAt || !at) return "none";
   return (team.ontology ?? []).some((p) => p.updatedAt > at) ? "stale" : "confirmed";
 }
 

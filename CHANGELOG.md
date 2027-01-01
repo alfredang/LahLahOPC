@@ -6,6 +6,17 @@
 - **LahLah Card connector.** Connect your LahLah Card with an API key from its Settings page. Then paste a signature, a business card
   or an email into the chat and ask the agent to add the lead: after your yes it is in your LahLah Card contacts, leads
   and opportunities, on the website and in the phone apps (spec 77).
+- **The Company Ontology learns from more than email and files.** **Update from Sources…** can also read the calendar, meeting
+  minutes and transcripts in Google Drive, accounting records in QuickBooks or Xero, and the team's own finished work. As before, an agent
+  only reads and only proposes, and you accept each proposal. Payroll, bank accounts, balances and payments are never read (spec 78).
+- **Ontology re-training** (built in, the second row of Agentic Workflows). Every month each active agent goes through the Company Ontology
+  again, the pages that changed first, and says what it will do differently. You choose the day, or press **Re-train all now** (spec 79).
+- **An agent that missed the re-training is flagged in red**, on the Agent page and at the top of its own page, with **Re-train now** (spec 79).
+
+### Changed
+- **Scan Email and Files…** is now called **Update from Sources…**.
+- A scheduled scan reads only what is new since the last one, repeats every day at first, and a standing authorisation can last up
+  to 365 days (it was 90) (spec 78).
 
 ## [4.33.0] — 2027-01-01
 

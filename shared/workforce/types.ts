@@ -58,7 +58,7 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "goal", "ontology-scan", "a2a"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "retraining", "goal", "ontology-scan", "a2a"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
@@ -225,6 +225,9 @@ export interface Member {
   /** When the agent confirmed its onboarding (spec section 29), and what it said after the word. Left out until then. */
   onboardedAt?: string;
   onboardingNote?: string;
+  /** When the agent last confirmed a re-training on the ontology (spec section 79), and what it said. Left out until then. */
+  trainedAt?: string;
+  trainingNote?: string;
   /** The names an agent had before, newest first (spec section 51). Left out of the file when empty. */
   formerly?: string[];
   /** The Claude Code agent file a Mac made this agent from. Kept as it is. */
@@ -357,6 +360,8 @@ export interface Team {
   ontologyScans?: import("./ontologyScan").ScanRecord[];
   /** The CEO's standing authorisation for scans on a timetable. Left out when there is none. */
   ontologyScanStanding?: import("./ontologyScan").ScanStanding;
+  /** The monthly re-training of the agents (spec section 79). Left out until the desktop app first wrote it. */
+  ontologyTraining?: import("./retraining").OntologyTraining;
   /** The loops of the goals, oldest step first in each. Left out of the file when there are none. */
   goalLoops?: GoalLoop[];
   /** The Company Ontology. Left out of the file when there are no pages. */

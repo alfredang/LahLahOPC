@@ -14,7 +14,7 @@
     "build": "npm run typecheck && vite build && node scripts/build-main.mjs",
     "start": "npm run build && electron .",
     "test": "vitest run",
-    "e2e": "npm run build && node tests/e2e.mjs && node tests/e2e-subscriptions.mjs && node tests/e2e-files.mjs && node tests/e2e-outputs.mjs",
+    "e2e": "npm run build && node tests/e2e.mjs && node tests/e2e-subscriptions.mjs && node tests/e2e-files.mjs && node tests/e2e-outputs.mjs && node tests/e2e-sources.mjs",
     "icons": "node scripts/make-icons.mjs",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "dist:mac": "bash scripts/build-mac.sh"

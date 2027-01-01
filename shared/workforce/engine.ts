@@ -24,6 +24,7 @@ import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type T
 import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isOutside, isStatus, allLearnedSkills, memberName, newCard, newSkill, outsideUrl, patchCard, projectField } from "./team";
 import { A2AError, NOT_ONBOARDED, OUTSIDE_ANSWER, askOutside, askedBack, conversation, inputRequired, messagePrompt, nextMessage } from "./a2a";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
+import { RETRAINING, retrained } from "./retraining";
 import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, TIDY, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunA2A, type RunStep, type Skill, type Team } from "./types";
 import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
 import { NEEDS_SIGN_IN, accountOf, askLabel, connectionKey, signInTools } from "./agentAccounts";
@@ -31,14 +32,14 @@ import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subs
 import { UsageCount } from "./usage";
 import { outgoingBody, sendOutgoing } from "./webhooks";
 import { STEP_TOOL, flowStart, stepPrompt, stepReport, stepTool } from "./workflow";
-import { SCAN, SCAN_JOB_ID, SCAN_LIMITS, SCAN_LIST_TOOL, SCAN_ORIGIN, SCAN_READ_TOOL, ScanSession, answerNote, cannotHold, emailConnectors, emailTool, freshProposals, jobReport, keepScan, notATool, parseScanAnswer, scanInput, scanSummary, scanSystemPrompt, waitingProposals, type ScanAnswer, type ScanFiles, type ScanProposal, type ScanRecord, type ScanSources } from "./ontologyScan";
+import { SCAN, SCAN_JOB_ID, SCAN_LIMITS, SCAN_LIST_TOOL, SCAN_ORIGIN, SCAN_READ_TOOL, CONNECTOR_SOURCES, ScanSession, WORK_LIST_TOOL, WORK_READ_TOOL, answerNote, cannotHold, connectorsFor, finishedWork, freshProposals, jobReport, keepScan, notATool, parseScanAnswer, scanInput, scanSummary, scanSystemPrompt, sourceTool, waitingProposals, type ScanAnswer, type ScanFiles, type ScanProposal, type ScanRecord, type ScanSources } from "./ontologyScan";
 import type { PlannerData } from "../types";
 
 export const MAX_MODEL_CALLS = 12;
 /** A run on a subscription makes its own model calls, so its tool calls are what is limited. */
 export const MAX_CLI_TOOL_CALLS = 60;
-/** A scan on a subscription (spec section 74): its 20 searches, 60 emails and 40 files, and the pages it opens. */
-export const SCAN_CLI_TOOL_CALLS = 200;
+/** A scan on a subscription (spec sections 74 and 78): all its searches, looks, emails, documents, work and files, and the pages it opens. */
+export const SCAN_CLI_TOOL_CALLS = 300;
 export const TOO_MANY_CALLS = `That was the last tool call of this task (${MAX_CLI_TOOL_CALLS}). Nothing was done. Answer now with what you have.`;
 export const MAX_DEPTH = 3;
 export const MAX_CHILD_RUNS = 20;
@@ -188,6 +189,8 @@ export interface ScanStart {
   standing?: boolean;
   /** The chosen folders and files, held to what the CEO picked. */
   files?: ScanFiles;
+  /** Where it goes on from: the last scan under the same authorisation (spec section 78). */
+  from?: { since: Date; last: Date } | null;
   /** The scheduled job it runs for, whose run is a report for CEO Update. */
   job?: { id: string; name: string };
   origin?: "schedule" | "jobnow";
@@ -320,7 +323,7 @@ export class Engine {
 
   /** The run of an agent on another A2A server: the text of the message goes out, and nothing else. */
   private async askOutside(run: Run, member: Member, tree: Tree, stopped: Promise<never>): Promise<void> {
-    if (run.origin === ONBOARDING) throw new RunFailure(NOT_ONBOARDED(member.name));
+    if (run.origin === ONBOARDING || run.origin === RETRAINING) throw new RunFailure(NOT_ONBOARDED(member.name));
     if (tree.reviewing || tree.scan) throw new RunFailure(`${member.name} is an outside agent and cannot do this.`);
     const last = run.a2a ? conversation(this.said(tree), run.a2a.context, run.a2a.from, member.id).filter((r) => r.id !== run.id).at(-1) : undefined;
     const old = last?.a2a?.remote, goesOn = !!old?.task && run.a2a!.task === last!.a2a!.task;
@@ -384,7 +387,7 @@ export class Engine {
       const tools = scan ? await this.scanTools(run, team, scan) : await this.tools(run, member, team, depth, tree, uses);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
-      const system = scan ? scanSystemPrompt(team.company.name, scan.sources, team.ontology ?? [], scan.emailNames) : systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + this.aboutMessage(run, team, tree) + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
+      const system = scan ? scanSystemPrompt(team.company.name, scan.sources, team.ontology ?? [], scan.names, scan.last) : systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + this.aboutMessage(run, team, tree) + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
       if (subscription) {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
@@ -403,7 +406,7 @@ export class Engine {
           call: async (name, input) => {
             if (signal?.aborted) return { text: STOPPED, isError: true };
             const said = reports && name === STEP_TOOL;
-            // A scan is held by its own limits: its searches, emails and files.
+            // A scan is held by its own limits: its searches, its looks and what it opens.
             if (!said && ++made > (scan ? SCAN_CLI_TOOL_CALLS : MAX_CLI_TOOL_CALLS)) return { text: TOO_MANY_CALLS, isError: true };
             if (!said) toolCalls++;
             const result = await this.call(run, tools, { id: `${made}`, name, input }, !!scan);
@@ -463,7 +466,7 @@ export class Engine {
     } finally {
       usage?.keep(run);
       run.endedAt = iso(this.host.now());
-      if (run.origin === ONBOARDING) this.confirm(run);
+      if (run.origin === ONBOARDING || run.origin === RETRAINING) this.confirm(run);
       // After a scan nothing is kept in the agent's memory or its diary, and no look back is made.
       else if (!tree.reviewing && !tree.scan) this.keep(run, depth, tree, toolCalls);
       this.host.updateRun(run);
@@ -503,21 +506,21 @@ export class Engine {
     };
     this.scanning.add(record.id);
     keep();
-    const session = new ScanSession(o.sources, now(), o.files);
+    const session = new ScanSession(o.sources, now(), o.files, { from: o.from, work: (since) => finishedWork(this.host.allRuns?.() ?? [], this.host.team(), since, now()) });
     const known = (this.host.team().ontologyScans ?? []).filter((r) => r.id !== record.id);
     let read: ScanAnswer = { proposals: [], dropped: 0, unreadable: false }, made: ScanProposal[] = [];
     session.report = (answer) => {
       read = parseScanAnswer(answer);
       made = freshProposals(read.proposals, known);
       const waiting = waitingProposals(this.host.team()).length + made.length;
-      return o.job ? jobReport(waiting, made.length, answerNote(read)) : scanSummary(made.length, session.emails.length, session.filesRead.length, answerNote(read));
+      return o.job ? jobReport(waiting, made.length, answerNote(read)) : scanSummary(made.length, session.counts, answerNote(read));
     };
     const work: Work = { scan: session, alone: true, direct: true, signal: o.signal, ...(o.job ? { job: o.job.id, jobName: o.job.name } : {}) };
     const run = this.open(memberId, scanInput(known.flatMap((r) => r.proposals ?? [])), o.job ? o.origin ?? "schedule" : SCAN_ORIGIN, null, work);
     const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", talk: [], reviews: [] };
     const done = this.execute(run, 0, tree).catch(() => {}).then(() => {
       record = {
-        ...record, endedAt: iso(now()), runId: run.id, emailsRead: session.emails.length, filesRead: session.filesRead.length, searches: session.searches,
+        ...record, endedAt: iso(now()), runId: run.id, ...session.counts,
         ...(run.status === "succeeded" ? { status: "done" as const, ...(answerNote(read) ? { note: answerNote(read) } : {}), ...(made.length ? { proposals: made, proposed: made.length } : {}) } : { status: "failed" as const, note: run.error || SCAN.didNotFinish }),
       };
       this.scanning.delete(record.id);
@@ -544,9 +547,9 @@ export class Engine {
   }
 
   /**
-   * The tools of a scan, and no others: the two that read the ontology, the two that read the chosen files, and the
-   * email tools of the chosen connector that are on the list and read. Each call is checked by the scan itself. A step
-   * keeps what was asked and how much came back, not the text of an email or a file.
+   * The tools of a scan, and no others: the two that read the ontology, the two that read the chosen files, the two that
+   * read the team's own work, and of each chosen connector the tools of its source that are on the list and read. Each call is checked by the scan itself. A step
+   * keeps what was asked and how much came back, not the text that was read.
    */
   private async scanTools(run: Run, team: Team, scan: ScanSession): Promise<Map<string, Tool>> {
     const tools = new Map<string, Tool>();
@@ -560,46 +563,50 @@ export class Engine {
       add(TOOL_DEFS.ontology_search, (i) => ok(searchPages(pages, text(i.query))));
     }
     if (scan.sources.folders?.length) for (const def of [SCAN_LIST_TOOL, SCAN_READ_TOOL]) add(def, (i) => scan.fileCall(def.name, i));
-    const mail = scan.sources.email;
-    if (mail) {
+    if (scan.sources.work) for (const def of [WORK_LIST_TOOL, WORK_READ_TOOL]) add(def, (i) => scan.workCall(def.name, i));
+    for (const source of CONNECTOR_SOURCES) {
+      const chosen = scan.sources[source];
+      if (!chosen) continue;
       // The company's own connector, connected in the app itself: never one of an AI account, never an agent's own account.
-      const connector = emailConnectors(team).find((c) => c.id === mail.connectorId && this.host.ownConnected?.(c) !== false);
-      if (!connector) this.step(run, "note", `Connector ${mail.connector || "for email"} is not available`, "It was removed, switched off or disconnected after the authorisation.");
-      else {
-        try {
-          const { client, tools: all } = await this.connect(connector);
-          for (const t of all) {
-            const known = emailTool(t.name), name = mcpToolName(connector.name, t.name);
-            // Only a tool on the list that reads. One that would need the owner's yes is not given.
-            if (!known || !(t.readOnly || readsOnly(t.name)) || !TOOL_NAME.test(name) || tools.has(name)) continue;
-            add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, async (i) => {
-              const checked = scan.arguments(known, i);
-              if (!checked.ok) return err(checked.error);
-              const r = await client.callTool(known.name, checked.args);
-              return { text: scan.took(known, checked.args, r.isError ? r.text || "The tool reported an error." : r.text, r.isError), isError: r.isError };
-            });
-            scan.emailNames.push(name);
-          }
-          scan.emailNames.sort();
-          if (!scan.emailNames.length) this.step(run, "note", `${connector.name} has no tool a scan may use`, "A scan uses only the email tools on its list.");
-        } catch (e) {
-          this.step(run, "note", `Connector ${connector.name} is not available`, e instanceof McpError ? e.message : "It could not be reached.");
-        }
+      const connector = connectorsFor(source, team).find((c) => c.id === chosen.connectorId && this.host.ownConnected?.(c) !== false);
+      if (!connector) {
+        this.step(run, "note", source === "email" ? `Connector ${chosen.connector || "for email"} is not available` : `The ${source} connector is not available`, "It was removed, switched off or disconnected after the authorisation.");
+        continue;
       }
+      const given: string[] = [];
+      try {
+        const { client, tools: all } = await this.connect(connector);
+        for (const t of all) {
+          const known = sourceTool(source, t.name), name = mcpToolName(connector.name, t.name);
+          // Only a tool on the list that reads. One that would need the owner's yes is not given.
+          if (!known || !(t.readOnly || readsOnly(t.name)) || !TOOL_NAME.test(name) || tools.has(name)) continue;
+          add({ name, description: cut(t.description || `${t.name} (${connector.name})`, 1024), schema: t.inputSchema }, async (i) => {
+            const checked = scan.arguments(known, i);
+            if (!checked.ok) return err(checked.error);
+            const r = await client.callTool(known.name, checked.args);
+            return { text: scan.took(known, checked.args, r.isError ? r.text || "The tool reported an error." : r.text, r.isError), isError: r.isError };
+          });
+          given.push(name);
+        }
+        if (!given.length) this.step(run, "note", `${connector.name} has no tool a scan may use`, source === "email" ? "A scan uses only the email tools on its list." : "A scan uses only the tools on its list.");
+      } catch (e) {
+        this.step(run, "note", `Connector ${connector.name} is not available`, e instanceof McpError ? e.message : "It could not be reached.");
+      }
+      scan.names[source] = given.sort();
     }
     return tools;
   }
 
-  /** An onboarding that succeeded and starts with the word makes the agent Confirmed; any other answer confirms nothing. */
+  /** An onboarding or a re-training that succeeded and starts with the word makes the agent Confirmed; any other answer confirms nothing. */
   private confirm(run: Run) {
     const note = run.status === "succeeded" ? confirmation(run.output) : null;
     if (note === null) return;
     const team = this.host.team();
     if (!team.members.some((m) => m.id === run.memberId && m.kind === "agent")) return;
     try {
-      this.host.setTeam({ ...team, members: team.members.map((m) => (m.id === run.memberId ? confirmed(m, iso(this.host.now()), note) : m)) });
+      this.host.setTeam({ ...team, members: team.members.map((m) => (m.id === run.memberId ? (run.origin === RETRAINING ? retrained : confirmed)(m, iso(this.host.now()), note) : m)) });
     } catch {
-      // The run is there to read; onboarding again saves it.
+      // The run is there to read; doing it again saves it.
     }
   }
 

@@ -3,10 +3,11 @@
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
 import { A2AError, NOT_ONBOARDED, answerA2A, fetchCard, type A2AReply, type A2ARequest, type OutsideCard } from "../shared/workforce/a2a";
 import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/onboarding";
+import { RETRAINING, beingRetrained, owedRetraining, retrainingInput, trainingOf } from "../shared/workforce/retraining";
 import { cleanTitle, fileOfPage } from "../shared/workforce/ontology";
 import {
-  EVERY_CRON, SCAN, SCAN_EVERY, SCAN_JOB_ID, SCAN_JOB_INSTRUCTIONS, SCAN_JOB_NAME, SCAN_LIMITS, applyProposal, canScan, decideProposal, emailConnectors, endedNote, plainText, readSources, scanDay, scanLine,
-  sourcesEmpty, standingState, standingUntil, tidyScans, waitingOf, waitingProposals, whyNot, withScans, type ScanEvery, type ScanProposal, type ScanStanding, type StandingState,
+  CONNECTOR_SOURCES, EVERY_CRON, SCAN, SCAN_EVERY, SCAN_JOB_ID, SCAN_JOB_INSTRUCTIONS, SCAN_JOB_NAME, SCAN_LIMITS, applyProposal, canScan, connectorsFor, decideProposal, endedNote, goesOnFrom, plainText, readSources, scanDay, scanLine,
+  sourcesEmpty, standingState, standingUntil, tidyScans, waitingOf, waitingProposals, whyNot, withScans, type ConnectorSource, type ScanEvery, type ScanProposal, type ScanStanding, type StandingState,
 } from "../shared/workforce/ontologyScan";
 import type { AttachedAt } from "../shared/workforce/files";
 import { GOAL, goalAction, goalRunEnded, goalTask, loopOf, loopRuns, recoverLoops, type GoalAction } from "../shared/workforce/goalLoop";
@@ -481,6 +482,7 @@ export class WorkforceHost {
         else this.startJob(member.id, schedule.prompt, "schedule", schedule);
       }
     }
+    this.checkRetraining(now);
     for (const id of Object.keys(firstSeen)) {
       if (!alive.has(id)) {
         delete firstSeen[id];
@@ -496,6 +498,26 @@ export class WorkforceHost {
       }
     }
   }
+
+  /** The monthly re-training (spec section 79): the sessions count from the first look, and one agent goes after the other. */
+  private checkRetraining(now: Date) {
+    const { store } = this.deps;
+    // A team file that could not be read is not written over.
+    if (this.deps.warning) return;
+    const training = trainingOf(store.team);
+    if (!training.since) {
+      try {
+        this.saveTeam({ ...store.team, ontologyTraining: { ...training, since: iso(now) } });
+      } catch {
+        // Tried again on the next check.
+      }
+      return;
+    }
+    if (!store.device.runOnThisDevice || !store.device.consent) return;
+    const agent = owedRetraining(store.team, store.runs, now);
+    if (agent) this.startRetraining(agent);
+  }
+  private startRetraining = (member: Member) => this.engine.start(member.id, retrainingInput(member, this.deps.store.team), RETRAINING, { direct: true }).runId;
 
   /** A job whose times changed counts from now: a new time earlier today must not fire at once. */
   private recount(before: Team, after: Team) {
@@ -1072,6 +1094,24 @@ export class WorkforceHost {
     return ok(this.engine.start(member.id, onboardingInput(team), ONBOARDING, { direct: true }).runId);
   }
 
+  /** One re-training run for an agent that is active and not already in one (spec section 79). */
+  retrain(memberId: unknown): Result<string> {
+    const { team, runs } = this.deps.store;
+    const member = team.members.find((m) => m.id === memberId && m.kind === "agent");
+    if (!member) return fail("That agent no longer exists.");
+    if (isOutside(member)) return fail(NOT_ONBOARDED(member.name));
+    if (!member.enabled) return fail(stoppedAgent(member.name));
+    if (beingRetrained(runs, member.id)) return fail(`${member.name} is being re-trained now.`);
+    return ok(this.startRetraining(member));
+  }
+  /** Re-train all now: every active agent that is not at it. The value is how many started. */
+  retrainAll(): Result<number> {
+    const { team, runs } = this.deps.store;
+    const agents = team.members.filter((m) => m.kind === "agent" && m.enabled && !isOutside(m) && !beingRetrained(runs, m.id));
+    agents.forEach(this.startRetraining);
+    return ok(agents.length);
+  }
+
   // ---- a goal that runs as a loop (spec section 36) ----
 
   /** The newest run of each loop, by the id of its goal, while the app is open. */
@@ -1205,8 +1245,11 @@ export class WorkforceHost {
   /** The sheet opens: nothing is chosen yet. Nothing is read here. */
   scanSheet(): ScanSheet {
     this.scanPicked = [];
-    return { connectors: emailConnectors(this.deps.store.team).filter((c) => this.ownConnected(c)).map((c) => ({ id: c.id, name: c.name })), picked: [] };
+    const through = (source: ConnectorSource) => this.scanConnectors(source).map((c) => ({ id: c.id, name: c.name }));
+    return { connectors: { email: through("email"), calendar: through("calendar"), documents: through("documents"), accounts: through("accounts") }, picked: [] };
   }
+  /** The connectors a scan can read a source through: connected in the app itself. */
+  private scanConnectors = (source: ConnectorSource) => connectorsFor(source, this.deps.store.team).filter((c) => this.ownConnected(c));
 
   /** What the CEO chose in the computer's own dialog. Nothing is opened: the places are only noted. */
   scanPick(paths: unknown): Result<ScanSheet["picked"]> {
@@ -1233,20 +1276,22 @@ export class WorkforceHost {
     if (!store.device.consent) return fail(CONSENT_NEEDED);
     const agent = team.members.find((m) => m.id === o.agentId && canScan(m));
     if (!agent) return fail(SCAN.noAgent);
-    const mail = o.email && typeof o.email === "object" ? (o.email as Record<string, unknown>) : null;
-    const connector = mail ? emailConnectors(team).find((c) => c.id === mail.connectorId && this.ownConnected(c)) : undefined;
-    if (mail && !connector) return fail(SCAN.noEmail);
+    const chosen: Record<string, unknown> = {};
+    for (const source of CONNECTOR_SOURCES) {
+      const wanted = o[source] && typeof o[source] === "object" ? (o[source] as Record<string, unknown>) : null;
+      if (!wanted) continue;
+      const connector = this.scanConnectors(source).find((c) => c.id === wanted.connectorId);
+      if (!connector) return fail(source === "email" ? SCAN.noEmail : SCAN.noConnector);
+      chosen[source] = { connectorId: connector.id, connector: connector.name, days: o.days, ...(source === "email" ? { phrase: scanLine(typeof wanted.phrase === "string" ? wanted.phrase : "", SCAN_LIMITS.phrase) } : {}) };
+    }
     const places = this.scanPicked;
-    const sources = readSources({
-      ...(connector ? { email: { connectorId: connector.id, connector: connector.name, days: mail!.days, phrase: scanLine(typeof mail!.phrase === "string" ? mail!.phrase : "", SCAN_LIMITS.phrase) } } : {}),
-      folders: places.map((p) => p.name),
-    });
+    const sources = readSources({ ...chosen, ...(o.work === true ? { work: { days: o.days } } : {}), folders: places.map((p) => p.name) });
     if (sourcesEmpty(sources)) return fail(SCAN.nothingChosen);
     const by = ceoOf(team)?.name.trim() || "The CEO", now = new Date();
     const wanted = o.standing && typeof o.standing === "object" ? (o.standing as Record<string, unknown>) : null;
     try {
       if (wanted) {
-        // The end of the chosen day, on this computer's clock; never later than 90 days from now.
+        // The end of the chosen day, on this computer's clock; never later than 365 days from now.
         const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(wanted.until ?? ""));
         const until = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]), 23, 59, 59) : null;
         if (!until || until.getTime() <= now.getTime()) return fail("Pick a day from tomorrow on.");
@@ -1329,7 +1374,7 @@ export class WorkforceHost {
       return this.engine.unread(memberId, origin, named, SCAN_JOB_INSTRUCTIONS, whyNot(state, day)).id;
     }
     const stop = new AbortController(), limit = setTimeout(() => stop.abort(), SCAN_LIMITS.minutes * 60_000);
-    const { runId, done } = this.engine.scan(standing.agentId, { sources: standing.sources, by: standing.by, standing: true, ...(places.length && this.deps.chatFiles ? { files: this.deps.chatFiles.scanFiles(places) } : {}), job: named, origin, signal: stop.signal });
+    const { runId, done } = this.engine.scan(standing.agentId, { sources: standing.sources, by: standing.by, standing: true, from: goesOnFrom(standing, team.ontologyScans ?? [], new Date()), ...(places.length && this.deps.chatFiles ? { files: this.deps.chatFiles.scanFiles(places) } : {}), job: named, origin, signal: stop.signal });
     this.stops.set(runId, stop);
     void done.finally(() => {
       clearTimeout(limit);

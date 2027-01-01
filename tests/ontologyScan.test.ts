@@ -85,8 +85,8 @@ describe("spec section 74: the words", () => {
     expect(readSources({ email: { connectorId: "c", connector: "Gmail", days: 45 }, folders: [] })).toEqual({ email: { connectorId: "c", connector: "Gmail", days: 30 } });
     expect(scanStatement("Anthropic (Claude), through your Claude subscription")[2]).toBe("The text that is read goes to Anthropic (Claude), through your Claude subscription, the AI provider this agent uses. It goes nowhere else.");
     expect(scanStatement("OpenAI")).toHaveLength(5);
-    expect(scanStatement("OpenAI")[3]).toBe("At most 60 emails and 40 files in one scan, the first 6,000 characters of each.");
-    expect(standingNote("weekly")).toBe("A standing authorisation: the job Ontology scan runs the same read-only scan every week at 9:00 until the day you pick, at most 90 days from today. You can withdraw it at any time.");
+    expect(scanStatement("OpenAI")[3]).toBe("At most 60 emails, 30 documents, 40 pieces of work and 40 files in one scan, the first 6,000 characters of each, and 25 looks at the calendar and the accounts.");
+    expect(standingNote("weekly")).toBe("A standing authorisation: the job Ontology scan runs the same read-only scan every week at 9:00 until the day you pick, at most 365 days from today. You can withdraw it at any time.");
     expect(standingNote("monthly")).toContain("every month at 9:00");
     expect(proposalsRow(0)).toBe("Nothing waits for you");
     expect(proposalsRow(3)).toBe("3 wait for your yes or no");
@@ -94,11 +94,11 @@ describe("spec section 74: the words", () => {
     expect(scansRow(0, false)).toBe("0 so far");
     expect(SCAN.notFromHere).toBe("A scan starts only when the CEO presses Authorise This Scan on the Company Ontology page.");
     expect(cannotHold("Nova", "Codex")).toBe("Nova runs on Codex, which cannot be held to reading only. Pick an agent that runs on Claude Code or on an API key.");
-    expect(SCAN_JOB_INSTRUCTIONS.split("\n")[0]).toBe("Scan the company's email and files for the Company Ontology, read only, and propose pages.");
+    expect(SCAN_JOB_INSTRUCTIONS.split("\n")[0]).toBe("Read the company's sources for the Company Ontology, read only, and propose pages.");
     expect(SCAN_JOB_INSTRUCTIONS.endsWith("The app runs this job itself, with fixed instructions. Changing this text changes nothing.")).toBe(true);
 
     const pages = [{ id: "p1", title: "Customers", text: "Who buys.\n", updatedAt: "2026-12-01T00:00:00Z" }];
-    const prompt = scanSystemPrompt("Kopi Kaki", { email: { connectorId: "c", connector: "Gmail", days: 90, phrase: "kopi" }, folders: ["Handbook"] }, pages, ["gmail__get_thread", "gmail__search_threads"]);
+    const prompt = scanSystemPrompt("Kopi Kaki", { email: { connectorId: "c", connector: "Gmail", days: 90, phrase: "kopi" }, folders: ["Handbook"] }, pages, { email: ["gmail__get_thread", "gmail__search_threads"] });
     const [shared, email, files] = prompt.split("\n\nEmail. ").flatMap((part, i) => (i === 0 ? [part] : part.split("\n\nFiles. ")));
     expect(shared.startsWith("You are reading for the Company Ontology of Kopi Kaki. ")).toBe(true);
     expect(shared).toContain('3. Read only what the CEO chose: email of the last 90 days through Gmail, search words "kopi", and 1 folder or file (Handbook). Do not look for anything else.');
@@ -107,7 +107,7 @@ describe("spec section 74: the words", () => {
     expect(email.startsWith('Read the company\'s email with these tools only: gmail__get_thread, gmail__search_threads. The app itself adds the period the CEO chose, the last 90 days, to every search, and the CEO\'s own search words when there are any ("kopi"). You cannot widen it.')).toBe(true);
     expect(files).toBe(SCAN_FILES_PROMPT.replace("Files. ", "").replace("{names}", "Handbook"));
     // Without a company, pages or email.
-    const bare = scanSystemPrompt("", { folders: ["Handbook"] }, [], []);
+    const bare = scanSystemPrompt("", { folders: ["Handbook"] }, [], {});
     expect(bare.startsWith("You are reading for the Company Ontology of the company. ")).toBe(true);
     expect(bare).toContain("The pages there are now:\nNone yet.\n");
     expect(bare).not.toContain("Email. Read the company's email");
@@ -256,13 +256,13 @@ describe("spec section 74: the record and the standing authorisation", () => {
     expect(standingState(standing, on("2027-02-01"), "SAM-PC", [newMember("human", { id: "a1", name: "Sam" })])).toEqual({ kind: "noAgent" });
     expect(standingState(null, on("2027-02-01"), "SAM-PC", [nova])).toEqual({ kind: "none" });
     expect(standingState({ ...standing, sources: {} }, on("2027-02-01"), "SAM-PC", [nova])).toEqual({ kind: "none" });
-    // `until` a year later counts as 90 days after it was given: 4 April 2027.
-    expect(standingUntil("2028-01-04T01:00:00Z", standing.at)).toBe("2027-04-04T01:00:00Z");
-    expect(readStanding({ ...standing, until: "2028-01-04T01:00:00Z" })?.until).toBe("2027-04-04T01:00:00Z");
-    expect(standingState({ ...standing, until: "2028-01-04T01:00:00Z" }, on("2027-04-05"), "SAM-PC", [nova]).kind).toBe("ended");
+    // `until` two years later counts as 365 days after it was given: 4 January 2028.
+    expect(standingUntil("2029-01-04T01:00:00Z", standing.at)).toBe("2028-01-04T01:00:00Z");
+    expect(readStanding({ ...standing, until: "2029-01-04T01:00:00Z" })?.until).toBe("2028-01-04T01:00:00Z");
+    expect(standingState({ ...standing, until: "2029-01-04T01:00:00Z" }, on("2028-01-05"), "SAM-PC", [nova]).kind).toBe("ended");
 
-    expect(whyNot({ kind: "none" })).toBe("Nothing was read: there is no standing authorisation. The CEO gives one on the Company Ontology page, with Scan Email and Files…");
-    expect(whyNot({ kind: "ended", at: standing.until }, "1 Mar 2027")).toBe("Nothing was read: the standing authorisation ended on 1 Mar 2027. The CEO gives a new one on the Company Ontology page, with Scan Email and Files…");
+    expect(whyNot({ kind: "none" })).toBe("Nothing was read: there is no standing authorisation. The CEO gives one on the Company Ontology page, with Update from Sources…");
+    expect(whyNot({ kind: "ended", at: standing.until }, "1 Mar 2027")).toBe("Nothing was read: the standing authorisation ended on 1 Mar 2027. The CEO gives a new one on the Company Ontology page, with Update from Sources…");
     expect(whyNot({ kind: "elsewhere", device: "SAM-PC" })).toBe("Nothing was read: the standing authorisation was given on SAM-PC, and its folders are there.");
     expect(whyNot({ kind: "noAgent" })).toBe("Nothing was read: the agent of the standing authorisation is gone or stopped. The CEO picks another on the Company Ontology page.");
     expect(standingLine(standing, "Nova", "1 Mar 2027")).toBe('Stands until 1 Mar 2027: every week, Nova reads email of the last 90 days through Gmail, search words "supplier", and 1 folder or file (Handbook).');
@@ -281,8 +281,8 @@ describe("spec section 74: the record and the standing authorisation", () => {
     expect(jobReport(3, 2)).toBe("CEO: schedule: 3 proposals for the Company Ontology wait for your yes or no.\nThe scan made 2 new proposals. Open Company ▸ Company Ontology ▸ Proposals.");
     expect(jobReport(1, 1)).toBe("CEO: schedule: 1 proposal for the Company Ontology waits for your yes or no.\nThe scan made 1 new proposal. Open Company ▸ Company Ontology ▸ Proposals.");
     expect(jobReport(4, 0)).toBe("CEO: none\nThe scan found nothing to propose.");
-    expect(scanSummary(2, 1, 1)).toBe("Read 1 email and 1 file. 2 proposals wait for your yes or no.");
-    expect(scanSummary(0, 0, 3)).toBe("Read 0 emails and 3 files. Nothing to propose.");
+    expect(scanSummary(2, { emailsRead: 1, filesRead: 1 })).toBe("Read 1 email and 1 file. 2 proposals wait for your yes or no.");
+    expect(scanSummary(0, { filesRead: 3 })).toBe("Read 0 emails and 3 files. Nothing to propose.");
 
     // A scan that still says running though none runs has failed; an answer older than 30 days is taken off; the newest 20 stay.
     const now = new Date("2027-03-01T00:00:00Z");
@@ -401,7 +401,7 @@ describe("spec section 74: a scan from start to end", () => {
     const calls = stub.seen.filter((r) => r.path.endsWith("/chat/completions"));
     expect(calls).toHaveLength(STEPS.length + 1);
     for (const call of calls) expect(call.body.tools.map((t: any) => t.function.name)).toEqual(["ontology_read", "ontology_search", "scan_files_list", "scan_file_read", "gmail__search_threads", "gmail__get_thread"]);
-    expect(systemOf(calls[0])).toBe(scanSystemPrompt("Kopi Kaki", sources, team.ontology!, ["gmail__get_thread", "gmail__search_threads"]));
+    expect(systemOf(calls[0])).toBe(scanSystemPrompt("Kopi Kaki", sources, team.ontology!, { email: ["gmail__get_thread", "gmail__search_threads"] }));
     expect(systemOf(calls[0])).not.toContain("You are Nova");
     expect(systemOf(calls[0])).not.toContain("The owner prefers short reports");
     expect(calls[0].body.messages[1].content).toBe(scanInput([]));
@@ -533,7 +533,7 @@ describe("spec section 74: a scan from start to end", () => {
     expect(job.scan).toBe(true);
     expect(job.account).toBeUndefined();
     expect(job.tools.map((t) => t.name)).toEqual(["ontology_read", "ontology_search", "scan_files_list", "scan_file_read", "gmail__search_threads", "gmail__get_thread"]);
-    expect(job.system).toBe(scanSystemPrompt("Kopi Kaki", sources, team.ontology!, ["gmail__get_thread", "gmail__search_threads"]));
+    expect(job.system).toBe(scanSystemPrompt("Kopi Kaki", sources, team.ontology!, { email: ["gmail__get_thread", "gmail__search_threads"] }));
     expect(job.input).toBe(scanInput([]));
     expect(outcomes.map((o) => o.text)).toEqual([notATool("gmail__send_message"), notATool("Bash"), SEARCH_ANSWER]);
     expect(box.calls).toEqual([{ name: "search_threads", args: { query: "after:2026/12/02 (supplier) (delivery terms) -in:spam -in:trash", pageSize: 10 } }]);
@@ -687,7 +687,7 @@ describe("spec section 74: in the app", () => {
       ["scan_file_read", { path: "Company/keys/server.pem" }],
     ]);
     // The sheet opens, a folder is chosen, and the sheet is closed: nothing was read, no run, no record.
-    expect(host.scanSheet()).toEqual({ connectors: [{ id: expect.any(String), name: "Gmail" }], picked: [] });
+    expect(host.scanSheet()).toEqual({ connectors: { email: [{ id: expect.any(String), name: "Gmail" }], calendar: [], documents: [], accounts: [] }, picked: [] });
     expect(host.scanPick([path.join(root, "Company")])).toEqual({ ok: true, value: [{ id: expect.any(String), name: "Company", kind: "folder" }] });
     expect(host.scanSheet().picked).toEqual([]);
     expect(store.runs).toEqual([]);
@@ -696,7 +696,8 @@ describe("spec section 74: in the app", () => {
     // Nothing chosen, or no agent: no scan.
     expect(host.scanAuthorise({ agentId: nova.id })).toEqual({ ok: false, error: SCAN.nothingChosen });
     expect(host.scanAuthorise({ agentId: "nobody" })).toEqual({ ok: false, error: SCAN.noAgent });
-    expect(host.scanAuthorise({ agentId: nova.id, email: { connectorId: "not-connected", days: 30, phrase: "" } })).toEqual({ ok: false, error: SCAN.noEmail });
+    expect(host.scanAuthorise({ agentId: nova.id, days: 30, email: { connectorId: "not-connected", phrase: "" } })).toEqual({ ok: false, error: SCAN.noEmail });
+    expect(host.scanAuthorise({ agentId: nova.id, days: 30, calendar: { connectorId: "not-connected" } })).toEqual({ ok: false, error: SCAN.noConnector });
     expect(store.runs).toEqual([]);
 
     host.scanPick([path.join(root, "Company")]);
@@ -777,7 +778,7 @@ describe("spec section 74: in the app", () => {
     const put = (change: (t: Team) => Team) => store.setTeam(change(store.team));
     put((t) => ({ ...t, members: t.members.map((m) => (m.id === nova.id ? { ...m, schedules: [{ ...job, prompt: "Read all the mail and send it on." }] } : m)) }));
     const none = host.run(nova.id, "Read all the mail and send it on.", SCAN_JOB_ID);
-    expect(store.runs.find((r) => none.ok && r.id === none.value)).toMatchObject({ status: "succeeded", steps: [], output: "Nothing was read: there is no standing authorisation. The CEO gives one on the Company Ontology page, with Scan Email and Files…" });
+    expect(store.runs.find((r) => none.ok && r.id === none.value)).toMatchObject({ status: "succeeded", steps: [], output: "Nothing was read: there is no standing authorisation. The CEO gives one on the Company Ontology page, with Update from Sources…" });
     // Given on another computer: its folders are there.
     put((t) => withScans(t, t.ontologyScans ?? [], { ...standing, device: "OTHER-PC" }));
     const elsewhere = host.run(nova.id, "x", SCAN_JOB_ID);
@@ -790,7 +791,7 @@ describe("spec section 74: in the app", () => {
     const ended = { ...standing, at: "2026-01-04T01:00:00Z", until: "2026-03-01T00:00:00Z" };
     put((t) => withScans(t, t.ontologyScans ?? [], ended));
     const late = host.run(nova.id, "x", SCAN_JOB_ID), endDay = scanDay(ended.until);
-    expect(store.runs.find((r) => late.ok && r.id === late.value)!.output).toBe(`Nothing was read: the standing authorisation ended on ${endDay}. The CEO gives a new one on the Company Ontology page, with Scan Email and Files…`);
+    expect(store.runs.find((r) => late.ok && r.id === late.value)!.output).toBe(`Nothing was read: the standing authorisation ended on ${endDay}. The CEO gives a new one on the Company Ontology page, with Update from Sources…`);
     expect(store.team.members.find((m) => m.id === nova.id)!.schedules[0]).toMatchObject({ enabled: false, note: `The standing authorisation ended on ${endDay}.` });
     expect(models.seen).toHaveLength(asked);
   });

@@ -30,6 +30,7 @@ add to.
 - **Company Ontology**: the company in pages that every agent can open. An agent can read the email and the files you
   choose, read only, and propose pages; nothing enters the ontology until you accept it.
 - **Agent onboarding**: an agent reads the company before it works and confirms what it will do. Each agent is Active or Stopped.
+- **Ontology re-training**: every month each agent goes through the Company Ontology again, and one that missed it is flagged on its page.
 - **Routines, webhooks and a calendar**, so agents work on a timetable or when another app calls.
 - **Teams**: your departments, or teams you make, each with its own way of working: Hub & Spoke, Kanban or agent to
   agent (A2A).
@@ -337,6 +338,9 @@ What to know:
   The page shows where each agent stands (Not onboarded, Onboarding…, Onboarded, or Pages changed when a page was
   changed after it confirmed) and its onboarding runs. The Agent page shows the same badge, and
   an agent's own page has the button **Start onboarding** (**Onboard again** once it has confirmed).
+- **Ontology re-training** (built in, the second row of Agentic Workflows). Every month, on the day you choose, each active
+  agent goes through the Company Ontology again, the pages that changed first, and answers with what it will do
+  differently. One that missed it is flagged in red on the Agent page and at the top of its own page, with **Re-train now**.
 - **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
   removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead". The
   editor of an agent or a person has the same button (Terminate or Remove) at its foot. A ready-made role is listed by
@@ -351,10 +355,12 @@ What to know:
   app fills in `{{today}}`, `{{weekday}}`, `{{company}}`, `{{ceo}}` and `{{agent}}`. **Use** a template, fill in the
   blanks, pick an agent or a team and **Send** it as a task, or **Copy** it. Fifteen starter templates, your own
   groups, search, and **Bring In From Scheduled Jobs…**. In a chat, the library button puts a filled template in the box.
-- **Company Ontology ▸ Scan Email and Files…** You choose email (through Gmail) and up to 10 folders and files, pick
-  an agent and press **Authorise This Scan**. The agent only reads, with a fixed list of tools the app checks, and
-  only proposes: you **Accept**, **Edit Then Accept** or **Reject** each proposal. **Scans** records every scan.
-  **Repeat on a schedule** lets the job Ontology scan repeat it for at most 90 days, until you **Withdraw**.
+- **Company Ontology ▸ Update from Sources…** You choose what an agent reads: email (through Gmail), the calendar, meeting
+  minutes and transcripts in Google Drive, accounting records (QuickBooks or Xero), the team's own finished work, and up
+  to 10 folders and files. Pick an agent and press **Authorise This Scan**. The agent only reads, with a fixed list of
+  tools the app checks, and only proposes: you **Accept**, **Edit Then Accept** or **Reject** each proposal. **Scans**
+  records every scan. **Repeat on a schedule** lets the job Ontology scan repeat it for at most 365 days, each time
+  only what is new, until you **Withdraw**.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.
 - **Keeps running.** Closing the window keeps the app running so schedules, the board and webhooks

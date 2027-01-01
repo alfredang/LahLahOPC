@@ -524,6 +524,8 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:scan-decide", (decision: unknown) => wf.scanDecide(decision));
     handle("wf:scan-accept-all", () => wf.scanAcceptAll());
     handle("wf:onboard", (memberId) => wf.onboard(memberId));
+    handle("wf:retrain", (memberId) => wf.retrain(memberId));
+    handle("wf:retrain-all", () => wf.retrainAll());
     handle("wf:goal", (action) => wf.goal(action));
     handle("wf:clear-sample", () => wf.clearSample());
     handle("wf:ontology-save", async () => {

@@ -14,6 +14,7 @@ import {
 import { cleanKnowledge } from "./knowledge";
 import { tidyCeoNote } from "./notes";
 import { readOntology, withOntology } from "./ontology";
+import { readTraining } from "./retraining";
 import { readGoalLoops, withGoalLoops } from "./goalLoop";
 import { scheduleProblem } from "./schedule";
 
@@ -93,7 +94,7 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, accountConnectorsOff, badge, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, a2a, ...rest } = m;
+  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, accountConnectorsOff, badge, avatar, photo, onboardedAt, onboardingNote, trainedAt, trainingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, a2a, ...rest } = m;
   const out: Member = rest;
   const off = cleanSwitchedOff(switchedOff, m);
   if (off) out.switchedOff = off;
@@ -116,6 +117,10 @@ export function tidyMember(m: Member): Member {
   if (m.kind === "agent" && typeof onboardedAt === "string" && onboardedAt.trim()) {
     out.onboardedAt = onboardedAt;
     if (typeof onboardingNote === "string" && onboardingNote.trim()) out.onboardingNote = cut(onboardingNote, 600);
+  }
+  if (m.kind === "agent" && typeof trainedAt === "string" && trainedAt.trim()) {
+    out.trainedAt = trainedAt;
+    if (typeof trainingNote === "string" && trainingNote.trim()) out.trainingNote = cut(trainingNote, 600);
   }
   if (typeof responsibilities === "string" && responsibilities.trim()) out.responsibilities = cut(responsibilities, RESPONSIBILITIES_MAX);
   const texts = cleanKnowledge(knowledge ?? []);
@@ -340,6 +345,10 @@ export function readTeam(raw: unknown): Team {
   else delete team.lastBadge;
   if (resigned.length) team.resigned = resigned;
   else delete team.resigned;
+  // The monthly re-training (spec section 79).
+  const training = readTraining(raw.ontologyTraining);
+  if (training) team.ontologyTraining = training;
+  else delete team.ontologyTraining;
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
   // The Prompt Library (spec section 75).
@@ -547,8 +556,8 @@ export function deleteMember(team: Team, memberId: string): Team {
 
 /** A copy with new ids for the member and its schedules and webhooks (webhook secrets are not copied). */
 export function duplicateMember(member: Member): Member {
-  // A copy starts without the onboarding of the one it was made from (spec section 29).
-  const { onboardedAt: _at, onboardingNote: _note, ...rest } = member;
+  // A copy starts without the onboarding and the re-training of the one it was made from (spec sections 29 and 79).
+  const { onboardedAt: _at, onboardingNote: _note, trainedAt: _trained, trainingNote: _said, ...rest } = member;
   return {
     ...rest, id: newId(), name: `${member.name} copy`, updatedAt: iso(),
     schedules: member.schedules.map((s) => ({ ...s, id: newId(), lastRunAt: null })),

@@ -12,6 +12,7 @@ import type { GoalAction } from "./workforce/goalLoop";
 import type { TeamOp } from "./workforce/ops";
 import type { TidyRecord } from "./workforce/memoryTidy";
 import type { Accounts } from "./workforce/accounts";
+import type { ConnectorSource } from "./workforce/ontologyScan";
 import type { SignInState, SubscriptionKind, SubscriptionStates } from "./workforce/subscriptions";
 import type { Ask, DeviceSettings, Mode, ProviderId, Run, Team } from "./workforce/types";
 
@@ -75,12 +76,18 @@ export interface WorkforceState {
 }
 
 export interface ScanNow { busy: boolean; runId: string | null; problem: string }
-/** What the sheet of a scan starts with: the email connectors that are connected in the app itself, and nothing chosen. */
-export interface ScanSheet { connectors: { id: string; name: string }[]; picked: Attached[] }
+/** What the sheet of a scan starts with: for each source the connectors that are connected in the app itself, and nothing chosen. */
+export interface ScanSheet { connectors: Record<ConnectorSource, { id: string; name: string }[]>; picked: Attached[] }
 /** What the CEO authorises with the press. The folders and files are the ones the main process holds for the sheet. */
 export interface ScanAuthorise {
   agentId: string;
-  email?: { connectorId: string; days: number; phrase: string };
+  /** One period for email, calendar, documents and work (spec section 78). */
+  days: number;
+  email?: { connectorId: string; phrase: string };
+  calendar?: { connectorId: string };
+  documents?: { connectorId: string };
+  accounts?: { connectorId: string };
+  work?: boolean;
   /** With it the authorisation also stands for the scheduled job. `until` is a day, `YYYY-MM-DD`. */
   standing?: { every: string; until: string };
 }
@@ -181,6 +188,9 @@ export interface WorkforceBridge {
   scanAcceptAll(): Promise<Result<Record<string, string>>>;
   /** Takes an agent through its onboarding (spec section 29). Answers with the run's id. */
   onboard(memberId: string): Promise<Result<string>>;
+  /** Takes an agent through the Company Ontology again (spec section 79). Answers with the run's id; for all active agents, with how many started. */
+  retrain(memberId: string): Promise<Result<string>>;
+  retrainAll(): Promise<Result<number>>;
   /** What the CEO does to a goal's loop (spec section 36): start, approve, comment, try again, reached, stop, or another agent. */
   goal(action: GoalAction): Promise<Result>;
   /** Clear sample data (spec section 37): the team becomes a new, empty one, the run history is emptied and the sample's planner items go. */

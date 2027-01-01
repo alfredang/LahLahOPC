@@ -58,7 +58,7 @@ export const PLUGIN_VIEWS = [
 ] as const;
 /** Routines (spec section 65): where a job is made and timed. */
 export const SCHEDULE_VIEWS = [{ id: "jobs", title: "Scheduled Jobs", icon: Clock }] as const;
-/** Every scheduled job as a flow of boxes, after Agent onboarding (spec sections 27 and 36). */
+/** Every scheduled job as a flow of boxes, after Agent onboarding and Ontology re-training (spec sections 27 and 36). */
 export const WORKFLOW_VIEWS = [{ id: "workflows", title: "Agentic Workflows", icon: CalendarClock }] as const;
 export const AREA_VIEWS = [...COMPANY_VIEWS, ...CEO_VIEWS, ...WORKFORCE_VIEWS, ...WORK_VIEWS, ...SCHEDULE_VIEWS, ...WORKFLOW_VIEWS, ...PLUGIN_VIEWS] as const;
 export type WorkforceView = (typeof AREA_VIEWS)[number]["id"];

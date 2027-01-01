@@ -29,6 +29,7 @@ import { thisComputer } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { OutsideFields } from "./A2A";
 import { OnboardingPill, beingOnboarded } from "./Onboarding";
+import { MissedBanner, RetrainingField } from "./Retraining";
 import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret, useShell } from "./ui";
 
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
@@ -168,6 +169,10 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
     if (await shell.consent()) await attempt(window.workforce.onboard(member.id), setError);
   };
 
+  const retrain = async () => {
+    if (await shell.consent()) await attempt(window.workforce.retrain(member.id), setError);
+  };
+
   const save = async () => {
     const problem = memberProblem(draft);
     if (problem) return setError(problem);
@@ -196,6 +201,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
   return (
     <Modal title={isNew ? (agent ? "New agent" : "New human") : `Edit ${member.name}`} wide onClose={onClose}>
       <form className="editor" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        {agent && stored && <MissedBanner member={stored} team={team} runs={state.runs} onRetrain={() => void retrain()} />}
         {agent && <GroupTabs group={group} onPick={setGroup} />}
         <fieldset hidden={away("who")}>
           <legend>Identity</legend>
@@ -238,6 +244,7 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
               <OnboardingPill member={stored} team={team} runs={state.runs} />
             </div>
           )}
+          {agent && stored && <RetrainingField member={stored} team={team} runs={state.runs} onRetrain={() => void retrain()} />}
         </fieldset>
 
         {agent && (

@@ -1,13 +1,13 @@
-// Company Ontology: an agent reads email and files and proposes pages (spec section 74). The sheet that authorises a
+// Company Ontology: an agent reads email, files and the other sources, and proposes pages (spec sections 74 and 78). The sheet that authorises a
 // scan, the proposals that wait for the CEO's yes or no, and the record of every scan. Nothing here reads anything:
 // the main process does, and only after the press on the sheet.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { ScanSheet as Sheet, WorkforceState } from "../../shared/bridge";
 import type { Attached } from "../../shared/workforce/files";
 import { ONTOLOGY_TEXT_MAX, ONTOLOGY_TITLE_MAX } from "../../shared/workforce/ontology";
 import {
-  EVERY_TITLE, KIND_TITLE, PERIOD_TITLE, SCAN, SCAN_EVERY, SCAN_LIMITS, SCAN_PERIODS, acceptAllQuestion, canScan, fromLine, givenLine, recordLines, scanDay, scanProvider, scanStatement, scanTime,
-  standingLine, standingNote, standingState, waitingProposals, whyNot, type ScanEvery, type ScanProposal, type ScanRecord,
+  CONNECTOR_SOURCES, EVERY_TITLE, KIND_TITLE, PERIOD_TITLE, SCAN, SCAN_EVERY, SCAN_LIMITS, SCAN_PERIODS, acceptAllQuestion, canScan, fromLine, givenLine, recordLines, scanDay, scanProvider, scanStatement, scanTime,
+  standingLine, standingNote, standingState, waitingProposals, whyNot, type ConnectorSource, type ScanEvery, type ScanProposal, type ScanRecord,
 } from "../../shared/workforce/ontologyScan";
 import { Modal, Switch, attempt } from "./ui";
 
@@ -21,34 +21,36 @@ const ONE_DIALOG = /Mac/i.test(navigator.userAgent);
 export function ScanSheet({ state, onClose, onStarted }: { state: WorkforceState; onClose(): void; onStarted(): void }) {
   const agents = state.team.members.filter(canScan);
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  const [email, setEmail] = useState(false);
-  const [connectorId, setConnectorId] = useState("");
+  /** The sources that are switched on, and the connector of each. */
+  const [on, setOn] = useState<Partial<Record<ConnectorSource | "work", boolean>>>({});
+  const [through, setThrough] = useState<Partial<Record<ConnectorSource, string>>>({});
   const [days, setDays] = useState<number>(SCAN_PERIODS[0]);
   const [phrase, setPhrase] = useState("");
   const [picked, setPicked] = useState<Attached[]>([]);
   const [agentId, setAgentId] = useState(agents.length === 1 ? agents[0].id : "");
   const [repeats, setRepeats] = useState(false);
-  const [every, setEvery] = useState<ScanEvery>("weekly");
+  const [every, setEvery] = useState<ScanEvery>("daily");
   const today = new Date(), first = dayField(new Date(today.getTime() + DAY)), last = dayField(new Date(today.getTime() + SCAN_LIMITS.standingDays * DAY));
   const [until, setUntil] = useState(last);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  // What the sheet starts with: the email connectors connected in this app, and nothing chosen.
+  // What the sheet starts with: the connectors connected in this app, and nothing chosen.
   useEffect(() => {
     let gone = false;
     void window.workforce.scanSheet().then((s) => {
       if (gone) return;
       setSheet(s);
-      setConnectorId(s.connectors[0]?.id ?? "");
-    }).catch(() => { if (!gone) setSheet({ connectors: [], picked: [] }); });
+      setThrough(Object.fromEntries(CONNECTOR_SOURCES.map((k) => [k, s.connectors[k][0]?.id])));
+    }).catch(() => { if (!gone) setSheet({ connectors: { email: [], calendar: [], documents: [], accounts: [] }, picked: [] }); });
     return () => { gone = true; };
   }, []);
 
-  const connectors = sheet?.connectors ?? [];
+  const chosen = (k: ConnectorSource) => (on[k] && through[k] ? { connectorId: through[k] } : undefined);
+  const [email, calendar, documents, accounts] = CONNECTOR_SOURCES.map(chosen);
   const agent = agents.find((a) => a.id === agentId);
-  const reads = (email && !!connectorId) || picked.length > 0;
+  const reads = !!(email || calendar || documents || accounts || on.work) || picked.length > 0;
   const pick = async (kind?: "folder" | "file") => {
     setChoosing(false);
     const list = await attempt(window.workforce.scanPick(kind), setError);
@@ -63,11 +65,36 @@ export function ScanSheet({ state, onClose, onStarted }: { state: WorkforceState
     setBusy(true);
     const run = await attempt(window.workforce.scanAuthorise({
       agentId: agent.id,
-      ...(email && connectorId ? { email: { connectorId, days, phrase } } : {}),
+      days,
+      ...(email ? { email: { ...email, phrase } } : {}), ...(calendar ? { calendar } : {}), ...(documents ? { documents } : {}), ...(accounts ? { accounts } : {}), ...(on.work ? { work: true } : {}),
       ...(repeats ? { standing: { every, until } } : {}),
     }), setError);
     setBusy(false);
     if (run) onStarted();
+  };
+
+  /** The switch of one source, and when it is on the connector it is read through. */
+  const source = (k: ConnectorSource, more?: ReactNode) => {
+    const list = sheet?.connectors[k] ?? [];
+    return (
+      <div className="scan-source" data-source={k}>
+        <div className="setting">
+          <span>{SCAN[k]}</span>
+          <Switch label={SCAN[k]} checked={!!on[k] && list.length > 0} disabled={list.length === 0} onChange={(next) => setOn((o) => ({ ...o, [k]: next }))} />
+        </div>
+        {sheet && list.length === 0 && <p className="hint" {...(k === "email" ? { "data-scan-no-email": true } : { "data-scan-no-connector": k })}>{k === "email" ? SCAN.noEmail : SCAN.noConnector}</p>}
+        {on[k] && list.length > 0 && (
+          <div className="scan-fields">
+            <label>{SCAN.through}
+              <select className="field" aria-label={`${SCAN[k]}: ${SCAN.through}`} value={through[k]} onChange={(e) => setThrough((t) => ({ ...t, [k]: e.target.value }))}>
+                {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            {more}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -75,25 +102,24 @@ export function ScanSheet({ state, onClose, onStarted }: { state: WorkforceState
       <form className="scan-sheet" data-scan-sheet onSubmit={(e) => { e.preventDefault(); void authorise(); }}>
         <section aria-label={SCAN.whatToRead}>
           <h3>{SCAN.whatToRead}</h3>
-          <div className="setting">
-            <span>{SCAN.email}</span>
-            <Switch label={SCAN.email} checked={email && connectors.length > 0} disabled={connectors.length === 0} onChange={setEmail} />
+          {source("email", (
+            <label>{SCAN.searchWords}
+              <input className="field" aria-label={SCAN.searchWords} maxLength={SCAN_LIMITS.phrase} placeholder={SCAN.phraseHint} value={phrase} onChange={(e) => setPhrase(e.target.value)} />
+            </label>
+          ))}
+          {source("calendar")}
+          {source("documents")}
+          {source("accounts")}
+          <div className="setting" data-source="work">
+            <span>{SCAN.work}</span>
+            <Switch label={SCAN.work} checked={!!on.work} onChange={(work) => setOn((o) => ({ ...o, work }))} />
           </div>
-          {sheet && connectors.length === 0 && <p className="hint" data-scan-no-email>{SCAN.noEmail}</p>}
-          {email && connectors.length > 0 && (
+          {(email || calendar || documents || on.work) && (
             <div className="scan-fields">
-              <label>{SCAN.through}
-                <select className="field" aria-label={SCAN.through} value={connectorId} onChange={(e) => setConnectorId(e.target.value)}>
-                  {connectors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </label>
               <label>{SCAN.period}
                 <select className="field" aria-label={SCAN.period} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                   {SCAN_PERIODS.map((d) => <option key={d} value={d}>{PERIOD_TITLE(d)}</option>)}
                 </select>
-              </label>
-              <label>{SCAN.searchWords}
-                <input className="field" aria-label={SCAN.searchWords} maxLength={SCAN_LIMITS.phrase} placeholder={SCAN.phraseHint} value={phrase} onChange={(e) => setPhrase(e.target.value)} />
               </label>
             </div>
           )}

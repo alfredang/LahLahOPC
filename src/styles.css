@@ -702,6 +702,7 @@ button.flow:hover { background: var(--select); }
 .badge.st-failed { background: none; color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .badge.st-stopped { background: var(--select); color: var(--muted); }
 :root[data-theme="dark"] .badge.st-running { color: #9db8ff; }
+:root[data-theme="dark"] .badge.st-waiting { color: #f0c36b; }
 .ex-progress { min-width: 150px; }
 .ex-marks { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; max-width: 220px; }
 .ex-marks i, .ex-state i { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--good); color: var(--panel); font: 700 11px/1 "Segoe UI", system-ui, sans-serif; }
@@ -910,12 +911,19 @@ button.flow:hover { background: var(--select); }
 .onto-page { min-width: 0; }
 .onto-head { padding: 0; flex-wrap: wrap; }
 .onto-head h2 { margin: 0; font-size: 18px; flex: 1; min-width: 120px; }
+/* An agent that missed its re-training (spec section 79). */
+.missed-bar { padding: 9px 12px; border: 1px solid var(--danger); border-radius: 10px; background: color-mix(in srgb, var(--danger) 9%, transparent); }
+.missed-bar p { margin: 0; flex: 1 1 320px; color: var(--danger); }
+.training-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 10px 14px; }
+.training-set .setting { font-size: 13px; }
+.training-set .hint { margin: 0; }
 /* Company Ontology: the sheet of a scan, the proposals and the record of scans (spec section 74). */
 .scan-sheet { display: grid; gap: 14px; }
 .scan-sheet section { display: grid; gap: 8px; }
 .scan-sheet h3 { margin: 0; font-size: 13px; }
 .scan-sheet label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; }
 .scan-sheet .hint, .scan-sheet p { margin: 0; }
+.scan-source { display: grid; gap: 6px; }
 .scan-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .scan-places, .scan-statement, .scan-proposals, .scan-records { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .scan-places li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
@@ -1102,12 +1110,12 @@ button.flow:hover { background: var(--select); }
 .rows.members.cards > .row > .pick { flex: 1 0 100%; }
 .rows.members.cards > .row > .chat { margin-right: auto; }
 .rows.members.cards > .row > .chat + .switch { margin-right: 0; }
-.rows.members.cards > [data-job="Agent onboarding"] { grid-column: 1 / -1; min-height: 0; align-content: center; }
-.rows.members.cards > [data-job="Agent onboarding"] > .avatar { margin-right: 0; }
-.rows.members.cards > [data-job="Agent onboarding"] > .body { flex: 1 1 260px; }
-.rows.members.cards > [data-job="Agent onboarding"] > .job-standing { flex: 0 1 auto; }
+.rows.members.cards > :is([data-job="Agent onboarding"], [data-job="Ontology re-training"]) { grid-column: 1 / -1; min-height: 0; align-content: center; }
+.rows.members.cards > :is([data-job="Agent onboarding"], [data-job="Ontology re-training"]) > .avatar { margin-right: 0; }
+.rows.members.cards > :is([data-job="Agent onboarding"], [data-job="Ontology re-training"]) > .body { flex: 1 1 260px; }
+.rows.members.cards > :is([data-job="Agent onboarding"], [data-job="Ontology re-training"]) > .job-standing { flex: 0 1 auto; }
 .rows.members.cards .title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.rows.members.cards .title .tag, .rows.members.cards .title .pill { margin-left: 0; }
+.rows.members.cards .title :is(.tag, .pill, .badge) { margin-left: 0; }
 /* Three in a row, and fewer when the page is narrow (a small window, or the AI assistant open beside it): never three squeezed. */
 .gallery.cards { grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 20px) / 3), 1fr)); }
 .gallery.cards > li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; align-content: space-between; row-gap: 8px; min-height: 132px; padding: 12px; }

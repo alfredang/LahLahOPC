@@ -5,10 +5,16 @@ import type { Member, Schedule } from "./types";
 const MINUTE = 60_000;
 export const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+/** `2026-12-02T12:00:00`: a time on the clock of `zone`, without the zone. */
+export const clockTime = (d: Date, zone = localZone()) => d.toLocaleString("sv-SE", { timeZone: zone }).replace(" ", "T");
+/** `2026-12-02`. */
+export const clockDay = (d: Date, zone = localZone()) => clockTime(d, zone).slice(0, 10);
+
 interface Wall { y: number; mo: number; d: number; h: number; mi: number }
 
 const formats = new Map<string, Intl.DateTimeFormat>();
-function wall(t: number, zone: string): Wall {
+/** The minute on the clock of `zone`. */
+export function clockOf(t: number, zone: string): Wall {
   let f = formats.get(zone);
   if (!f) {
     f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
@@ -20,12 +26,12 @@ function wall(t: number, zone: string): Wall {
 }
 
 /** The instant a wall-clock minute happens in `zone`, or null when the clock skips it (daylight saving). */
-function instant(w: Wall, zone: string): number | null {
+export function instant(w: Wall, zone: string): number | null {
   const asUtc = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi);
   // The zone's offset at the guess, then once more in case the guess lands across a clock change.
   let t = asUtc;
   for (let i = 0; i < 3; i++) {
-    const seen = wall(t, zone);
+    const seen = clockOf(t, zone);
     const diff = Date.UTC(seen.y, seen.mo - 1, seen.d, seen.h, seen.mi) - asUtc;
     if (diff === 0) return t;
     t -= diff;
@@ -163,7 +169,7 @@ export function nextRun(s: Schedule, after: Date, zone: string = localZone()): D
     const base = Number.isFinite(last) ? last : from;
     return new Date(Math.max(base + s.everyMinutes * MINUTE, from));
   }
-  const today = wall(from, zone);
+  const today = clockOf(from, zone);
   if (s.kind === "daily" || s.kind === "weekly") {
     const at = parseTime(s.time);
     if (!at || (s.kind === "weekly" && s.weekdays.length === 0)) return null;
