@@ -2632,6 +2632,34 @@ const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
   check((await panel.locator("[data-assistant-empty] h2").innerText()) === "What should the team work on?" && (await panel.locator("[data-assistant-empty] > p").innerText()) === "Ask for advice on the business, or about your plan. Atlas answers with its tools and can ask its team."
     && (await panel.locator("[data-assistant-empty] h3").allInnerTexts()).join("|") === "RUN THE COMPANY|MANAGE THE TEAM|PLAN MY DAY" && (await panel.locator("[data-starter]").count()) === 9, "an empty chat shows the question, who answers, and nine starters in three groups");
   await shot("38-assistant-empty.png");
+  {
+    // The left edge is dragged to make the panel wider or narrower, and the width is remembered (spec section 38).
+    const edge = panel.locator("[data-assistant-edge]"), mainNow = async () => Math.round((await page.locator("main").boundingBox()).width);
+    const widthNow = async () => Math.round((await panel.boundingBox()).width);
+    const drag = async (by) => { const b = await edge.boundingBox(), x = b.x + b.width / 2, y = b.y + 200; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + by / 2, y, { steps: 4 }); await page.mouse.move(x + by, y, { steps: 4 }); await page.mouse.up(); await sleep(100); };
+    const most = Math.round(Math.min((wide - 212) * 0.55, wide - 612)), by = Math.min(100, most - 380), main0 = await mainNow();
+    await drag(-by);
+    const wider = await widthNow(), mainWider = await mainNow();
+    await shot("38-assistant-wider.png");
+    check(by > 0 && wider === 380 + by && main0 - mainWider === by && (await page.evaluate(() => localStorage.getItem("assistant.width"))) === String(wider), `dragging the left edge ${by} to the left makes the panel ${by} wider and the pages ${by} narrower: ${wider}`);
+    await page.mouse.move(400, 300, { steps: 3 });
+    check((await widthNow()) === wider, "the panel stays as it is once the button is let go");
+    await drag(-2000);
+    const widest = await widthNow();
+    await drag(2000);
+    const narrowest = await widthNow();
+    check(widest === most && narrowest === 280 && await panel.evaluate((p) => p.scrollWidth <= p.clientWidth && [...p.querySelectorAll(".as-head, .as-box, .as-scroll")].every((e) => e.scrollWidth <= e.clientWidth && [...e.children].every((c) => c.getBoundingClientRect().right <= p.getBoundingClientRect().right))), `it goes from 280 to what the window has room for, and nothing in it overflows: ${narrowest} to ${widest} of ${most}`);
+    await shot("38-assistant-narrowest.png");
+    await edge.focus();
+    await page.keyboard.press("ArrowLeft");
+    check((await widthNow()) === 300 && (await edge.getAttribute("aria-valuenow")) === "300", "the arrow keys move the edge too");
+    await assistantButton().click();
+    await panel.waitFor({ state: "detached" });
+    await assistantButton().click();
+    await panel.waitFor();
+    check((await widthNow()) === 300, "closed and opened again, the panel has the width it had");
+    await drag(-80);
+  }
   await page.keyboard.press(chatKey);
   const closedByKey = await until(async () => (await panel.count()) === 0 && (await button.getAttribute("aria-pressed")) === "false", 4000);
   await nav("Projects");

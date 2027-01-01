@@ -4,9 +4,9 @@ import { sampleInfo } from "../../shared/workforce/templates";
 import { ChatPrompts } from "./Prompts";
 import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
 import { CHAT_SKILL_HINT, CHAT_SKILL_SENDS, SOURCE_HELP, chatSkillLine } from "../../shared/workforce/skillsShop";
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys, type PointerEvent as Pointer } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
-import { ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, chatMessage, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, sameGroupChat, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
+import { ASSISTANT_MIN, ASSISTANT_NAME, EMPTY_TITLE, GROUP_NEW, NO_AGENT, SPEAK_WINDOWS, STARTERS, VOICE_PAGE, answerTurns, assistantWidth, chatMessage, bubbleText, chatModels, chatTargets, emptyHint, groupChat, groupChatCheck, sameGroupChat, groupChatName, groupLead, isAssistantKey, keepTurns, newlyAttached, pickModel, readTarget, readTurns, readWidth, sendCheck, teamBoxHint, teamEmptyHint, teamLabel, teamTarget, voiceText, withFiles, workingLine, type ChatTurn, type VoiceState } from "../../shared/workforce/assistant";
 import { ATTACH_LABEL, LOOK, extensionOf } from "../../shared/workforce/files";
 import { allCrews } from "../../shared/workforce/teams";
 import type { Member, Team } from "../../shared/workforce/types";
@@ -14,7 +14,7 @@ import { Avatar } from "./Avatar";
 import { Markdown } from "./Markdown";
 import { Modal, attempt, useShell } from "./ui";
 
-const KEY = { open: "assistant.open", agent: "assistant.agent", turns: "assistant.turns", run: "assistant.run" };
+const KEY = { open: "assistant.open", agent: "assistant.agent", turns: "assistant.turns", run: "assistant.run", width: "assistant.width" };
 const mac = window.planner.platform === "darwin";
 export const ASSISTANT_SHORTCUT = mac ? "⌘J" : "Ctrl+J";
 
@@ -61,6 +61,43 @@ export function AssistantStrip({ onOpen }: { onOpen(): void }) {
     <button type="button" className="as-strip" data-assistant-strip aria-label={`Open the ${ASSISTANT_NAME}`} aria-controls="assistant" title={`${ASSISTANT_NAME} (${ASSISTANT_SHORTCUT})`} onClick={onOpen}>
       <Sparkles size={15} /><span>AI assistant</span>
     </button>
+  );
+}
+
+/** The panel's left edge: dragged, or moved with the arrow keys, it sets the panel's width, which is remembered on this computer. */
+function AssistantEdge() {
+  const [wanted, setWanted] = useState(() => readWidth(localStorage.getItem(KEY.width)));
+  const [room, setRoom] = useState(window.innerWidth);
+  const [from, setFrom] = useState<{ x: number; width: number } | null>(null);
+  const width = assistantWidth(wanted, room);
+  // The pages and the panel share one grid, so the width is set on the page as a whole.
+  useLayoutEffect(() => { document.documentElement.style.setProperty("--assistant-width", `${width}px`); }, [width]);
+  useEffect(() => {
+    const onResize = () => setRoom(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const to = (next: number) => {
+    const fits = assistantWidth(next, window.innerWidth);
+    localStorage.setItem(KEY.width, String(fits));
+    setWanted(fits);
+  };
+  const start = (e: Pointer<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setFrom({ x: e.clientX, width });
+  };
+  const onKey = (e: Keys) => {
+    const step = e.key === "ArrowLeft" ? 20 : e.key === "ArrowRight" ? -20 : 0;
+    if (!step) return;
+    e.preventDefault();
+    to(width + step);
+  };
+  return (
+    <div className={`as-edge${from ? " dragging" : ""}`} data-assistant-edge role="separator" aria-orientation="vertical" aria-label="Resize the AI assistant" aria-controls="assistant"
+      aria-valuenow={width} aria-valuemin={ASSISTANT_MIN} aria-valuemax={assistantWidth(Infinity, room)} tabIndex={0} title="Drag to resize" onKeyDown={onKey}
+      onPointerDown={start} onPointerMove={(e) => { if (from) to(from.width + from.x - e.clientX); }} onLostPointerCapture={() => setFrom(null)} />
   );
 }
 
@@ -294,6 +331,7 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
       onDragOver={(e) => { if (!agent || !holdsFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setOver(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={(e) => { if (!agent || !holdsFiles(e)) return; e.preventDefault(); setOver(false); void attach(window.workforce.attach.drop([...e.dataTransfer.files])); }}>
+      <AssistantEdge />
       <div className="as-head">
         {agent && <Avatar team={team} member={agent} size={24} />}
         {agents.length > 0 ? (

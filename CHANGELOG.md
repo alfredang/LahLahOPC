@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.31.0] — 2027-01-01
+
+### Added
+- **The AI assistant's panel can be made wider or narrower.** Drag its left edge, which has a small grip; the pages take the rest. The
+  width is remembered on this computer. It goes from 280 to a little over half of the page area, and the arrow keys move
+  the edge too. The same on Windows and Mac (spec 38).
+
 ## [4.30.1] — 2027-01-01
 
 ### Changed

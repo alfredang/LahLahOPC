@@ -9,9 +9,25 @@ import { allCrews, type Crew } from "./teams";
 import { chatSkillLine } from "./skillsShop";
 import { isReview, modelChoices, type Member, type Mode, type Run, type Team, type TeamRecord } from "./types";
 
-/** The panel's width, and the window width under which it lies over the pages. */
+/** The panel's width until the CEO drags its left edge, and the window width under which it lies over the pages. */
 export const ASSISTANT_WIDTH = 380;
 export const ASSISTANT_OVER = 1000;
+/** The narrowest panel, and what it always leaves of the pages: beside them, and when it lies over them. */
+export const ASSISTANT_MIN = 280;
+const SIDEBAR = 212, PAGES_MIN = 400, PAGES_SEEN = 44;
+
+/** The panel's width on screen: the width the CEO chose, kept within what the window has room for. */
+export function assistantWidth(wanted: number, windowWidth: number): number {
+  const pages = windowWidth - SIDEBAR;
+  const most = windowWidth < ASSISTANT_OVER ? windowWidth - PAGES_SEEN : Math.min(pages * 0.55, pages - PAGES_MIN);
+  return Math.round(Math.min(Math.max(wanted, ASSISTANT_MIN), Math.max(most, ASSISTANT_MIN)));
+}
+
+/** The width kept on the device; anything that is not a width counts as none chosen. */
+export function readWidth(saved: string | null): number {
+  const width = Number(saved);
+  return Number.isFinite(width) && width >= ASSISTANT_MIN ? width : ASSISTANT_WIDTH;
+}
 /** The turns of the present chat that are kept on the device. */
 export const TURNS_KEPT = 50;
 

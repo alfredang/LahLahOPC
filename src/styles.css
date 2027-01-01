@@ -39,7 +39,7 @@ p { margin: 0; color: var(--muted); }
 .titlebar { flex: none; height: 32px; padding: 0 140px 0 14px; display: flex; align-items: center; background: #1c1c1e; color: #c9c9d1; font-size: 13px; font-weight: 600; user-select: none; -webkit-app-region: drag; }
 .titlebar.mac { height: 28px; padding: 0 14px 0 78px; }
 .app { display: grid; grid-template-columns: 212px minmax(0, 1fr); flex: 1; min-height: 0; position: relative; }
-/* The AI assistant (spec section 38): a button in the top bar and a panel 380 wide at the right; under 1 000 it lies over the pages. */
+/* The AI assistant (spec section 38): a button in the top bar and a panel at the right, 380 wide until its left edge is dragged (AssistantEdge sets --assistant-width); under 1 000 it lies over the pages. */
 .tb-btn { margin-left: auto; -webkit-app-region: no-drag; height: 22px; padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 6px; background: none; color: #c9c9d1; font: inherit; font-size: 12px; cursor: pointer; }
 .tb-btn:hover { background: rgb(255 255 255 / 0.12); color: #fff; }
 .tb-btn[aria-pressed="true"] { background: rgb(255 255 255 / 0.2); color: #fff; }
@@ -48,8 +48,8 @@ p { margin: 0; color: var(--muted); }
 .tb-btn + .tb-btn { margin-left: 4px; }
 .tb-btn.theme { padding: 0 7px; }
 .tb-btn.theme svg { color: inherit; }
-.app.with-assistant { grid-template-columns: 212px minmax(0, 1fr) 380px; }
-.assistant { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.app.with-assistant { grid-template-columns: 212px minmax(0, 1fr) var(--assistant-width, 380px); }
+.assistant { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 /* Closed, the panel leaves a strip at the right edge that opens it again. Under 1 000 the strip is hidden: the top bar has the button. */
 .app.with-strip { grid-template-columns: 212px minmax(0, 1fr) 34px; }
 .as-strip { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0; border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
@@ -60,8 +60,13 @@ p { margin: 0; color: var(--muted); }
   .app.with-assistant { grid-template-columns: 212px minmax(0, 1fr); }
   .app.with-strip { grid-template-columns: 212px minmax(0, 1fr); }
   .as-strip { display: none; }
-  .assistant { position: absolute; top: 0; right: 0; bottom: 0; width: min(380px, 100%); z-index: 5; box-shadow: -12px 0 32px rgb(0 0 0 / 0.28); }
+  .assistant { position: absolute; top: 0; right: 0; bottom: 0; width: min(var(--assistant-width, 380px), 100%); z-index: 5; box-shadow: -12px 0 32px rgb(0 0 0 / 0.28); }
 }
+/* The edge to drag: a small grip, and a bar along the whole edge under the pointer, while dragging and with the keyboard on it. */
+.as-edge { position: absolute; top: 0; bottom: 0; left: -4px; width: 10px; z-index: 6; cursor: col-resize; touch-action: none; }
+.as-edge::before { content: ""; position: absolute; left: 3px; width: 3px; top: calc(50% - 14px); height: 28px; border-radius: 2px; background: var(--line-strong); }
+.as-edge:hover::before, .as-edge.dragging::before, .as-edge:focus-visible::before { top: 0; height: 100%; border-radius: 0; background: var(--ember); }
+.as-edge:focus-visible { outline: none; }
 .as-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 12px; border-bottom: 1px solid var(--line); }
 .as-head select { flex: 1; min-width: 0; }
 .as-head .btn { flex: none; }

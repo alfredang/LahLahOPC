@@ -55,10 +55,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.30.1
+· Windows 10 or 11, 64-bit · version 4.31.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.30.1
+· macOS 13 or newer, Apple silicon and Intel · version 4.31.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Company Setting ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -209,7 +209,7 @@ What to know:
   become projects of the same name the first time the app opens.
 - **Theme** (the sun or moon in the top bar, or Company Setting ▸ General). Dark, Light or System (the same as the computer), for every company in the app. A new installation starts in Light.
 - **AI assistant** (the button at the right of the top bar, or Ctrl+J, ⌘J on a Mac). A panel opens at the right of the
-  window and stays there while you move between pages. Choose which agent answers; it uses its tools and can ask its
+  window and stays there while you move between pages. Drag its left edge to make it wider or narrower; the width is remembered. Choose which agent answers; it uses its tools and can ask its
   team. Pick a starter or type your own message: Enter sends, Shift+Enter makes a new line, and Stop ends a run. Each
   message is a run you can find under Tasks ▸ History; it is not an entry of CEO Update. The chat is kept on this
   computer only, and **New chat** empties it. Nothing is sent before you accept the AI data notice.

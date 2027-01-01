@@ -1,6 +1,6 @@
 // Spec section 38: the AI assistant, a panel beside the pages.
 import { describe, expect, it } from "vitest";
-import { ASSISTANT_OVER, ASSISTANT_WIDTH, EMPTY_TITLE, NO_AGENT, STARTERS, assistantInput, chatModels, pickModel, emptyHint, isAssistantKey, keepTurns, readTurns, sendCheck, type ChatTurn } from "../shared/workforce/assistant";
+import { ASSISTANT_MIN, ASSISTANT_OVER, ASSISTANT_WIDTH, EMPTY_TITLE, NO_AGENT, STARTERS, assistantInput, assistantWidth, chatModels, pickModel, emptyHint, isAssistantKey, keepTurns, readTurns, readWidth, sendCheck, type ChatTurn } from "../shared/workforce/assistant";
 import { EARLIER } from "../shared/workforce/channels";
 import { updateEntries } from "../shared/workforce/update";
 import { modelChoices, type Member, type Run } from "../shared/workforce/types";
@@ -47,6 +47,13 @@ describe("spec section 38: the AI assistant", () => {
     expect(sendCheck({ text: "Plan a new drink", agent: true, busy: true, consent: true })).toBe("nothing");
     expect(sendCheck({ text: "Plan a new drink", agent: false, busy: false, consent: true })).toBe("nothing");
     expect(sendCheck({ text: "  \n", agent: true, busy: false, consent: false })).toBe("nothing");
+  });
+
+  it("is as wide as the CEO drags it, within what the window has room for", () => {
+    expect([assistantWidth(380, 1440), assistantWidth(600, 1440), assistantWidth(900, 1440), assistantWidth(100, 1440)]).toEqual([380, 600, 675, ASSISTANT_MIN]);
+    // The pages keep 400 beside the panel, and 44 stay in sight when it lies over them.
+    expect([assistantWidth(900, 1000), assistantWidth(900, 999), assistantWidth(900, 760)]).toEqual([388, 900, 716]);
+    expect([readWidth("520"), readWidth(null), readWidth("wide"), readWidth("12")]).toEqual([520, 380, 380, 380]);
   });
 
   it("has the words and sizes of the spec, and the shortcut of each system", () => {
