@@ -305,11 +305,16 @@ export class Engine {
     return { crew, mode: tree.mode ?? crew.mode };
   }
 
+  /** The runs a conversation is read from, newest first: an outside caller's goes on over several tasks. */
+  private said(tree: Tree): Run[] {
+    return this.host.allRuns?.() ?? tree.talk;
+  }
+
   /** What the receiver of an A2A message is told: what was said before, and how to ask back (spec section 76). */
   private aboutMessage(run: Run, team: Team, tree: Tree): string {
     if (!run.a2a) return "";
     const { context, from } = run.a2a;
-    const before = conversation(from ? tree.talk : this.host.allRuns?.() ?? [], context, from, run.memberId).filter((r) => r.id !== run.id);
+    const before = conversation(this.said(tree), context, from, run.memberId).filter((r) => r.id !== run.id);
     return `\n\n${messagePrompt(before, from ? memberName(team, from) : null)}`;
   }
 
@@ -317,7 +322,7 @@ export class Engine {
   private async askOutside(run: Run, member: Member, tree: Tree, stopped: Promise<never>): Promise<void> {
     if (run.origin === ONBOARDING) throw new RunFailure(NOT_ONBOARDED(member.name));
     if (tree.reviewing || tree.scan) throw new RunFailure(`${member.name} is an outside agent and cannot do this.`);
-    const last = run.a2a ? conversation(tree.talk, run.a2a.context, run.a2a.from, member.id).filter((r) => r.id !== run.id).at(-1) : undefined;
+    const last = run.a2a ? conversation(this.said(tree), run.a2a.context, run.a2a.from, member.id).filter((r) => r.id !== run.id).at(-1) : undefined;
     const old = last?.a2a?.remote, goesOn = !!old?.task && run.a2a!.task === last!.a2a!.task;
     try {
       const answer = await Promise.race([askOutside({
@@ -1115,7 +1120,7 @@ export class Engine {
     const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id, { teamId: run.teamId, projectId: run.projectId });
     if (kind === "message") {
       const context = tree.top?.a2a?.context ?? tree.top?.id ?? run.id;
-      child.a2a = nextMessage(conversation(tree.talk, context, member.id, target.id), context, member.id, child.id);
+      child.a2a = nextMessage(conversation(this.said(tree), context, member.id, target.id), context, member.id, child.id);
       tree.talk.unshift(child);
       this.host.updateRun(child);
     }

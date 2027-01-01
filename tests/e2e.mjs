@@ -282,7 +282,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 62), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 63), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -2586,7 +2586,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 28 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
+check((await page.locator(".runs > .run").count()) === 29 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").filter((r) => r.origin !== "tidy").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person
