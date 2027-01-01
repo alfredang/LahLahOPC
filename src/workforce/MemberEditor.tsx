@@ -13,6 +13,7 @@ import type { WorkforceState } from "../../shared/bridge";
 import { PROVIDERS, providerInfo } from "../../shared/workforce/providers";
 import { isProgram } from "../../shared/workforce/program";
 import { learntLine } from "../../shared/workforce/memoryTidy";
+import { MEMORY_SWITCH, MEMORY_SWITCH_HINT } from "../../shared/workforce/agentsFile";
 import { NO_VOICE, STYLES, VOICES, styleOf, type AgentGroup } from "../../shared/workforce/style";
 import { ceoOf, groupOf, groupsOf, memberProblem, newConnector, newKnowledge, newSchedule, newSkill, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
@@ -366,6 +367,11 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
                 )}
                 <p>Write a skill of your own, or import a skill folder, under Plugins ▸ Skills.</p>
               </details>
+            </fieldset>
+
+            <fieldset data-memory-switch hidden={away("memory")}>
+              <legend>Memory</legend>
+              <Toggle label={MEMORY_SWITCH} hint={MEMORY_SWITCH_HINT} checked={draft.memoryOff !== true} onChange={(on) => set({ memoryOff: on ? undefined : true })} />
             </fieldset>
 
             <fieldset data-learns hidden={away("memory")}>

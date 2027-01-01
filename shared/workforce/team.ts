@@ -90,7 +90,7 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, ...rest } = m;
+  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, ...rest } = m;
   const out: Member = rest;
   const off = cleanSwitchedOff(switchedOff, m);
   if (off) out.switchedOff = off;
@@ -106,6 +106,7 @@ export function tidyMember(m: Member): Member {
   if (typeof avatar === "string" && avatar.trim()) out.avatar = cut(avatar.trim(), 40);
   if (m.kind === "human" && validPhoto(photo)) out.photo = photo;
   if (learns === false && m.kind === "agent") out.learns = false;
+  if (memoryOff === true && m.kind === "agent") out.memoryOff = true;
   if (m.kind === "agent" && typeof onboardedAt === "string" && onboardedAt.trim()) {
     out.onboardedAt = onboardedAt;
     if (typeof onboardingNote === "string" && onboardingNote.trim()) out.onboardingNote = cut(onboardingNote, 600);

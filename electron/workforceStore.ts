@@ -21,8 +21,9 @@ import { runnerOf } from "../shared/workforce/subscriptions";
 import { assignedTo, executionLog, logText, personalTask, personalTasks, withoutKeys } from "../shared/workforce/log";
 import { isProgram, parseEnv } from "../shared/workforce/program";
 import { keepTidyLog, type TidyRecord } from "../shared/workforce/memoryTidy";
-import { emptyTeam, keepPersonOnTop, memberName, parseTeam, readTeam, serializeTeam, TeamFileError } from "../shared/workforce/team";
-import { DIARY_MAX, defaultDevice, isTidy, readDefaultModel, type DeviceSettings, type DiaryEntry, type ProviderId, type Run, type Team } from "../shared/workforce/types";
+import { AGENTS_FILE, agentsDecide, agentsFileText, takeIn } from "../shared/workforce/agentsFile";
+import { emptyTeam, keepPersonOnTop, memberName, parseTeam, readTeam, serializeTeam, tidyMember, TeamFileError } from "../shared/workforce/team";
+import { DIARY_MAX, defaultDevice, isTidy, iso, readDefaultModel, type DeviceSettings, type DiaryEntry, type ProviderId, type Run, type Team } from "../shared/workforce/types";
 import { readJson, writeAtomic } from "./files";
 
 export interface Cipher {
@@ -80,6 +81,13 @@ export class WorkforceStore {
   private accountsDir: string;
   private diaryDir: string;
   private tidyFile: string;
+  /** Each agent's own memory as a file (spec section 68), and what this device wrote or took in last for each. */
+  readonly agentsDir: string;
+  private agentsSeenFile: string;
+  private agentsSeen: Record<string, string> = {};
+  /** On once the team file was read well: a team that could not be read must not empty the files. */
+  agentsFilesOn = false;
+  private agentsBusy = false;
   /** What the daily tidy took out in the last 30 days, oldest first (spec section 67). On this device only. */
   tidyLog: TidyRecord[] = [];
   private diaries = new Map<string, DiaryEntry[]>();
@@ -100,6 +108,8 @@ export class WorkforceStore {
     this.accountsDir = path.join(dir, "connector-accounts");
     this.diaryDir = path.join(dir, "diary");
     this.tidyFile = path.join(dir, "memory-tidy.json");
+    this.agentsDir = path.join(dir, "agents");
+    this.agentsSeenFile = path.join(dir, "agents-files.json");
   }
 
   /** Reads everything. Returns a warning for the admin when the team file had to be recovered. */
@@ -231,6 +241,71 @@ export class WorkforceStore {
     const cards = new Set(clean.cards.map((c) => c.id));
     if (boardCards.some((id) => !cards.has(id))) this.setDevice({ boardCards: boardCards.filter((id) => cards.has(id)) });
     this.pruneDiaries();
+    this.syncAgentsFiles();
+  }
+
+  // ---- AGENTS.md: each agent's own memory as its own file (spec section 68) ----
+  private agentId = (memberId: string) => memberId.replace(/[^0-9A-Za-z-]/g, "");
+  /** Where an agent's file is. */
+  agentsFile = (memberId: string) => path.join(this.agentsDir, this.agentId(memberId), AGENTS_FILE);
+
+  /**
+   * Makes each agent's file and its memory the same: a file changed by hand is taken in, any other difference is
+   * written from the memory, and the folder of an agent that is gone is removed. True when a memory changed.
+   */
+  syncAgentsFiles(now = iso()): boolean {
+    if (!this.agentsFilesOn || this.agentsBusy) return false;
+    this.agentsBusy = true;
+    try {
+      if (!Object.keys(this.agentsSeen).length) {
+        const seen = readJson(this.agentsSeenFile);
+        if (seen.exists && seen.value && typeof seen.value === "object" && !Array.isArray(seen.value)) this.agentsSeen = Object.fromEntries(Object.entries(seen.value as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"));
+      }
+      const read = (file: string) => { try { return fs.readFileSync(file, "utf8"); } catch { return null; } };
+      const agents = this.team.members.filter((m) => m.kind === "agent" && this.agentId(m.id));
+      // First what was changed by hand, as one change of the team.
+      let team = this.team, took = false;
+      for (const m of agents) {
+        const file = read(this.agentsFile(m.id));
+        if (file === null || agentsDecide(file, agentsFileText(m), this.agentsSeen[m.id] ?? null) !== "take") continue;
+        const memory = takeIn(file, m.memory ?? [], now, this.agentsSeen[m.id]);
+        if (!memory) continue;
+        team = { ...team, members: team.members.map((x) => (x.id === m.id ? tidyMember({ ...x, memory, updatedAt: now }) : x)) };
+        took = true;
+      }
+      if (took) this.setTeam(team);
+      // Then every file that differs is written from the memory.
+      const seen: Record<string, string> = {};
+      for (const m of this.team.members.filter((x) => x.kind === "agent" && this.agentId(x.id))) {
+        const text = agentsFileText(m), file = this.agentsFile(m.id);
+        try {
+          if (read(file) !== text) writeAtomic(file, text);
+          seen[m.id] = text;
+        } catch {
+          // A file that cannot be written now is tried again at the next change.
+          if (this.agentsSeen[m.id] !== undefined) seen[m.id] = this.agentsSeen[m.id];
+        }
+      }
+      // The folder of an agent that is no longer in the team file goes: its file, and the folder when nothing else is in it.
+      const kept = new Set(Object.keys(seen).map(this.agentId));
+      let folders: string[] = [];
+      try { folders = fs.readdirSync(this.agentsDir); } catch { /* none yet */ }
+      for (const name of folders.filter((f) => !kept.has(f))) {
+        try {
+          fs.rmSync(path.join(this.agentsDir, name, AGENTS_FILE), { force: true });
+          fs.rmdirSync(path.join(this.agentsDir, name));
+        } catch {
+          // Something else is in it, or it is no folder: it stays.
+        }
+      }
+      if (JSON.stringify(seen) !== JSON.stringify(this.agentsSeen)) {
+        this.agentsSeen = seen;
+        try { writeAtomic(this.agentsSeenFile, JSON.stringify(seen)); } catch { /* kept in memory */ }
+      }
+      return took;
+    } finally {
+      this.agentsBusy = false;
+    }
   }
 
   /** Keeps one tidy of one memory, and drops what is older than 30 days. */

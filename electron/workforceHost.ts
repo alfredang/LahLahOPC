@@ -265,6 +265,11 @@ export class WorkforceHost {
   async start() {
     // A loop whose run was going when the app closed did not get its answer (spec section 36).
     this.recoverGoals();
+    // Each agent's AGENTS.md (spec section 68). A team file that could not be read leaves the files alone.
+    if (!this.deps.warning) {
+      this.deps.store.agentsFilesOn = true;
+      this.agentsFiles();
+    }
     this.timers.push(setInterval(() => this.dispatch(), TICK_MS), setInterval(() => this.checkSchedules(), SCHEDULE_CHECK_MS), setInterval(() => this.lookAtMemory(), MEMORY_CHECK_MS));
     this.lookAtMemory();
     this.channels.sync();
@@ -348,6 +353,24 @@ export class WorkforceHost {
   private lookAtMemory() {
     this.pruneMemory();
     void this.tidyMemories(false).catch(() => {});
+  }
+
+  /** Compares each agent's AGENTS.md with its memory (spec section 68), and tells the window when a file was taken in. */
+  agentsFiles() {
+    const { store } = this.deps;
+    try {
+      if (store.syncAgentsFiles()) this.deps.send({ team: store.team });
+    } catch {
+      // The files are tried again at the next change.
+    }
+  }
+
+  /** Where an agent's AGENTS.md is, written first when it is not there. */
+  agentsFile(memberId: unknown): Result<string> {
+    const { store } = this.deps;
+    if (typeof memberId !== "string" || !store.team.members.some((m) => m.id === memberId && m.kind === "agent")) return { ok: false, error: "That agent no longer exists." };
+    this.agentsFiles();
+    return { ok: true, value: store.agentsFile(memberId) };
   }
 
   /** The owner's Tidy now. */

@@ -166,6 +166,9 @@ What to know:
   touched, and never more than half goes at once. **Company Memory ▸ Memory rules** has the switch, **Tidy now**, and
   **What the tidy took out** for the last 30 days, each entry with **Put back**. An agent also looks back on a task that
   failed after 3 tools or more, and saves one lesson when there is one.
+- **AGENTS.md for each agent.** An agent's own memory is also its own file, `agents/<agent id>/AGENTS.md` in the app's
+  data folder: change the file and the memory follows (**Show AGENTS.md** in Agent memory). The switch **Use its own
+  memory** turns an agent's own memory off without deleting it, and **Delete all memory** empties it after asking.
 - **Allow list.** Connected tools and Skills in an agent's editor show what this agent may use, with a switch on every line. One that is
   switched off keeps its place and its account, and the agent cannot use it. **Add to the list** has everything else.
 - **Handbook.** The CEO's editor has the handbook: instructions, facts, preferences and commitments that hold for every agent. Each agent reads

@@ -17,6 +17,13 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
 - **Learnt by itself.** Under the switch Learns from its work, an agent's page says how many entries and skills it saved
   by itself.
 - **AI Providers** is a page of its own in the sidebar, with a dot on its row while the choice in use does not work.
+- **AGENTS.md for each agent.** An agent's own memory is also a file of its own, `agents/<agent id>/AGENTS.md` in the
+  app's data folder, written as a memory.md. Change the file by hand and the memory follows; **Show AGENTS.md** in
+  Agent memory shows where it is. The team file still carries the memory between your devices.
+- **Use its own memory.** A switch at the top of an agent's Memory group, on for every agent. Off, the agent reads
+  nothing from its own memory and saves nothing to it; the entries stay, and the company's, projects' and teams'
+  memories work as before.
+- **Delete all memory.** Removes every entry of an agent's own memory, the kept ones too, after asking.
 
 ### Changed
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now

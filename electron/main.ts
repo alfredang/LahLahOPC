@@ -431,6 +431,15 @@ if (!app.requestSingleInstanceLock()) {
     handle("wf:models", (provider) => wf.loadModels(provider));
     handle("wf:subscriptions", () => wf.checkSubscriptions());
     handle("wf:tidy", () => wf.tidyNow());
+    handle("wf:agents-file", (memberId) => {
+      const found = wf.agentsFile(memberId);
+      if (!found.ok) return found;
+      if (QUIET) noted(`folder of ${found.value}`);
+      else shell.showItemInFolder(found.value);
+      return { ok: true, value: found.value };
+    });
+    // A file changed by hand while the app was behind is taken in when its window comes to the front.
+    app.on("browser-window-focus", () => wf.agentsFiles());
     handle("wf:sub-sign-in", (kind) => wf.subscriptionSignIn(kind));
     handle("wf:sub-sign-in-code", (code) => wf.subscriptionCode(code));
     handle("wf:sub-sign-in-cancel", () => wf.cancelSubscriptionSignIn());

@@ -42,6 +42,7 @@ const workforce: WorkforceBridge = {
   loadModels: (provider) => ipcRenderer.invoke("wf:models", provider),
   checkSubscriptions: () => ipcRenderer.invoke("wf:subscriptions"),
   tidyNow: () => ipcRenderer.invoke("wf:tidy"),
+  showAgentsFile: (memberId) => ipcRenderer.invoke("wf:agents-file", memberId),
   signInToSubscription: (kind) => ipcRenderer.invoke("wf:sub-sign-in", kind),
   signInCodeForSubscription: (code) => ipcRenderer.invoke("wf:sub-sign-in-code", code),
   cancelSignInToSubscription: () => ipcRenderer.invoke("wf:sub-sign-in-cancel"),

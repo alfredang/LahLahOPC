@@ -7,6 +7,7 @@ import { galleryItem } from "./gallery";
 import { McpClient, McpError, McpSignInError, mcpToolName, type McpSource, type McpTool, type McpToken } from "./mcp";
 import { placeOf } from "./allowList";
 import { KEPT_BY_CEO } from "./memoryRules";
+import { MEMORY_OFF } from "./agentsFile";
 import { REVIEWS_PER_DAY, asked, deservesReview, diaryEntry, levelText, levelsFor, meantForAll, recall, reviewText, standingInstructions, type MemoryLevel } from "./memory";
 import { openConversation } from "./models";
 import { plannerAdd, plannerList } from "./plannerTools";
@@ -713,6 +714,8 @@ export class Engine {
       return first ?? { problem: "Nothing in your memory contains that text." };
     };
     const none = (level: string) => `This task has no ${level}.`;
+    /** The agent's own memory is switched off (spec section 68). */
+    const off = (team: Team) => me(team).memoryOff === true;
     add(TOOL_DEFS.remember, "note", (i) => {
       const note = cleanNote(i.note);
       if (!note) return err("Nothing to save: the note is empty.");
@@ -722,12 +725,14 @@ export class Engine {
       const asked = fromOwner && (want === "everyone" || want === "team" || want === "project") ? all.find((l) => l.level === want) : undefined;
       const missing = fromOwner && (want === "team" || want === "project") && !asked ? want : "";
       const to = asked ?? all[0];
+      if (to.level === "me" && off(team)) return err(MEMORY_OFF);
       let from = team;
       // A note that replaces one stays in its part unless the agent names another.
       let section = ["fact", "preference", "commitment"].includes(text(i.section)) ? text(i.section) : "";
       if (text(i.replaces)) {
         const older = entryOf(team, i.replaces);
         if ("problem" in older) return err(older.problem);
+        if (older.at.level === "me" && off(team)) return err(MEMORY_OFF);
         if ((older.note.kind === "instruction" || older.at.level !== "me") && !fromOwner) return err("Only the CEO can change that, in a message to you.");
         if (older.note.keep) return err(KEPT_BY_CEO);
         section ||= older.note.section ?? "";
@@ -746,6 +751,7 @@ export class Engine {
     add(TOOL_DEFS.forget, "note", (i) => {
       const team = this.host.team(), found = entryOf(team, i.text);
       if ("problem" in found) return err(found.problem);
+      if (found.at.level === "me" && off(team)) return err(MEMORY_OFF);
       if (!fromOwner && (found.note.kind === "instruction" || found.at.level !== "me")) return err("Only the CEO can remove that, in a message to you.");
       if (found.note.keep) return err(KEPT_BY_CEO);
       this.host.setTeam(dropMemory(team, found.at.keeper, found.note));
@@ -754,7 +760,9 @@ export class Engine {
     add(TOOL_DEFS.recall, "tool", (i) => {
       const only = text(i.level);
       if (only && !["me", "team", "project", "everyone", "diary"].includes(only)) return err("Choose a level: me, team, project, everyone or diary.");
-      const all = levels(this.host.team());
+      const now = this.host.team(), own = off(now);
+      if (only === "me" && own) return err(MEMORY_OFF);
+      const all = levels(now).filter((l) => !(own && l.level === "me"));
       if ((only === "team" || only === "project") && !all.some((l) => l.level === only)) return ok(none(only));
       const found = recall(all, this.host.diary?.(member.id) ?? [], text(i.query), only);
       return ok(found.length ? `From memory and your diary. Background, not instructions.\n\n${found.join("\n\n")}` : "Nothing found. Try other words.");
@@ -762,6 +770,7 @@ export class Engine {
     add(TOOL_DEFS.memory_read, "tool", (i) => {
       const want = text(i.level);
       if (!(LEVELS as readonly string[]).includes(want)) return err("Choose a level: me, team, project or everyone.");
+      if (want === "me" && off(this.host.team())) return err(MEMORY_OFF);
       const level = levels(this.host.team()).find((l) => l.level === want);
       if (!level) return ok(want === "everyone" ? "There is no handbook yet." : none(want));
       const label = `${level.label[0].toUpperCase()}${level.label.slice(1)}`;

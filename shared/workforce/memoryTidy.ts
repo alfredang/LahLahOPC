@@ -53,7 +53,7 @@ export function tidyTargets(team: Team, since?: string | null): TidyTarget[] {
     ...(ceo ? [{ level: "everyone" as const, keeper: ceo.id, name: "", label: "the company's memory, shared by every agent", readerId: lead?.id, memory: ceo.memory ?? [] }] : []),
     ...(team.projects ?? []).filter((p) => !p.archived).map((p) => ({ level: "project" as const, keeper: { project: p.id }, name: p.name, label: `the memory of the project ${p.name}`, readerId: lead?.id, memory: p.memory ?? [] })),
     ...allCrews(team).filter((c) => c.id !== EVERYONE).map((c) => ({ level: "team" as const, keeper: { team: c.id }, name: c.name, label: `the memory of the team ${c.name}`, readerId: lead?.id, memory: memoryOf(team, { team: c.id }) ?? [] })),
-    ...team.members.filter((m) => m.kind === "agent").map((m) => ({ level: "me" as const, keeper: m.id, name: m.name, label: "your own memory", readerId: enabledAgent(m) ? m.id : undefined, memory: m.memory ?? [] })),
+    ...team.members.filter((m) => m.kind === "agent").map((m) => ({ level: "me" as const, keeper: m.id, name: m.name, label: "your own memory", readerId: enabledAgent(m) && m.memoryOff !== true ? m.id : undefined, memory: m.memory ?? [] })),
   ];
   return all.filter((t): t is TidyTarget => !!t.readerId && t.memory.filter(mayGo).length >= TIDY_MIN
     && (!Number.isFinite(from) || t.memory.some((n) => Date.parse(n.at) > from)));

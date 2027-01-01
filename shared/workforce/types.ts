@@ -212,6 +212,8 @@ export interface Member {
   memory?: MemoryNote[];
   /** `false` switches off looking back at finished work for this agent. Left out when on. */
   learns?: false;
+  /** `true` switches the agent's own memory off (spec section 68): it reads nothing from it and saves nothing to it. Left out when on. */
+  memoryOff?: true;
   /** When the agent confirmed its onboarding (spec section 29), and what it said after the word. Left out until then. */
   onboardedAt?: string;
   onboardingNote?: string;

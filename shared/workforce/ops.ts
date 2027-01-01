@@ -38,6 +38,8 @@ export type TeamOp =
   | { type: "memory.edit"; id: Keeper; note: MemoryNote; text: string; kind?: "instruction"; why?: string; section?: string }
   /** `note: null` clears the whole memory of that member, project or team, but for its kept entries. */
   | { type: "memory.drop"; id: Keeper; note: MemoryNote | null }
+  /** Delete all memory (spec section 68): every entry of an agent's own memory, the kept ones too. */
+  | { type: "memory.deleteAll"; id: string }
   /** The entries of a memory.md (spec section 48): each is added as the owner's own; one that is there already is left out. */
   | { type: "memory.import"; id: Keeper; entries: MemoryEntry[] }
   /** Keeps an entry for good, or no longer (spec section 56). */
@@ -203,6 +205,9 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
     case "memory.drop":
       if (op.note && memoryOf(team, op.id)?.some((n) => n.keep && n.at === op.note!.at && n.text === op.note!.text)) return fail(STILL_KEPT);
       return done(dropMemory(team, op.id, op.note ?? null));
+    case "memory.deleteAll":
+      if (typeof op.id !== "string" || !team.members.some((m) => m.id === op.id && m.kind === "agent")) return fail("That agent no longer exists.");
+      return done(withMemory(team, op.id, []));
     case "memory.keep": {
       if (!keepsMemory(team, op.id) || !op.note) return fail(typeof op.id === "string" ? "That agent no longer exists." : GONE);
       const saved = keepMemory(team, op.id, op.note, op.keep === true);
@@ -324,13 +329,13 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, memoryRules, knowledge, groupId, department, learns, ...rest } = m;
+      const { soul: _soul, memory: _memory, memoryRules, knowledge, groupId, department, learns, memoryOff, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       // So may a skill have been learned: it is on the agent's list until it is deleted or switched off (spec section 56).
       const learnt = old ? old.skillIds.filter((id) => placeOf(m, "skillIds", id) === "gone" && team.skills.some((s) => s.id === id && s.learnedBy === m.id)) : [];
       const saved: Member = tidyMember({
         ...rest, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
-        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), memoryRules: old ? old.memoryRules : memoryRules, ...(m.kind === "agent" && learns === false ? { learns } : {}),
+        ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), memoryRules: old ? old.memoryRules : memoryRules, ...(m.kind === "agent" && learns === false ? { learns } : {}), ...(m.kind === "agent" && memoryOff === true ? { memoryOff } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
       });

@@ -282,7 +282,7 @@ const inputs = await page.locator("input").evaluateAll((all) => all.map((i) => i
 check(!html.includes(OPENAI_KEY) && !inputs.includes(OPENAI_KEY) && !inputs.includes(CLAUDE_KEY), "after saving, the key is nowhere in the window");
 const state = await page.evaluate(() => window.workforce.state());
 check(!JSON.stringify(state).includes(OPENAI_KEY) && state.secrets.includes("provider:openai") && state.secrets.includes("provider:anthropic"), "the window is told only which keys are set");
-check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 53), "the window has no Node access, only the bridge");
+check(await page.evaluate(() => typeof window.require === "undefined" && typeof window.process === "undefined" && Object.keys(window.workforce).length === 54), "the window has no Node access, only the bridge");
 
 // 2a. The model for new agents: a press puts it in use. Kept on this PC, not in the team file
 check((await ai.locator(".ai-models [data-model] b").allInnerTexts()).join("|") === "GPT-6.2 Sol|GPT-6.3 Astra|GPT-6.1 Terra|GPT-6 Luna", "OpenAI's four models are cards");
@@ -1508,6 +1508,25 @@ await editAt("Agent", "Nova", async () => {
   check((await dialog.locator("[role=tab][data-group]").allInnerTexts()).map((t) => t.trim()).join("|") === "Profile|AI Model|Memory|Tools & Skills|Channels|Routines", "an agent's page has the six groups of spec section 66");
   check(/^Learnt by itself: \d+ entr(y|ies) and 1 skill\.$/.test(await learns.locator("[data-learnt]").innerText()), `under the switch stands what it learnt by itself: ${await learns.locator("[data-learnt]").innerText()}`);
   check((await dialog.locator("[data-company-memory-line]").innerText()) === "The company's memory is shared by every agent. It is in Company ▸ Company Memory." && (await dialog.locator("fieldset[data-company-memory]").count()) === 0, "the company's memory is not in an agent's editor: one line says where it is");
+  // Spec section 68: the switch, Delete all memory, and the agent's own AGENTS.md.
+  {
+    const use = dialog.locator("fieldset[data-memory-switch]");
+    check((await use.getByRole("switch", { name: "Use its own memory" }).getAttribute("aria-checked")) === "true" && /Off: this agent reads nothing from its own memory and saves nothing to it\. The entries stay\./.test(await use.innerText())
+      && (await dialog.locator("fieldset[data-memory-switch], fieldset[data-learns], fieldset[data-own]").first().getAttribute("data-memory-switch")) !== null, "the Memory group starts with the switch Use its own memory, on");
+    check(await own.locator("[data-memory-delete-all]").isEnabled() && /Kept in AGENTS\.md on this computer\. Change the file and the memory follows\./.test(await own.locator("[data-agents-file]").innerText()), "Agent memory has Delete all memory and says where its AGENTS.md is");
+    const file = path.join(dataDir, "agents", member("Nova").id, "AGENTS.md");
+    const text = await until(() => fs.existsSync(file) && fs.readFileSync(file, "utf8"), 4000) || "";
+    check(text.startsWith("# Memory of Nova\n") && /## Instructions\n- Keep summaries to three lines\. \(Why: The CEO said a summary was too long\)/.test(text), "the agent's own memory is in its own AGENTS.md, as a memory.md writes it");
+    check(!fs.existsSync(path.join(dataDir, "agents", ceo().id)), "a person has no AGENTS.md");
+    // A change of the file by hand is taken in, and so is taking the line out again.
+    fs.writeFileSync(file, text.replace("## Facts", "## Facts\n- The aquarium opens at nine"));
+    await own.getByRole("button", { name: "Show AGENTS.md" }).click();
+    const taken = await until(() => member("Nova").memory.find((n) => n.text === "The aquarium opens at nine"), 4000);
+    check(taken && !("by" in taken) && !("kind" in taken), "a line added to the file by hand becomes an entry of the memory, as the CEO's own");
+    fs.writeFileSync(file, text);
+    await own.getByRole("button", { name: "Show AGENTS.md" }).click();
+    check(await until(() => !member("Nova").memory.some((n) => n.text === "The aquarium opens at nine"), 4000) && member("Nova").memory.some((n) => n.text === "Keep summaries to three lines."), "and a line taken out of the file leaves the memory, while the rest stays");
+  }
   const told = own.locator('[data-panel="instruction"] li', { hasText: "Keep summaries to three lines." });
   check(/Saved by Nova/.test(await told.innerText()) && (await told.locator("[data-why]").innerText()) === "Why: The CEO said a summary was too long" && /1 of 40/.test(await own.locator("[data-panel] [data-room]").innerText()),
     "a standing instruction shows who saved it and why, apart from the notes");
@@ -1569,6 +1588,34 @@ await sleep(700);
 check(quiet && reviewsOf(quiet.id).length === 0, "an agent with learning switched off does not look back");
 await editAt("Agent", "Nova", async () => { await tab("Memory"); await dialog.getByRole("switch", { name: "Learns from its work" }).click(); });
 check(!("learns" in member("Nova")), "and switched on again, nothing about it is stored");
+// Spec section 68: the agent's own memory switched off and on, and Delete all memory.
+await editAt("Agent", "Nova", async () => { await tab("Memory"); await dialog.getByRole("switch", { name: "Use its own memory" }).click(); });
+check(member("Nova").memoryOff === true && member("Nova").memory.some((n) => n.text === "Keep summaries to three lines."), "“Use its own memory” off is saved on the agent as memoryOff, and the entries stay");
+await editAt("Agent", "Nova", async () => { await tab("Memory"); await dialog.getByRole("switch", { name: "Use its own memory" }).click(); });
+check(!("memoryOff" in member("Nova")), "and switched on again, nothing about it is stored");
+await editAt("Agent", "Atlas", async () => {
+  await tab("Memory");
+  const own = dialog.locator("fieldset[data-own]");
+  check((await own.locator("[data-memory-delete-all]").isDisabled()) === ((member("Atlas").memory ?? []).length === 0), "Delete all memory is disabled while the memory is empty");
+  await own.getByRole("tab", { name: /^Facts/ }).click();
+  await own.getByLabel("New memory note").fill("A fact to delete");
+  await own.getByRole("button", { name: "Add fact" }).click();
+  const fact = own.locator('[data-panel="fact"] li', { hasText: "A fact to delete" });
+  await fact.waitFor();
+  await fact.getByRole("button", { name: /Keep/ }).click();
+  await until(() => member("Atlas").memory.some((n) => n.text === "A fact to delete" && n.keep), 4000);
+  const count = member("Atlas").memory.length, kept = member("Atlas").memory.filter((n) => n.keep).length;
+  await own.locator("[data-memory-delete-all]").click();
+  const ask = own.locator("[data-memory-delete-ask]");
+  const wanted = `Delete all of Atlas's memory? ${count === 1 ? "1 entry" : `${count} entries`}${count === 1 ? ", the kept one too" : kept ? ", the kept ones too" : ""}. This cannot be undone.`;
+  check((await ask.locator("p").innerText()).replace(/\s+/g, " ").trim() === wanted, `Delete all memory asks first: ${(await ask.locator("p").innerText()).replace(/\s+/g, " ").trim()}`);
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  check(member("Atlas").memory.length === count, "Cancel deletes nothing");
+  await own.locator("[data-memory-delete-all]").click();
+  await own.locator("[data-memory-delete-ask]").getByRole("button", { name: "Delete", exact: true }).click();
+  check(await until(() => !("memory" in member("Atlas")), 4000), "Delete removes every entry of the agent's own memory, the kept one too");
+  check(await until(() => /## Facts\n\n## Preferences/.test(fs.readFileSync(path.join(dataDir, "agents", member("Atlas").id, "AGENTS.md"), "utf8")), 4000), "and its AGENTS.md is empty of entries");
+});
 await settings("Agents");
 check((await page.getByRole("switch", { name: "Agents learn from their work" }).getAttribute("aria-checked")) === "true", "Settings has the switch for all agents, on by default");
 await page.getByRole("switch", { name: "Agents learn from their work" }).click();

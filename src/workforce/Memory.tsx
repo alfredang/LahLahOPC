@@ -3,6 +3,7 @@
 import { Bookmark, BookmarkCheck, Lock, LockOpen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { MEMORY_FILE_MAX, importSaid, memoryFile, planImport, readMemoryFile } from "../../shared/workforce/memoryFile";
+import { AGENTS_FILE_LINE, deleteAllAsk } from "../../shared/workforce/agentsFile";
 import type { TeamOp } from "../../shared/workforce/ops";
 import { goesSoon, monthsFor } from "../../shared/workforce/memoryRules";
 import { allLearnedSkills, memoryOf } from "../../shared/workforce/team";
@@ -80,6 +81,17 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
       setSaid("That file could not be read.");
     }
   };
+  // Delete all memory asks first (spec section 68).
+  const [deleting, setDeleting] = useState(false);
+  const ask = deleteAllAsk(name, memory.length, memory.filter((n) => n.keep).length);
+  const deleteAll = async () => {
+    setDeleting(false);
+    if (typeof keeper === "string") await edit({ type: "memory.deleteAll", id: keeper });
+  };
+  const showFile = async () => {
+    setSaid("");
+    if (typeof keeper === "string") await attempt(window.workforce.showAgentsFile(keeper), setError);
+  };
   const same = (a: MemoryNote, b: MemoryNote) => a.at === b.at && a.text === b.text;
   const ends = (n: MemoryNote) => {
     const end = goesSoon(n, months, Date.now());
@@ -144,8 +156,22 @@ export function Memory({ team, keeper, of = "agent" }: { team: Team; keeper: Kee
           </>
         )}
         {memory.some((n) => !n.keep) && <ConfirmButton label={`${handbook ? "Clear whole handbook" : "Clear all memory"}${memory.some((n) => n.keep) ? " but the kept" : ""}`} onConfirm={() => void edit({ type: "memory.drop", id: keeper, note: null })} />}
+        {of === "agent" && <button type="button" className="btn danger" data-memory-delete-all disabled={memory.length === 0} onClick={() => setDeleting(true)}>Delete all memory</button>}
         {said && <span className="hint" role="status" data-memory-said>{said}</span>}
       </div>
+      {of === "agent" && deleting && (
+        <div className="wf-bar notice-bar" role="alertdialog" aria-label={ask.title} data-memory-delete-ask>
+          <p><b>{ask.title}</b> {ask.text}</p>
+          <button type="button" className="btn danger" onClick={() => void deleteAll()}>Delete</button>
+          <button type="button" className="btn" onClick={() => setDeleting(false)}>Cancel</button>
+        </div>
+      )}
+      {of === "agent" && (
+        <div className="buttons" data-agents-file>
+          <span className="hint">{AGENTS_FILE_LINE}</span>
+          <button type="button" className="btn" onClick={() => void showFile()}>Show AGENTS.md</button>
+        </div>
+      )}
       {error && <p className="run-error" role="alert">{error}</p>}
     </>
   );

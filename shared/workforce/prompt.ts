@@ -134,7 +134,9 @@ export function systemPrompt(team: Team, member: Member, now: Date, work: { crew
   for (const part of [projectText(team, projectId), teamText(team, member, crew)]) if (part) parts.push(part);
   if (request.trim()) parts.push(`## What ${ceo} asked for\nYour task is one part of this request. Do your part so that it serves the whole.\n${cut(request, 2000)}`);
   // The handbook is the CEO's own memory, and is above: a person's entries are not repeated as their own.
-  const told = member.kind === "agent" ? instructionsOf(member) : [], notes = member.kind === "agent" ? notesOf(member) : [];
+  // An agent whose own memory is off reads none of it (spec section 68).
+  const own = member.kind === "agent" && member.memoryOff !== true;
+  const told = own ? instructionsOf(member) : [], notes = own ? notesOf(member) : [];
   if (told.length) parts.push([`## Standing instructions for you\nWhat ${ceo} told you to do from then on. Follow them in every task. A later one wins over an earlier one, they win over the project's, the team's and the general ones above, and what ${ceo} says in this task wins over all.`, ...told.map(memoryLine)].join("\n"));
   if (notes.length) parts.push([`## Your memory\n${MEMORY_INTRO}`, ...noteLines(notes)].join("\n"));
   const recent = diary.slice(-5);
