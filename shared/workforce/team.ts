@@ -93,7 +93,7 @@ export const cleanName = (text: unknown) => cut(str(text).replace(/\s+/g, " ").t
 
 /** Drops the 4.1 fields that are empty, so a team that does not use them is written as a 4.0 app wrote it. */
 export function tidyMember(m: Member): Member {
-  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, accountConnectorsOff, badge, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, ...rest } = m;
+  const { soul, style, voice, memory, groupId, department, responsibilities, knowledge, learns, memoryOff, accountConnectorsOff, badge, avatar, photo, onboardedAt, onboardingNote, formerly, claudeAgent, accounts, switchedOff, memoryRules, a2a, ...rest } = m;
   const out: Member = rest;
   const off = cleanSwitchedOff(switchedOff, m);
   if (off) out.switchedOff = off;
@@ -108,6 +108,7 @@ export function tidyMember(m: Member): Member {
   // An unknown avatar is kept as it is, and counts as no choice when the face is drawn. A photo is a person's, and small.
   if (typeof avatar === "string" && avatar.trim()) out.avatar = cut(avatar.trim(), 40);
   if (m.kind === "human" && validPhoto(photo)) out.photo = photo;
+  if (m.kind === "agent" && typeof a2a?.url === "string" && a2a.url.trim()) out.a2a = { ...a2a, url: cut(a2a.url.trim(), 2000) };
   if (learns === false && m.kind === "agent") out.learns = false;
   if (memoryOff === true && m.kind === "agent") out.memoryOff = true;
   if (accountConnectorsOff === true && m.kind === "agent") out.accountConnectorsOff = true;
@@ -558,7 +559,7 @@ export function duplicateMember(member: Member): Member {
 /** The AI agents `setAgentsModel` would change: each agent not already on this provider and model with no effort. Never a human. */
 /** With `runner`, an agent that runs on something else is one too. */
 export const agentsOffModel = (team: Team, to: DefaultModel, runner?: RunnerKind): Member[] =>
-  team.members.filter((m) => m.kind === "agent" && (m.model.provider !== to.provider || m.model.model !== to.model || m.model.effort !== "" || (runner !== undefined && runnerOf(m.runner) !== runner)));
+  team.members.filter((m) => m.kind === "agent" && !isOutside(m) && (m.model.provider !== to.provider || m.model.model !== to.model || m.model.effort !== "" || (runner !== undefined && runnerOf(m.runner) !== runner)));
 
 /** Puts every AI agent on one provider and model with effort reset (spec section 12). Humans, and agents already on it, are left exactly as they are. */
 export function setAgentsModel(team: Team, to: DefaultModel, at: string = iso(), runner?: RunnerKind): Team {
@@ -570,6 +571,7 @@ export function setAgentsModel(team: Team, to: DefaultModel, at: string = iso(),
 /** What stops a member from being saved, or null. */
 export function memberProblem(m: Member): string | null {
   if (!m.name.trim()) return "Give the member a name.";
+  if (m.kind === "agent" && m.a2a && !allowedUrl(m.a2a.url.trim())) return m.a2a.url.trim() ? "The address of the outside agent must start with https://." : "Type the address of the outside agent.";
   for (const s of m.schedules) {
     const p = scheduleProblem(s);
     if (p) return `Schedule "${s.name || "untitled"}": ${p}`;
@@ -591,13 +593,19 @@ export function allowedUrl(url: string): boolean {
   }
 }
 
+/** The card address of an agent that answers on another A2A server (spec section 76), or nothing. */
+export const outsideUrl = (m: Member): string => (m.kind === "agent" ? m.a2a?.url?.trim() ?? "" : "");
+export const isOutside = (m: Member): boolean => !!outsideUrl(m);
+/** The agents to choose a lead from: an outside agent has no tools, so it leads only when there is no other. */
+export const ableToLead = (agents: Member[]): Member[] => (agents.some((m) => !isOutside(m)) ? agents.filter((m) => !isOutside(m)) : agents);
+
 export const enabledAgent = (m: Member | undefined): m is Member => !!m && m.enabled && m.kind === "agent";
 
 /** The member tasks go to: the chosen one, else the first enabled agent at the top of the chart. */
 export function coordinator(team: Team): Member | null {
   const chosen = team.members.find((m) => m.id === team.coordinatorId);
   if (enabledAgent(chosen)) return chosen;
-  const agents = team.members.filter(enabledAgent);
+  const agents = ableToLead(team.members.filter(enabledAgent));
   const byId = new Map(team.members.map((m) => [m.id, m]));
   return (
     agents.find((m) => m.managerId === null) ??

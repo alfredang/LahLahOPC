@@ -12,7 +12,7 @@ import { Avatar } from "./Avatar";
 import { Report } from "./Markdown";
 import { nameOf } from "./ui";
 
-const OUTSIDE: Partial<Record<Run["origin"], string>> = { schedule: "Schedule", webhook: "Webhook", card: "Board" };
+const OUTSIDE: Partial<Record<Run["origin"], string>> = { schedule: "Schedule", webhook: "Webhook", a2a: "Another A2A agent", card: "Board" };
 export const firstWords = (text: string) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > 48 ? `${t.slice(0, 48).trimEnd()}…` : t; };
 /** 09:02, with the day when it is not today. */
 export const when = (at: string, now: Date) => { const day = logDay(at, now); return `${day === "Today" ? "" : `${day === "Yesterday" ? day : day.replace(` ${now.getFullYear()}`, "")} `}${logTime(at).slice(0, 5)}`; };

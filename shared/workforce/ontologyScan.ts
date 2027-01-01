@@ -6,6 +6,7 @@ import { isAccount } from "./accounts";
 import { ONTOLOGY_MAX, ONTOLOGY_TEXT_MAX, ONTOLOGY_TITLE_MAX, cleanTitle, pageLine, startersLeft } from "./ontology";
 import { providerInfo, type ToolDef } from "./providers";
 import { runnerOf, SUBSCRIPTIONS } from "./subscriptions";
+import { isOutside } from "./team";
 import type { Connector, Member, OntologyPage, Team } from "./types";
 
 // ---- Names and limits ----
@@ -312,7 +313,7 @@ export const EMAIL_CONNECTOR_NAMES = ["gmail", "google workspace"];
 export const emailConnectors = (team: Pick<Team, "connectors">): Connector[] =>
   team.connectors.filter((c) => c.enabled && !isAccount(c.url) && EMAIL_CONNECTOR_NAMES.includes(c.name.trim().toLowerCase()));
 /** The agents the sheet offers: active, and not on Codex, which cannot be held to the list of tools. */
-export const canScan = (m: Member) => m.kind === "agent" && m.enabled && runnerOf(m.runner) !== "codex";
+export const canScan = (m: Member) => m.kind === "agent" && m.enabled && !isOutside(m) && runnerOf(m.runner) !== "codex";
 /** The AI provider the text goes to, as the sheet names it. */
 export function scanProvider(m: Member): string {
   const kind = runnerOf(m.runner), id = kind === "api" ? m.model.provider : SUBSCRIPTIONS[kind].provider;

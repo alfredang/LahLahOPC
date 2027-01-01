@@ -1,4 +1,5 @@
 // Workforce settings: what runs on this computer, consent and incoming webhooks (Company Setting ▸ Agents), and the team file (Company Setting ▸ Data).
+import { A2ASettings } from "./A2A";
 import { useState } from "react";
 import type { ImportPreview, WorkforceState } from "../../shared/bridge";
 import { coordinator, enabledAgent, isNewTeam } from "../../shared/workforce/team";
@@ -65,9 +66,11 @@ export function AgentSettings({ state }: { state: WorkforceState }) {
             <button className="btn" disabled={Number(port) === device.incoming.port} onClick={() => device_({ incoming: { enabled: device.incoming.enabled, port: Number(port) } })}>Set</button>
           </span>
         </div>
-        <p role="status" data-listener>{listener.error ?? (listener.running ? `Listening on http://127.0.0.1:${listener.port}. Each incoming webhook has its own address and secret in the member editor.` : "The listener is off.")}</p>
+        <p role="status" data-listener>{listener.error ?? (listener.running && device.incoming.enabled ? `Listening on http://127.0.0.1:${listener.port}. Each incoming webhook has its own address and secret in the member editor.` : "The listener is off.")}</p>
       </div>
       </section>
+
+      <A2ASettings state={state} />
     </>
   );
 }

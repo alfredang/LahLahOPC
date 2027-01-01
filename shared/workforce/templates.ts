@@ -219,11 +219,14 @@ export function sampleRuns(team: Team, sample: Sample = SAMPLES[0], now: number 
     const where = { ...(crew ? { teamId: crew } : {}), ...(project ? { projectId: project.id } : {}) };
     const out: Run[] = [];
     // The hand-overs share the middle of the task's time, one after the other; each leaves a step in the run that asked.
+    let topId = "";
     const work = (w: SampleWork, parent: Run | null, from: number, to: number, own: Run["steps"]): Run => {
       const run: Run = {
         id: newId(), parentRunId: parent?.id ?? null, memberId: who(w.member)!.id, origin: parent ? (mode === "a2a" ? "message" : "delegate") : card ? "card" : job ? "schedule" : "task",
         input: w.input, output: w.output, status: "succeeded", error: "", steps: own, startedAt: time(from), endedAt: time(to), ...where,
       };
+      topId ||= run.id;
+      if (run.origin === "message") run.a2a = { context: topId, task: run.id, message: newId(), from: parent!.memberId };
       out.push(run);
       const kids = (w.children ?? []).filter((c) => who(c.member)), slot = ((to - from) * 0.7) / Math.max(1, kids.length);
       kids.forEach((c, i) => {

@@ -27,6 +27,7 @@ import { AgentMemoryRules } from "./MemoryRules";
 import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
+import { OutsideFields } from "./A2A";
 import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret } from "./ui";
 
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
@@ -174,6 +175,10 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
           if (!(await attempt(window.workforce.setSecret(`webhook:${w.id}`, value), setError))) return;
         } else if (dropped.includes(w.id)) await attempt(window.workforce.setSecret(`webhook:${w.id}`, ""), setError);
       }
+      const token = draft.a2a ? secrets.a2a?.trim() : undefined;
+      if (token || ((dropped.includes("a2a") || !draft.a2a) && state.secrets.includes(`a2a:${draft.id}`))) {
+        if (!(await attempt(window.workforce.setSecret(`a2a:${draft.id}`, token ?? ""), setError))) return;
+      }
       onClose();
     } finally {
       setBusy(false);
@@ -267,24 +272,28 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
             <fieldset data-model-choice hidden={away("think")}>
               <legend>Model</legend>
               <label>Powered by
-                <select className="field" aria-label="Powered by" value={runner} onChange={(e) => {
+                <select className="field" aria-label="Powered by" value={draft.a2a ? "a2a" : runner} onChange={(e) => {
+                  if (e.target.value === "a2a") return set({ runner: "api", a2a: { url: "" } });
                   const to = e.target.value as RunnerKind, info = subscriptionOf(to);
                   setModels([]);
                   setModelNote("");
                   // A subscription knows the models of its own provider only.
-                  set({ runner: to, ...(info && draft.model.provider !== info.provider ? { model: { provider: info.provider, model: defaultModel(info.provider), effort: "" } } : {}) });
+                  set({ runner: to, a2a: undefined, ...(info && draft.model.provider !== info.provider ? { model: { provider: info.provider, model: defaultModel(info.provider), effort: "" } } : {}) });
                 }}>
                   <option value="api">API key</option>
                   {SUBSCRIPTION_KINDS.map((kind) => {
                     const why = notReady(kind, state.subscriptions[kind]);
                     return <option key={kind} value={kind} disabled={!!why && kind !== runner}>{SUBSCRIPTIONS[kind].title}{why ? ` (not ready on ${thisComputer})` : ""}</option>;
                   })}
+                  <option value="a2a">Outside agent (A2A)</option>
                 </select>
-                {onSub
+                {draft.a2a ? null : onSub
                   ? <small data-runs-on-note>{notReady(onSub.kind, state.subscriptions[onSub.kind]) || `${draft.name.trim() || "This agent"} works through ${onSub.app} on ${thisComputer}, on your ${onSub.title.toLowerCase()}: no API key is needed, and its work counts towards that plan's limits.`} On a phone it runs on the model below with an API key.</small>
                   : SUBSCRIPTION_KINDS.every((kind) => notReady(kind, state.subscriptions[kind])) && <small data-runs-on-note>To use a Claude or OpenAI subscription instead, set it up in AI Providers.</small>}
               </label>
-              <div className="pair">
+              {draft.a2a && <OutsideFields draft={draft} onUrl={(url) => set({ a2a: { ...draft.a2a, url } })} isSet={state.secrets.includes(`a2a:${draft.id}`) && !dropped.includes("a2a")}
+                token={secrets.a2a ?? ""} onToken={(v) => setSecrets({ ...secrets, a2a: v })} onRemove={() => setDropped([...dropped, "a2a"])} />}
+              <div className="pair" hidden={!!draft.a2a}>
                 {!onSub && <label>Provider
                   <select className="field" value={draft.model.provider} onChange={(e) => {
                     const provider = e.target.value as ProviderId;
@@ -309,13 +318,13 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
                   </datalist>
                 </label>
               </div>
-              {choices.length > 0 && (
+              {!draft.a2a && choices.length > 0 && (
                 <div className="days" role="group" aria-label="Model choices">
                   {choices.map((c) => <button key={c.id} type="button" title={c.id} aria-pressed={draft.model.model === c.id} onClick={() => set({ model: { ...draft.model, model: c.id } })}>{c.label}</button>)}
                 </div>
               )}
               {modelNote && <p role="status">{modelNote}</p>}
-              {claude && (
+              {claude && !draft.a2a && (
                 <label>Effort
                   <select className="field narrow" value={draft.model.effort} onChange={(e) => set({ model: { ...draft.model, effort: e.target.value } })}>
                     {EFFORTS.map((x) => <option key={x} value={x}>{x || "Default (not sent)"}</option>)}

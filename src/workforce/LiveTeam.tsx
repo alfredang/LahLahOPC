@@ -19,7 +19,7 @@ import { nameOf, reportProblem, useNow } from "./ui";
 const SLOT = 88, ROW = 134, HEAD = 26, MID = 33;
 const short = (s: string, n: number) => { const line = s.replace(/\s+/g, " ").trim(); return line.length > n ? `${line.slice(0, n - 1)}…` : line; };
 const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
-const STARTED: Partial<Record<Run["origin"], string>> = { schedule: "A schedule started it", webhook: "A webhook started it", card: "From the board" };
+const STARTED: Partial<Record<Run["origin"], string>> = { schedule: "A schedule started it", webhook: "A webhook started it", a2a: "Another A2A agent started it", card: "From the board" };
 
 /** The app's own tools in plain words. A connector's tool keeps its name. */
 const TOOL: Record<string, string> = { planner_list: "read the planner", planner_add: "added to the planner", board_list: "read the board", board_add: "added a card to the board", board_update: "updated a card", "Saved to memory": "saved a note to memory" };

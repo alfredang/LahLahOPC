@@ -7,9 +7,10 @@ import { LOOKING_BACK, allTasks, assignedTo, endOf, isPersonal, runTimes } from 
 import { isReview, isTidy, type Run, type RunStep } from "../../shared/workforce/types";
 import { thisComputer } from "../platform";
 import { Flow } from "./Flow";
+import { taskLine } from "../../shared/workforce/a2a";
 import { attempt, nameOf, reportProblem, useNow } from "./ui";
 
-const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", jobnow: "Run now", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", slack: "Slack", matrix: "Matrix", mattermost: "Mattermost", signal: "Signal", review: "Looking back", tidy: "Memory tidy", onboarding: "Onboarding" };
+const ORIGIN: Record<string, string> = { chat: "Chat", task: "Task", schedule: "Schedule", jobnow: "Run now", webhook: "Webhook", card: "Board card", delegate: "Hand-off", message: "Message", a2a: "Another A2A agent", telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord", slack: "Slack", matrix: "Matrix", mattermost: "Mattermost", signal: "Signal", review: "Looking back", tidy: "Memory tidy", onboarding: "Onboarding" };
 const STATUS = { running: "Running", succeeded: "Done", failed: "Failed" } as const;
 const stepIcon = (s: RunStep) => (s.kind === "handoff" ? <ArrowRightLeft size={13} /> : s.kind === "tool" ? <Wrench size={13} /> : <StickyNote size={13} />);
 
@@ -43,6 +44,7 @@ function Detail({ run, runs, now, name }: { run: Run; runs: Run[]; now: number; 
                 <span className="run-meta run-times">{runTimes(c, endOf(c, runs), now)}</span>
               </summary>
               <div className="run-body">
+                {taskLine(c) && <p className="run-meta" data-a2a-task>{taskLine(c)}</p>}
                 <Detail run={c} runs={runs} now={now} name={name} />
                 {c.error && <p className="run-error">{c.error}</p>}
                 {c.output && <div className="output" data-output>{c.output}</div>}
@@ -106,6 +108,7 @@ function RunView({ run, state, open, onShow }: { run: Run; state: WorkforceState
       {shown && (
         <div className="run-body">
           {isPersonal(run) ? <p className="run-task">{run.input}</p> : <Flow state={state} top={run} now={now} />}
+          {taskLine(run) && <p className="run-meta" data-a2a-task>{taskLine(run)}</p>}
           {run.error && <p className="run-error" role="alert">{run.error}</p>}
           {run.output && <div className="output" data-output>{run.output}</div>}
           <div className="buttons">

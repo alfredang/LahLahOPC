@@ -1,5 +1,6 @@
 // Agent onboarding (spec section 29), the first row of Agentic Workflows: what every agent reads before it works,
 // where each agent stands, and the onboarding runs.
+import { isOutside } from "../../shared/workforce/team";
 import { ArrowLeft, Check, GraduationCap } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { WorkforceState } from "../../shared/bridge";
@@ -45,7 +46,7 @@ export function Onboarding({ state, start = "workflow", onBack }: { state: Workf
   const [tab, setTab] = useState<"workflow" | "execution">(start);
   const [open, setOpen] = useState("");
   const [error, setError] = useState("");
-  const agents = team.members.filter((m) => m.kind === "agent");
+  const agents = team.members.filter((m) => m.kind === "agent" && !isOutside(m));
   const runs = onboardingRuns(state.runs);
   const time = useNow(runs.some((r) => r.status === "running"));
   const stateOf = (m: Member) => onboardingState(m, team, beingOnboarded(state.runs, m.id));

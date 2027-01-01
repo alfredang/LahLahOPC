@@ -386,7 +386,7 @@ describe("spec section 63: connectors in groups", () => {
       "Microsoft 365": "https://workiq.svc.cloud.microsoft/mcp", Jira: "https://mcp.atlassian.com/v2/mcp", ClickUp: "https://mcp.clickup.com/mcp",
       Asana: "https://mcp.asana.com/v2/mcp", Todoist: "https://ai.todoist.net/mcp", Confluence: "https://mcp.atlassian.com/v2/mcp", Box: "https://mcp.box.com", Dropbox: "https://mcp.dropbox.com/mcp",
       PandaDoc: "https://mcp.pandadoc.com/v1/mcp", Higgsfield: "https://mcp.higgsfield.ai/mcp", Shopify: "https://mcp.shopify.com", Plaid: "https://api.dashboard.plaid.com/mcp/",
-      "LahLah Voice": "https://alfredang.github.io/lahlahvoiceapp/", "LahLah Drama": "https://github.com/alfredang/LahLahDrama/releases/latest", "LahLah Video": "https://github.com/alfredang/LahLahVideo/releases/latest",
+      "LahLah Voice": "https://alfredang.github.io/LahLahVoice/", "LahLah Drama": "https://github.com/alfredang/LahLahDrama/releases/latest", "LahLah Video": "https://github.com/alfredang/LahLahVideo/releases/latest",
     });
     // Jira and Confluence are one connection: the address still finds a card, and Notion's is its own.
     expect([galleryItem("https://mcp.atlassian.com/v2/mcp")!.name, galleryItem("https://mcp.notion.com/mcp")!.name, galleryItem("")]).toEqual(["Jira", "Notion", undefined]);

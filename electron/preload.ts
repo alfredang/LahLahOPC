@@ -39,6 +39,7 @@ const workforce: WorkforceBridge = {
   edit: (op) => ipcRenderer.invoke("wf:edit", op),
   setDevice: (patch) => ipcRenderer.invoke("wf:device", patch),
   setSecret: (name, value) => ipcRenderer.invoke("wf:secret", name, value),
+  readAgentCard: (url) => ipcRenderer.invoke("wf:agent-card", url),
   loadModels: (provider) => ipcRenderer.invoke("wf:models", provider),
   checkSubscriptions: () => ipcRenderer.invoke("wf:subscriptions"),
   tidyNow: () => ipcRenderer.invoke("wf:tidy"),

@@ -137,7 +137,7 @@ export const teamEmptyHint = (crew: Crew) => `Ask the ${crew.name} team. ${crew.
 export const teamBoxHint = (crew: Crew) => `Ask the ${crew.name} team.`;
 /** On Windows LahLah Voice is started with its own keys, so the microphone says which. */
 export const SPEAK_WINDOWS = "Hold Alt+1 and speak with LahLah Voice, or press Windows + H for Windows voice typing. Your words are typed here.";
-export const VOICE_PAGE = "https://alfredang.github.io/lahlahvoiceapp/";
+export const VOICE_PAGE = "https://alfredang.github.io/LahLahVoice/";
 /** Where dictation stands on a Mac. "missing": LahLah Voice is not installed. "noAnswer": it did not react to the press. */
 export type VoiceState = "idle" | "starting" | "listening" | "working" | "noAnswer" | "missing";
 /** What is said under the box while the microphone is in use; empty when there is nothing to say. */

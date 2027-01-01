@@ -330,7 +330,7 @@ await until(async () => (await app.evaluate(({ nativeTheme }) => nativeTheme.the
 // 2b. Company: the business profile every agent reads
 check((await page.locator(".settings h2").allInnerTexts()).join("|") === "Appearance|Reminders" && (await page.locator(".settings").getByLabel("Mission").count()) === 0, "General has the theme and the reminders, and Settings does not hold the company");
 await settings("Agents");
-check((await page.locator(".settings h2").allInnerTexts()).map((t) => t.replace(/this (Mac|PC)/, "this computer")).join("|") === "Agents on this computer|Default tools and skills|Incoming webhooks", "Agents has what runs here, the defaults and the webhooks");
+check((await page.locator(".settings h2").allInnerTexts()).map((t) => t.replace(/this (Mac|PC)/, "this computer")).join("|") === "Agents on this computer|Default tools and skills|Incoming webhooks|A2A", "Agents has what runs here, the defaults, the webhooks and A2A");
 // Spec section 69: the company's default tools and skills.
 const defaultsBox = page.locator("[data-defaults]");
 check(/No defaults\. Each agent has only what is on its own list\./.test(await defaultsBox.innerText()) && (await page.locator("[data-resigned]").count()) === 0, "a company without defaults says so, and no agent has resigned");
@@ -1206,6 +1206,45 @@ if (lan) {
   const outside = await fetch(`http://${lan}:${freePort}/hooks/${hook.id}`, { method: "POST", signal: AbortSignal.timeout(3000) }).then((r) => r.status, () => "refused");
   check(outside === "refused", `the listener is not reachable on this machine's network address (${outside})`);
 }
+
+// 12b. A2A (spec section 76): off until it is switched on, a card without a token, a task with it, and an outside agent's card read in the editor
+const a2aBase = `http://127.0.0.1:${freePort}`, cardPath = "/.well-known/agent-card.json";
+await settings("Agents");
+const a2aBox = page.locator("[data-a2a]");
+check((await fetch(`${a2aBase}${cardPath}`)).status === 404 && readJson("device.json").a2aServer !== true, "no other agent reaches the company before the CEO switches A2A on");
+const modeBefore = team().mode;
+await page.evaluate(() => window.workforce.edit({ type: "settings", patch: { mode: "a2a" } }));
+await a2aBox.getByRole("switch", { name: "Let other A2A agents on this computer reach your A2A teams" }).click();
+const a2aToken = await a2aBox.getByLabel("Access token for A2A").inputValue();
+check(await until(() => readJson("device.json").a2aServer === true, 4000) && a2aToken.length === 48, "the switch makes an access token and shows it once");
+if (team().mode === "a2a") {
+  const rowNova = a2aBox.locator('[data-a2a-agent="Nova"]');
+  await rowNova.waitFor();
+  const novaUrl = `${a2aBase}/a2a/${member("Nova").id}`, novaCard = await (await fetch(`${novaUrl}${cardPath}`)).json();
+  check((await rowNova.innerText()).includes(`${novaUrl}${cardPath}`) && novaCard.name === "Nova" && novaCard.supportedInterfaces[0].url === novaUrl && novaCard.supportedInterfaces[0].protocolVersion === "1.0", "the page shows each card's address, and the card is there");
+  const rpc = (method, params, token = a2aToken) => fetch(novaUrl, { method: "POST", headers: { "Content-Type": "application/json", "A2A-Version": "1.0", Authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  check((await rpc("ListTasks", {}, "wrong")).status === 401, "a wrong access token is refused");
+  const sent = (await (await rpc("SendMessage", { message: { messageId: "e2e-1", role: "ROLE_USER", parts: [{ text: "Say hello" }] } })).json()).result?.task;
+  const a2aRun = readJson("runs.json").find((r) => r.a2a?.task === sent?.id);
+  check(sent?.status.state === "TASK_STATE_COMPLETED" && sent.artifacts[0].parts[0].text.length > 0 && a2aRun?.origin === "a2a" && a2aRun.memberId === member("Nova").id, "a task from another program runs the agent and comes back with its answer");
+  await shot("12b-settings-a2a.png");
+  await nav("Agent");
+  await page.locator('[data-member="Echo"] .body').click();
+  await dialog.waitFor();
+  await dialog.getByRole("tab", { name: "AI Model", exact: true }).click();
+  await dialog.getByLabel("Powered by").selectOption("a2a");
+  await dialog.getByLabel("Address of the outside agent").fill(novaUrl);
+  await dialog.getByRole("button", { name: "Read Its Card" }).click();
+  await dialog.locator('[data-agent-card="Nova"]').waitFor();
+  check((await dialog.getByRole("button", { name: "Load models" }).count()) === 0 || !(await dialog.getByRole("button", { name: "Load models" }).isVisible()), "an outside agent has an address and a token, and no model to choose");
+  await shot("12b-outside-agent.png");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  await settings("Agents");
+} else check(false, `the team could not be given the type A2A: ${team().mode}`);
+await a2aBox.getByRole("switch", { name: "Let other A2A agents on this computer reach your A2A teams" }).click();
+check(await until(async () => (await fetch(`${a2aBase}${cardPath}`)).status === 404, 4000), "switched off, the cards are gone while the webhooks still listen");
+await page.evaluate((mode) => window.workforce.edit({ type: "settings", patch: { mode } }), modeBefore);
 
 // 13. Export, then import: the confirmation names what is replaced
 await settings("Data");

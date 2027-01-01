@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.32.0] — 2027-01-01
+
+Teams of the type A2A speak the Agent2Agent protocol 1.0 (https://github.com/a2aproject/A2A), inside the team and past it (spec 76).
+
+### Added
+- **Agents of an A2A team keep a conversation.** An agent that gets a message sees what the two said before in this task.
+- **An agent can ask back.** It answers "Input required:" with its question, the sender answers, and the same task goes on.
+  The Execution page shows the A2A task and its state.
+- **Outside agents.** An agent made with other software joins your team by its Agent Card: on an agent's page, **AI Model ▸
+  Powered by ▸ Outside agent (A2A)**, with its address, an access token and **Read Its Card**. It gets the text of the
+  message and nothing else.
+- **Your agents for other A2A programs.** **Company Setting ▸ Agents ▸ A2A** lets programs on the same computer read the
+  cards of your A2A teams' agents and give them tasks, with an access token. It is off until you switch it on, and
+  nothing outside the computer can reach it.
+
+### Changed
+- The links to LahLah Voice go to its new address, https://alfredang.github.io/LahLahVoice/.
+
 ## [4.31.0] — 2027-01-01
 
 ### Added

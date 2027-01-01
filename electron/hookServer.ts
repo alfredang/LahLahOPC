@@ -1,20 +1,21 @@
-// The incoming-webhook listener (spec section 1): plain HTTP on 127.0.0.1 only, never another interface.
+// The listener for incoming webhooks (spec section 1) and for other A2A agents (section 76): plain HTTP on 127.0.0.1 only, never another interface.
 // It only parses the request; what a request means is decided by shared/workforce/webhooks.ts.
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import type { A2AReply, A2ARequest } from "../shared/workforce/a2a";
 import type { IncomingRequest } from "../shared/workforce/webhooks";
 
 const HOST = "127.0.0.1";
 const MAX_BODY = 1_000_000;
 
 export interface HookServer { port: number; address: string; close(): Promise<void> }
-export type HookHandler = (req: IncomingRequest) => { status: number; json?: unknown } | Promise<{ status: number; json?: unknown }>;
+export type HookHandler = (req: IncomingRequest & A2ARequest) => A2AReply | Promise<A2AReply>;
 
 export function startHookServer(port: number, handle: HookHandler): Promise<HookServer> {
   const server = http.createServer((req, res) => {
-    const end = (status: number, json?: unknown) => {
+    const end = (status: number, json?: unknown, more: Record<string, string> = {}) => {
       const body = json === undefined ? "" : JSON.stringify(json);
-      res.writeHead(status, { "Content-Length": Buffer.byteLength(body), ...(body ? { "Content-Type": "application/json" } : {}), "Cache-Control": "no-store", Connection: "close" });
+      res.writeHead(status, { "Content-Length": Buffer.byteLength(body), ...(body ? { "Content-Type": "application/json" } : {}), ...more, "Cache-Control": "no-store", Connection: "close" });
       res.end(body);
     };
     // A page in a browser can only reach this port under another host name (DNS rebinding): refuse those.
@@ -42,9 +43,11 @@ export function startHookServer(port: number, handle: HookHandler): Promise<Hook
           method: req.method ?? "",
           path: (req.url ?? "").split("?")[0],
           authorization: typeof req.headers.authorization === "string" ? req.headers.authorization : undefined,
+          host,
+          version: typeof req.headers["a2a-version"] === "string" ? req.headers["a2a-version"] : undefined,
           body: Buffer.concat(chunks).toString("utf8"),
         });
-        end(result.status, result.json);
+        end(result.status, result.json, result.headers);
       } catch {
         end(404);
       }

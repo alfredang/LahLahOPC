@@ -1,6 +1,6 @@
 // Teams (spec section 18): the whole company, one per department or branch of the org chart, and the ones a
 // person makes. Only a person's choices are stored; the members of the chart's own teams are worked out here.
-import { cleanName, coordinator, enabledAgent, withTeams, type Edit } from "./team";
+import { ableToLead, cleanName, coordinator, enabledAgent, withTeams, type Edit } from "./team";
 import { MODES, type Member, type Mode, type Team, type TeamRecord } from "./types";
 
 /** The id of the whole company. A run or a card for it has no `teamId`. */
@@ -46,7 +46,7 @@ function highest(team: Team, members: Member[]): Member | null {
 }
 function leadOf(team: Team, members: Member[], chosen?: string): Member | null {
   const agents = members.filter(enabledAgent);
-  return agents.find((m) => m.id === chosen) ?? highest(team, agents);
+  return agents.find((m) => m.id === chosen) ?? highest(team, ableToLead(agents));
 }
 /** Who gets a card of a team without an enabled agent. */
 export const firstPerson = (team: Team, crew: Crew) => highest(team, crew.members.filter((m) => m.kind === "human"));

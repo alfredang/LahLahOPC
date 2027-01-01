@@ -141,9 +141,9 @@ await page.locator('[data-member="Nova"] .body').click();
 await dialog.waitFor();
 await dialog.getByRole("tab", { name: "AI Model", exact: true }).click();
 const pick = dialog.getByLabel("Powered by");
-check((await pick.inputValue()) === "claude-code" && (await pick.locator("option").allInnerTexts()).join("|") === "API key|Claude subscription|OpenAI subscription"
+check((await pick.inputValue()) === "claude-code" && (await pick.locator("option").allInnerTexts()).join("|") === "API key|Claude subscription|OpenAI subscription|Outside agent (A2A)"
   && (await dialog.getByRole("button", { name: "Load models" }).count()) === 0 && /works through Claude Code on this (Mac|PC), on your claude subscription: no API key is needed/.test(await dialog.locator("[data-runs-on-note]").innerText()),
-  "the editor has Powered by, with the three choices, and says no API key is needed");
+  "the editor has Powered by, with its choices, and says no API key is needed");
 await pick.selectOption("codex");
 check((await dialog.locator('[aria-label="Model choices"] button[aria-pressed="true"]').innerText()) === "GPT-6.2 Sol" && /works through Codex/.test(await dialog.locator("[data-runs-on-note]").innerText()), "choosing the OpenAI subscription offers its own models");
 await shot("sub-3-editor.png");

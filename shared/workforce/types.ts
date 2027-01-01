@@ -58,7 +58,7 @@ export const DIARY_MAX = 2000;
 export const EFFORTS = ["", "low", "medium", "high", "xhigh", "max"] as const;
 export const MODES = ["hub", "kanban", "a2a"] as const;
 export const STATUSES = ["triage", "todo", "running", "blocked", "review", "done"] as const;
-export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "goal", "ontology-scan"] as const;
+export const ORIGINS = ["chat", "task", "schedule", "jobnow", "webhook", "card", "delegate", "message", "telegram", "whatsapp", "discord", "slack", "matrix", "mattermost", "signal", "review", "tidy", "onboarding", "goal", "ontology-scan", "a2a"] as const;
 /** A run the owner started in their own words (spec section 17). Only these can give an agent an instruction, a handbook entry or a skill. */
 /** The error of a task the CEO stopped. */
 export const STOPPED = "You stopped this task.";
@@ -241,6 +241,8 @@ export interface Member {
   accounts?: Record<string, string>;
   /** On this agent's allow list, and switched off. What is on is in `connectorIds`, `builtinTools` and `skillIds`. Left out when empty. */
   switchedOff?: SwitchedOff;
+  /** An agent that answers on another A2A server (spec section 76): the address of its card. Its token is on the device. Left out when empty. */
+  a2a?: { url: string };
   /** An agent's own rules for its memory. Without `months` the company's time holds. Left out when empty. */
   memoryRules?: MemoryRules;
 }
@@ -376,6 +378,20 @@ export interface RunStep {
 /** One step of a workflow as its agent reported it during a run (spec section 40). */
 export interface FlowState { title: string; state: "waiting" | "running" | "done" | "skipped" | "failed"; startedAt: string | null; endedAt: string | null; note: string }
 
+/** What a run keeps of the A2A message that started it (spec section 76). */
+export interface RunA2A {
+  /** The conversation: the id of the top-level run, or the contextId of a caller from outside. */
+  context: string;
+  /** The id of the first run of the A2A task. */
+  task: string;
+  message: string;
+  /** The member who wrote it. Left out when it came from outside the company. */
+  from?: string;
+  refs?: string[];
+  /** The ids an outside agent's own server gave. */
+  remote?: { task: string; context: string };
+}
+
 export interface Run {
   id: string;
   parentRunId: string | null;
@@ -412,6 +428,8 @@ export interface Run {
   mode?: Mode;
   /** It was given to this agent, not to a team. */
   direct?: boolean;
+  /** The A2A message that started it (spec section 76). Left out for every other run. */
+  a2a?: RunA2A;
   /** The task is in the log files. Only on a top-level run. */
   logged?: boolean;
 }
@@ -424,6 +442,8 @@ export interface DeviceSettings {
   runOnThisDevice: boolean;
   keepInBackground: boolean;
   incoming: { enabled: boolean; port: number };
+  /** Other A2A agents on this computer may reach the agents of the A2A teams (spec section 76). Same listener and port as the webhooks. */
+  a2aServer: boolean;
   /** When this PC first saw each schedule, so a new schedule does not fire for a time before it existed. */
   firstSeen: Record<string, string>;
   /** The model a new AI agent starts with on this PC (spec section 12). Null until the admin picks one. */
@@ -473,6 +493,7 @@ export const defaultDevice = (): DeviceSettings => ({
   runOnThisDevice: true,
   keepInBackground: true,
   incoming: { enabled: false, port: 8765 },
+  a2aServer: false,
   firstSeen: {},
   defaultModel: null,
   defaultRunner: "api",

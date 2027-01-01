@@ -52,7 +52,8 @@ export function subscriptionModel(kind: SubscriptionKind, model: { provider: str
 }
 
 /** What a card or a row says the agent runs on: "Claude · Claude Haiku 5.5", "Claude subscription · Claude Haiku 5.5", "OpenAI subscription". */
-export function runsOn(m: { runner?: string; model: { provider: string; model: string } }): string {
+export function runsOn(m: { runner?: string; model: { provider: string; model: string }; a2a?: { url: string } }): string {
+  if (m.a2a?.url) return "Outside agent (A2A)";
   const sub = subscriptionOf(m.runner);
   if (sub) {
     const id = subscriptionModel(sub.kind, m.model);

@@ -105,7 +105,7 @@ export const galleryItem = (url: string) => GALLERY.find((g) => g.url === url);
 /** A LahLah app the owner downloads (spec section 63). It is no connector: the card opens its download page. */
 export interface AppCard { id: string; name: string; about: string; connect: "app"; url: ""; download: string }
 export const LAHLAH_APPS: AppCard[] = [
-  { id: "lahlah-voice", name: "LahLah Voice", about: "Speak instead of typing: your words are typed into the chat.", connect: "app", url: "", download: "https://alfredang.github.io/lahlahvoiceapp/" },
+  { id: "lahlah-voice", name: "LahLah Voice", about: "Speak instead of typing: your words are typed into the chat.", connect: "app", url: "", download: "https://alfredang.github.io/LahLahVoice/" },
   { id: "lahlah-drama", name: "LahLah Drama", about: "Makes short drama videos on this computer.", connect: "app", url: "", download: "https://github.com/alfredang/LahLahDrama/releases/latest" },
   { id: "lahlah-video", name: "LahLah Video", about: "Makes and edits videos on this computer.", connect: "app", url: "", download: "https://github.com/alfredang/LahLahVideo/releases/latest" },
 ];

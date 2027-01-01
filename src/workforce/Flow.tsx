@@ -9,7 +9,7 @@ import { nameOf } from "./ui";
 
 const LANE = 104;
 const short = (s: string, n: number) => { const line = s.replace(/\s+/g, " ").trim(); return line.length > n ? `${line.slice(0, n - 1)}…` : line; };
-const STARTED: Partial<Record<Run["origin"], string>> = { schedule: "Schedule", webhook: "Webhook", card: "Board card" };
+const STARTED: Partial<Record<Run["origin"], string>> = { schedule: "Schedule", webhook: "Webhook", a2a: "Another A2A agent", card: "Board card" };
 
 export function Flow({ state, top, now, open, onPick }: { state: WorkforceState; top: Run; now: number; open?: string; onPick?(id: string): void }) {
   const { team, runs } = state;

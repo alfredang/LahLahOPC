@@ -1,5 +1,6 @@
 // Everything the window can ask the main process to do (electron/preload.ts exposes exactly this).
 // The window never receives a secret: it only learns which secrets are set.
+import type { OutsideCard } from "./workforce/a2a";
 import type { VoiceState } from "./workforce/assistant";
 import type { Attached } from "./workforce/files";
 import type { UpdateState } from "./appUpdate";
@@ -91,7 +92,7 @@ export type ConnectorTest = { tools: string[] } | { signIn: string };
 /** What a program that signs in by itself answered (spec section 54): who is signed in, or the link to open and the code to type there. */
 export type ProgramSignInAnswer = { who: string } | { link: string; code: string; text: string };
 
-export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn" | "subscriptionFullAccess" | "autoUpdate">>;
+export type DevicePatch = Partial<Pick<DeviceSettings, "baseUrls" | "consent" | "runOnThisDevice" | "keepInBackground" | "incoming" | "defaultModel" | "defaultRunner" | "agentsLearn" | "subscriptionFullAccess" | "a2aServer" | "autoUpdate">>;
 export interface ImportPreview { token: string; file: string; incoming: { members: number; cards: number }; replaces: { members: number; cards: number } }
 
 /** What to do is `text`, or an open to-do. No team is the whole company; a structure or member is for this task only. */
@@ -110,6 +111,8 @@ export interface WorkforceBridge {
   /** Stores a secret (or removes it when the value is empty). It cannot be read back. */
   setSecret(name: string, value: string): Promise<Result>;
   loadModels(provider: ProviderId): Promise<Result<string[]>>;
+  /** Reads the Agent Card at the address of an agent on another A2A server (spec section 76). */
+  readAgentCard(url: string): Promise<Result<OutsideCard>>;
   /** Asks the Claude Code and Codex programs again whether they are there and signed in. */
   checkSubscriptions(): Promise<Result<SubscriptionStates>>;
   /** Tidies every memory with 8 entries or more that may go, now (spec section 67). It settles when the tidy has started. */

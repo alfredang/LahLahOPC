@@ -1,6 +1,7 @@
 // The workforce in the main process: it owns the engine, the Kanban dispatcher, the schedule clock and
 // the incoming-webhook listener, and it is the only code that touches secrets or the network.
 // No Electron import here: main.ts passes in the store, a fetch function and a way to tell the window.
+import { A2AError, NOT_ONBOARDED, answerA2A, fetchCard, type A2AReply, type A2ARequest, type OutsideCard } from "../shared/workforce/a2a";
 import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/onboarding";
 import { cleanTitle, fileOfPage } from "../shared/workforce/ontology";
 import {
@@ -29,14 +30,14 @@ import { isProgram, parseCommand, parseEnv } from "../shared/workforce/program";
 import { outsideProject, projectTakesMember, projectTakesTeam } from "../shared/workforce/project";
 import { ProviderError, missingKey, providerInfo } from "../shared/workforce/providers";
 import { isDue } from "../shared/workforce/schedule";
-import { TeamFileError, allowedUrl, ceoOf, clearedTeam, memoryOf, newCard, newId, newSchedule, projectById, withMemory } from "../shared/workforce/team";
+import { TeamFileError, allowedUrl, ceoOf, clearedTeam, isOutside, memoryOf, newCard, newId, newSchedule, projectById, withMemory } from "../shared/workforce/team";
 import { TEAM_MARK, chatMode } from "../shared/workforce/assistant";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
 import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type Member, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { reportRules, tellingOf } from "../shared/workforce/telling";
 import { jobsNow, toldBefore } from "../shared/workforce/update";
-import { incoming } from "../shared/workforce/webhooks";
+import { incoming, sameSecret } from "../shared/workforce/webhooks";
 import { Channels } from "./channels";
 import path from "node:path";
 import type { ChatFiles } from "./chatFiles";
@@ -53,7 +54,7 @@ export const ASK_TIMEOUT = 10 * 60_000;
 const SCHEDULE_CHECK_MS = 20_000;
 /** How often entries of the memory whose time has ended are looked for (spec section 56). */
 const MEMORY_CHECK_MS = 3_600_000;
-const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|minimax|openrouter)|(connector|webhook|env):[0-9A-Za-z-]{1,64}|client:google)$/;
+const SECRET_NAME = /^(provider:(anthropic|openai|deepseek|glm|kimi|minimax|openrouter)|(connector|webhook|env|a2a):[0-9A-Za-z-]{1,64}|client:google)$/;
 /** The key or the settings of an agent's own account for a connector (spec section 54): the connector's id, then the agent's. */
 const OWN_SECRET = /^(connector|env):([0-9A-Za-z-]{1,64}):([0-9A-Za-z-]{1,64})$/;
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -140,6 +141,7 @@ export class WorkforceHost {
       onBoard: (cardId) => store.device.boardCards.includes(cardId),
       keepOnBoard: (cardId) => this.saveDevice({ boardCards: [...store.device.boardCards, cardId] }),
       webhookSecret: (id) => store.getSecret(secretName.webhook(id)),
+      outsideToken: (id) => store.getSecret(secretName.a2a(id)) ?? "",
       consent: () => store.device.consent,
       diary: (id) => store.diary(id),
       addDiary: (id, entry) => store.addDiary(id, entry),
@@ -510,9 +512,12 @@ export class WorkforceHost {
     this.hooks = null;
     const port = store.device.incoming.port;
     this.listener = { running: false, port, error: null };
-    if (store.device.incoming.enabled) {
+    if (store.device.incoming.enabled || store.device.a2aServer) {
       try {
         this.hooks = await startHookServer(port, (req) => {
+          // The webhooks and the A2A agents share the listener, and each answers only when its own switch is on.
+          if (!req.path.startsWith("/hooks/")) return store.device.a2aServer ? this.answerAgents(req) : { status: 404 };
+          if (!store.device.incoming.enabled) return { status: 404 };
           const result = incoming(req, store.team, (id) => store.getSecret(secretName.webhook(id)));
           if (result.status !== 202) return { status: 404 };
           const { runId } = this.engine.start(result.member.id, result.input, "webhook");
@@ -525,6 +530,30 @@ export class WorkforceHost {
       }
     }
     this.deps.send({ listener: this.listener });
+  }
+
+  /** Another A2A agent on this computer reaches an agent of an A2A team (spec section 76). */
+  private answerAgents(req: A2ARequest): Promise<A2AReply> {
+    const { store } = this.deps;
+    return answerA2A(req, {
+      team: () => store.team, runs: () => store.runs, now: () => new Date(), same: sameSecret,
+      token: () => store.getSecret(secretName.a2a("server")) ?? "", base: () => `http://127.0.0.1:${this.hooks?.port ?? store.device.incoming.port}`,
+      start: ({ member, crew, input, a2a, runId }) => {
+        const stop = new AbortController();
+        this.stops.set(runId, stop);
+        return this.engine.start(member.id, input, "a2a", { ...teamField(crew), mode: "a2a", a2a, runId, signal: stop.signal }).done.finally(() => this.stops.delete(runId));
+      },
+      stop: (runId) => this.stops.get(runId)?.abort(),
+    });
+  }
+
+  /** Reads the card of an agent on another A2A server, for its page. Nothing is saved. */
+  async readAgentCard(url: unknown): Promise<Result<OutsideCard>> {
+    try {
+      return ok(await fetchCard(typeof url === "string" ? url : "", this.deps.fetch));
+    } catch (e) {
+      return fail(e instanceof A2AError ? e.message : "The card could not be read.");
+    }
   }
 
   // ---- what the window can ask for ----
@@ -591,12 +620,16 @@ export class WorkforceHost {
       if (!Number.isInteger(port) || port < 1024 || port > 65535) return fail("The port must be a number from 1024 to 65535.");
       next.incoming = { enabled: patch.incoming?.enabled === true, port };
     }
+    if (patch.a2aServer !== undefined) {
+      if (patch.a2aServer === true && !store.getSecret(secretName.a2a("server"))) return fail("Make an access token first.");
+      next.a2aServer = patch.a2aServer === true;
+    }
     try {
       store.setDevice(next);
     } catch {
       return fail("The setting could not be saved. Check that the disk is not full.");
     }
-    if (next.incoming) await this.restartListener();
+    if (next.incoming || next.a2aServer !== undefined) await this.restartListener();
     this.deps.send({ device: store.device });
     if (next.consent || next.runOnThisDevice) this.dispatch();
     return done;
@@ -1033,6 +1066,7 @@ export class WorkforceHost {
     const { team } = this.deps.store;
     const member = team.members.find((m) => m.id === memberId && m.kind === "agent");
     if (!member) return fail("That agent no longer exists.");
+    if (isOutside(member)) return fail(NOT_ONBOARDED(member.name));
     if (!member.enabled) return fail(stoppedAgent(member.name));
     if (this.deps.store.runs.some((r) => r.origin === ONBOARDING && r.memberId === member.id && r.status === "running")) return fail(`${member.name} is being onboarded now.`);
     return ok(this.engine.start(member.id, onboardingInput(team), ONBOARDING, { direct: true }).runId);

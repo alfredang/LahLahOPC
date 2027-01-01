@@ -21,9 +21,10 @@ import { OUTPUT_TOOLS, about, checkName, outputTools, readDeck, readFilm, readPa
 import { ALREADY, CHAT_ADDED, CHAT_NO_ANSWER, CHAT_SAID_NO, CHAT_WHICH, FILES_HINT, INSTALLED, SKILL_INSTALL, SOURCE_HELP, ShopProblem, readSkillSource, sourceLabel, whichSkill, type FoundSkills, type SkillSource } from "./skillsShop";
 import { EVERYONE, crewById, reachable, teamField, type Crew } from "./teams";
 import { ProviderError, missingKey, providerInfo, scrub, type ToolAnswer, type ToolCall, type ToolDef } from "./providers";
-import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isStatus, allLearnedSkills, memberName, newCard, newSkill, patchCard, projectField } from "./team";
+import { INSTRUCTIONS_FULL, addCard, addMemory, allowedUrl, ceoName, ceoOf, cleanName, cleanNote, commentCard, dropMemory, findCard, findMember, findMemory, isOutside, isStatus, allLearnedSkills, memberName, newCard, newSkill, outsideUrl, patchCard, projectField } from "./team";
+import { A2AError, NOT_ONBOARDED, OUTSIDE_ANSWER, askOutside, askedBack, conversation, inputRequired, messagePrompt, nextMessage } from "./a2a";
 import { ONBOARDING, confirmation, confirmed, stoppedAgent } from "./onboarding";
-import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, TIDY, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunStep, type Skill, type Team } from "./types";
+import { LEARNED_MAX, LEARNED_TEXT_MAX, LEVELS, OWNER_ORIGINS, REVIEW, STOPPED, TIDY, cut, id8, iso, type Ask, type Card, type Connector, type DiaryEntry, type Member, type MemoryNote, type Mode, type Origin, type ProviderId, type Run, type RunA2A, type RunStep, type Skill, type Team } from "./types";
 import { ACCOUNT_LABEL, accountPrompt, doorFor, isAccount, readsOnly, type AccountConnector, type Accounts } from "./accounts";
 import { NEEDS_SIGN_IN, accountOf, askLabel, connectionKey, signInTools } from "./agentAccounts";
 import { subscriptionModel, subscriptionOf, type SubscriptionKind } from "./subscriptions";
@@ -103,6 +104,8 @@ export interface EngineHost {
   subscription?(job: SubscriptionJob): Promise<string>;
   /** The skills in a public GitHub repository (spec section 59). It throws a ShopProblem with the words to say. A host without it has no skill_install. */
   findSkills?(source: SkillSource): Promise<FoundSkills>;
+  /** The access token of an agent on another A2A server (spec section 76). Kept on the device, never in the team. */
+  outsideToken?(memberId: string): string;
   /** Opens an https page in the CEO's browser (spec section 58). Without it there is no page_open. */
   openLink?(url: string): Promise<void>;
   /** What the owner's Claude and ChatGPT accounts have connected (spec section 52). Without it no agent uses an account's connector. */
@@ -165,6 +168,8 @@ interface Tree extends Work {
   reviewing?: boolean;
   /** The daily tidy of a memory (spec section 67): no tools, no diary, no look back. */
   tidying?: boolean;
+  /** The A2A messages between members so far (spec section 76), newest first. */
+  talk: Run[];
   /** Finished runs worth looking back at, once the owner has the answer. */
   reviews: { run: Run; fromOwner: boolean }[];
 }
@@ -172,7 +177,7 @@ interface Tree extends Work {
  * What a task is for: its team (none: the whole company), a structure picked for it alone, and its to-do.
  * `direct` is a task given to one agent and not a team; with `alone` it can hand nothing to anyone.
  */
-export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal; /** What the CEO attached to the chat (spec section 57). Nothing in it: the agent says how to attach. */ files?: FileSpace; /** The device setting that lets an agent on a subscription use the shell itself. */ shell?: boolean; /** A scan for the Company Ontology that the CEO authorised (spec section 74). The run then has only tools that read. Only `Engine.scan` sets it. */ scan?: ScanSession }
+export interface Work { teamId?: string; mode?: Mode; itemId?: string; /** The project it is for; the runs it starts keep it. */ projectId?: string; /** The id of the scheduled job it belongs to, and the name the job has now. */ job?: string; jobName?: string; /** The id of the company goal whose loop starts it, and the goal's name now. */ goal?: string; goalName?: string; direct?: boolean; alone?: boolean; /** What the app adds to the prompt of the first agent, such as how a job reports (spec section 39). It is not part of the task. */ rules?: string; /** Ends the task, with everything under it. */ signal?: AbortSignal; /** What the CEO attached to the chat (spec section 57). Nothing in it: the agent says how to attach. */ files?: FileSpace; /** The device setting that lets an agent on a subscription use the shell itself. */ shell?: boolean; /** A scan for the Company Ontology that the CEO authorised (spec section 74). The run then has only tools that read. Only `Engine.scan` sets it. */ scan?: ScanSession; /** The A2A message from outside that starts it, and the id its run gets (spec section 76). */ a2a?: RunA2A; runId?: string }
 
 /** What the app gives to start one authorised scan. */
 export interface ScanStart {
@@ -272,7 +277,7 @@ export class Engine {
     work = rest;
     const run = this.open(memberId, input, origin, null, work);
     const fromOwner = OWNER_ORIGINS.includes(origin);
-    const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner, mayLearn: fromOwner, request: fromOwner ? asked(input) : "", reviews: [] };
+    const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner, mayLearn: fromOwner, request: fromOwner ? asked(input) : "", talk: [], reviews: [] };
     const done = this.execute(run, 0, tree).then(() => this.announce(run)).catch(() => {}).then(() => {
       this.host.finished?.(run);
       // Looking back comes after the owner has the answer, one agent at a time.
@@ -282,12 +287,12 @@ export class Engine {
     return { runId: run.id, done };
   }
 
-  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, goal, goalName, direct, mode, alone, scan }: Work): Run {
+  private open(memberId: string, input: string, origin: Origin, parentRunId: string | null, { teamId, itemId, projectId, job, jobName, goal, goalName, direct, mode, alone, scan, a2a, runId }: Work): Run {
     // The run of a scan is no workflow: the app itself does it, with fixed instructions.
     const worker = job && parentRunId === null && !scan ? this.host.team().members.find((m) => m.id === memberId) : undefined;
     const run: Run = {
-      id: crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
-      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(worker ? { flow: flowStart(input, worker.name) } : {}), ...(goal && parentRunId === null ? { goal, ...(goalName ? { goalName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}),
+      id: runId ?? crypto.randomUUID(), parentRunId, memberId, origin, input, output: "", status: "running", error: "", steps: [], startedAt: iso(this.host.now()), endedAt: null,
+      ...(itemId ? { itemId } : {}), ...(teamId ? { teamId } : {}), ...projectField(this.host.team(), projectId), ...(job ? { job, ...(jobName ? { jobName } : {}) } : {}), ...(worker ? { flow: flowStart(input, worker.name) } : {}), ...(goal && parentRunId === null ? { goal, ...(goalName ? { goalName } : {}) } : {}), ...(direct ? { direct } : {}), ...(mode && !alone && parentRunId === null ? { mode } : {}), ...(a2a ? { a2a } : {}),
     };
     this.host.addRun(run);
     return run;
@@ -298,6 +303,33 @@ export class Engine {
     const crew = crewById(this.host.team(), tree.teamId);
     if (tree.alone) return { crew: { ...crew, members: crew.members.filter((m) => m.id === tree.memberId) }, mode: "hub" };
     return { crew, mode: tree.mode ?? crew.mode };
+  }
+
+  /** What the receiver of an A2A message is told: what was said before, and how to ask back (spec section 76). */
+  private aboutMessage(run: Run, team: Team, tree: Tree): string {
+    if (!run.a2a) return "";
+    const { context, from } = run.a2a;
+    const before = conversation(from ? tree.talk : this.host.allRuns?.() ?? [], context, from, run.memberId).filter((r) => r.id !== run.id);
+    return `\n\n${messagePrompt(before, from ? memberName(team, from) : null)}`;
+  }
+
+  /** The run of an agent on another A2A server: the text of the message goes out, and nothing else. */
+  private async askOutside(run: Run, member: Member, tree: Tree, stopped: Promise<never>): Promise<void> {
+    if (run.origin === ONBOARDING) throw new RunFailure(NOT_ONBOARDED(member.name));
+    if (tree.reviewing || tree.scan) throw new RunFailure(`${member.name} is an outside agent and cannot do this.`);
+    const last = run.a2a ? conversation(tree.talk, run.a2a.context, run.a2a.from, member.id).filter((r) => r.id !== run.id).at(-1) : undefined;
+    const old = last?.a2a?.remote, goesOn = !!old?.task && run.a2a!.task === last!.a2a!.task;
+    try {
+      const answer = await Promise.race([askOutside({
+        name: member.name, url: outsideUrl(member), token: this.host.outsideToken?.(member.id) ?? "", text: run.input, fetch: this.host.fetch, signal: tree.signal,
+        ...(old ? { remote: { ...(old.context ? { context: old.context } : {}), ...(goesOn ? { task: old.task } : {}) } } : {}),
+      }), stopped]);
+      if (run.a2a && answer.remote) run.a2a = { ...run.a2a, remote: answer.remote };
+      run.output = answer.text;
+      run.status = "succeeded";
+    } catch (e) {
+      throw e instanceof A2AError ? new RunFailure(e.message) : e;
+    }
   }
 
   private step(run: Run, kind: RunStep["kind"], title: string, detail: string) {
@@ -324,6 +356,7 @@ export class Engine {
       if (run.origin === SCAN_ORIGIN && !scan) throw new RunFailure(SCAN.notFromHere);
       // The job Ontology scan is run by the app itself: its text never goes to an agent with its usual tools.
       if (run.job === SCAN_JOB_ID && !scan) throw new RunFailure(SCAN.notFromHere);
+      if (isOutside(member)) return await this.askOutside(run, member, tree, stopped);
       // On a subscription the program on this computer makes the model calls: no provider, key or model is needed.
       let subscription = this.host.subscription ? subscriptionOf(member.runner) : null;
       // Codex brings tools of its own and cannot be held to the list: its scan goes to the model API, or not at all.
@@ -346,7 +379,7 @@ export class Engine {
       const tools = scan ? await this.scanTools(run, team, scan) : await this.tools(run, member, team, depth, tree, uses);
       const reports = tools.has(STEP_TOOL);
       if (signal?.aborted) throw new RunFailure(STOPPED);
-      const system = scan ? scanSystemPrompt(team.company.name, scan.sources, team.ontology ?? [], scan.emailNames) : systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
+      const system = scan ? scanSystemPrompt(team.company.name, scan.sources, team.ontology ?? [], scan.emailNames) : systemPrompt(team, member, this.host.now(), this.work(tree), { request: depth > 0 ? tree.request : "", diary: this.host.diary?.(member.id) ?? [], projectId: tree.projectId, install: this.mayInstall(depth, tree) }) + (depth === 0 && tree.rules ? `\n\n${tree.rules}` : "") + this.aboutMessage(run, team, tree) + (reports ? `\n\n${stepPrompt(run.flow!)}` : "") + this.aboutFiles(tree, depth, !!subscription && !!tree.shell);
       if (subscription) {
         let made = 0;
         const model = subscriptionModel(subscription.kind, member.model);
@@ -476,7 +509,7 @@ export class Engine {
     };
     const work: Work = { scan: session, alone: true, direct: true, signal: o.signal, ...(o.job ? { job: o.job.id, jobName: o.job.name } : {}) };
     const run = this.open(memberId, scanInput(known.flatMap((r) => r.proposals ?? [])), o.job ? o.origin ?? "schedule" : SCAN_ORIGIN, null, work);
-    const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", reviews: [] };
+    const tree: Tree = { ...work, top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", talk: [], reviews: [] };
     const done = this.execute(run, 0, tree).catch(() => {}).then(() => {
       record = {
         ...record, endedAt: iso(now()), runId: run.id, emailsRead: session.emails.length, filesRead: session.filesRead.length, searches: session.searches,
@@ -571,7 +604,7 @@ export class Engine {
    */
   private keep(run: Run, depth: number, tree: Tree, toolCalls: number) {
     const member = this.host.team().members.find((m) => m.id === run.memberId);
-    if (member?.kind !== "agent") return;
+    if (member?.kind !== "agent" || isOutside(member)) return;
     const fromOwner = depth === 0 && tree.fromOwner;
     if (run.status !== "succeeded") {
       // What went wrong is worth a look back too (spec section 67). It is no finished task: nothing for the diary, and it does not count.
@@ -618,7 +651,7 @@ export class Engine {
     const where = { teamId: of.teamId, projectId: of.projectId };
     const levels = fromOwner ? levelsFor(team, member, crewById(team, of.teamId), of.projectId) : [];
     const run = this.open(member.id, reviewText(of, fromOwner, ceoName(team), { team: levels.some((l) => l.level === "team"), project: levels.some((l) => l.level === "project") }), REVIEW, of.id, {});
-    await this.execute(run, 0, { ...where, memberId: member.id, children: 0, mcp: new Map(), fromOwner, mayLearn: true, request: "", reviewing: true, reviews: [] });
+    await this.execute(run, 0, { ...where, memberId: member.id, children: 0, mcp: new Map(), fromOwner, mayLearn: true, request: "", reviewing: true, talk: [], reviews: [] });
   }
 
   /**
@@ -627,7 +660,7 @@ export class Engine {
    */
   async tidy(memberId: string, input: string): Promise<Run> {
     const run = this.open(memberId, input, TIDY, null, {});
-    await this.execute(run, 0, { top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", reviewing: true, tidying: true, reviews: [] });
+    await this.execute(run, 0, { top: run, memberId, children: 0, mcp: new Map(), fromOwner: false, mayLearn: false, request: "", reviewing: true, tidying: true, talk: [], reviews: [] });
     return run;
   }
 
@@ -1080,8 +1113,18 @@ export class Engine {
     if (tree.children >= MAX_CHILD_RUNS) return ok(TOO_MANY_RUNS);
     tree.children++;
     const child = this.open(target.id, task, kind === "delegate" ? "delegate" : "message", run.id, { teamId: run.teamId, projectId: run.projectId });
+    if (kind === "message") {
+      const context = tree.top?.a2a?.context ?? tree.top?.id ?? run.id;
+      child.a2a = nextMessage(conversation(tree.talk, context, member.id, target.id), context, member.id, child.id);
+      tree.talk.unshift(child);
+      this.host.updateRun(child);
+    }
     await this.execute(child, depth + 1, tree);
-    return child.status === "succeeded" ? ok(child.output || "(no answer)", title) : err(`${target.name} could not finish: ${child.error}`, title);
+    if (child.status === "succeeded") {
+      const question = kind === "message" ? inputRequired(child.output) : null;
+      return ok(`${isOutside(target) ? `${OUTSIDE_ANSWER}\n\n` : ""}${question ? askedBack(target.name, question) : child.output || "(no answer)"}`, title);
+    }
+    return err(`${target.name} could not finish: ${child.error}`, title);
   }
 
   /** The cards a task may see and change: its team's, or all of them when it is for the whole company. */

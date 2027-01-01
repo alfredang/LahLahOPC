@@ -42,6 +42,8 @@ export const secretName = {
   /** Keys and settings of a connector that is a program. */
   env: (id: string) => `env:${id}`,
   webhook: (id: string) => `webhook:${id}`,
+  /** The access token of an agent on another A2A server, by member id, or `server`: the one other programs need here (spec section 76). */
+  a2a: (id: string) => `a2a:${id}`,
   /** The tokens of an agent's bot in a chat app, as JSON. */
   channel: (key: string) => `channel:${key}`,
 };
@@ -146,6 +148,7 @@ export class WorkforceStore {
         runOnThisDevice: d.runOnThisDevice !== false,
         keepInBackground: d.keepInBackground !== false,
         incoming: { enabled: d.incoming?.enabled === true, port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : base.incoming.port },
+        a2aServer: d.a2aServer === true,
         firstSeen: d.firstSeen && typeof d.firstSeen === "object" ? (d.firstSeen as Record<string, string>) : {},
         defaultModel: readDefaultModel(d.defaultModel),
         defaultRunner: runnerOf(d.defaultRunner),
@@ -492,6 +495,7 @@ export class WorkforceStore {
       ...this.team.connectors.filter((c) => isProgram(c.url)).map((c) => secretName.env(c.id)),
       ...Object.keys(this.device.channels).map(secretName.channel),
       ...this.team.members.flatMap((m) => m.webhooks.map((w) => secretName.webhook(w.id))),
+      secretName.a2a("server"), ...this.team.members.map((m) => secretName.a2a(m.id)),
     ]);
     let changed = false;
     for (const name of [...this.secrets.keys()]) {

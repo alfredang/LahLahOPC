@@ -1,4 +1,5 @@
 // Agent onboarding (spec section 29): an agent reads the company before it works, and says so.
+import { isOutside } from "./team";
 import { instructionsOf, notesOf, ceoName, ceoOf } from "./team";
 import { cut, type Member, type Run, type Team } from "./types";
 
@@ -82,7 +83,7 @@ export function onboardedLine(team: Team): string {
 }
 /** The active agents, and how many of them are onboarded. */
 export function onboardingCount(team: Team): { confirmed: number; active: number } {
-  const active = team.members.filter((m) => m.kind === "agent" && m.enabled);
+  const active = team.members.filter((m) => m.kind === "agent" && m.enabled && !isOutside(m));
   return { confirmed: active.filter((m) => onboardingState(m, team) === "confirmed").length, active: active.length };
 }
 /** The member with its confirmation, as the file keeps it. */
