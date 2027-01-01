@@ -1,7 +1,7 @@
-import { Archive, CalendarDays, CalendarHeart, ChevronRight, Network, Search, Settings as Gear, Sun, X } from "lucide-react";
+import { Archive, CalendarDays, CalendarHeart, ChevronRight, Network, Search, Settings as Gear, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { parseEntry } from "../shared/parser";
-import { TASK_SHOWS, addDays, isOverdue, itemsFor, searchItems, startOfDay, tasksFor, type TaskShow, type View } from "../shared/planner";
+import { DIARY, TASK_SHOWS, diaryHeading, diaryTab, diaryToday, diaryUpcoming, itemsFor, searchItems, startOfDay, tasksFor, toFollowToday, type DiaryRules, type TaskShow, type View } from "../shared/planner";
 import type { Item, Kind, PlannerData } from "../shared/types";
 import { Calendar } from "./Calendar";
 import { Editor } from "./Editor";
@@ -10,14 +10,14 @@ import { SettingsView, useUpdate } from "./SettingsView";
 import { ThemeButton } from "./ThemeButton";
 import { when } from "./format";
 import { AREA_VIEWS, CEO_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFLOW_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
-import { groupsOf } from "../shared/workforce/team";
+import { ceoName, groupsOf } from "../shared/workforce/team";
 import { optionInUse, optionState } from "../shared/workforce/aiChoice";
 import { versionLabel } from "./platform";
 import { CompanySwitch } from "./workforce/Companies";
 import { GiveToTeam } from "./workforce/GiveToTeam";
 import { TaskMarks, TaskPage } from "./workforce/TaskPage";
 import { TaskExecutions } from "./workforce/TaskExecutions";
-import { taskFacts, taskRuns } from "../shared/workforce/given";
+import { NOT_ASSIGNED, taskFacts, taskRuns } from "../shared/workforce/given";
 import { AssistantButton, AssistantPanel, AssistantStrip, useAssistantOpen } from "./workforce/Assistant";
 import { BuildTeam, TASKS_VIEWS, ViewSwitch, type TasksView } from "./workforce/Tasks";
 import { useWorkforce } from "./workforce/ui";
@@ -26,15 +26,12 @@ import { jobsNow, unopenedToday, updateEntries } from "../shared/workforce/updat
 import { goalsWaiting } from "../shared/workforce/goalLoop";
 
 const views = [
-  { type: "appointments", title: "Appointments", icon: CalendarHeart },
-  { type: "today", title: "Today", icon: Sun },
-  { type: "calendar", title: "Calendar", icon: CalendarDays },
+  { type: "appointments", title: DIARY.appointments, icon: CalendarHeart },
+  { type: "calendar", title: DIARY.calendar, icon: CalendarDays },
   { type: "archive", title: "Archive", icon: Archive },
 ] as const;
 
 const empty: Record<string, string> = {
-  today: "No appointments today. Type below to add one.",
-  appointments: "No appointments yet. Try “Lunch with Sam tomorrow at 1pm”.",
   all: "No tasks. Try “Prepare the launch poster by Friday”.",
   pinned: "No pinned tasks. Pin one to keep it here.",
   due: "No task is due today.",
@@ -46,6 +43,8 @@ export function App() {
   const [data, setData] = useState<PlannerData | null>(null);
   const update = useUpdate();
   const [view, setView] = useState<View>({ type: "today" });
+  // CEO Appointments opens on Today every time it is opened (spec section 72).
+  const [diaryTabOpen, setDiaryTab] = useState<"today" | "upcoming">("today");
   // The Company or Workforce screen in front, or null while a planner view is.
   const [area, setArea] = useState<WorkforceView | null>("tasks");
   // Tasks: the view last picked (kept on this computer), a task to open it on, which tasks to list, and the one whose executions show.
@@ -183,23 +182,28 @@ export function App() {
 
   const go = (v: View) => {
     setView(v);
+    setDiaryTab("today");
     setArea(null);
     setQuery("");
   };
   const openGroup = area === "human" || area === "agent" ? groupsOf(workforce.team, area).find((g) => g.id === group) : undefined;
-  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Company Setting" : views.find((v) => v.type === view.type)?.title ?? "";
+  const title = area ? openGroup?.name ?? AREA_VIEWS.find((v) => v.id === area)!.title : query ? "Search" : view.type === "settings" ? "Company Setting" : views.find((v) => v.type === (view.type === "today" ? "appointments" : view.type))?.title ?? "";
   const todos = tasksFor("all", data.items, now);
   const projects = (workforce.team.projects ?? []).filter((p) => !p.archived);
   const projectName = (i: Item) => (i.kind === "task" ? taskFacts(i, workforce).project ?? "No project" : undefined);
+  // The CEO's diary holds the CEO's own tasks: one given to an agent or a team is not in it (spec section 72, rule 4).
+  const diaryItems = data.items.map((i) => (i.kind === "task" && !i.done && i.date !== null ? { ...i, assignee: ((who) => (who === NOT_ASSIGNED ? "" : who))(taskFacts(i, workforce).assignee) } : i));
+  const diaryRules = { owner: ceoName(workforce.team) };
   const pageTask = todo ? data.items.find((i) => i.id === openTask && i.kind === "task") : undefined;
   const shown = query ? searchItems(data.items, projectName, query, kindHere ?? undefined) : todo ? tasksFor(show, data.items, now) : itemsFor(view, data.items, now);
-  const rows = (items: Item[]) => (
+  /** `diary`: on the CEO's diary a task says that it is one, and opens its page under Tasks (spec section 72). */
+  const rows = (items: Item[], diary = false) => (
     <ul className="rows">
       {items.map((i) => {
         const open = execOf === i.id;
         return (
           <Fragment key={i.id}>
-            <ItemRow item={i} now={now} project={projectName(i)}
+            <ItemRow item={i} now={now} project={projectName(i)} tag={diary && i.kind === "task" ? DIARY.task : undefined}
               marks={i.kind === "task" && <TaskMarks item={i} state={workforce} />}
               onEdit={i.kind === "task" ? () => setEditing({ item: i, isNew: false }) : undefined}
               team={i.kind === "task" && <>
@@ -207,7 +211,7 @@ export function App() {
                   onClick={() => setExecOf(open ? "" : i.id)}>Executions<span className="count">{taskRuns(workforce.runs, i.id).length}</span></button>
                 {!i.done && <GiveToTeam itemId={i.id} title={i.title} projectId={i.projectId} state={workforce} onError={(text) => setToast({ text })} />}
               </>}
-              onToggle={() => toggle(i)} onPin={() => change(i, { pinned: !i.pinned })} onOpen={() => (i.kind === "task" ? setOpenTask(i.id) : setEditing({ item: i, isNew: false }))} />
+              onToggle={() => toggle(i)} onPin={() => change(i, { pinned: !i.pinned })} onOpen={() => { if (i.kind !== "task") return setEditing({ item: i, isNew: false }); if (!todo) openArea("tasks", "todo"); setOpenTask(i.id); }} />
             {open && i.kind === "task" && <li className="row-exec" data-executions-of={i.title}><TaskExecutions state={workforce} itemId={i.id} title={i.title} /></li>}
           </Fragment>
         );
@@ -222,9 +226,11 @@ export function App() {
     </label>
   );
   const plannerRow = ({ type, title, icon: Icon }: (typeof views)[number]) => {
-    const count = type === "calendar" || type === "archive" ? 0 : itemsFor({ type }, data.items, now).length;
+    // The number on CEO Appointments: what is still to follow today.
+    const count = type === "appointments" ? toFollowToday(diaryItems, now, diaryRules) : 0;
+    const here = view.type === type || (type === "appointments" && view.type === "today");
     return (
-      <button key={type} className="nav" aria-current={!area && !query && view.type === type ? "page" : undefined} onClick={() => go({ type })}>
+      <button key={type} className="nav" data-diary-row={type} aria-current={!area && !query && here ? "page" : undefined} onClick={() => go({ type })}>
         <Icon size={16} />{title}{count > 0 && <span className="count">{count}</span>}
       </button>
     );
@@ -267,9 +273,10 @@ export function App() {
         {/* Company Setting is the last row of Company (spec section 65). */}
         {unfolded("Company") && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Company Setting{newVersion && <span className="tab-dot" role="img" aria-label="a new version" title="a new version" />}</button>}
         {heading("CEO")}
-        {unfolded("CEO") && CEO_VIEWS.map(areaRow)}
-        {/* The CEO's own diary: appointments, today and the calendar (spec section 36). */}
+        {/* CEO Update, CEO Goals, the CEO's diary (CEO Appointments, CEO Calendar), then CEO Notes (spec section 72). */}
+        {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id !== "notes").map(areaRow)}
         {unfolded("CEO") && views.filter((v) => v.type !== "archive").map(plannerRow)}
+        {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id === "notes").map(areaRow)}
         {heading("Workforce")}
         {unfolded("Workforce") && WORKFORCE_VIEWS.map((v) => {
           const groups = v.id === "human" || v.id === "agent" ? groupsOf(workforce.team, v.id) : [];
@@ -306,7 +313,7 @@ export function App() {
       <main>
         <header>
           <h1>{title}</h1>
-          {!area && !query && view.type === "appointments" && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
+          {!area && !query && (view.type === "appointments" || view.type === "today") && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
           {!area && view.type !== "settings" && search}
           {area === "tasks" && <ViewSwitch view={pickedView} onView={setTasksView} />}
         </header>
@@ -330,16 +337,12 @@ export function App() {
           ) : area ? <WorkforceScreen view={area} group={openGroup?.id ?? null} state={workforce} tasks={{ view: pickedView, run: tasksRun, onView: setTasksView }} /> : query || !["calendar", "settings", "appointments", "today"].includes(view.type) ? (
             shown.length ? rows(shown) : <p className="empty">{query ? "No matches." : empty[view.type]}</p>
           ) : view.type === "calendar" ? (
-            <Calendar items={data.items.filter((i) => i.kind === "appointment")} now={now} weekStart={data.settings.weekStart} rows={rows}
+            <Calendar items={diaryItems} rules={diaryRules} now={now} weekStart={data.settings.weekStart} rows={(items) => rows(items, true)}
               onAdd={(day) => setEditing({ item: blank({ kind: "appointment", date: day + 9 * 3_600_000 }), isNew: true })} />
           ) : view.type === "settings" ? (
             <SettingsView data={data} commit={commit} workforce={workforce} />
-          ) : shown.length ? (
-            groupByDay(shown, now).map(([label, items]) => (
-              <div key={label}><h2 className={label === "Overdue" ? "late" : undefined}>{label}</h2>{rows(items)}</div>
-            ))
           ) : (
-            <p className="empty">{empty[view.type]}</p>
+            <Diary items={diaryItems} rules={diaryRules} now={now} tab={diaryTabOpen} onTab={setDiaryTab} rows={(items) => rows(items, true)} />
           )}
         </section>
 
@@ -379,16 +382,20 @@ export function App() {
   );
 }
 
-function groupByDay(items: Item[], now: number): [string, Item[]][] {
-  const today = startOfDay(now);
-  const groups = new Map<string, Item[]>();
-  for (const i of items) {
-    const day = startOfDay(i.date!);
-    const label = day < today || (isOverdue(i, now) && day === today) ? "Overdue"
-      : day === today ? "Today"
-      : day === addDays(today, 1) ? "Tomorrow"
-      : new Date(day).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: new Date(day).getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
-    groups.set(label, [...(groups.get(label) ?? []), i]);
-  }
-  return [...groups].sort(([a], [b]) => Number(b === "Overdue") - Number(a === "Overdue"));
+/** CEO Appointments: what the CEO has to follow today and after, as CEO Calendar shows it (spec section 72). */
+function Diary({ items, rules, now, tab, onTab, rows }: { items: Item[]; rules: DiaryRules; now: number; tab: "today" | "upcoming"; onTab(tab: "today" | "upcoming"): void; rows(items: Item[]): ReactNode }) {
+  const today = diaryToday(items, now, rules), upcoming = diaryUpcoming(items, now, rules);
+  const tabs = [["today", DIARY.today, today.length], ["upcoming", DIARY.upcoming, upcoming.reduce((n, [, on]) => n + on.length, 0)]] as const;
+  return (
+    <div className="diary" data-diary>
+      <div className="tabs" role="tablist" aria-label={DIARY.appointments} onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") onTab(tab === "today" ? "upcoming" : "today"); }}>
+        {tabs.map(([id, name, count]) => <button key={id} type="button" role="tab" data-diary-tab={id} aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} onClick={() => onTab(id)}>{diaryTab(name, count)}</button>)}
+      </div>
+      <div role="tabpanel" aria-label={tab === "today" ? DIARY.today : DIARY.upcoming}>
+        {tab === "today" ? (
+          <div data-diary-day><h2>{diaryHeading(startOfDay(now), now)}</h2>{today.length ? rows(today) : <p className="empty">{DIARY.emptyToday}</p>}</div>
+        ) : upcoming.length ? upcoming.map(([day, on]) => <div key={day} data-diary-day><h2>{diaryHeading(day, now)}</h2>{rows(on)}</div>) : <p className="empty">{DIARY.emptyUpcoming}</p>}
+      </div>
+    </div>
+  );
 }

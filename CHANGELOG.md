@@ -48,6 +48,14 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
 - **A link in an answer.** An `https` address written alone in a chat answer is now a link. It opens in your browser,
   as every link does; any other kind of address stays plain words.
 - **New group chat** with the name, the agents and the lead of a team that is there opens that team.
+- **CEO Appointments.** The row Appointments is now **CEO Appointments**, with two tabs: **Today** and **Upcoming**,
+  each with its count. They list what you have to follow, day by day: your appointments, then your open tasks that
+  have a date. The row **Today** is gone from the sidebar: it is the first tab. A task says **Task** before its row
+  and has its circle to tick.
+- **CEO Calendar.** The row Calendar is now **CEO Calendar**, and it shows your open tasks that have a date beside
+  your appointments, so both pages always show the same. A task's chip has an outline and a small circle. Deleting
+  a task from its form asks **Delete this task?** first.
+- **The CEO part of the sidebar** reads CEO Update, CEO Goals, CEO Appointments, CEO Calendar, CEO Notes.
 - **CEO Goals.** The row CEO Goal in the sidebar, and its page, are now **CEO Goals**.
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now
   **Company Setting**, the last row of Company, with the tabs Agents, General, Data and About. The rows are

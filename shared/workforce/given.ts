@@ -46,6 +46,9 @@ export function taskStatus(done: boolean, runs: Run[], card: Card | undefined): 
   return "todo";
 }
 
+/** What a task that nobody took says. */
+export const NOT_ASSIGNED = "Not assigned";
+
 /** Who the task was last given to: the team of its newest execution (for Everyone, the agent who took it), else the team or member of its card. */
 export function taskAssignee(team: Team, runs: Run[], card: Card | undefined): string {
   const name = (id: string | null) => team.members.find((m) => m.id === id)?.name;
@@ -60,7 +63,7 @@ export function taskAssignee(team: Team, runs: Run[], card: Card | undefined): s
     const member = name(card.assigneeId);
     if (member) return member;
   }
-  return "Not assigned";
+  return NOT_ASSIGNED;
 }
 
 export interface TaskFacts { status: TaskStatus; assignee: string; /** The project's name. Null when it has none. */ project: string | null; /** Newest first. */ runs: Run[]; card: Card | undefined }

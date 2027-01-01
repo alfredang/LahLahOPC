@@ -222,6 +222,11 @@ textarea.field { resize: vertical; }
 .chip { font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 4px; background: var(--select); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.appointment { background: var(--ember-soft); color: var(--ember-ink); font-weight: 500; }
 .chip.done { text-decoration: line-through; }
+/* A task on CEO Calendar: an outline, no fill, and a small circle before its title (spec section 72). */
+.chip.task { background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.chip.task .dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border: 1.5px solid currentColor; border-radius: 50%; vertical-align: 0; }
+.row .row-tag { margin: 0 8px 0 0; flex: none; }
+.diary h2 { margin: 14px 0 6px; font-size: 14px; }
 .more { font-size: 11px; color: var(--muted); padding-left: 5px; }
 
 .settings { max-width: 680px; }

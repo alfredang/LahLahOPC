@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { priorities } from "../shared/planner";
+import { DIARY, priorities } from "../shared/planner";
 import type { Item, Priority } from "../shared/types";
 import { toField } from "./format";
 
@@ -14,6 +14,7 @@ interface Props {
 }
 
 export function Editor({ item, isNew, projects, onSave, onDelete, onClose }: Props) {
+  const [asking, setAsking] = useState(false);
   const [draft, setDraft] = useState(item);
   const [date, setDate] = useState(item.date === null ? "" : toField(item.date));
   const ref = useRef<HTMLDialogElement>(null);
@@ -52,7 +53,8 @@ export function Editor({ item, isNew, projects, onSave, onDelete, onClose }: Pro
         </div>
         <label>Notes<textarea className="field" rows={4} placeholder={task ? "What is to be done, and what a good result looks like" : "Paste a Meet, Zoom or Teams link to get a Join button"} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
         <footer>
-          {!isNew && <button type="button" className="btn danger" onClick={onDelete}>Delete</button>}
+          {/* Deleting a task asks first, in place (spec section 72): the second press deletes it. */}
+          {!isNew && <button type="button" className="btn danger" data-delete onClick={() => (item.kind === "task" && !asking ? setAsking(true) : onDelete())}>{asking ? DIARY.deleteTask : "Delete"}</button>}
           <span className="problem" role="status">{problem}</span>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={!!problem}>{isNew ? "Add" : "Save"}</button>

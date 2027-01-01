@@ -200,8 +200,8 @@ What to know:
 - **Company profile file.** **Export company profile…** on Company Profile saves the name, mission, vision, revenue
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
   there after you confirm. The file holds no people, agents, tasks or keys. The whole company moves with the team file.
-- **The sidebar.** Company: Company Profile, Company Ontology, Company Memory, AI Providers and Company Setting. CEO: CEO Update, CEO Goals
-  and CEO Notes, then your diary: Appointments, Today and Calendar. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, Tasks
+- **The sidebar.** Company: Company Profile, Company Ontology, Company Memory, AI Providers and Company Setting. CEO: CEO Update, CEO Goals,
+  your diary (CEO Appointments and CEO Calendar) and CEO Notes. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, Tasks
   and Archive. Then Routines (Scheduled Jobs), Workflows (Agentic Workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
@@ -269,7 +269,7 @@ What to know:
   or choose "Assign to" on its row, which then says who is working on it and who did it. A task goes to a team, to one
   agent alone, or to a person, who gets it as a card on the board. **Executions** on the row lists every time the task
   was run, with its steps, in the same table as a scheduled workflow. Appointments are not here: they are under
-  CEO.
+  CEO, in CEO Appointments.
 - **Sample companies.** Kopi Kaki Co. and Drama Mama fill every page (goals with two loops that wait for you, projects
   and their tasks, Company Ontology with customers, suppliers, processes and policies, memory, CEO notes, a team,
   skills, connectors, agentic workflows and finished runs), so you can see what each page is for before you build your
@@ -337,8 +337,10 @@ What to know:
   its role (Finance, Marketing…), and you name the agent yourself.
 - **Webhooks.** Outgoing: POST a run's result to a URL, signed with HMAC-SHA256 if you set a secret.
   Incoming: start an agent with a POST to `http://127.0.0.1:<port>/hooks/<id>` and a bearer secret.
-- **Appointments** (under CEO). Appointments, a calendar and reminders. Agents with the Planner tool can
-  read it and add to it.
+- **CEO Appointments and CEO Calendar** (under CEO). CEO Appointments lists what you have to follow, on two tabs:
+  **Today** and **Upcoming**, each with its count. CEO Calendar shows the same by month: your appointments, and
+  your open tasks that have a date. Tick a task on either page and it leaves both. Reminders as before. Agents
+  with the Planner tool can read the diary and add to it.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.
 - **Keeps running.** Closing the window keeps the app running so schedules, the board and webhooks

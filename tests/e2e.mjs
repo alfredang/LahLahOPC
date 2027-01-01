@@ -491,7 +491,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Notes|Appointments|Today|Calendar|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec section 65: Company with AI Providers and Company Setting last, the CEO's rows with the diary, Workforce, Work with Archive, Routines, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Appointments|CEO Calendar|CEO Notes|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec sections 65 and 72: Company with AI Providers and Company Setting last, the CEO's rows with the diary before CEO Notes and no row Today, Workforce, Work with Archive, Routines, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -1014,7 +1014,7 @@ const allow = async (what, name) => {
   await add.locator(`[data-add="${name}"]`).getByRole("button").click();
 };
 await edit("Nova", async () => { await tab("Tools & Skills"); await allow("tools", "My room"); });
-await nav("Today");
+await nav("CEO Appointments");
 const paint = async () => (await page.evaluate((id) => window.workforce.run(id, "Paint the room"), member("Nova").id)).value;
 const runOf = async (id) => (await page.evaluate(() => window.workforce.state())).runs.find((x) => x.id === id);
 let painted = await paint();
@@ -1300,11 +1300,62 @@ await page.locator(".row", { hasText: "Buy printer paper" }).getByRole("checkbox
 await page.locator('[data-task-show="done"]').click();
 check((await page.locator(".row", { hasText: "Buy printer paper" }).count()) === 1, "a task ticked off is under Done on Tasks");
 await page.getByRole("button", { name: /^All tasks/ }).click();
-await page.locator("nav").getByRole("button", { name: /^Appointments/ }).click();
+// Spec section 72: CEO Appointments with Today and Upcoming, and CEO Calendar. Both show what one rule says a day holds.
+await page.locator("nav").getByRole("button", { name: /^CEO Appointments/ }).click();
+const diary = page.locator("[data-diary]"), diaryTabs = () => diary.getByRole("tab").allInnerTexts().then((t) => t.join("|"));
+check((await page.locator("main h1").innerText()) === "CEO Appointments" && (await diary.getByRole("tab", { selected: true }).innerText()).startsWith("Today") && (await page.locator("nav button.nav", { hasText: /^\s*Today\s*\d*\s*$/ }).count()) === 0, "CEO Appointments opens on the tab Today, and the sidebar has no row Today");
+const diaryBefore = await diaryTabs();
 await page.getByLabel("Add an appointment").fill("Lunch with Sam tomorrow at 1pm");
-check((await page.locator(".preview").innerText()).startsWith("Appointment Lunch with Sam · Tomorrow"), "under Schedules a typed line is an appointment");
+check((await page.locator(".preview").innerText()).startsWith("Appointment Lunch with Sam · Tomorrow"), "on CEO Appointments a typed line is an appointment");
 await page.getByLabel("Add an appointment").press("Enter");
-check((await page.locator(".row").count()) === 1 && (await page.locator(".row", { hasText: "Lunch with Sam" }).count()) === 1, "Appointments lists appointments, not tasks");
+await diary.getByRole("tab", { name: /^Upcoming/ }).click();
+check((await diary.locator(".row", { hasText: "Lunch with Sam" }).count()) === 1 && /^Tomorrow · \w+day, \d{1,2} \w+$/.test(await diary.locator("[data-diary-day] h2").first().innerText()), `the new appointment shows on the tab of its day, under Tomorrow · the date: ${await diary.locator("[data-diary-day] h2").first().innerText()}`);
+// A task of the CEO's own with a date is in the diary; one without a date is not.
+await page.evaluate(async () => {
+  const { data } = await window.planner.load(), day = new Date(); day.setHours(0, 0, 0, 0);
+  const one = (id, kind, title, date) => ({ id, title, notes: "", kind, date, done: false, pinned: false, priority: "none", listId: null, createdAt: Date.now(), doneAt: null });
+  await window.planner.save({ ...data, items: [...data.items, one("d-t1", "task", "Sign the lease", day.getTime()), one("d-a1", "appointment", "Board call", day.getTime() + 23 * 3_600_000 + 58 * 60_000), one("d-t2", "task", "Some day", null), one("d-t3", "task", "Pay the invoice", day.getTime() + 3 * 86_400_000)] });
+});
+await page.reload();
+await page.locator("nav").getByRole("button", { name: /^CEO Appointments/ }).click();
+const todayRows = () => diary.locator(".row .title").allInnerTexts();
+const tabsNow = await diaryTabs(), rowsNow = await todayRows();
+const at = (title) => rowsNow.indexOf(title);
+check(at("Board call") >= 0 && at("Sign the lease") > at("Board call") && !rowsNow.includes("Some day") && !rowsNow.includes("Pay the invoice") && tabsNow.startsWith(`Today ${rowsNow.length}|Upcoming `), `Today lists today's appointments, then the CEO's tasks dated today, and each tab shows its count: ${tabsNow} (before: ${diaryBefore})`);
+check((await diary.locator(".row", { hasText: "Sign the lease" }).locator("[data-row-tag]").innerText()) === "Task" && (await diary.locator(".row", { hasText: "Board call" }).locator("[data-row-tag]").count()) === 0 && /^Today · \w+day, \d{1,2} \w+$/.test(await diary.locator("[data-diary-day] h2").innerText()), "a task is marked Task, an appointment has no mark, and the day's heading is Today · the date");
+check((await page.locator('[data-diary-row="appointments"] .count').innerText()) === String(rowsNow.length), "the number on the row CEO Appointments is what is still to follow today");
+await diary.getByRole("tab", { name: /^Upcoming/ }).click();
+const laterDays = await diary.locator("[data-diary-day] h2").allInnerTexts(), laterRows = await todayRows();
+check(laterRows.includes("Lunch with Sam") && laterRows.includes("Pay the invoice") && laterRows.indexOf("Lunch with Sam") < laterRows.indexOf("Pay the invoice") && laterDays.length >= 2 && laterDays[0].startsWith("Tomorrow · ") && (await diaryTabs()).endsWith(`Upcoming ${laterRows.length}`), `Upcoming lists each later day under its own heading, the soonest first: ${laterDays.join(" / ")}`);
+await shot("72-ceo-appointments.png");
+// CEO Calendar shows the same day.
+await page.locator("nav").getByRole("button", { name: /^CEO Calendar/ }).click();
+const cell = page.locator(".calendar .day.today"), agenda = page.locator(".calendar .rows .title");
+check((await page.locator("main h1").innerText()) === "CEO Calendar" && (await cell.locator('[data-chip="task"]').count()) + (await cell.locator(".more").count()) > 0 && (await agenda.allInnerTexts()).join("|") === rowsNow.join("|"), `CEO Calendar shows for today what the Today tab lists, in the same order: ${(await agenda.allInnerTexts()).join("|")}`);
+await shot("72-ceo-calendar.png");
+// Ticking the task takes it off both pages.
+await page.locator(".calendar .row", { hasText: "Sign the lease" }).getByRole("checkbox").click();
+check(await until(async () => !(await agenda.allInnerTexts()).includes("Sign the lease")), "a task ticked on CEO Calendar leaves the day");
+await page.locator("nav").getByRole("button", { name: /^CEO Appointments/ }).click();
+check(!(await todayRows()).includes("Sign the lease") && (await diaryTabs()).startsWith(`Today ${rowsNow.length - 1}|`) && (await diary.getByRole("tab", { selected: true }).innerText()).startsWith("Today"), "and it has left the Today tab, whose count is one less; the page opened on Today again");
+// Deleting a task asks first.
+await page.locator('[data-diary-row="appointments"]').click();
+await diary.getByRole("tab", { name: /^Upcoming/ }).click();
+await diary.locator(".row", { hasText: "Pay the invoice" }).getByRole("button", { name: "Edit: Pay the invoice" }).click();
+await dialog.locator("[data-delete]").click();
+check((await dialog.locator("[data-delete]").innerText()) === "Delete this task?", "deleting a task asks Delete this task?");
+await dialog.locator("[data-delete]").click();
+check(await until(async () => !(await todayRows()).includes("Pay the invoice")), "the second press deletes it");
+// A done appointment stays on its day, struck through.
+await page.locator('[data-diary-row="appointments"]').click();
+await diary.locator(".row", { hasText: "Board call" }).getByRole("checkbox").click();
+check(await until(async () => (await diary.locator(".row.done", { hasText: "Board call" }).count()) === 1) && (await page.locator('[data-diary-row="appointments"] .count').count()) === 0, "a done appointment stays on Today, struck through, and the row's number counts only what is still to follow");
+// What this part added is taken out again.
+await page.evaluate(async () => { const { data } = await window.planner.load(); await window.planner.save({ ...data, items: data.items.filter((i) => !i.id.startsWith("d-")) }); });
+await page.reload();
+await page.locator('[data-diary-row="appointments"]').click();
+await diary.getByRole("tab", { name: /^Upcoming/ }).click();
+check((await diary.locator(".row").count()) === 1 && (await diary.locator(".row", { hasText: "Lunch with Sam" }).count()) === 1, "CEO Appointments lists the appointment that is left");
 await page.getByRole("button", { name: "New appointment" }).click();
 check((await dialog.locator("h2").innerText()) === "New appointment" && (await dialog.getByRole("radiogroup").count()) === 0, "New appointment opens the form for one");
 await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -2843,7 +2894,9 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
 
   // The other sample loads on the new team with no warning about replacing a team. With the planner empty it brings its tasks.
   await page.locator(".row", { hasText: "Call my own bank" }).getByRole("button", { name: "Edit: Call my own bank" }).click();
+  // Deleting a task asks first (spec section 72): the second press deletes it.
   await box2.getByRole("button", { name: "Delete", exact: true }).click();
+  await box2.getByRole("button", { name: "Delete this task?" }).click();
   await until(() => planner().items.length === 0, 4000);
   await settings("Data");
   await page.getByRole("button", { name: "Sample company: Drama Mama" }).click();
