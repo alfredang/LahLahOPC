@@ -55,10 +55,10 @@ add to.
 </p>
 
 **[Download for Windows](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC-Setup.exe)**
-· Windows 10 or 11, 64-bit · version 4.32.0
+· Windows 10 or 11, 64-bit · version 4.33.0
 
 **[Download for Mac](https://github.com/alfredang/lahlahopc/releases/latest/download/LahLah-OPC.dmg)**
-· macOS 13 or newer, Apple silicon and Intel · version 4.32.0
+· macOS 13 or newer, Apple silicon and Intel · version 4.33.0
 
 From version 4.21.0 the app updates itself: it downloads a newer version in the background, says "New version … is available" and shows **Restart to update**
 (at the foot of the side bar and in Company Setting ▸ About). An older version is updated once by hand: download it again with the buttons above; your data is kept.
@@ -335,7 +335,8 @@ What to know:
 - **Agent onboarding** (built in, the first row of Agentic Workflows, with its status and last executions). Each agent reads the company profile and goals, every page
   of the Company Ontology, what you told all agents and its own role, then answers CONFIRMED with what it will do.
   The page shows where each agent stands (Not onboarded, Onboarding…, Onboarded, or Pages changed when a page was
-  changed after it confirmed) and its onboarding runs. The Agent page shows the same badge.
+  changed after it confirmed) and its onboarding runs. The Agent page shows the same badge, and
+  an agent's own page has the button **Start onboarding** (**Onboard again** once it has confirmed).
 - **Active, Stopped and Terminate** (the Agent page). A stopped agent keeps everything and takes no work. Terminate
   removes an agent with its memory, scheduled jobs and onboarding, after asking, and offers "Stop it instead". The
   editor of an agent or a person has the same button (Terminate or Remove) at its foot. A ready-made role is listed by

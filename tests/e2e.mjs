@@ -2469,6 +2469,18 @@ await nav("Agent");
 const novaRow = page.locator('[data-member="Nova"]');
 check((await novaRow.locator("[data-status]").innerText()) === "Active" && (await novaRow.locator("[data-onboarding]").innerText()) === "Onboarded"
   && (await novaRow.locator("[data-status]").evaluate((e) => getComputedStyle(e).color)) === "rgb(31, 107, 63)", "an agent's row says Active in green, and where its onboarding stands");
+// The agent's own page starts the same onboarding, and a save there keeps the confirmation.
+await novaRow.getByRole("button", { name: "Edit Nova" }).click();
+const edOnb = dialog.locator("[data-editor-onboarding]"), novaBefore = member("Nova").onboardedAt;
+check(await edOnb.getByRole("button", { name: "Onboard again" }).isVisible() && (await edOnb.locator("[data-onboarding]").innerText()) === "Onboarded", "an agent's page has a button for its onboarding, with where it stands");
+await edOnb.scrollIntoViewIfNeeded();
+await shot("33-agent-onboard-button.png");
+await edOnb.getByRole("button", { name: "Onboard again" }).click();
+check(await until(() => member("Nova").onboardedAt > novaBefore, 8000), "the button onboards the agent again");
+const novaAgain = member("Nova").onboardedAt;
+await dialog.getByRole("button", { name: "Save", exact: true }).click();
+await dialog.waitFor({ state: "hidden" });
+check(member("Nova").onboardedAt === novaAgain, "saving the page keeps the confirmation it got while the page was open");
 await novaRow.getByRole("button", { name: "Duplicate Nova" }).click();
 const copyRow = page.locator('[data-member="Nova copy"]');
 await copyRow.waitFor();
@@ -2586,7 +2598,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 29 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
+check((await page.locator(".runs > .run").count()) === 30 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").filter((r) => r.origin !== "tidy").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person

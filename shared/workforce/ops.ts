@@ -360,12 +360,14 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
         return before && (!s.lastRunAt || before > s.lastRunAt) ? { ...s, lastRunAt: before } : s;
       });
       // Memory is the main process's to keep: an agent may have saved a note while the editor was open.
-      const { soul: _soul, memory: _memory, memoryRules, knowledge, groupId, department, learns, memoryOff, ...rest } = m;
+      const { soul: _soul, memory: _memory, onboardedAt, onboardingNote, memoryRules, knowledge, groupId, department, learns, memoryOff, ...rest } = m;
       const soul = cut(typeof m.soul === "string" ? m.soul : "", SOUL_MAX);
       // So may a skill have been learned: it is on the agent's list until it is deleted or switched off (spec section 56).
       const learnt = old ? old.skillIds.filter((id) => placeOf(m, "skillIds", id) === "gone" && team.skills.some((s) => s.id === id && s.learnedBy === m.id)) : [];
+      // So is the confirmation: the agent may have finished its onboarding while the editor was open (spec section 29).
+      const standing = old ?? { onboardedAt, onboardingNote };
       const saved: Member = tidyMember({
-        ...rest, badge: old?.badge, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
+        ...rest, ...(standing.onboardedAt ? { onboardedAt: standing.onboardedAt, ...(standing.onboardingNote ? { onboardingNote: standing.onboardingNote } : {}) } : {}), badge: old?.badge, name: m.name.trim(), formerly: m.kind === "agent" ? formerNames(m.name.trim(), old) : undefined, schedules, skillIds: [...m.skillIds, ...learnt], managerId: old ? old.managerId : null, updatedAt: iso(),
         ...(m.kind === "agent" && soul.trim() ? { soul } : {}), ...(m.kind === "agent" && Array.isArray(knowledge) ? { knowledge } : {}), ...(old?.memory?.length ? { memory: old.memory } : {}), memoryRules: old ? old.memoryRules : memoryRules, ...(m.kind === "agent" && learns === false ? { learns } : {}), ...(m.kind === "agent" && memoryOff === true ? { memoryOff } : {}),
         ...(groupId && groupsOf(team, m.kind).some((g) => g.id === groupId) ? { groupId } : {}),
         ...(cleanName(department) ? { department: cleanName(department) } : {}),
