@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [4.34.0] — 2027-01-01
+
+The company ontology learns from every source the company has, and every agent is re-trained on it each month.
+
 ### Added
 - **LahLah Card connector.** Connect your LahLah Card with an API key from its Settings page. Then paste a signature, a business card
   or an email into the chat and ask the agent to add the lead: after your yes it is in your LahLah Card contacts, leads
