@@ -15,7 +15,7 @@ import { isProgram } from "../../shared/workforce/program";
 import { learntLine } from "../../shared/workforce/memoryTidy";
 import { MEMORY_SWITCH, MEMORY_SWITCH_HINT } from "../../shared/workforce/agentsFile";
 import { NO_VOICE, STYLES, VOICES, styleOf, type AgentGroup } from "../../shared/workforce/style";
-import { ceoOf, groupOf, groupsOf, memberProblem, newConnector, newKnowledge, newSchedule, newSkill, newWebhook } from "../../shared/workforce/team";
+import { ceoOf, groupOf, groupsOf, isOutside, memberProblem, newConnector, newKnowledge, newSchedule, newSkill, newWebhook } from "../../shared/workforce/team";
 import { departmentOf, departments } from "../../shared/workforce/teams";
 import { KNOWLEDGE_MAX, KNOWLEDGE_TEXT_MAX, KNOWLEDGE_TITLE_MAX } from "../../shared/workforce/knowledge";
 import { EFFORTS, RESPONSIBILITIES_MAX, defaultModel, iso, modelChoices, type Connector, type Knowledge, type Member, type ProviderId, type Schedule, type Webhook } from "../../shared/workforce/types";
@@ -28,12 +28,14 @@ import { ScheduleFields, toggled } from "./ScheduleFields";
 import { thisComputer } from "../platform";
 import { ConfirmButton } from "./ConfirmButton";
 import { OutsideFields } from "./A2A";
-import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret } from "./ui";
+import { OnboardingPill, beingOnboarded } from "./Onboarding";
+import { Modal, SecretInput, Seg, Toggle, attempt, isCoordinator, randomSecret, useShell } from "./ui";
 
 const EVENTS: [string, string][] = [["run.succeeded", "A run succeeds"], ["run.failed", "A run fails"]];
 
 export function MemberEditor({ member, isNew, state, group: first = "who", onClose }: { member: Member; isNew: boolean; state: WorkforceState; /** The group an agent's page opens on. */ group?: AgentGroup; onClose(): void }) {
   const { team, device } = state;
+  const shell = useShell();
   // An agent is never at the top of the chart: a new one starts under the CEO (spec section 16).
   const ceo = ceoOf(team);
   const [draft, setDraft] = useState(() => (member.kind === "agent" && member.managerId === null && ceo ? { ...member, managerId: ceo.id } : member));
@@ -160,6 +162,12 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
     }
   };
 
+  /** The agent as saved: its onboarding works on this one, not on the draft (spec section 29). */
+  const stored = isNew ? undefined : team.members.find((m) => m.id === member.id && m.kind === "agent" && !isOutside(m));
+  const onboard = async () => {
+    if (await shell.consent()) await attempt(window.workforce.onboard(member.id), setError);
+  };
+
   const save = async () => {
     const problem = memberProblem(draft);
     if (problem) return setError(problem);
@@ -224,6 +232,12 @@ export function MemberEditor({ member, isNew, state, group: first = "who", onClo
           </div>
           <Toggle label="Enabled" hint="A member that is off takes no tasks and runs no schedules." checked={draft.enabled} onChange={(enabled) => set({ enabled })} />
           {agent && <Toggle label="Coordinator" hint="Takes tasks in Hub & Spoke and triages the Kanban board." checked={lead} onChange={setLead} />}
+          {agent && stored && (
+            <div className="buttons" data-editor-onboarding>
+              <button type="button" className="btn" disabled={!stored.enabled || beingOnboarded(state.runs, stored.id)} title={stored.enabled ? "It reads the company, then confirms" : "A stopped agent takes no work"} onClick={() => void onboard()}>{stored.onboardedAt ? "Onboard again" : "Start onboarding"}</button>
+              <OnboardingPill member={stored} team={team} runs={state.runs} />
+            </div>
+          )}
         </fieldset>
 
         {agent && (

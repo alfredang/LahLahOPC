@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Start onboarding on an agent's own page**, in Profile, with where the agent stands beside it. It says **Onboard again**
+  once the agent has confirmed (spec 29).
+
+### Fixed
+- Saving an agent's page no longer removes an onboarding confirmation that came in while the page was open.
+
 ## [4.32.0] — 2027-01-01
 
 Teams of the type A2A speak the Agent2Agent protocol 1.0 (https://github.com/a2aproject/A2A), inside the team and past it (spec 76).
