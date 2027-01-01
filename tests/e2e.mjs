@@ -491,7 +491,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 22).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Appointments|CEO Calendar|CEO Notes|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec sections 65 and 72: Company with AI Providers and Company Setting last, the CEO's rows with the diary before CEO Notes and no row Today, Workforce, Work with Archive, Routines, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Appointments|CEO Calendar|Prompt Library|CEO Notes|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec sections 65, 72 and 75: Company with AI Providers and Company Setting last, the CEO's rows with the diary, then Prompt Library, then CEO Notes, and no row Today, Workforce, Work with Archive, Routines, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {
@@ -1477,6 +1477,94 @@ await tasks("History");
 check(await until(async () => /^Assigned to Launch crew · Started \d\d:\d\d · Ended \d\d:\d\d · \d+ s$/.test(await facts(page.locator(".runs > .run").first().locator("> summary"))), 4000), "History has the team, the start, the end and the duration");
 await tasks("Execution");
 
+// 15b2. The Prompt Library (spec section 75): templates with blanks, filled in and sent as a task
+{
+  check(team().prompts === undefined && team().promptStarters === undefined, "a team file that never had the starter templates holds no templates");
+  await nav("Prompt Library");
+  check(await until(() => team().promptStarters === true && team().prompts?.length === 15, 4000) && (await page.locator("h1").innerText()) === "Prompt Library"
+    && await until(async () => (await page.locator("[data-prompts-count]").innerText()) === "15 templates", 4000), "opening the Prompt Library adds the 15 starter templates once, and the title says 15 templates");
+  const groupsShown = () => page.locator("[data-prompt-group]").evaluateAll((all) => all.map((g) => `${g.dataset.promptGroup} ${g.querySelector(".tag").textContent} ${g.querySelectorAll("li").length}`).join("|"));
+  check((await groupsShown()) === "Company 1 1|Content 3 3|Courses 1 1|Daily 3 3|Growth 2 2|Reports 1 1|Research 2 2|Sales 2 2"
+    && (await page.locator(".prompts .wf-bar p").innerText()) === "Prompts you use again and again. Write a blank as {{name}} and fill it in when you use the template.", "the starters stand under their groups, each with its number");
+  const tops = await page.locator('[data-prompt-group="Content"] li').evaluateAll((all) => all.map((li) => Math.round(li.getBoundingClientRect().top)));
+  const alerts = page.locator('[data-prompt="Daily Alerts From Email and Calendar"]');
+  check(tops.length === 3 && new Set(tops).size === 1 && (await alerts.locator("[data-prompt-blanks]").innerText()) === "2 blanks" && (await alerts.locator("[data-prompt-to]").count()) === 0
+    && (await alerts.getByRole("button").allInnerTexts()).filter(Boolean).join("|") === "Use|Delete" && (await alerts.getByRole("button").count()) === 4, "the templates are cards, three in a row, with the blanks as a tag and Use, Edit, Duplicate and Delete");
+  await page.getByLabel("Search templates").fill(" REPORT weekly ");
+  const foundOne = (await page.locator("[data-prompt]").evaluateAll((all) => all.map((c) => c.dataset.prompt).join("|"))) === "Weekly Report";
+  await page.getByLabel("Search templates").fill("no such otter");
+  check(foundOne && (await page.locator("[data-prompt]").count()) === 0 && await page.getByText("No template matches your search.").isVisible(), "the search must find each word typed, and says so when it finds none");
+  await page.getByLabel("Search templates").fill("");
+  // The editor.
+  await page.locator("[data-prompts-add]").click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const refused = (await dialog.getByRole("alert").innerText()) === "Give the template a title.";
+  await dialog.getByLabel("Title").fill("  Otter   Note ");
+  await dialog.getByLabel("Prompt", { exact: true }).fill("Write {{words|20}} words about {{topic}} for {{company}}.\nSign as {{agent}}. {{a.b}}\n");
+  check(refused && (await dialog.getByRole("heading").innerText()) === "New Template" && (await dialog.locator("[data-prompt-blanks-line]").innerText()) === "Blanks you fill in: words, topic. Filled in by the app: company, agent."
+    && (await dialog.locator(".prompt-chars").innerText()) === "85 of 8,000 characters" && (await dialog.getByLabel("Usually Sent To").locator("option").first().innerText()) === "Nobody in particular", "the editor refuses a template without a title and lists the blanks as they are typed");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await dialog.waitFor({ state: "detached" });
+  const made = team().prompts.at(-1);
+  check(/^[0-9a-f-]{36}$/.test(made.id) && made.title === "Otter Note" && made.text === "Write {{words|20}} words about {{topic}} for {{company}}.\nSign as {{agent}}. {{a.b}}" && Object.keys(made).join() === "id,title,text,updatedAt"
+    && (await page.locator("[data-prompts-count]").innerText()) === "16 templates" && (await page.locator('[data-prompt-group="No Group"] [data-prompt="Otter Note"] [data-prompt-blanks]').innerText()) === "2 blanks", "a saved template is tidied in the team file and stands last, under No Group");
+  // Use: the blanks, the finished prompt, who gets it, and Send by the route of the task box.
+  const note = page.locator('[data-prompt="Otter Note"]');
+  await note.getByRole("button", { name: "Use Otter Note" }).click();
+  const preview = dialog.locator("[data-prompt-preview]"), company = team().company.name.trim() || "the company";
+  const runsBefore = readJson("runs.json").length;
+  check((await dialog.getByLabel("Words").inputValue()) === "20" && (await dialog.getByLabel("Topic").getAttribute("placeholder")) === "Needed" && (await dialog.locator("[data-prompt-send-to]").inputValue()) === ""
+    && (await preview.innerText()) === `Write 20 words about {{topic}} for ${company}.\nSign as the agent. {{a.b}}`, "Use shows a field for each blank, with its ready answer or Needed, and the finished prompt");
+  await dialog.locator("[data-prompt-send]").click();
+  const missing = await dialog.getByRole("alert").innerText();
+  await dialog.getByLabel("Topic").fill(" sea otters ");
+  await dialog.locator("[data-prompt-send]").click();
+  const nobody = await dialog.getByRole("alert").innerText();
+  check(missing === "Fill in: topic." && nobody === "Choose who gets it." && readJson("runs.json").length === runsBefore, "with a blank missing, or nobody chosen, nothing is sent and the form says why");
+  await dialog.locator("[data-prompt-send-to]").selectOption({ label: "Atlas" });
+  const finished = `Write 20 words about sea otters for ${company}.\nSign as Atlas. {{a.b}}`;
+  check((await preview.innerText()) === finished && (await dialog.locator("[data-prompt-send-to] optgroup").evaluateAll((all) => all.map((g) => g.label).join("|"))) === "Teams|Agents"
+    && (await dialog.locator("[data-prompt-send-to] optgroup").first().locator("option").first().innerText()) === "Everyone", "the finished prompt changes as the fields are filled in, and Send To lists the teams, Everyone first, then the agents");
+  await dialog.locator("[data-prompt-send]").click();
+  const sent = await until(() => { const r = readJson("runs.json")[0]; return r.input === finished && r.status !== "running" && r; }, 8000);
+  check(sent?.memberId === member("Atlas").id && sent.direct && !sent.teamId && (await dialog.count()) === 0
+    && (await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { checked: true }).innerText()).trim() === "Live team" && JSON.stringify(team().prompts.at(-1)) === JSON.stringify(made),
+    "Send gives the finished prompt to that agent as a task, opens Tasks ▸ Live team, and leaves the template as it was");
+  // Duplicate and Delete.
+  await nav("Prompt Library");
+  await note.getByRole("button", { name: "Duplicate Otter Note" }).click();
+  const copyCard = page.locator('[data-prompt="Otter Note copy"]');
+  await copyCard.waitFor();
+  const order = team().prompts.slice(-2).map((p) => p.title).join("|");
+  await copyCard.getByRole("button", { name: "Delete Otter Note copy" }).click();
+  const question = (await dialog.getByRole("heading").innerText()) + " " + (await dialog.locator("p").innerText());
+  await dialog.locator("[data-prompt-delete]").click();
+  check(order === "Otter Note|Otter Note copy" && question === "Delete Otter Note copy? It is taken out of the library on all your devices."
+    && await until(() => team().prompts.length === 16 && !team().prompts.some((p) => p.title === "Otter Note copy"), 4000), "Duplicate makes a copy directly after the template, and Delete asks first");
+  // More: the starters again, and the scheduled jobs.
+  await page.locator('[data-prompt="Social Post"]').getByRole("button", { name: "Delete Social Post" }).click();
+  await dialog.locator("[data-prompt-delete]").click();
+  await until(() => team().prompts.length === 15, 4000);
+  await nav("CEO Notes");
+  await nav("Prompt Library");
+  await sleep(400);
+  const stayedAway = team().prompts.length === 15;
+  await page.locator("[data-prompts-more]").click();
+  await page.getByRole("menuitem", { name: "Add the Starter Templates Again" }).click();
+  check(stayedAway && await until(() => team().prompts.length === 16 && team().prompts.at(-1).id === "starter-social-post", 4000) && (await page.locator("[data-prompts-said]").innerText()) === "Added 1 starter template.",
+    "a deleted starter stays away when the page is opened again, and comes back with Add the Starter Templates Again");
+  const jobs = team().members.filter((m) => m.kind === "agent").flatMap((m) => m.schedules.filter((j) => j.prompt.trim()).map((j) => ({ id: `job-${j.id}`, to: m.id })));
+  const membersBefore = JSON.stringify(team().members);
+  await page.locator("[data-prompts-more]").click();
+  await page.getByRole("menuitem", { name: "Bring In From Scheduled Jobs…" }).click();
+  const asks = (await dialog.getByRole("heading").innerText()) === "Bring in the instructions of your scheduled jobs?";
+  await dialog.locator("[data-prompts-bring]").click();
+  const saidLine = jobs.length ? `Added ${jobs.length} template${jobs.length === 1 ? "" : "s"} to the group Scheduled Jobs.` : "No scheduled job has an agent and instructions.";
+  check(asks && await until(async () => (await page.locator("[data-prompts-said]").innerText()) === saidLine, 4000) && jobs.every((j) => team().prompts.some((p) => p.id === j.id && p.to === j.to && p.group === "Scheduled Jobs"))
+    && JSON.stringify(team().members) === membersBefore, `Bring In From Scheduled Jobs makes one template from each job an agent does (${jobs.length} here) and changes no job`);
+  await shot("15b2-prompt-library.png");
+}
+
 // 15c. One agent alone, from the composer and from a to-do
 await tasks("Board");
 await page.getByLabel("Assign to").selectOption({ label: "Atlas, Chief of Staff" });
@@ -2432,7 +2520,7 @@ check((await page.getByRole("radio", { name: "Execution" }).getAttribute("aria-c
 check((await page.locator(".side-head").getByRole("button", { name: "Plugins" }).getAttribute("aria-expanded")) === "false", "a heading stays folded after a real restart");
 await page.getByRole("radio", { name: "Hub & Spoke" }).click();
 await page.getByRole("radio", { name: "History" }).click();
-check((await page.locator(".runs > .run").count()) === 27 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
+check((await page.locator(".runs > .run").count()) === 28 && readJson("runs.json").filter((r) => r.origin === "review").length === 2, `run history is still there after a restart, and the two look backs are not tasks in it: ${await page.locator(".runs > .run").count()}`);
 await page.getByRole("radio", { name: "Execution" }).click();
 const firstLines = await page.locator(".ex-line").count();
 const allLines = readJson("runs.json").filter((r) => r.origin !== "tidy").reduce((n, x) => n + 2 + x.steps.length, 0) + 2; // and the start and end of the task of a person
@@ -2522,6 +2610,24 @@ const chatKey = process.platform === "darwin" ? "Meta+j" : "Control+j";
   await nav("Projects");
   await page.keyboard.press(chatKey);
   check(closedByKey && await panel.waitFor({ timeout: 4000 }).then(() => true, () => false) && (await page.locator("h1").innerText()) === "Projects", `${chatKey} closes the panel and opens it again, from another page`);
+  // A template of the Prompt Library goes in the box and is not sent (spec section 75).
+  {
+    const form = page.locator("dialog[open]");
+    const calls = seen.length, runsThen = readJson("runs.json").length;
+    const libraryButton = panel.locator("[data-assistant-prompts]");
+    const help = await libraryButton.getAttribute("title");
+    await libraryButton.click();
+    const inGroups = (await panel.locator('.prompt-menu [role="group"]').count()) > 1;
+    await panel.locator('[data-chat-prompt="Otter Note"]').click();
+    const noSendTo = (await form.locator("[data-prompt-send-to]").count()) === 0 && (await form.locator("[data-prompt-send]").count()) === 0;
+    await form.getByLabel("Topic").fill("river otters");
+    await form.locator("[data-prompt-put]").click();
+    await form.waitFor({ state: "detached" });
+    const put = await box.inputValue();
+    check(help === "Use a template from the Prompt Library" && inGroups && noSendTo && /^Write 20 words about river otters for .+\.\nSign as (?!the agent).+\. \{\{a\.b\}\}$/.test(put)
+      && seen.length === calls && readJson("runs.json").length === runsThen && (await panel.locator("[data-turn]").count()) === 0, "the chat box's library button puts a filled template in the box, with the chat's agent as {{agent}}, and sends nothing");
+    await box.fill("");
+  }
   // A starter fills the box and sends nothing.
   const callsBefore = seen.length, runsBefore = readJson("runs.json").length;
   await panel.locator("[data-starter]", { hasText: "Plan a new product" }).click();

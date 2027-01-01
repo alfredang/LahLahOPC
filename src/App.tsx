@@ -9,8 +9,9 @@ import { ItemRow } from "./ItemRow";
 import { SettingsView, useUpdate } from "./SettingsView";
 import { ThemeButton } from "./ThemeButton";
 import { when } from "./format";
+import { countLine } from "../shared/workforce/prompts";
 import { AREA_VIEWS, CEO_VIEWS, COMPANY_VIEWS, PLUGIN_VIEWS, SCHEDULE_VIEWS, WORKFLOW_VIEWS, WORKFORCE_VIEWS, WORK_VIEWS, WorkforceScreen, WorkforceShell, type WorkforceView } from "./workforce/Workforce";
-import { ceoName, groupsOf } from "../shared/workforce/team";
+import { ceoOf, groupsOf } from "../shared/workforce/team";
 import { optionInUse, optionState } from "../shared/workforce/aiChoice";
 import { versionLabel } from "./platform";
 import { CompanySwitch } from "./workforce/Companies";
@@ -193,7 +194,8 @@ export function App() {
   const projectName = (i: Item) => (i.kind === "task" ? taskFacts(i, workforce).project ?? "No project" : undefined);
   // The CEO's diary holds the CEO's own tasks: one given to an agent or a team is not in it (spec section 72, rule 4).
   const diaryItems = data.items.map((i) => (i.kind === "task" && !i.done && i.date !== null ? { ...i, assignee: ((who) => (who === NOT_ASSIGNED ? "" : who))(taskFacts(i, workforce).assignee) } : i));
-  const diaryRules = { owner: ceoName(workforce.team) };
+  // The CEO's own name as the cards say it, also when it is `You`.
+  const diaryRules = { owner: ceoOf(workforce.team)?.name ?? "" };
   const pageTask = todo ? data.items.find((i) => i.id === openTask && i.kind === "task") : undefined;
   const shown = query ? searchItems(data.items, projectName, query, kindHere ?? undefined) : todo ? tasksFor(show, data.items, now) : itemsFor(view, data.items, now);
   /** `diary`: on the CEO's diary a task says that it is one, and opens its page under Tasks (spec section 72). */
@@ -273,10 +275,10 @@ export function App() {
         {/* Company Setting is the last row of Company (spec section 65). */}
         {unfolded("Company") && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Company Setting{newVersion && <span className="tab-dot" role="img" aria-label="a new version" title="a new version" />}</button>}
         {heading("CEO")}
-        {/* CEO Update, CEO Goals, the CEO's diary (CEO Appointments, CEO Calendar), then CEO Notes (spec section 72). */}
-        {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id !== "notes").map(areaRow)}
+        {/* CEO Update, CEO Goals, the CEO's diary (CEO Appointments, CEO Calendar), then Prompt Library and CEO Notes (spec sections 72 and 75). */}
+        {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id === "update" || v.id === "goal").map(areaRow)}
         {unfolded("CEO") && views.filter((v) => v.type !== "archive").map(plannerRow)}
-        {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id === "notes").map(areaRow)}
+        {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id === "prompts" || v.id === "notes").map(areaRow)}
         {heading("Workforce")}
         {unfolded("Workforce") && WORKFORCE_VIEWS.map((v) => {
           const groups = v.id === "human" || v.id === "agent" ? groupsOf(workforce.team, v.id) : [];
@@ -313,6 +315,7 @@ export function App() {
       <main>
         <header>
           <h1>{title}</h1>
+          {area === "prompts" && <span className="tag" data-prompts-count>{countLine(workforce.team.prompts?.length ?? 0)}</span>}
           {!area && !query && (view.type === "appointments" || view.type === "today") && <button className="btn" onClick={() => setEditing({ item: blank({ kind: "appointment", date: startOfDay(now) + 33 * 3_600_000 }), isNew: true })}>New appointment</button>}
           {!area && view.type !== "settings" && search}
           {area === "tasks" && <ViewSwitch view={pickedView} onView={setTasksView} />}

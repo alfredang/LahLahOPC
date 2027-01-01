@@ -25,6 +25,7 @@ add to.
 - **People and AI agents, with you as the CEO.** Start from a ready-made company team, load
   a sample company to explore (a coffee brand or a micro drama studio), or start from scratch.
 - **Goals, projects and tasks**: a project serves a company goal, and a task can belong to a project.
+- **Prompt Library**: the prompts you use again and again, as templates with blanks. Fill one in and send it as a task.
 - **CEO Notes**: your own board of sticky notes, which no agent reads. Turn a note into a task when it is ready.
 - **Company Ontology**: the company in pages that every agent can open.
 - **Agent onboarding**: an agent reads the company before it works and confirms what it will do. Each agent is Active or Stopped.
@@ -201,7 +202,7 @@ What to know:
   model and about the business as one JSON file; **Import company profile…** in LahLah OPC on another computer puts it
   there after you confirm. The file holds no people, agents, tasks or keys. The whole company moves with the team file.
 - **The sidebar.** Company: Company Profile, Company Ontology, Company Memory, AI Providers and Company Setting. CEO: CEO Update, CEO Goals,
-  your diary (CEO Appointments and CEO Calendar) and CEO Notes. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, Tasks
+  your diary (CEO Appointments and CEO Calendar), Prompt Library and CEO Notes. Workforce is who does the work: Org Chart, Teams, Human and Agent. Work is what is done: Projects, Tasks
   and Archive. Then Routines (Scheduled Jobs), Workflows (Agentic Workflows) and
   Plugins (Connectors, Skills, Channels). There are no lists: work is grouped by project. Lists from an earlier version
   become projects of the same name the first time the app opens.
@@ -341,6 +342,10 @@ What to know:
   **Today** and **Upcoming**, each with its count. CEO Calendar shows the same by month: your appointments, and
   your open tasks that have a date. Tick a task on either page and it leaves both. Reminders as before. Agents
   with the Planner tool can read the diary and add to it.
+- **Prompt Library** (under CEO). Templates with blanks: `{{topic}}`, or `{{words|100}}` with a ready answer. The
+  app fills in `{{today}}`, `{{weekday}}`, `{{company}}`, `{{ceo}}` and `{{agent}}`. **Use** a template, fill in the
+  blanks, pick an agent or a team and **Send** it as a task, or **Copy** it. Fifteen starter templates, your own
+  groups, search, and **Bring In From Scheduled Jobs…**. In a chat, the library button puts a filled template in the box.
 - **Team file.** Export and import `workforce.json`. The same file works in LahLah OPC on Windows, Mac, iPhone,
   iPad and Android.
 - **Keeps running.** Closing the window keeps the app running so schedules, the board and webhooks

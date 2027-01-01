@@ -1,6 +1,7 @@
 // The AI assistant (spec section 38): a button in the top bar, and a panel at the right of the window with a chat
 // with one of the company's own agents. The chat is kept on this computer, not in the team file.
 import { sampleInfo } from "../../shared/workforce/templates";
+import { ChatPrompts } from "./Prompts";
 import { File as FileIcon, Folder, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
 import { CHAT_SKILL_HINT, CHAT_SKILL_SENDS, SOURCE_HELP, chatSkillLine } from "../../shared/workforce/skillsShop";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as Keys } from "react";
@@ -373,6 +374,8 @@ export function AssistantPanel({ state, open, onClose }: { state: WorkforceState
               }} />
             {chatSkillLine(text) && <p className="hint as-skill" role="status" data-chat-skill>{chatSkillLine(text)!.source ? CHAT_SKILL_SENDS((crew?.lead ?? agent).name) : SOURCE_HELP}</p>}
             <AttachMenu sample={sampleInfo(team.sample)?.folder} onPick={(kind) => void attach(kind === "sample" ? window.workforce.attach.sample() : window.workforce.attach.pick(kind))} />
+            {/* A template of the Prompt Library, filled in and put in the box. Nothing is sent (spec section 75). */}
+            <ChatPrompts team={team} to={target!.id} disabled={!!pending || sending} onPut={(put) => { setText(put); box.current?.focus(); }} />
             <select className="as-model" aria-label="Model" title={`The model ${agent.name} uses, here and in its other work`} value={agent.model.model} disabled={!!pending} onChange={(e) => void pickAgentModel(e.target.value)}>
               {chatModels(agent).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>

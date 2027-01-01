@@ -55,7 +55,15 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
 - **CEO Calendar.** The row Calendar is now **CEO Calendar**, and it shows your open tasks that have a date beside
   your appointments, so both pages always show the same. A task's chip has an outline and a small circle. Deleting
   a task from its form asks **Delete this task?** first.
-- **The CEO part of the sidebar** reads CEO Update, CEO Goals, CEO Appointments, CEO Calendar, CEO Notes.
+- **The CEO part of the sidebar** reads CEO Update, CEO Goals, CEO Appointments, CEO Calendar, Prompt Library, CEO Notes.
+- **Prompt Library** (under CEO, spec section 75). The prompts you use again and again, kept as templates. Write a
+  blank as `{{name}}`, or `{{name|ready answer}}`; the app fills in `{{today}}`, `{{weekday}}`, `{{company}}`,
+  `{{ceo}}` and `{{agent}}` by itself. The templates are cards in their groups, with search, **Add Template**, Edit,
+  Duplicate and **Delete**. **Use** shows a field for each blank and the finished prompt, then **Send** gives it as a
+  task to the agent or team you pick, or **Copy** puts it on the clipboard. Fifteen starter templates come with the
+  page; **More** adds the ones you deleted again, and **Bring In From Scheduled Jobs…** makes a template from each job
+  an agent does. A chat box has a library button that puts a filled template in the box. Each sample company has six
+  templates of its own. The templates are kept in the team file (`prompts`, `promptStarters`).
 - **CEO Goals.** The row CEO Goal in the sidebar, and its page, are now **CEO Goals**.
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now
   **Company Setting**, the last row of Company, with the tabs Agents, General, Data and About. The rows are

@@ -1,6 +1,6 @@
 // The Workforce area: its screens, the member editor and the consent question, shared by every screen.
 import type { AgentGroup } from "../../shared/workforce/style";
-import { BookOpen, Bot, Cpu, Target, Brain, Building2, StickyNote, Cable, FolderKanban, Megaphone, CalendarClock, Clock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
+import { BookOpen, Bot, Library as LibraryIcon, Cpu, Target, Brain, Building2, StickyNote, Cable, FolderKanban, Megaphone, CalendarClock, Clock, GitFork, ListChecks, MessageCircle, Sparkles, UserRound, UsersRound } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkforceState } from "../../shared/bridge";
 import type { Member } from "../../shared/workforce/types";
@@ -11,6 +11,7 @@ import { CeoNotes } from "./CeoNotes";
 import { CeoUpdate } from "./CeoUpdate";
 import { Ontology } from "./Ontology";
 import { Projects } from "./Projects";
+import { Prompts } from "./Prompts";
 import { Channels } from "./Channels";
 import { Company } from "./Company";
 import { Jobs } from "./Jobs";
@@ -35,6 +36,7 @@ export const COMPANY_VIEWS = [
 export const CEO_VIEWS = [
   { id: "update", title: "CEO Update", icon: Megaphone },
   { id: "goal", title: "CEO Goals", icon: Target },
+  { id: "prompts", title: "Prompt Library", icon: LibraryIcon },
   { id: "notes", title: "CEO Notes", icon: StickyNote },
 ] as const;
 /** What is done: company goals (on CEO Goals), then projects, then tasks. */
@@ -68,6 +70,7 @@ export function WorkforceScreen({ view, group, state, tasks }: { view: Workforce
     case "memory": return <MemoryPage state={state} />;
     case "providers": return <div className="settings" data-ai-providers><AiModels state={state} /></div>;
     case "goal": return <CeoGoal state={state} />;
+    case "prompts": return <Prompts state={state} />;
     case "notes": return <CeoNotes state={state} />;
     case "ontology": return <Ontology state={state} />;
     case "projects": return <Projects state={state} />;

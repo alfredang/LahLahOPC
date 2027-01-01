@@ -1240,3 +1240,29 @@ fieldset.write-from label { display: flex; flex-direction: row; align-items: cen
 .sign-in-code { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .sign-in-code b { display: grid; place-items: center; width: 36px; height: 44px; border: 1px solid var(--line-strong); border-radius: 9px; font-size: 20px; user-select: text; }
 .sign-in-code i { font-style: normal; color: var(--muted); }
+
+/* The Prompt Library (spec section 75). */
+header > h1:has(+ [data-prompts-count]) { flex: none; }
+header > .tag[data-prompts-count] { margin-left: 0; margin-right: auto; }
+.prompts section { display: grid; gap: 8px; }
+.gallery.cards.prompt-cards > li { display: flex; flex-direction: column; gap: 8px; min-height: 150px; }
+.prompt-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.prompt-title .tag { margin-left: 0; }
+.prompt-line { flex: 1; margin: 0; color: var(--muted); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.prompt-cards .buttons { gap: 6px; }
+.prompt-cards .buttons .danger { margin-left: auto; }
+.prompt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.prompt-group { display: flex; gap: 6px; }
+.prompt-group select.field { width: auto; flex: none; max-width: 120px; }
+.prompt-chars { margin-right: auto; color: var(--muted); }
+.prompt-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.prompt-fields { display: grid; gap: 10px; }
+.prompt-fields textarea.field { resize: none; }
+.prompt-finished { display: grid; gap: 6px; font-size: 12.5px; }
+.prompt-finished pre { margin: 0; padding: 10px; min-height: 140px; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; user-select: text; }
+.prompt-use footer .btn:first-child { margin-right: auto; }
+.as-prompts { flex: none; }
+.menu.prompt-menu { left: 0; right: auto; top: auto; bottom: calc(100% + 4px); width: 280px; max-height: 320px; overflow-y: auto; }
+.prompt-menu [role="group"] { display: grid; }
+.prompt-menu small { padding: 6px 10px 2px; color: var(--muted); font-size: 11px; }
+@media (max-width: 720px) { .prompt-sides, .prompt-two { grid-template-columns: 1fr; } }
