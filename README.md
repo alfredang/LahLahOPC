@@ -300,7 +300,7 @@ What to know:
   key and an optional base URL. The current Claude, OpenAI and DeepSeek models are one click each, and
   "Load models" lists everything your key can use.
 - **Connectors** (under Plugins). Ready to connect is in groups: Google (Gmail, Google Calendar, Google Drive), Microsoft
-  (Microsoft 365, Microsoft Outlook, Microsoft SharePoint), Communication (Resend, LahLah Post, LahLah Voice), Productivity (Linear,
+  (Microsoft 365, Microsoft Outlook, Microsoft SharePoint), Communication (Resend, LahLah Post, LahLah Card, LahLah Voice), Productivity (Linear,
   Jira, ClickUp, Asana, Todoist), Documents and files (Notion, Airtable, Confluence, Box, Dropbox, PandaDoc), Design (Canva,
   Higgsfield, LahLah Drama, LahLah Video), Payments (Stripe, Shopify, Plaid), Research and web (Firecrawl, Exa, Tavily, Apify,
   Context7, Hugging Face), Developer and data (GitHub, Neon, Supabase) and Other (REA and your own). LahLah Voice, LahLah Drama

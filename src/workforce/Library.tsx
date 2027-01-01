@@ -1,5 +1,5 @@
 // Connectors (MCP servers the agents can use as tools) and Skills (reusable instructions).
-import { BookOpen, Bug, Cable, RefreshCw, UserRound, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, Inbox, LayoutPanelTop, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Send, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
+import { BookOpen, Bug, Cable, RefreshCw, UserRound, CalendarDays, Cpu, CreditCard, Database, DatabaseZap, Flame, FolderGit2, HardDrive, IdCard, Inbox, LayoutPanelTop, ListChecks, Lock, LockOpen, Mail, Megaphone, NotebookText, Palette, Pencil, Search, Send, Smile, Table2, Telescope, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Result, WorkforceState } from "../../shared/bridge";
 import { ACCOUNT_SCHEME, accountOnly, accountUrl, accountWords, accountsWith, isAccount, ownConnection } from "../../shared/workforce/accounts";
@@ -186,7 +186,7 @@ export function Connectors({ state }: { state: WorkforceState }) {
   );
 }
 
-const ICONS: Record<string, LucideIcon> = { resend: Send, outlook: Inbox, sharepoint: LayoutPanelTop, gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
+const ICONS: Record<string, LucideIcon> = { resend: Send, outlook: Inbox, sharepoint: LayoutPanelTop, gmail: Mail, calendar: CalendarDays, drive: HardDrive, github: FolderGit2, tavily: Search, firecrawl: Flame, notion: NotebookText, canva: Palette, stripe: CreditCard, linear: ListChecks, airtable: Table2, huggingface: Smile, context7: BookOpen, exa: Telescope, "lahlah-post": Megaphone, "lahlah-card": IdCard, neon: Database, supabase: DatabaseZap, apify: Bug, rea: Cpu };
 
 /** Test, and what a service with a sign-in needs around it. */
 function ConnectButtons({ note, signedIn, offer, disabled, onTest, onSignIn, onCheck, onSignOut }: { note?: Note; signedIn: boolean; offer?: boolean; disabled?: boolean; onTest(): void; onSignIn(): void; onCheck?(): void; onSignOut(): void }) {

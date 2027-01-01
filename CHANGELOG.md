@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **LahLah Card connector.** Connect your LahLah Card with an API key from its Settings page. Then paste a signature, a business card
+  or an email into the chat and ask the agent to add the lead: after your yes it is in your LahLah Card contacts, leads
+  and opportunities, on the website and in the phone apps (spec 77).
+
 ## [4.32.0] — 2027-01-01
 
 Teams of the type A2A speak the Agent2Agent protocol 1.0 (https://github.com/a2aproject/A2A), inside the team and past it (spec 76).

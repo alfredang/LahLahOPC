@@ -98,6 +98,10 @@ export const GALLERY: GalleryItem[] = [
   { id: "higgsfield", name: "Higgsfield", about: "Makes pictures and videos with AI.", url: "https://mcp.higgsfield.ai/mcp", connect: "browser" },
   { id: "shopify", name: "Shopify", about: "Sets up a new Shopify store. It does not open a store you already have.", url: "https://mcp.shopify.com", connect: "none" },
   { id: "plaid", name: "Plaid", about: "Checks how your Plaid integration is doing. It does not read bank accounts.", url: "https://api.dashboard.plaid.com/mcp/", connect: "browser" },
+  // The CEO's contacts and leads (spec section 77).
+  { id: "lahlah-card", name: "LahLah Card", about: "Saves people to your LahLah Card contacts and leads, from an email, a signature or a business card.", url: "https://lahlahcard.tertiaryinfotech.com/api/mcp", connect: "token",
+    note: "Then switch it on for an agent, paste a signature or a business card into the chat, and write: Add this lead to LahLah Card.",
+    help: { label: "Create a LahLah Card API key", url: "https://lahlahcard.tertiaryinfotech.com/settings#api-keys" } },
 ];
 /** The card of an address. Jira and Confluence share one: the first is given. */
 export const galleryItem = (url: string) => GALLERY.find((g) => g.url === url);
@@ -118,7 +122,7 @@ export const OTHER_GROUP = "Other";
 export const CONNECTOR_GROUPS: [title: string, names: string[]][] = [
   ["Google", ["Google Workspace", "Gmail", "Google Calendar", "Google Drive"]],
   ["Microsoft", ["Microsoft 365", "Microsoft Outlook", "Microsoft SharePoint"]],
-  ["Communication", ["Resend", "LahLah Post", "LahLah Voice"]],
+  ["Communication", ["Resend", "LahLah Post", "LahLah Card", "LahLah Voice"]],
   ["Productivity", ["Linear", "Jira", "ClickUp", "Asana", "Todoist"]],
   ["Documents and files", ["Notion", "Airtable", "Confluence", "Box", "Dropbox", "PandaDoc"]],
   ["Design", ["Canva", "Higgsfield", "LahLah Drama", "LahLah Video"]],

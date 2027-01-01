@@ -56,7 +56,7 @@ describe("the gallery", () => {
       "Firecrawl:none", "Notion:browser", "Canva:browser", "Stripe:browser", "Linear:browser", "Airtable:browser", "Hugging Face:none", "Context7:none",
       "Exa:none", "LahLah Post:token", "Neon:token", "Supabase:token", "Apify:token", "REA:program", "Notion with a token:program",
       "Microsoft 365:browser", "Jira:browser", "ClickUp:browser", "Asana:browser", "Todoist:browser", "Confluence:browser", "Box:browser", "Dropbox:browser", "PandaDoc:browser",
-      "Higgsfield:browser", "Shopify:none", "Plaid:browser"]);
+      "Higgsfield:browser", "Shopify:none", "Plaid:browser", "LahLah Card:token"]);
     // Notion as a program: the command, the key to fill in without a value, and a line on making the token.
     const notion = galleryItem("mac://notion")!;
     expect(parseCommand(notion.command!)).toEqual({ env: {}, argv: ["npx", "-y", "@notionhq/notion-mcp-server"] });
@@ -83,6 +83,8 @@ describe("the gallery", () => {
     expect(galleryItem("https://mcp.firecrawl.dev/v2/mcp")!.help).toEqual({ label: "Get a Firecrawl API key", url: "https://www.firecrawl.dev/app/api-keys" });
     expect(galleryItem("https://huggingface.co/mcp")!.help!.url).toBe("https://huggingface.co/settings/tokens");
     expect(galleryItem("https://mcp.context7.com/mcp")!.help).toBeUndefined();
+    // LahLah Card (spec section 77): a key of the person's own, made on its Settings page.
+    expect(galleryItem("https://lahlahcard.tertiaryinfotech.com/api/mcp")!.help).toEqual({ label: "Create a LahLah Card API key", url: "https://lahlahcard.tertiaryinfotech.com/settings#api-keys" });
     for (const g of GALLERY) expect(g.about, g.name).toMatch(/^[A-Z][^—]+\.$/);
   });
   it("reads command lines and settings the way they are typed", () => {
@@ -350,7 +352,7 @@ describe("spec section 63: connectors in groups", () => {
     expect(galleryGroups().map((g) => g.title)).toEqual(CONNECTOR_GROUPS.map(([title]) => title));
     expect(names("Google")).toEqual(["Gmail", "Google Calendar", "Google Drive"]);
     expect(names("Microsoft")).toEqual(["Microsoft 365", "Microsoft Outlook", "Microsoft SharePoint"]);
-    expect(names("Communication")).toEqual(["Resend", "LahLah Post", "LahLah Voice"]);
+    expect(names("Communication")).toEqual(["Resend", "LahLah Post", "LahLah Card", "LahLah Voice"]);
     expect(names("Productivity")).toEqual(["Linear", "Jira", "ClickUp", "Asana", "Todoist"]);
     expect(names("Documents and files")).toEqual(["Notion", "Airtable", "Confluence", "Box", "Dropbox", "PandaDoc"]);
     expect(names("Design")).toEqual(["Canva", "Higgsfield", "LahLah Drama", "LahLah Video"]);
@@ -379,7 +381,7 @@ describe("spec section 63: connectors in groups", () => {
     const cards = [...GALLERY, ...LAHLAH_APPS];
     expect(new Set(cards.map((c) => c.name)).size).toBe(cards.length);
     expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
-    expect(added).toHaveLength(15);
+    expect(added).toHaveLength(16);
     for (const c of added) expect(c.connect === "app" ? c.url === "" && c.download.startsWith("https://") : c.url.startsWith("https://"), c.name).toBe(true);
     for (const c of added) expect(c.about, c.name).toMatch(/^[A-Z][^—]+\.$/);
     expect(Object.fromEntries(added.map((c) => [c.name, c.connect === "app" ? c.download : c.url]))).toEqual({
@@ -387,6 +389,7 @@ describe("spec section 63: connectors in groups", () => {
       Asana: "https://mcp.asana.com/v2/mcp", Todoist: "https://ai.todoist.net/mcp", Confluence: "https://mcp.atlassian.com/v2/mcp", Box: "https://mcp.box.com", Dropbox: "https://mcp.dropbox.com/mcp",
       PandaDoc: "https://mcp.pandadoc.com/v1/mcp", Higgsfield: "https://mcp.higgsfield.ai/mcp", Shopify: "https://mcp.shopify.com", Plaid: "https://api.dashboard.plaid.com/mcp/",
       "LahLah Voice": "https://alfredang.github.io/LahLahVoice/", "LahLah Drama": "https://github.com/alfredang/LahLahDrama/releases/latest", "LahLah Video": "https://github.com/alfredang/LahLahVideo/releases/latest",
+      "LahLah Card": "https://lahlahcard.tertiaryinfotech.com/api/mcp",
     });
     // Jira and Confluence are one connection: the address still finds a card, and Notion's is its own.
     expect([galleryItem("https://mcp.atlassian.com/v2/mcp")!.name, galleryItem("https://mcp.notion.com/mcp")!.name, galleryItem("")]).toEqual(["Jira", "Notion", undefined]);
