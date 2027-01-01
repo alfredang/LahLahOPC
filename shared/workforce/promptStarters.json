@@ -1,0 +1,107 @@
+[
+  {
+    "id": "starter-daily-alerts",
+    "title": "Daily Alerts From Email and Calendar",
+    "group": "Daily",
+    "about": "What needs you today: urgent emails, meetings and deadlines.",
+    "text": "Today is {{weekday}}, {{today}}. Read my email of the last {{hours|24}} hours and my calendar for the next {{days ahead|2}} days.\n\nList only what needs {{ceo}} today, in this order:\n1. Alerts: something urgent, a deadline within 48 hours, two meetings at the same time, a customer who is waiting.\n2. Reminders: the meetings and deadlines that are coming, each with its time.\n\nGive one line for each: what it is, who it is from, and what I should do. Leave out newsletters, receipts and anything that can wait. Do not reply to, send or delete anything."
+  },
+  {
+    "id": "starter-follow-up",
+    "title": "Follow Up What Is Waiting",
+    "group": "Daily",
+    "about": "Emails, quotations and tasks with no answer, each with a draft follow-up.",
+    "text": "Today is {{today}}. Find what has waited for an answer for more than {{days|3}} days: emails I sent that have no reply, quotations with no answer, and tasks given to the team that did not move.\n\nList them, the oldest first, with who each one waits for and since when. Draft a short, polite follow-up for each one. Do not send anything."
+  },
+  {
+    "id": "starter-meeting-prep",
+    "title": "Prepare Me for a Meeting",
+    "group": "Daily",
+    "about": "One page before a meeting: who, what was said before, what to ask.",
+    "text": "I meet {{who}} on {{when|tomorrow}} about {{subject}}.\n\nPrepare me on one page: who they are, what we said to each other before (look in my email and the company memory), what they are likely to want, three questions I should ask, and the risks.\n\nWhat I want from the meeting: {{my goal}}"
+  },
+  {
+    "id": "starter-daily-opportunities",
+    "title": "Daily Business Opportunities",
+    "group": "Growth",
+    "about": "New ways to grow revenue, found in email and on the web.",
+    "text": "Today is {{today}}. Find business opportunities that can grow the revenue of {{company}}.\n\nLook in my email of the last {{hours|24}} hours, and search the web for {{market|corporate training in Singapore}}.\n\nGive at most {{how many|5}} opportunities, the best first. For each one: what it is, who to contact, what it could be worth, and the next step. Count only revenue growth: a new customer, a bigger order, a partnership, a tender or a grant. Leave out small things and anything that is already done. Say where you found each one."
+  },
+  {
+    "id": "starter-competitor-check",
+    "title": "Competitor Check",
+    "group": "Growth",
+    "about": "What one competitor changed lately, and what to do about it.",
+    "text": "Check what {{competitor}} is doing now. Search the web and use only public sources.\n\nLook at {{what to look at|new products, prices, promotions, hiring and news}} in the last {{days|30}} days.\n\nGive: what changed, what it means for {{company}}, and one thing we should do about it. Give the link for each fact. Say plainly when you found nothing."
+  },
+  {
+    "id": "starter-trending-ai-projects",
+    "title": "Weekly Trending Open-Source AI Projects",
+    "group": "Research",
+    "about": "The open-source AI projects that gained the most attention this week.",
+    "text": "Today is {{today}}. Find the {{how many|10}} open-source AI projects that gained the most attention in the last {{days|7}} days. Look at what is trending on GitHub and in the news.\n\nFor each one give: its name and link, what it does in one sentence, why it is trending, its licence, and how {{company}} could use it for {{use|a new course or a tool for the team}}.\n\nEnd with the three that matter most to us, and why."
+  },
+  {
+    "id": "starter-research-brief",
+    "title": "Research a Question",
+    "group": "Research",
+    "about": "A short brief with the answer first and a link for each fact.",
+    "text": "Research this for {{ceo}}: {{question}}\n\nLength: {{length|one page}}. Use {{sources|the web and the company memory}}.\n\nGive the answer first in two sentences. Then the facts, each with its link. Then what is uncertain. Then what you recommend for {{company}}."
+  },
+  {
+    "id": "starter-short-video",
+    "title": "Short Video on a Topic",
+    "group": "Content",
+    "about": "A script and a short video, ready to post. Nothing is posted.",
+    "text": "Make a short video about {{topic}} for {{audience|business owners who are new to AI}}.\n\nLength: about {{seconds|60}} seconds. Format: {{format|9:16, upright}}. Tone: {{tone|clear and friendly}}.\n\nFirst write the script: a hook in the first 3 seconds, three points, and this call to action: {{call to action|Visit our website to learn more}}. Then make the video with the tools you have. Give me the file and a caption for the post. Do not post it."
+  },
+  {
+    "id": "starter-social-post",
+    "title": "Social Post",
+    "group": "Content",
+    "about": "Two versions of a post for one platform. Nothing is posted.",
+    "text": "Write a post for {{platform|LinkedIn}} about {{topic}}.\n\nAudience: {{audience|managers and business owners}}. Goal: {{goal|get people to ask about our courses}}. Length: up to {{words|120}} words.\n\nStart with a line that makes people stop. Keep to one idea. End with: {{call to action|Message us to find out more}}. Give two versions and three hashtags. Do not post it."
+  },
+  {
+    "id": "starter-blog-article",
+    "title": "Blog Article",
+    "group": "Content",
+    "about": "An article for the website, written from what is true about the company.",
+    "text": "Write a blog article for {{company}} about {{topic}}.\n\nReader: {{reader|someone choosing a course for the first time}}. Keyword to be found for: {{keyword}}. Length: about {{words|800}} words.\n\nGive a title under 60 characters, a description under 155 characters, headings in a clear order, and a closing part that leads to {{call to action|our course page}}. Write from what the Company Ontology says about us. No made-up numbers and no made-up quotes."
+  },
+  {
+    "id": "starter-course-outline",
+    "title": "Course Outline",
+    "group": "Courses",
+    "about": "Outcomes, topics, activities and assessment for a new course.",
+    "text": "Write a course outline for a course of {{days|1}} day(s) called {{course title}}.\n\nLearners: {{learners|working adults who are new to the topic}}. Level: {{level|beginner}}.\n\nGive: a description in two sentences, four to six learning outcomes that each start with a verb, the topics of each half day with the time for each, one hands-on activity for every topic, what the learner needs before the class, and how the learner is assessed. Keep it to what can be taught in the time."
+  },
+  {
+    "id": "starter-reply-customer-email",
+    "title": "Reply to a Customer Email",
+    "group": "Sales",
+    "about": "A draft reply that answers every question. Nothing is sent.",
+    "text": "Draft a reply to this customer email. Do not send it.\n\nThe email:\n{{the email}}\n\nWhat I want to say: {{what to say}}\n\nTone: {{tone|warm and to the point}}. Sign it as {{ceo}}, {{company}}. Answer every question the customer asked. Where something is not known, say what we will check and by when. Keep it under {{words|150}} words."
+  },
+  {
+    "id": "starter-corporate-proposal",
+    "title": "Proposal for a Corporate Client",
+    "group": "Sales",
+    "about": "A training proposal a manager can decide on in five minutes.",
+    "text": "Write a training proposal for {{client}}.\n\nWhat they asked for: {{what they need}}\n\nNumber of learners: {{learners|20}}. Where: {{place|at the client's office}}. When: {{dates|to be agreed}}. Price: {{price|to be confirmed}}.\n\nGive: our understanding of the need, the course or courses we propose with their outcomes, the schedule, the kind of trainer, the price and what it includes, and the next step. Write for a manager who decides in five minutes. Use only the facts about {{company}} in the Company Ontology, and mark anything you are not sure of."
+  },
+  {
+    "id": "starter-weekly-report",
+    "title": "Weekly Report",
+    "group": "Reports",
+    "about": "One page on the week: what was done, what is stuck, what is next.",
+    "text": "Write the weekly report of {{company}} for the week that ends on {{week ending|today}}. Today is {{today}}.\n\nCover: {{areas|sales, projects, people and money}}.\n\nBegin with the three things {{ceo}} must know. Then for each area: what was done, the numbers against the week before, what is stuck and who it waits for, and what is planned for next week. One page. Use only what you find in the tasks, the projects, my email and the company memory, and say so where a number is missing. Sign it as {{agent}}."
+  },
+  {
+    "id": "starter-ontology-pages",
+    "title": "Propose Company Ontology Pages",
+    "group": "Company",
+    "about": "Read only: finds what the company knows but has not written down.",
+    "text": "Read only. Do not change, send or delete anything.\n\nScan my email of the last {{days|30}} days and the files in {{folder|my documents folder}}. Find what {{company}} knows but has not written down: how we do {{area|sales, delivery and support}}, our products and prices, our kinds of customers, and our rules.\n\nPropose pages for the Company Ontology. Give each page a title and its text in plain words, with no Markdown. Mark each fact with where you found it. List what is unclear as questions for {{ceo}}. I will add the pages myself."
+  }
+]

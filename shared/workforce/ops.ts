@@ -2,6 +2,7 @@
 // The window sends an operation; the main process applies it to the team it holds, so a change made
 // by an agent a moment earlier (a new card, a schedule's last run) is never overwritten.
 import { setDefault } from "./defaults";
+import { addStarters, bringIn, duplicatePrompt, jobPrompts, savePrompt, withPrompts, type Prompt } from "./prompts";
 import { ACCOUNT_SCHEME, isAccount } from "./accounts";
 import { TYPE_NAME_FIRST, takesAccount } from "./agentAccounts";
 import { tellingOf } from "./telling";
@@ -56,6 +57,15 @@ export type TeamOp =
   | { type: "goal.achieve"; id: string; achieved: boolean }
   /** Its projects stay, and serve no goal. */
   | { type: "goal.delete"; id: string }
+  /** The Prompt Library (spec section 75). Adds a template, or changes the one with this id. */
+  | { type: "prompt.save"; prompt: Pick<Prompt, "id" | "title" | "text" | "about" | "group" | "to"> }
+  | { type: "prompt.delete"; id: string }
+  /** A copy directly after it, with the id `newId`. */
+  | { type: "prompt.duplicate"; id: string; newId: string }
+  /** The starter templates: once for a library that never had them; `again` adds the ones whose ids it does not have. */
+  | { type: "prompt.starters"; again?: boolean }
+  /** One template from each scheduled job of the team that an agent does. A job is only read. */
+  | { type: "prompt.bringIn" }
   /** The CEO's own notes (spec section 24). Adds one, or changes the text of the one with this id. */
   | { type: "note.save"; note: Pick<CeoNote, "id" | "text"> }
   | { type: "note.color"; id: string; color: NoteColor }
@@ -281,6 +291,24 @@ function change(team: Team, op: TeamOp, deviceDefault: DefaultModel | null): Edi
       // Its loop goes with it (spec section 36).
       return done(dropLoop(withLadders(withLevels(team, projects, team.teamMemory ?? {}), team.goals!.filter((g) => g.id !== op.id), team.ceoNotes ?? []), op.id));
     }
+    case "prompt.save": {
+      const p = op.prompt;
+      if (!p || !validId(p.id)) return fail("That template could not be saved.");
+      const old = (team.prompts ?? []).find((x) => x.id === p.id);
+      const saved = savePrompt(team.prompts ?? [], { ...(old ?? {}), id: p.id, title: String(p.title ?? ""), text: String(p.text ?? ""), about: String(p.about ?? ""), group: String(p.group ?? ""), to: String(p.to ?? ""), updatedAt: iso() }, iso());
+      return saved.ok ? done(withPrompts(team, saved.prompts)) : fail(saved.error);
+    }
+    case "prompt.delete":
+      return done(withPrompts(team, (team.prompts ?? []).filter((p) => p.id !== op.id)));
+    case "prompt.duplicate": {
+      if (!validId(op.newId) || team.prompts?.some((p) => p.id === op.newId)) return fail("That template could not be copied.");
+      const copied = duplicatePrompt(team.prompts ?? [], op.id, op.newId, iso());
+      return copied.ok ? done(withPrompts(team, copied.prompts)) : fail(copied.error);
+    }
+    case "prompt.starters":
+      return done(addStarters(team, op.again === true, iso()).team);
+    case "prompt.bringIn":
+      return done(withPrompts(team, bringIn(team.prompts ?? [], jobPrompts(team, iso())).prompts));
     case "note.save": {
       const n = op.note;
       if (!n || !validId(n.id)) return fail("That note could not be saved.");

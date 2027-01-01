@@ -345,6 +345,10 @@ export interface Team {
   goals?: Goal[];
   /** Newest first. Left out of the file when there are none. */
   ceoNotes?: CeoNote[];
+  /** The Prompt Library (spec section 75): the CEO's templates, in the order they were added. Left out when empty. */
+  prompts?: import("./prompts").Prompt[];
+  /** True once the library has had the starter templates. Left out until then. */
+  promptStarters?: true;
   /** The loops of the goals, oldest step first in each. Left out of the file when there are none. */
   goalLoops?: GoalLoop[];
   /** The Company Ontology. Left out of the file when there are no pages. */

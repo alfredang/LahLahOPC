@@ -1,5 +1,6 @@
 // Role templates, the two company teams and the sample companies a new workforce can start from (spec sections 11 and 14).
 import { addDays, startOfDay } from "../planner";
+import { samplePrompts, withPrompts } from "./prompts";
 import type { Item, PlannerData } from "../types";
 import samples from "./samples.json";
 import { newCard, newCeoNote, newConnector, newGoal, newGroup, newId, newMember, newProject, newSchedule, newSkill, withGroups, withLadders, withLevels, withTeams } from "./team";
@@ -123,6 +124,8 @@ export interface Sample {
   departments?: { name: string; mode: string; lead?: string }[];
   /** Sticky notes on the CEO Notes board. */
   ceoNotes?: { text: string; color?: string }[];
+  /** Templates of the Prompt Library (spec section 75). `to` is the name of a member or of a department. */
+  prompts?: { title: string; text: string; about?: string; group?: string; to?: string }[];
   /**
    * Finished work for the Executions and CEO Update pages. `job` is the name of a schedule of that member; with `error` the run failed.
    * `team` is the name of a department: the run is a task of that team, drawn in the team's structure. `card` is the title of a
@@ -193,7 +196,9 @@ export function sampleCompany(base: Team, sample: Sample = SAMPLES[0], at: strin
     goal: idOf(goals, l.goal), name: l.goal, agent: coordinatorId, state: l.state as GoalState, phase: l.state === "plan" || l.state === "evaluating" ? "evaluate" : "act",
     steps: l.steps.map((st, i, all) => ({ id: newId(), kind: st.kind as GoalStepKind, at: iso(Date.parse(at) - (n + 1) * 86_400_000 - (all.length - i) * 3_600_000), text: st.text })),
   }));
-  return withGroups(withGoalLoops(withOntology(withLadders(withLevels(team, projects, teamMemory), goals, ceoNotes), ontology), loops), groups);
+  // A sample has its own templates, in place of the library that was there; the starters come only when asked for (spec section 75).
+  const prompts = samplePrompts(sample.prompts ?? [], members, newId, at);
+  return withPrompts(withGroups(withGoalLoops(withOntology(withLadders(withLevels(team, projects, teamMemory), goals, ceoNotes), ontology), loops), groups), prompts, true);
 }
 
 /**

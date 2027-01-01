@@ -1,5 +1,6 @@
 // Reading, checking and editing a team file. Every edit returns a new team; nothing here touches disk.
 import { cleanAccounts } from "./agentAccounts";
+import { STARTER_PREFIX, readPrompts, withPrompts } from "./prompts";
 import { allowed, cleanSwitchedOff } from "./allowList";
 import { noteResigned, onlyFirstConnectors, readDefaults, readLastBadge, readResigned, tidyDefaults } from "./defaults";
 import { KEPT_MAX, cleanRules, withMemoryRules } from "./memoryRules";
@@ -276,11 +277,11 @@ export function withSample<T extends { sample?: string }>(team: T, sample: unkno
 }
 /**
  * A team as it is before anything is made (spec section 37): at most one member, a person, and no company profile, goals,
- * loops, projects, pages, notes, teams, groups, skills, connectors or cards. A sample or a starter team goes in without a warning.
+ * loops, projects, pages, notes, templates of its own (the starter templates do not count), teams, groups, skills, connectors or cards. A sample or a starter team goes in without a warning.
  */
 export const isNewTeam = (team: Team): boolean =>
   team.members.length <= 1 && team.members.every((m) => m.kind === "human") && !team.cards.length && !team.skills.length && onlyFirstConnectors(team)
-  && !team.projects?.length && !team.goals?.length && !team.goalLoops?.length && !team.ontology?.length && !team.ceoNotes?.length && !team.teams?.length && !team.groups?.length
+  && !team.projects?.length && !team.goals?.length && !team.goalLoops?.length && !team.ontology?.length && !team.ceoNotes?.length && !team.prompts?.some((p) => !p.id.startsWith(STARTER_PREFIX)) && !team.teams?.length && !team.groups?.length
   && !team.company.name.trim() && !team.company.mission.trim() && !team.sample;
 /** What "Clear sample data" leaves: a new, empty team with one member, the CEO. */
 export const clearedTeam = (at: string = iso()): Team => ({ ...emptyTeam(), members: [newMember("human", { name: "You", role: "CEO", builtinTools: [], updatedAt: at })] });
@@ -339,7 +340,8 @@ export function readTeam(raw: unknown): Team {
   else delete team.resigned;
   const problem = chartProblem(team.members);
   if (problem) throw new TeamFileError(problem);
-  return tidyDefaults(tidyAccounts(team));
+  // The Prompt Library (spec section 75).
+  return withPrompts(tidyDefaults(tidyAccounts(team)), readPrompts(raw.prompts), raw.promptStarters === true);
 }
 
 export const parseTeam = (json: string): Team => {
