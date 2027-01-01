@@ -1,5 +1,5 @@
 // Company Ontology (spec section 26): the company described in pages of plain text. Every agent knows which pages there
-// are and opens the ones its task touches. Only the CEO writes it.
+// are and opens the ones its task touches. The CEO writes it; a page can also arrive through the intake address (ontologyIntake.ts).
 import { searchKnowledge } from "./knowledge";
 import { cut, type OntologyPage, type Team } from "./types";
 

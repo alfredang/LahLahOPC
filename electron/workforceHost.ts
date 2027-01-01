@@ -5,6 +5,7 @@ import { A2AError, NOT_ONBOARDED, answerA2A, fetchCard, type A2AReply, type A2AR
 import { ONBOARDING, onboardingInput, stoppedAgent } from "../shared/workforce/onboarding";
 import { RETRAINING, beingRetrained, owedRetraining, retrainingInput, trainingOf } from "../shared/workforce/retraining";
 import { cleanTitle, fileOfPage } from "../shared/workforce/ontology";
+import { intakeInto, intakeSaved, placeIntake, type IntakeOutcome, type IntakeRequest } from "../shared/workforce/ontologyIntake";
 import {
   CONNECTOR_SOURCES, EVERY_CRON, SCAN, SCAN_EVERY, SCAN_JOB_ID, SCAN_JOB_INSTRUCTIONS, SCAN_JOB_NAME, SCAN_LIMITS, applyProposal, canScan, connectorsFor, decideProposal, endedNote, goesOnFrom, plainText, readSources, scanDay, scanLine,
   sourcesEmpty, standingState, standingUntil, tidyScans, waitingOf, waitingProposals, whyNot, withScans, type ConnectorSource, type ScanEvery, type ScanProposal, type ScanStanding, type StandingState,
@@ -35,7 +36,7 @@ import { TeamFileError, allowedUrl, ceoOf, clearedTeam, isOutside, memoryOf, new
 import { TEAM_MARK, chatMode } from "../shared/workforce/assistant";
 import { EVERYONE, crewById, routeTask, teamField } from "../shared/workforce/teams";
 import { sampleInfo, samplePlanner, sampleRuns, withoutSampleItems } from "../shared/workforce/templates";
-import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type Member, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
+import { MODES, cut, iso, readDefaultModel, type Ask, type Connector, type Member, type OntologyPage, type ProviderId, type Schedule, type Team } from "../shared/workforce/types";
 import { reportRules, tellingOf } from "../shared/workforce/telling";
 import { jobsNow, toldBefore } from "../shared/workforce/update";
 import { incoming, sameSecret } from "../shared/workforce/webhooks";
@@ -1426,6 +1427,19 @@ export class WorkforceHost {
       if (!r.ok) problems[proposal.id] = r.error;
     }
     return ok(problems);
+  }
+
+  /** What the CEO would be asked about a page from the intake address (spec section 26): whether it can be saved, and the pages there. */
+  intakeCheck(request: IntakeRequest): { outcome: IntakeOutcome; pages: OntologyPage[] } {
+    const pages = this.deps.store.team.ontology ?? [];
+    return { outcome: placeIntake(request, pages, newId()).outcome, pages };
+  }
+
+  /** Saves a page from the intake address. Only the CEO's Add calls this (spec section 26). */
+  intake(request: IntakeRequest): IntakeOutcome {
+    const placed = intakeInto(this.deps.store.team, request, newId());
+    if (intakeSaved(placed.outcome)) this.saveTeam(placed.team);
+    return placed.outcome;
   }
 
   /** The pages of the Company Ontology as files: a name and the text. */

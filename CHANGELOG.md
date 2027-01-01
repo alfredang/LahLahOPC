@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- **Pages from another app.** The app answers `lahlahopc://ontology/add`: a page sent to it is shown to you first, with its
+  title, its sender marked as not verified and the start of its text, and is added to the Company Ontology only after Add (spec 26).
+
 ## [4.34.0] — 2027-01-01
 
 The company ontology learns from every source the company has, and every agent is re-trained on it each month.

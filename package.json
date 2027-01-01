@@ -61,6 +61,14 @@
       "package.json",
       "!node_modules/**"
     ],
+    "protocols": [
+      {
+        "name": "LahLah OPC",
+        "schemes": [
+          "lahlahopc"
+        ]
+      }
+    ],
     "asar": true,
     "npmRebuild": false,
     "electronFuses": {

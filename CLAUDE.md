@@ -50,6 +50,12 @@ npm run dist:mac         # signed, notarised release/LahLah-OPC.dmg (about 30 mi
 
 - `shared/workforce/`: pure logic used by both processes (the engine's rules, samples, skill library). Tests in `tests/`.
 - `electron/`: the main process (the team file, runs, connectors, channels, subscriptions).
+- Ontology intake (spec section 26): the app answers `lahlahopc://ontology/add?title=…&text=…&from=…`. The rules are
+  `shared/workforce/ontologyIntake.ts`; `electron/main.ts` registers the scheme (`protocols` in `package.json` for the Mac,
+  `setAsDefaultProtocolClient` in the installed app for Windows), takes the address from `open-url`, from `second-instance`
+  and from the words of the first start, and asks with the system's own dialog. This app keeps no token, so it verifies no
+  key and **always asks**; only Add saves (`WorkforceHost.intake`). It does not open the Company Ontology page afterwards.
+  TIA LahLah OPC claims the same scheme: with both on one Mac, macOS gives the address to one of them.
 - Connectors of the owner's AI accounts (spec section 52): the rules are in `shared/workforce/accounts.ts` (which door a
   connector uses, which tools only read), the lists come from `claude mcp list` and `codex app-server` in
   `electron/subscriptionRunner.ts`. A Claude run with account connectors needs the `user` setting source (that is where

@@ -20,6 +20,7 @@ import { allowedUrl } from "../shared/workforce/team";
 import { MAIN_COMPANY, companyLabel, profileFileName, profileFileText, readProfileFile, sampleEntry } from "../shared/workforce/companies";
 import { sampleInfo } from "../shared/workforce/templates";
 import { FileProblem, PICTURE_SIDE } from "../shared/workforce/files";
+import { INTAKE_QUESTION, INTAKE_SCHEME, intakeDetail, intakeIn, intakeMessage, intakeSaved, readIntake } from "../shared/workforce/ontologyIntake";
 import { ChatFiles } from "./chatFiles";
 import { Renderer } from "./render";
 import { speak } from "./speech";
@@ -236,10 +237,48 @@ function handle(channel: string, fn: (...args: any[]) => unknown) {
   });
 }
 
+// The intake address of the Company Ontology (spec section 26): lahlahopc://ontology/add. Any app or web page can open
+// it and this app keeps no token to check a key against, so every page is shown to the CEO, who says Add or Don't add.
+const intakes: string[] = [];
+let intakeBusy = false;
+async function takeIntake(address?: string) {
+  // A few wait at most: a page that opens the address a hundred times gets a few questions, not a hundred.
+  if (address && readIntake(address) && intakes.length < 3) intakes.push(address);
+  if (intakeBusy || !workforce || !app.isReady()) return;
+  intakeBusy = true;
+  try {
+    for (let next = intakes.shift(); next !== undefined; next = intakes.shift()) {
+      const request = readIntake(next), wf = workforce;
+      if (!request || !wf) continue;
+      showWindow();
+      if (!win) continue;
+      const { outcome, pages } = wf.intakeCheck(request);
+      if (!intakeSaved(outcome)) {
+        await dialog.showMessageBox(win, { type: "warning", message: intakeMessage(outcome), buttons: ["OK"] });
+        continue;
+      }
+      const answer = await dialog.showMessageBox(win, { type: "question", message: INTAKE_QUESTION, detail: intakeDetail(request, pages), buttons: ["Don't add", "Add"], defaultId: 0, cancelId: 0, noLink: true });
+      if (answer.response !== 1 || !win) continue;
+      const saved = wf.intake(request);
+      await dialog.showMessageBox(win, { type: intakeSaved(saved) ? "info" : "warning", message: intakeMessage(saved), buttons: ["OK"] });
+    }
+  } finally {
+    intakeBusy = false;
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", showWindow);
+  // Windows hands the address to the app that runs already as a word of the second copy; macOS sends open-url.
+  app.on("second-instance", (_e, argv) => {
+    showWindow();
+    void takeIntake(intakeIn(argv));
+  });
+  app.on("open-url", (e, address) => {
+    e.preventDefault();
+    void takeIntake(address);
+  });
   app.on("before-quit", () => {
     quitting = true;
     void workforce?.stop();
@@ -687,6 +726,9 @@ if (!app.requestSingleInstanceLock()) {
     updates.start();
     powerMonitor.on("resume", () => wf.wake());
     await wf.start();
+    // The installed app answers to its scheme. A page that came with the start of the app, or before the team was read, is asked about now.
+    if (app.isPackaged) app.setAsDefaultProtocolClient(INTAKE_SCHEME);
+    void takeIntake(intakeIn(process.argv));
   });
   app.on("window-all-closed", () => {
     if (quitting || !workforceStore?.device.keepInBackground) quit();
