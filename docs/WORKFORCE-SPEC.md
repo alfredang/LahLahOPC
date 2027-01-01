@@ -3830,3 +3830,123 @@ This part says where each thing opens, so that nothing of the web is ever drawn 
   page** → one address goes to the browser and the answer is `Opened https://example.com/preorder in the browser.`
   **Don't open** → nothing opens.
 - `page_open` with `http://example.com` → refused without a question.
+
+## 72. CEO Appointments with Today and Upcoming, and CEO Calendar
+
+The CEO's diary is two pages that always show the same: **CEO Appointments**, which lists what the CEO has to follow
+today and after, and **CEO Calendar**, which shows it by month. This section replaces what sections 31 and 36 say about
+the rows Appointments, Today and Calendar.
+
+**The CEO part of the sidebar** holds, in this order: **CEO Update**, **CEO Goals**, **CEO Appointments**,
+**CEO Calendar**, **CEO Notes**.
+
+- The row Appointments is named **CEO Appointments**. The row Calendar is named **CEO Calendar**. CEO Notes keeps its
+  name and is now the last row of the part.
+- **Today has no row.** It is a tab of CEO Appointments.
+- A page's title is its row's name. Only the words on screen change: the page identifiers (`appointments`, `today`,
+  `calendar`), what is stored, and the commands other programs send stay as they are.
+- Whatever opened the old Today page (a menu, a shortcut, a link, a debug argument) opens CEO Appointments on the tab
+  **Today**. Whatever opened the old Appointments page opens CEO Appointments, also on **Today**.
+- The menu command is **Open CEO Calendar**.
+
+**What a day holds.** One function answers it for both pages. It reads every planner item that is an appointment or a
+task. An item is on a day when all of these are true:
+
+1. It has a date. The day is the local day of that date. The day changes at midnight.
+2. When CEO Calendar is narrowed to one list, the item is in that list or in a list inside it. With **All lists**,
+   every item passes.
+3. For an **appointment**: it is not archived, or it is archived and done and **Show completed** is on. Everyone's
+   appointments count, also one that is assigned to another person, and also one that came from a synced calendar
+   such as Google Calendar. An appointment that is archived without being done was removed, and is never shown.
+4. For a **task**: it is the CEO's own (assigned to nobody, or to the owner's name, case and outer spaces ignored),
+   and it is open: not done and not archived. Show completed does not bring a ticked task back.
+
+Goals, notes and pages are never in the diary.
+
+**The order inside a day**: appointments first, then tasks. Each group goes by the time, the earliest first. An item
+with a date and no time counts as 00:00. Two items with the same time go by title, then by id.
+
+**CEO Appointments.** Under the title are two tabs, drawn as the app's other tab bars: **Today** and **Upcoming**. The
+page opens on **Today** every time it is opened.
+
+- **Today** lists what the day of now holds.
+- **Upcoming** lists every day after today that holds something, the soonest first, each day under its own heading.
+  A day before today is in neither tab; it stays on CEO Calendar.
+- **Each tab shows its count** after its name: the number of rows it lists, for example **Today 5** and
+  **Upcoming 3**. A tab that lists nothing shows its name alone.
+- The heading of a day is **Today · Friday, 1 January**, **Tomorrow · Saturday, 2 January**, then the plain date, with
+  the year when it is not this year. A public holiday's name follows the date.
+- A task is marked with the word **Task** before its row and has its circle to tick. Ticking it marks it done and
+  archives it, so it leaves the page and the calendar. An appointment has no mark. A done appointment that is still
+  shown is struck through.
+- A click on a row opens the item as before: its page. The row keeps its pin, edit and delete buttons.
+- Today with nothing says **Nothing to follow today.** Upcoming with nothing says **Nothing after today yet.**
+- When CEO Calendar is narrowed to a list, a line under the tabs says **Only the list “<name>”, as CEO Calendar is set.**
+- The page follows CEO Calendar's **list** and **Show completed**. It has no switches of its own for them.
+- **The bar at the foot stays**, on both tabs: what is typed or said is filed as before, and the new item shows on
+  the tab of its day. The search field and **+** stay. A search looks in every active item, as before, and shows its
+  results in place of the tabs.
+- **Nothing overdue is added.** The old Today page listed only what was dated today, so the Today tab lists only
+  today. The old Appointments page had a group **Earlier** for past appointments not yet ticked and listed
+  appointments without a date; these are not on the new page. Past appointments are on CEO Calendar, in its list,
+  marked **Past**.
+- The number on the row **CEO Appointments** is what is still to follow today: the Today tab's rows without the done
+  ones. The number on **CEO Calendar** is the appointments from today onwards, as before.
+
+**CEO Calendar.** The page is as before, with these changes:
+
+- It now shows the CEO's open tasks that have a date, by rule 4. Before, it showed appointments only.
+- In a day's cell a task comes after the appointments. Its chip has an outline, no fill and a small circle before its
+  title; an appointment's chip keeps its colour.
+- The agenda under the month and the list view show a task as a row with its circle to tick.
+- The heading of the list view is **Appointments and tasks**. A day with nothing says **Nothing on this day.**
+- The line under the title still counts appointments only: **3 upcoming appointments**.
+- Deleting a task asks **Delete this task?**
+
+**The phone.** The page Company ▸ Calendar is named **CEO Calendar**, in the bar of pages and as its title, and comes
+before CEO Notes: Company Profile, CEO Update, CEO Calendar, CEO Notes. The phone has no CEO Appointments page: its
+Today and Upcoming are under Project ▸ Tasks ▸ Appointments, unchanged. The phone's calendar still shows appointments
+only.
+
+### Test vectors
+
+Now is Friday 1 January 2027, 10:00, Singapore time. The owner is Alex. Show completed is on and the calendar shows all
+lists, unless a vector says otherwise.
+
+| id | kind | title | date | state |
+|---|---|---|---|---|
+| a1 | appointment | Board call | 1 Jan 09:00 | |
+| a2 | appointment | Lunch with Sam | 1 Jan 13:00 | in list L1 |
+| a3 | appointment | Dentist | 1 Jan 08:00 | done, archived |
+| a9 | appointment | Late call | 1 Jan 23:59 | |
+| t1 | task | Sign the lease | 1 Jan, no time | |
+| t2 | task | Send the quote | 1 Jan 11:00 | |
+| t3 | task | Draft the report | 1 Jan 09:00 | assigned to Mia |
+| t4 | task | File the return | 1 Jan, no time | done, archived |
+| a10 | appointment | Midnight flight | 2 Jan 00:00 | |
+| a4 | appointment | Class: AI day 1 | 2 Jan 09:00 | assigned to Mia |
+| a7 | appointment | Removed duplicate | 2 Jan 10:00 | archived, not done |
+| a5 | appointment | Audit visit | 4 Jan 14:00 | |
+| t5 | task | Pay the invoice | 4 Jan, no time | in list L2 |
+| a6 | appointment | Year-end review | 31 Dec 2026 15:00 | |
+| t6 | task | Renew the licence | 30 Dec 2026, no time | |
+| a8 | appointment | No date yet | none | |
+| t7 | task | Some day | none | |
+
+- The days that hold something, in order: 30 Dec 2026, 31 Dec 2026, 1 Jan, 2 Jan, 4 Jan.
+- **Today** lists a3, a1, a2, a9, t1, t2, in this order. The tab reads **Today 6**.
+- **Upcoming** lists 2 Jan: a10, a4; then 4 Jan: a5, t5. The tab reads **Upcoming 4**.
+- CEO Calendar shows on 1 Jan the same six in the same order, on 2 Jan a10 and a4, on 4 Jan a5 and t5, on 31 Dec a6
+  and on 30 Dec t6. 30 and 31 Dec are in neither tab.
+- t3 (another person's task), t4 (a ticked task), a7 (archived, not done), a8 and t7 (no date) are on no day.
+- With Show completed off, Today lists a1, a2, a9, t1, t2 and reads **Today 5**.
+- With the calendar narrowed to list L1, Today lists a2 only and Upcoming lists nothing: the tabs read **Today 1** and
+  **Upcoming**.
+- At 23:59 on 1 Jan the first day of Upcoming is still 2 Jan. On 3 Jan at 09:00, Today lists nothing and says
+  **Nothing to follow today.**
+- Three appointments on 5 Jan at 09:00, with id b titled Same, id a titled Same and id c titled Alpha, are listed c, a, b.
+- Ticking t1 on the Today tab leaves a3, a1, a2, a9, t2, and the tab reads **Today 5**. CEO Calendar no longer shows
+  t1 on 1 Jan.
+- The number on the row CEO Appointments is 5: a1, a2, a9, t1, t2.
+- Opening the page `today` shows CEO Appointments on the tab Today. The sidebar has no row Today.
+- The CEO part of the sidebar reads, from the top: CEO Update, CEO Goals, CEO Appointments, CEO Calendar, CEO Notes.
