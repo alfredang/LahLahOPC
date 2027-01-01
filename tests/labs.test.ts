@@ -105,3 +105,28 @@ describe("spec section 71: the kopi-kaki folder", () => {
     }
   });
 });
+
+describe("spec section 71: a command at any point of a chat, and links in an answer", () => {
+  const turns = [{ owner: true, text: "Hello" }, { owner: false, text: "Hi, I am Mia." }];
+  it("sends a command alone, and any other message with what was said before", async () => {
+    const { chatMessage, isChatCommand, sendCheck, assistantInput } = await import("../shared/workforce/assistant");
+    expect(chatMessage("  npx skills add acme/repo --skill web-design ", turns)).toBe("npx skills add acme/repo --skill web-design");
+    expect(chatMessage("/skill acme/repo", turns)).toBe("/skill acme/repo");
+    expect(chatMessage("What next?", turns)).toBe(assistantInput("What next?", turns));
+    expect(chatMessage("What next?", turns)).toContain("Hi, I am Mia.");
+    expect(isChatCommand("please run npx skills add acme/repo")).toBe(false);
+    // No model is called, so the AI data notice is not in the way.
+    expect(sendCheck({ text: "npx skills add acme/repo", agent: true, busy: false, consent: false })).toBe("send");
+    expect(sendCheck({ text: "/skill", agent: true, busy: false, consent: false })).toBe("send");
+    expect(sendCheck({ text: "What next?", agent: true, busy: false, consent: false })).toBe("notice");
+    expect(sendCheck({ text: "npx skills add acme/repo", agent: true, busy: true, consent: false })).toBe("nothing");
+  });
+  it("makes an https address written alone a link, and no other kind of address", async () => {
+    const { bareLinked, opensLink } = await import("../shared/workforce/links");
+    expect(bareLinked("See https://example.com/preorder.")).toBe("See [https://example.com/preorder](https://example.com/preorder).");
+    expect(bareLinked("Open (https://example.com/a) now")).toBe("Open ([https://example.com/a](https://example.com/a)) now");
+    expect(bareLinked("[here](https://example.com) and `https://example.com/code`")).toBe("[here](https://example.com) and `https://example.com/code`");
+    expect(bareLinked("http://example.com file:///etc/hosts planner://open")).toBe("http://example.com file:///etc/hosts planner://open");
+    expect(["https://example.com", "http://example.com", "file:///etc/hosts", "planner://open", "javascript:alert(1)"].map(opensLink)).toEqual([true, false, false, false, false]);
+  });
+});

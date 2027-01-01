@@ -55,7 +55,7 @@ await new Promise((r) => stub.listen(0, "127.0.0.1", r));
 fs.writeFileSync(path.join(dataDir, "device.json"), JSON.stringify({ consent: true, consentAt: "2026-12-30T00:00:00Z", baseUrls: { openai: `http://127.0.0.1:${stub.address().port}/v1` }, defaultModel: { provider: "openai", model: "stub-small" } }));
 
 // ---- the app ----
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }) };
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_SAMPLE_FOLDERS: path.join(work, "samples"), LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }) };
 delete env.ELECTRON_RUN_AS_NODE;
 const problems = [];
 const start = async () => {

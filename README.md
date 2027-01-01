@@ -13,8 +13,9 @@ add to.
 - **Agents that make things**: with a folder attached an agent builds a website, a PowerPoint deck, a picture for a social media post and
   a short video, saves each in your folder and opens it for you when you ask. All of it is made on your computer.
 - **A group chat**: choose **New group chat…** in the AI assistant, tick the agents, and see what each one answered.
-- **Skills from skills.sh**: on the Skills page, or by asking an agent, add a skill from a public GitHub repository. Only its text is
-  read, and nothing in the repository is run.
+- **Skills from skills.sh**: on the Skills page, by asking an agent, or by pasting an `npx skills add …` line into the chat box, add a
+  skill from a public GitHub repository. Only its text is read, and nothing in the repository is run. A pasted line is added by the
+  app itself for the agent you are chatting with: you are asked first, and no model is called.
 - **CEO Goals**: give a goal to an agent. It evaluates the goal and recommends a plan, you approve, it acts and reports, and you review. After every round it waits for you.
 - **CEO Update**: what your agents finished and reported, newest first, with a count of what you have not opened.
 - **Memory in four levels**: the company, a project, a team and each agent keep their own instructions, facts, preferences and commitments. You set when old entries are deleted, and what is kept for good.

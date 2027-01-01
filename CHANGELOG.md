@@ -34,8 +34,20 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
 - **Badge ID.** Every agent has a number of its own, from A0001, on its card and in its Profile. A number is never given
   twice: an agent you delete has resigned, and **Company Setting ▸ Agents ▸ Resigned agents** lists it with its badge,
   name, role and day.
+- **A skill from the chat box.** Paste an `npx skills add …` line into the chat, or write `/skill` and the skill, and
+  the app adds it for the agent you are chatting with, switched on. You are asked first, as on the Skills page. No
+  model is called, at any point of a chat, so it needs no key. In a team's chat the skill is for the lead.
+- **The course labs on Kopi Kaki Co.** The sample now holds the projects and tasks of the website, the bank pitch deck
+  and the launch posts, the group chat **Kopi Social Team** (Sasha with Rafi, Lin, Farah, Ivy and Pixel), and what
+  Mia needs for the set-up lab, switched off until the lab switches it on.
+- **The kopi-kaki folder without a download.** Loading Kopi Kaki Co. writes the labs' files to
+  `Documents/LahLah OPC/kopi-kaki`, and the chat's **+** menu has the row **Sample folder: kopi-kaki** that attaches it.
+  A file that is there is never replaced.
 
 ### Changed
+- **A link in an answer.** An `https` address written alone in a chat answer is now a link. It opens in your browser,
+  as every link does; any other kind of address stays plain words.
+- **New group chat** with the name, the agents and the lead of a team that is there opens that team.
 - **CEO Goals.** The row CEO Goal in the sidebar, and its page, are now **CEO Goals**.
 - **The sidebar.** Schedules is now **Routines**. **Archive** is in Work, after Tasks. **Providers** is now
   **Company Setting**, the last row of Company, with the tabs Agents, General, Data and About. The rows are

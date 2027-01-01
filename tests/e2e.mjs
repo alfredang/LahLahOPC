@@ -127,7 +127,7 @@ const freePort = await new Promise((resolve) => {
 
 // ---- The app ----
 const chats = await chatServer();
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs"),
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_SAMPLE_FOLDERS: path.join(work, "samples"), LAHLAH_OPC_NO_RELAUNCH: "1", LAHLAH_OPC_CHAT_API: JSON.stringify(chats.api), LAHLAH_OPC_WHATSAPP_BRIDGE: path.join(path.dirname(fileURLToPath(import.meta.url)), "whatsappProcessStub.mjs"),
   // Neither Claude Code nor Codex is on this "computer": this run never starts the real ones. tests/e2e-subscriptions.mjs runs agents on stand-ins.
   LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }),
   // A stand-in for the app's own updates (spec section 45): it "finds" this version, so the real release is never asked.
@@ -2672,7 +2672,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
     await nav("Teams");
     await page.locator('[data-team="Everyone"]').waitFor();
     const all = (await page.locator("[data-team]").evaluateAll((e) => e.map((x) => x.dataset.team))).join("|");
-    check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Social media marketing|Video production|Business development"), `${team().company.name} has its teams from the start: ${all}`);
+    check(all === (members === 17 ? "Everyone|Production|Commercial|Creative|Quality|Episode crew" : "Everyone|Social media marketing|Video production|Business development|Kopi Social Team"), `${team().company.name} has its teams from the start: ${all}`);
     await shot(file.replace(".png", "-teams.png"));
     await page.emulateMedia({ colorScheme: "dark" });
     await shot(file.replace(".png", "-teams-dark.png"));
@@ -2737,7 +2737,7 @@ await page.locator(".side-head").getByRole("button", { name: "Plugins" }).click(
   await box2.getByRole("button", { name: "Replace team" }).click();
   check(await until(() => team().company.name === "Kopi Kaki Co." && team().members.length === 19 && team().sample === "kopi-kakis" && planner().items.length > 0, 4000), "Kopi Kaki Co. is loaded with 19 members, and the team file says which sample is loaded");
   await filled("Kopi Kaki Co.", 19, { Projects: "Tiong Bahru flagship opening", Tasks: "Approve the SHIOK20 terms shown in the app", Human: "Hui Min", Agent: "Mia", Teams: "Video production", "Org Chart": "Faizal", "Scheduled Jobs": "Weekly social posts", "CEO Update": '[data-update^="Approve the"]',
-    "CEO Goals": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 4);
+    "CEO Goals": '[data-goal="Open the Tiong Bahru flagship on 1 February 2027"]', "CEO Notes": "[data-note]", Connectors: "Pre-order app", Skills: "brand-compliance-audit" }, 7);
   await pictures("19-kopi.png", 19);
 
   // The course's case: two baristas under the CEO, and three teams that each work in their own structure (spec sections 24 and 30).

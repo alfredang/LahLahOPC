@@ -3675,7 +3675,11 @@ into the AI assistant's message box as the line skills.sh shows, and the app add
   the skill <name>", with what it is for and where it comes from, **Add skill** and **No**. On yes the skill joins the
   company's skills and is switched on for that agent, also when the agent had it switched off. An imported skill of that
   name is replaced; any other skill of that name is left alone.
-- **It needs no AI key** and no agreement to send tasks to a model provider: nothing is sent to a model. It is a run of
+- **At any point of a chat.** The decision is made on the line the CEO typed, alone. What was said before in the chat
+  is not looked at and is not sent with the command: the app hands over the typed line only. The first message of a
+  chat and the twentieth are treated the same.
+- **It needs no AI key** and no agreement to send tasks to a model provider: nothing is sent to a model. The box does
+  not open the AI data notice for a command, also when the notice was never accepted. It is a run of
   that agent with the origin `chat`, so it is in the chat's history and on the Execution pages, with the steps
   `Waits for your yes: add the skill <name>` and `Added the skill <name>`.
 - **The answer in the chat is the app's**, in the agent's bubble:
@@ -3714,6 +3718,11 @@ into the AI assistant's message box as the line skills.sh shows, and the app add
   skill Web design was not added." and no skill. Two skills found → "acme/repo has 2 skills: Web design, Copy. Send it
   again with the one you want, for example: /skill acme/repo@Web design", and nothing is asked.
 - Atlas has the imported skill "web design" switched off → after the yes it has the new text and is switched on.
+- A chat with two turns, "Hello" and "Hi, I am Mia.", then ` npx skills add acme/repo --skill web-design ` is typed →
+  what is handed over is `npx skills add acme/repo --skill web-design`, with nothing under it, and it is the command.
+  "What next?" typed in the same chat → handed over with the two turns under it, for the agent.
+- The AI data notice was never accepted: Send with `npx skills add acme/repo` or `/skill` → sent, no notice. Send with
+  "What next?" → the notice opens and nothing is sent. Send with the command while a run is going → nothing happens.
 
 ### What the Kopi Kaki sample holds for the labs
 The labs are: the set-up lab (Mia, part by part), Lab 2 (a website), Lab 3 (a pitch deck), Lab 4 (a social media team in
@@ -3770,3 +3779,54 @@ what these need. All of it is data (`samples.json`, `sampleFiles.json`), the sam
   `AGENTS.md` is back, `brand-guide.md` keeps the change, nothing else is written.
 - A path in the data with `..`, a leading `/`, a `\` or a name that starts with a dot is never written.
 - No text of the sample's files names a real person or company: the file `AGENTS.md` says the data is fictional.
+
+### Files and pages that open outside the app
+The labs end with something the learner looks at: a page, a deck, a video, a site. Sections 57 and 58 give the tools.
+This part says where each thing opens, so that nothing of the web is ever drawn inside the app's window.
+
+- **A deck.** `slides_write` saves the `.pptx` under the name the agent gives, for example
+  `outputs/deck/kopi-kaki-pitch.pptx`, in the attached folder. Folders on the way are made. It is a PowerPoint package:
+  the title slide and one slide for each entry, a notes page for each slide with the speaker notes it was given, and a
+  picture named from the attached folder (`assets/cold-brew-product-card.png`) inside the file.
+- **The same name again.** A file the agents of this chat made is replaced without a question, and the answer starts
+  with **Replaced** where the first one said **Saved**. No second file with a number is made. A file that was there
+  before the chat, or that somebody changed since, asks the CEO first (section 57).
+- **A video.** `video_write` saves an MP4 with pictures (H.264) and a sound track (AAC, 48 kHz, stereo) that is as long
+  as the pictures. The sound is the voice of the computer for a scene's `voice`, over the music when `music` is given,
+  and never a silent track. A computer that cannot make H.264 saves a WebM with VP9 and Opus, and the answer says so.
+- **A file.** `file_open`, a press on a saved file's chip and a press on its picture hand the file to the computer:
+  a `.pptx` to the app that opens decks, an `.mp4` to the player, an `.html` page to the default browser. The app
+  never draws an agent's page in its own window. When the computer has no app for the file, its folder is shown.
+- **A page on the web.** `page_open` takes an `https` address only. The CEO is asked first, with the buttons
+  **Open page** and **Don't open**; before the yes nothing opens. After the yes the page opens in the computer's
+  default browser, and the agent is told `Opened <address> in the browser.`
+- **A link.** A link in an answer, in a bubble or on any page of the app opens in the default browser when it is an
+  `https` address. In a chat answer an `https` address written alone is a link too, and it shows the address; a full
+  stop, comma or closing bracket after it is not part of it. Any other kind of address (`http://`, `file://`,
+  `planner://`, `javascript:`) is plain words and opens nothing, written alone or as a link. What is in back-ticks
+  stays as written. The app's window never goes to another address, never opens a second window for a page and never
+  holds a web view.
+- A link inside an output file is the browser's business: the file is open there, not in the app.
+
+### Test vectors: what opens outside
+- `slides_write` with `outputs/deck/kopi-kaki-pitch.pptx`, a title and 8 slides, the third with the picture
+  `assets/cold-brew-product-card.png` → the file is at that name in the attached folder; 9 slides; 9 notes pages, the
+  fourth with the notes of the third entry; one picture in the package, on slide 4.
+- `file_open` with that name → the file is handed to the computer, and the answer is `Opened kopi-kaki/outputs/deck/kopi-kaki-pitch.pptx.`
+- `slides_write` again in the same chat with that name and 1 slide → no question; the answer starts
+  `Replaced kopi-kaki/outputs/deck/kopi-kaki-pitch.pptx (2 slides, `; the folder `outputs/deck` holds one file.
+- `video_write` with two scenes of 2 seconds, a `voice` on the first and `music: "upbeat"`, 720 × 1280 → an MP4 of 4
+  seconds, 120 pictures, with an AAC track of 4 seconds whose mean level is above −40 dB; the answer says `with a voice`.
+- `file_write` of `outputs/website/index.html`, then `file_open` → the page is handed to the computer's app for
+  `.html`; the app's window still shows the app.
+- An answer with `[pre-order here](https://example.com/preorder)`: a press opens that address in the browser; the
+  window count stays 1. The same words with `http://example.com` or `file:///etc/hosts` are plain words, not a link.
+- An answer `It is at https://example.com/menu. Not file:///etc/hosts, [nor this](planner://open) or
+  http://example.com/old.` has one link: `https://example.com/menu`, without the full stop.
+- `See https://example.com/preorder.` → the link is `https://example.com/preorder`. `Open (https://example.com/a) now`
+  → the link is `https://example.com/a`, inside the brackets. `[here](https://example.com)` and
+  `` `https://example.com/code` `` stay as they are.
+- `page_open` with `https://example.com/preorder` → a question with **Open page**; nothing is opened yet. **Open
+  page** → one address goes to the browser and the answer is `Opened https://example.com/preorder in the browser.`
+  **Don't open** → nothing opens.
+- `page_open` with `http://example.com` → refused without a question.

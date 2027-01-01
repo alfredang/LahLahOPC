@@ -60,6 +60,7 @@ const scene = (words, colour) => `<div style="width:100%;height:100%;display:fle
 const POST = `<style>@import url("${webUrl}/leak.css"); body { background: #E8743B url("${webUrl}/leak-bg.png"); }</style><link rel="stylesheet" href="${webUrl}/leak-link.css">
 <div style="width:1080px;height:1080px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font:700 120px Arial">Kopi Kaki<small style="font-size:48px">Opens 1 Feb 2027</small></div>
 <script>fetch("${webUrl}/leak-script"); document.body.style.background = "#00ff00";</script><iframe src="${webUrl}/leak-frame"></iframe>`;
+const PITCH = ["The problem", "Our answer", "The product", "The market", "The numbers", "The team", "The plan", "The ask"];
 const long = `Three ideas from Nova. ${"Pandan latte, kaya toast set, cold brew. ".repeat(20)}`;
 const answer = ({ messages }) => {
   const system = messages[0].content, user = messages.find((m) => m.role === "user").content, results = messages.filter((m) => m.role === "tool");
@@ -70,6 +71,18 @@ const answer = ({ messages }) => {
     call("video_write", { path: "outputs/video/launch.mp4", scenes: [{ html: scene("Kopi Kaki", "#E8743B"), seconds: 2, voice: "Kopi Kaki." }, { html: scene("1 Feb 2027", "#17171A"), seconds: 2 }], music: "upbeat", width: 720, height: 1280 }),
     call("file_open", { path: "outputs/deck/kopi-kaki.pptx" }),
   ][results.length] ?? say("The post, the deck and the video are in outputs.");
+  // What the course labs ask for (spec section 71): the deck of Lab 3 under its own name, a page, a link and a page on the web.
+  if (user.startsWith("Make the bank pitch deck")) return [
+    call("slides_write", { path: "outputs/deck/kopi-kaki-pitch.pptx", title: "Kopi Kaki Co.", subtitle: "Bank pitch, launch on 1 February 2027", slides: PITCH.map((title, n) => ({ title, bullets: [`Point ${n + 1}`, "Cold brew at SGD 6.80"], notes: `Say this on slide ${n + 2}.`, ...(n === 2 ? { picture: "assets/cold-brew-product-card.png" } : {}) })) }),
+    call("file_open", { path: "outputs/deck/kopi-kaki-pitch.pptx" }),
+  ][results.length] ?? say("The deck is at outputs/deck/kopi-kaki-pitch.pptx.");
+  if (user.startsWith("Make the deck shorter")) return results.length ? say(results[0].content) : call("slides_write", { path: "outputs/deck/kopi-kaki-pitch.pptx", title: "Kopi Kaki Co.", slides: [{ title: "The ask", text: "SGD 80,000 over three years." }] });
+  if (user.startsWith("Build the website")) return [
+    call("file_write", { path: "outputs/website/index.html", text: '<!doctype html><title>Kopi Kaki Co.</title><h1>Kopi Kaki Co.</h1><a href="https://example.com/preorder">Pre-order</a>' }),
+    call("file_open", { path: "outputs/website/index.html" }),
+  ][results.length] ?? say("The page is open. You can also [pre-order here](https://example.com/preorder).");
+  if (user.startsWith("Show me the pre-order page")) return results.length ? say(results[0].content) : call("page_open", { url: "https://example.com/preorder" });
+  if (user.startsWith("Where is the menu?")) return say("It is at https://example.com/menu. Not file:///etc/hosts, [nor this](planner://open) or http://example.com/old.");
   if (user.startsWith("Use a picture from the web")) return results.length ? say(results[0].content) : call("picture_write", { path: "outputs/social/web.png", html: '<img src="https://example.com/logo.png">' });
   if (user.startsWith("Make a short video")) return results.length ? say(results[0].content) : call("video_write", { path: "outputs/video/short.mp4", scenes: [{ html: scene("Kopi", "#1D4ED8"), seconds: 1 }], width: 400, height: 400 });
   if (user.startsWith("Add the web design skill")) return results.length ? say(results[0].content) : call("skill_install", { source: "npx skills add acme/repo --skill web-design" });
@@ -91,7 +104,7 @@ await new Promise((r) => stub.listen(0, "127.0.0.1", r));
 fs.writeFileSync(path.join(dataDir, "device.json"), JSON.stringify({ consent: true, consentAt: "2026-12-30T00:00:00Z", agentsLearn: false, baseUrls: { openai: `http://127.0.0.1:${stub.address().port}/v1` }, defaultModel: { provider: "openai", model: "stub-small" } }));
 
 // ---- the app ----
-const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_SKILLS_API: webUrl, LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }) };
+const env = { ...process.env, LAHLAH_OPC_USER_DATA: dataDir, LAHLAH_OPC_SAMPLE_FOLDERS: path.join(work, "samples"), LAHLAH_OPC_NO_FIRST_DEFAULTS: "1", LAHLAH_OPC_SKILLS_API: webUrl, LAHLAH_OPC_CLI: JSON.stringify({ "claude-code": null, codex: null }) };
 delete env.ELECTRON_RUN_AS_NODE;
 const problems = [];
 const start = async (more = {}) => {
@@ -107,6 +120,7 @@ const start = async (more = {}) => {
     dialog.showSaveDialog = async (_win, options) => ({ canceled: false, filePath: `${saveTo}/${options.defaultPath}` });
     shell.openPath = async (file) => { globalThis.opened.push(file); return ""; };
     shell.showItemInFolder = (file) => { globalThis.opened.push(`folder of ${file}`); };
+    shell.openExternal = async (url) => { globalThis.opened.push(`browser ${url}`); };
     Notification.prototype.show = () => {};
   }, work);
   return { app, page };
@@ -299,10 +313,110 @@ check((await panel.locator('[data-saved="kopi-kaki/outputs/video/short.webm"]').
 check(problems.length === 0, `no errors in the window ${problems.join(" | ")}`);
 await app.close();
 
+// ---- section 71: what the course labs depend on, on the Kopi Kaki sample ----
+const labData = path.join(work, "data-labs"), kopi = path.join(work, "samples", "kopi-kaki");
+fs.mkdirSync(labData, { recursive: true });
+fs.copyFileSync(path.join(dataDir, "device.json"), path.join(labData, "device.json"));
+({ app, page } = await start({ LAHLAH_OPC_USER_DATA: labData }));
+const labAsk = page.locator(".ask-box"), labDialog = page.locator("dialog[open]");
+const opened = () => app.evaluate(() => globalThis.opened);
+await page.evaluate(() => window.workforce.setSecret("provider:openai", "e2e-dummy-key-openai-0123456789"));
+await page.evaluate(() => window.workforce.edit({ type: "team.sample", sample: "kopi-kakis", replace: true }));
+check(await until(() => fs.existsSync(path.join(kopi, "assets", "cold-brew-product-card.png")) && fs.existsSync(path.join(kopi, "brand-guide.md")) && fs.existsSync(path.join(kopi, "skills", "kopi-pitch-deck", "SKILL.md"))), "loading Kopi Kaki Co. writes the kopi-kaki folder of the labs, with its pictures");
+await page.locator("[data-assistant-button]").click();
+panel = page.locator("aside[data-assistant]");
+await panel.waitFor();
+const who = panel.getByRole("combobox", { name: "Agent that answers" });
+const kaki = await state(), mia = kaki.team.members.find((m) => m.name === "Mia");
+check((await who.locator("option").allInnerTexts()).includes("Team: Kopi Social Team") && kaki.team.teams.filter((t) => t.name === "Kopi Social Team").length === 1, "the menu of the chat has Team: Kopi Social Team");
+await who.selectOption(mia.id);
+await panel.locator("[data-assistant-attach]").click();
+check((await panel.locator('[data-attach="sample"]').innerText()) === "Sample folder: kopi-kaki", "the + menu has the row Sample folder: kopi-kaki");
+await panel.locator('[data-attach="sample"]').click();
+check(await until(async () => (await panel.locator("[data-attached] li").count()) === 1 && /kopi-kaki/.test(await panel.locator("[data-attached] li").innerText())), "a press attaches the folder, with no folder dialog");
+
+// A skill from the chat box: the app adds it, and no model is called.
+const before = seen.length;
+check((await box().getAttribute("placeholder")).endsWith("Paste an npx skills add line to add a skill for this agent."), "the chat box says a skill can be pasted");
+await box().fill("npx skills add acme/repo --skill web-design");
+check(await until(async () => (await panel.locator("[data-chat-skill]").innerText()) === "Send adds this skill for Mia. You are asked first, and no model is called."), "a pasted npx skills add line says what Send does");
+await box().press("Enter");
+await labAsk.waitFor();
+check(/Mia wants to add the skill Web design/.test(await labAsk.innerText()) && /github\.com\/acme\/repo/.test(await labAsk.innerText()), "the CEO is asked the question of section 59, for Mia");
+await shot("71-skill-from-chat.png");
+await labAsk.getByRole("button", { name: "Add skill" }).click();
+check(await until(async () => (await lastAnswer()).trim() === "Added the skill Web design for Mia, switched on. Mia reads it when a task needs it."), "the app answers in plain words");
+const withSkill = await state(), design = withSkill.team.skills.find((s) => s.name === "Web design");
+check(design?.source === "imported" && withSkill.team.members.find((m) => m.name === "Mia").skillIds.includes(design.id) && seen.length === before, "the skill is the company's, switched on for Mia, and no model was called");
+await box().fill("/skill nothing here");
+check(await until(async () => (await panel.locator("[data-chat-skill]").innerText()) === "Give a skill as owner/repo, a skills.sh or GitHub link, or the npx skills add line."), "/skill with no source says the forms a source takes");
+await box().fill("");
+
+// Lab 3: the deck under the name asked, opened, and replaced by a second one.
+await sendChat("Make the bank pitch deck");
+const pitch = path.join(kopi, "outputs", "deck", "kopi-kaki-pitch.pptx");
+check(await until(async () => /The deck is at outputs\/deck\/kopi-kaki-pitch\.pptx/.test(await lastAnswer()), 60_000) && fs.existsSync(pitch), "slides_write saves the deck as outputs/deck/kopi-kaki-pitch.pptx in the attached folder");
+{
+  const made = await JSZip.loadAsync(fs.readFileSync(pitch)), names = Object.keys(made.files);
+  const count = names.filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length, notes = names.filter((n) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(n)).length;
+  const types = await made.file("[Content_Types].xml").async("string"), list = await made.file("ppt/presentation.xml").async("string");
+  check(count === 9 && (list.match(/<p:sldId /g) ?? []).length === 9 && types.includes("presentationml.presentation.main+xml") && names.includes("ppt/_rels/presentation.xml.rels"), `the deck is a PowerPoint package of 9 slides: ${count}`);
+  check(notes === 9 && (await made.file("ppt/notesSlides/notesSlide4.xml").async("string")).includes("Say this on slide 4.") && (await made.file("ppt/notesSlides/notesSlide9.xml").async("string")).includes("Say this on slide 9."), `each slide has its notes page, with the speaker notes it was given: ${notes}`);
+  const card = fs.readFileSync(path.join(kopi, "assets", "cold-brew-product-card.png")), media = names.filter((n) => /^ppt\/media\/.+\.\w+$/.test(n));
+  const same = (await Promise.all(media.map((n) => made.file(n).async("nodebuffer")))).some((b) => b.equals(card));
+  check(media.length === 1 && (await made.file("ppt/slides/slide4.xml").async("string")).includes("<p:pic>") && (same || media[0].endsWith(".png")), `the product card from assets is on slide 4 (${media.join()}${same ? ", the same bytes" : ""})`);
+}
+check(await until(async () => (await opened()).includes(pitch)), "file_open opens the deck with its own app");
+await sendChat("Make the deck shorter");
+check(await until(async () => /^Replaced kopi-kaki\/outputs\/deck\/kopi-kaki-pitch\.pptx \(2 slides, /.test((await lastAnswer()).trim()), 60_000) && (await labAsk.count()) === 0, "a second deck under the same name is saved without a question, and the answer says Replaced");
+{
+  const again = await JSZip.loadAsync(fs.readFileSync(pitch));
+  check(Object.keys(again.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length === 2 && fs.readdirSync(path.dirname(pitch)).join() === "kopi-kaki-pitch.pptx", `it replaces the first one, and no second file is beside it: ${fs.readdirSync(path.dirname(pitch)).join()}`);
+}
+
+// Lab 2: the page opens in the browser, and so does a link in the answer.
+await sendChat("Build the website");
+const site = path.join(kopi, "outputs", "website", "index.html");
+check(await until(async () => /The page is open/.test(await lastAnswer()), 30_000) && fs.readFileSync(site, "utf8").includes("<h1>Kopi Kaki Co.</h1>") && (await opened()).includes(site), "file_open of outputs/website/index.html hands the page to the computer's own app for .html, the browser");
+const link = panel.locator('[data-turn="agent"]').last().locator('a[href="https://example.com/preorder"]');
+await link.click();
+check(await until(async () => (await opened()).includes("browser https://example.com/preorder")) && app.windows().length === 1 && page.url().endsWith("index.html"), "a link in an answer opens in the browser, and the app's window stays where it is");
+await sendChat("Show me the pre-order page");
+await labAsk.waitFor();
+check(/https:\/\/example\.com\/preorder/.test(await labAsk.innerText()) && (await labAsk.getByRole("button").allInnerTexts()).includes("Open page") && !(await opened()).some((o) => o.endsWith("https://example.com/preorder") && !o.startsWith("browser ")) , "page_open asks first, and opens nothing before the yes");
+const links = (await opened()).length;
+await labAsk.getByRole("button", { name: "Open page" }).click();
+check(await until(async () => /Opened https:\/\/example\.com\/preorder in the browser\./.test(await lastAnswer())) && (await opened()).length === links + 1 && /https:\/\/example\.com\/preorder$/.test((await opened()).at(-1)) && app.windows().length === 1 && page.url().endsWith("index.html"), "after Open page the page goes to the browser, never into the app's window");
+// A command at any point of a chat: this one comes after five messages, and is still the app's own.
+const late = seen.length;
+await sendChat("npx skills add acme/repo --skill copy");
+await labAsk.waitFor();
+await labAsk.getByRole("button", { name: "Add skill" }).click();
+check(await until(async () => (await lastAnswer()).trim() === "Added the skill copy for Mia, switched on. Mia reads it when a task needs it.") && seen.length === late, "a pasted skill in the middle of a chat is added by the app too, and no model is called");
+// An https address written alone in an answer is a link; any other kind of address is plain words.
+await sendChat("Where is the menu?");
+const bubble = panel.locator('[data-turn="agent"]').last();
+check(await until(async () => (await bubble.locator('a[href="https://example.com/menu"]').count()) === 1) && (await bubble.locator("a").count()) === 1 && /file:\/\/\/etc\/hosts/.test(await bubble.innerText()), "an https address written alone is a link, and a file:// or planner:// address is not");
+await shot("71-labs.png");
+
+// Lab 4: the group chat is there, and making it again opens it.
+await panel.getByRole("button", { name: "New chat" }).click();
+await who.selectOption({ label: "New group chat…" });
+await labDialog.waitFor();
+await labDialog.getByRole("textbox", { name: "Name" }).fill("Kopi Social Team");
+for (const name of ["Sasha", "Rafi", "Lin", "Farah", "Ivy", "Pixel"]) await labDialog.locator("label", { hasText: new RegExp(`^${name}[A-Z]`) }).getByRole("checkbox").check();
+await labDialog.getByRole("button", { name: "Start chat" }).click();
+check(await until(async () => (await who.locator("option:checked").innerText()) === "Team: Kopi Social Team") && (await state()).team.teams.filter((t) => t.name === "Kopi Social Team").length === 1, "New group chat with the same name, agents and lead opens the team that is there");
+await box().fill("npx skills add acme/repo --skill copy");
+check(await until(async () => (await panel.locator("[data-chat-skill]").innerText()) === "Send adds this skill for Sasha. You are asked first, and no model is called."), "in a group chat a pasted skill is for the lead");
+await box().fill("");
+check(problems.length === 0, `no errors in the window ${problems.join(" | ")}`);
+await app.close();
+
 const proof = process.env.LAHLAH_OPC_E2E_PROOF;
 if (proof) {
   fs.mkdirSync(proof, { recursive: true });
-  for (const file of [post, deck, film, short, exported]) if (fs.existsSync(file)) fs.copyFileSync(file, path.join(proof, path.basename(file)));
+  for (const file of [post, deck, film, short, exported, pitch]) if (fs.existsSync(file)) fs.copyFileSync(file, path.join(proof, path.basename(file)));
   console.log(`What was made: ${proof}`);
 }
 await new Promise((r) => { stub.closeAllConnections(); stub.close(r); });
