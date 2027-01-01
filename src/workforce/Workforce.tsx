@@ -36,8 +36,8 @@ export const COMPANY_VIEWS = [
 export const CEO_VIEWS = [
   { id: "update", title: "CEO Update", icon: Megaphone },
   { id: "goal", title: "CEO Goals", icon: Target },
-  { id: "prompts", title: "Prompt Library", icon: LibraryIcon },
   { id: "notes", title: "CEO Notes", icon: StickyNote },
+  { id: "prompts", title: "Prompt Library", icon: LibraryIcon },
 ] as const;
 /** What is done: company goals (on CEO Goals), then projects, then tasks. */
 export const WORK_VIEWS = [

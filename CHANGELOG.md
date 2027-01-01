@@ -1,5 +1,10 @@
 # Changelog
 
+## [4.30.1] — 2027-01-01
+
+### Changed
+- **Prompt Library is the last row of the CEO part**, after CEO Notes: CEO Update, CEO Goals, CEO Appointments, CEO Calendar, CEO Notes, Prompt Library (spec 75).
+
 ## [4.30.0] — 2027-01-01
 
 Routines, AI Providers and Company Setting in the sidebar, an agent's page in six groups, and a memory that is tidied every day.
@@ -55,7 +60,7 @@ Routines, AI Providers and Company Setting in the sidebar, an agent's page in si
 - **CEO Calendar.** The row Calendar is now **CEO Calendar**, and it shows your open tasks that have a date beside
   your appointments, so both pages always show the same. A task's chip has an outline and a small circle. Deleting
   a task from its form asks **Delete this task?** first.
-- **The CEO part of the sidebar** reads CEO Update, CEO Goals, CEO Appointments, CEO Calendar, Prompt Library, CEO Notes.
+- **The CEO part of the sidebar** reads CEO Update, CEO Goals, CEO Appointments, CEO Calendar, CEO Notes, Prompt Library.
 - **Prompt Library** (under CEO, spec section 75). The prompts you use again and again, kept as templates. Write a
   blank as `{{name}}`, or `{{name|ready answer}}`; the app fills in `{{today}}`, `{{weekday}}`, `{{company}}`,
   `{{ceo}}` and `{{agent}}` by itself. The templates are cards in their groups, with search, **Add Template**, Edit,

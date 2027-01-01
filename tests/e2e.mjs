@@ -491,7 +491,7 @@ await dialog.getByRole("button", { name: "Terminate", exact: true }).click();
 await until(() => !member("Ledger"), 4000);
 
 // 3c. Human and Agent: groups the owner makes, shown as sections and in the sidebar
-check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Appointments|CEO Calendar|Prompt Library|CEO Notes|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec sections 65, 72 and 75: Company with AI Providers and Company Setting last, the CEO's rows with the diary, then Prompt Library, then CEO Notes, and no row Today, Workforce, Work with Archive, Routines, Workflows, Plugins");
+check((await page.locator(".side .nav").allInnerTexts()).map((t) => t.trim().split("\n")[0]).slice(0, 23).join("|") === "Company Profile|Company Ontology|Company Memory|AI Providers|Company Setting|CEO Update|CEO Goals|CEO Appointments|CEO Calendar|CEO Notes|Prompt Library|Org Chart|Teams|Human|Agent|Projects|Tasks|Archive|Scheduled Jobs|Agentic Workflows|Connectors|Skills|Channels", "the sidebar follows the order of spec sections 65, 72 and 75: Company with AI Providers and Company Setting last, the CEO's rows with the diary, then Prompt Library, then CEO Notes, and no row Today, Workforce, Work with Archive, Routines, Workflows, Plugins");
 await nav("Human");
 check((await page.locator(".member").count()) === 1 && (await page.locator('[data-member="You"]').count()) === 1 && (await page.getByLabel("Group of You").count()) === 0, "Human shows only people");
 const newGroup = async (name) => {

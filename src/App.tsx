@@ -275,7 +275,7 @@ export function App() {
         {/* Company Setting is the last row of Company (spec section 65). */}
         {unfolded("Company") && <button className="nav" data-settings-row aria-current={onSettings ? "page" : undefined} onClick={() => go({ type: "settings" })}><Gear size={16} />Company Setting{newVersion && <span className="tab-dot" role="img" aria-label="a new version" title="a new version" />}</button>}
         {heading("CEO")}
-        {/* CEO Update, CEO Goals, the CEO's diary (CEO Appointments, CEO Calendar), then Prompt Library and CEO Notes (spec sections 72 and 75). */}
+        {/* CEO Update, CEO Goals, the CEO's diary (CEO Appointments, CEO Calendar), then CEO Notes and Prompt Library (spec sections 72 and 75). */}
         {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id === "update" || v.id === "goal").map(areaRow)}
         {unfolded("CEO") && views.filter((v) => v.type !== "archive").map(plannerRow)}
         {unfolded("CEO") && CEO_VIEWS.filter((v) => v.id === "prompts" || v.id === "notes").map(areaRow)}
